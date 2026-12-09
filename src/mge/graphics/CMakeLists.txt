@@ -9,6 +9,7 @@ add_library(mge_graphics STATIC
     DebugDraw.h DebugDraw.cpp
     TtfFont.h TtfFont.cpp
     Batch2D.h Batch2D.cpp
+    ParticleDraw.h ParticleDraw.cpp
     Renderer2D.h Renderer2D.cpp
     TilemapDraw.h TilemapDraw.cpp
     DebugOverlay.h DebugOverlay.cpp
@@ -53,4 +54,5 @@ mge_install_headers(graphics
     TilemapDraw.h
     Texture2D.h
     TtfFont.h
+    ParticleDraw.h
 )

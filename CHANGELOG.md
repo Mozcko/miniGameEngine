@@ -10,6 +10,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 First M11 (game-ready features, #199) work and the end of the English-everywhere cleanup (#236).
 
 ### Added
+- **Particles** (#213, part 1): headless `ParticleEmitter` (rate and bursts; point, sphere, cone and box shapes; life,
+  speed, size and spin ranges; gravity and drag; colour/size curves over life; sprite-sheet frames; fixed pools with no
+  per-frame allocation; deterministic per seed), `addParticleSystem` with self-removing one-shots, presets (sparks,
+  fire, smoke, explosion, rain) and `drawParticles2D` for Batch2D. 50k particles update in about 0.2 ms.
 - **Positional audio** (#218, part 1): `AudioListener`/`AudioSource` components and `SpatialAudio` (distance
   attenuation inverse/linear, stereo pan, duller and quieter sounds behind, occlusion hook, voice priority and
   virtualization that resumes in place); mixer sample voices with handles (loop, start offset, priority, 12 dB/oct
