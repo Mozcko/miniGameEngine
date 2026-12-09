@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
@@ -51,6 +52,10 @@ namespace mge {
 
     private:
         std::unique_ptr<StreamDecoder> m_decoder;
+        std::size_t readDecoded(float* out,
+                                std::size_t frames); // Rewinds when looping; sets m_ended at the end
+        std::array<float, 2> m_pending{}; // One frame read ahead when the ring was full (producer only)
+        bool m_hasPending = false;
         std::vector<float> m_ring; // capacity × 2 (stereo)
         std::vector<float> m_scratch;
         std::size_t m_capacity;
