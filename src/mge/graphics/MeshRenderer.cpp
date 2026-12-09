@@ -6,6 +6,7 @@
 #include <shaders/debug_lines_vert.h>
 #include <shaders/mesh_cutout_frag.h>
 #include <shaders/mesh_frag.h>
+#include <shaders/mesh_skinned_vert.h>
 #include <shaders/mesh_vert.h>
 
 namespace mge {
@@ -15,6 +16,14 @@ namespace mge {
             glm::mat4 viewProjection;
             glm::mat4 model;
             glm::vec4 material; // x: detail scale, y: strength
+        };
+
+        // mesh_skinned.vert's Transforms block
+        struct SkinnedTransforms {
+            glm::mat4 viewProjection;
+            glm::mat4 model;
+            glm::vec4 material;
+            glm::uvec4 skin; // x: first joint, y: joint count
         };
 
         // Matches the Lighting block in mesh.frag (all vec4: no std140 alignment surprises)
@@ -66,6 +75,25 @@ namespace mge {
         desc.depthWrite = false;
         m_transparent = device.createGraphicsPipeline(desc);
 
+        // Skinned variants (#201): same fragment shaders, skinning vertex shader with the joint palette
+        ShaderResources skinnedResources;
+        skinnedResources.storageBuffers = 1; // JointPalette
+        skinnedResources.uniformBuffers = 1; // SkinnedTransforms
+        const GpuShader skinnedVertex = device.createShader(shaders::kMeshSkinnedVert, skinnedResources);
+        GraphicsPipelineDesc skinned;
+        skinned.vertexShader = &skinnedVertex;
+        skinned.fragmentShader = &fragment;
+        skinned.colorFormat = colorFormat;
+        skinned.depthFormat = device.depthFormat();
+        skinned.skinnedVertexInput = true;
+        m_skinnedOpaque = device.createGraphicsPipeline(skinned);
+        skinned.fragmentShader = &cutoutFragment;
+        m_skinnedCutout = device.createGraphicsPipeline(skinned);
+        skinned.fragmentShader = &fragment;
+        skinned.blend = BlendMode::Alpha;
+        skinned.depthWrite = false;
+        m_skinnedTransparent = device.createGraphicsPipeline(skinned);
+
         // Debug lines: line list, no culling, depth-tested without depth writes
         ShaderResources lineVertexResources;
         lineVertexResources.uniformBuffers = 1;
@@ -116,37 +144,75 @@ namespace mge {
         return static_cast<bool>(m_pass);
     }
 
-    void MeshRenderer::draw(const GpuMesh& mesh, const glm::mat4& model, const Texture2D* texture,
-                            MeshPass pass, const MeshMaterial& material) {
-        if (!m_pass || mesh.empty()) return;
-        SDL_GPUGraphicsPipeline* pipeline = pass == MeshPass::Opaque   ? m_opaque.get()
-                                            : pass == MeshPass::Cutout ? m_cutout.get()
-                                                                       : m_transparent.get();
+    SDL_GPUGraphicsPipeline* MeshRenderer::pipelineFor(MeshPass pass, bool skinned) const {
+        switch (pass) {
+        case MeshPass::Opaque: return skinned ? m_skinnedOpaque.get() : m_opaque.get();
+        case MeshPass::Cutout: return skinned ? m_skinnedCutout.get() : m_cutout.get();
+        case MeshPass::Transparent: break;
+        }
+        return skinned ? m_skinnedTransparent.get() : m_transparent.get();
+    }
+
+    void MeshRenderer::prepareDraw(SDL_GPUGraphicsPipeline* pipeline, const Texture2D* texture) {
         if (pipeline != m_boundPipeline) {
             SDL_BindGPUGraphicsPipeline(m_pass.get(), pipeline);
             m_boundPipeline = pipeline;
         }
-        const Transforms transforms{m_viewProjection, model,
-                                    glm::vec4(material.detailScale, material.detailStrength, 0.0f, 0.0f)};
-        SDL_PushGPUVertexUniformData(m_cmd->get(), 0, &transforms, sizeof(transforms));
         if (m_lightingDirty) {
             const LightingUniform lighting = toUniform(m_lighting, m_cameraPosition);
             SDL_PushGPUFragmentUniformData(m_cmd->get(), 0, &lighting, sizeof(lighting));
             m_lightingDirty = false;
         }
-
         const Texture2D& albedo = texture && *texture ? *texture : m_white;
         SDL_GPUTextureSamplerBinding binding{albedo.gpu().get(), m_sampler.get()};
         SDL_BindGPUFragmentSamplers(m_pass.get(), 0, &binding, 1);
+    }
+
+    void MeshRenderer::countDraw(MeshPass pass, std::uint32_t indexCount) {
+        const auto index = static_cast<std::size_t>(pass);
+        m_stats.drawCalls[index]++;
+        m_stats.triangles[index] += indexCount / 3;
+    }
+
+    void MeshRenderer::draw(const GpuMesh& mesh, const glm::mat4& model, const Texture2D* texture,
+                            MeshPass pass, const MeshMaterial& material) {
+        if (!m_pass || mesh.empty()) return;
+        prepareDraw(pipelineFor(pass, false), texture);
+        const Transforms transforms{m_viewProjection, model,
+                                    glm::vec4(material.detailScale, material.detailStrength, 0.0f, 0.0f)};
+        SDL_PushGPUVertexUniformData(m_cmd->get(), 0, &transforms, sizeof(transforms));
 
         SDL_GPUBufferBinding vertices{mesh.vertices.get(), 0};
         SDL_GPUBufferBinding indices{mesh.indices.get(), 0};
         SDL_BindGPUVertexBuffers(m_pass.get(), 0, &vertices, 1);
         SDL_BindGPUIndexBuffer(m_pass.get(), &indices, SDL_GPU_INDEXELEMENTSIZE_32BIT);
         SDL_DrawGPUIndexedPrimitives(m_pass.get(), mesh.indexCount, 1, 0, 0, 0);
-        const auto index = static_cast<std::size_t>(pass);
-        m_stats.drawCalls[index]++;
-        m_stats.triangles[index] += mesh.indexCount / 3;
+        countDraw(pass, mesh.indexCount);
+    }
+
+    void MeshRenderer::drawSkinned(const GpuSkinnedMesh& mesh, const JointPalette& palette,
+                                   std::uint32_t firstJoint, std::uint32_t jointCount, const glm::mat4& model,
+                                   const Texture2D* texture, MeshPass pass, const MeshMaterial& material) {
+        if (!m_pass || mesh.empty() || !palette.valid() || jointCount == 0) return;
+        if (std::uint64_t(firstJoint) + jointCount > palette.capacity()) {
+            MGE_LOG_ERROR("Graphics", "drawSkinned: joints [", firstJoint, ", ", firstJoint + jointCount,
+                          ") outside the palette (", palette.capacity(), ")");
+            return;
+        }
+        prepareDraw(pipelineFor(pass, true), texture);
+        const SkinnedTransforms transforms{
+            m_viewProjection, model, glm::vec4(material.detailScale, material.detailStrength, 0.0f, 0.0f),
+            glm::uvec4(firstJoint, jointCount, 0u, 0u)};
+        SDL_PushGPUVertexUniformData(m_cmd->get(), 0, &transforms, sizeof(transforms));
+        SDL_GPUBuffer* storage = palette.buffer().get();
+        SDL_BindGPUVertexStorageBuffers(m_pass.get(), 0, &storage, 1);
+
+        const SDL_GPUBufferBinding vertices[2] = {{mesh.mesh.vertices.get(), 0}, {mesh.skin.get(), 0}};
+        SDL_GPUBufferBinding indices{mesh.mesh.indices.get(), 0};
+        SDL_BindGPUVertexBuffers(m_pass.get(), 0, vertices, 2);
+        SDL_BindGPUIndexBuffer(m_pass.get(), &indices, SDL_GPU_INDEXELEMENTSIZE_32BIT);
+        SDL_DrawGPUIndexedPrimitives(m_pass.get(), mesh.mesh.indexCount, 1, 0, 0, 0);
+        countDraw(pass, mesh.mesh.indexCount);
     }
 
     void MeshRenderer::submit(const RenderQueue& queue) {

@@ -3,16 +3,19 @@
 add_library(mge_graphics STATIC
     Texture2D.h Texture2D.cpp
     MeshRenderer.h MeshRenderer.cpp
+    JointPalette.h JointPalette.cpp
     RenderQueue.h RenderQueue.cpp
     Lighting.h
     DebugDraw.h DebugDraw.cpp
     TtfFont.h TtfFont.cpp
     Batch2D.h Batch2D.cpp
     Renderer2D.h Renderer2D.cpp
+    TilemapDraw.h TilemapDraw.cpp
     DebugOverlay.h DebugOverlay.cpp
     DayNight.h DayNight.cpp
     Sky.h Sky.cpp
     SdfRenderer.h SdfRenderer.cpp
+    GpuModel.h GpuModel.cpp
 )
 add_library(mge::graphics ALIAS mge_graphics)
 set_target_properties(mge_graphics PROPERTIES EXPORT_NAME graphics)
@@ -25,9 +28,9 @@ find_path(MGE_STB_INCLUDE_DIR stb/stb_image.h)
 if(MGE_STB_INCLUDE_DIR AND NOT MGE_STB_INCLUDE_DIR STREQUAL "/usr/include")
     target_include_directories(mge_graphics SYSTEM PRIVATE $<BUILD_INTERFACE:${MGE_STB_INCLUDE_DIR}>)
 endif()
-target_link_libraries(mge_graphics PUBLIC mge_gpu mge_procgen)
+target_link_libraries(mge_graphics PUBLIC mge_gpu mge_procgen mge_gltf)
 mge_set_warnings(mge_graphics)
-mge_add_shaders(mge_graphics SHADERS shaders/mesh.vert shaders/mesh.frag shaders/mesh_cutout.frag
+mge_add_shaders(mge_graphics SHADERS shaders/mesh.vert shaders/mesh_skinned.vert shaders/mesh.frag shaders/mesh_cutout.frag
     shaders/debug_lines.vert shaders/debug_lines.frag shaders/ui.vert shaders/ui.frag
     shaders/sky.vert shaders/sky.frag)
 
@@ -36,15 +39,18 @@ target_compile_definitions(mge_graphics INTERFACE MGE_HAS_GRAPHICS=1)
 
 mge_install_headers(graphics
     Batch2D.h
+    JointPalette.h
     DayNight.h
     DebugDraw.h
     DebugOverlay.h
+    GpuModel.h
     Lighting.h
     MeshRenderer.h
     Renderer2D.h
     RenderQueue.h
     SdfRenderer.h
     Sky.h
+    TilemapDraw.h
     Texture2D.h
     TtfFont.h
 )

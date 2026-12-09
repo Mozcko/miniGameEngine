@@ -7,7 +7,7 @@
 #
 # Budgets are calculated as measured size + 10% rounded up to the nearest 4 KiB (4096 bytes).
 audio_gallery 94208
-headless_smoke 114688
+headless_smoke 131072
 procgen_gallery 135168
 sdf_glide 2961408
 guide_game 2928640

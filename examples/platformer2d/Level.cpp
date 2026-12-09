@@ -9,8 +9,7 @@
 namespace platformer {
 
     Tile Level::at(int x, int y) const {
-        if (x < 0 || y < 0 || x >= width || y >= height) return Tile::Empty;
-        return tiles[std::size_t(y) * std::size_t(width) + std::size_t(x)];
+        return static_cast<Tile>(map.get(kTerrainLayer, {x, y})); // 0 = Empty outside the map
     }
 
     bool Level::solid(int x, int y) const {
@@ -46,7 +45,7 @@ namespace platformer {
             case 'E': level.enemies.push_back({x, y}); break;
             default: return false;
             }
-            level.tiles[std::size_t(y) * std::size_t(level.width) + std::size_t(x)] = tile;
+            level.map.set(Level::kTerrainLayer, {x, y}, static_cast<mge::TileId>(tile));
             return true;
         }
     }
@@ -75,7 +74,8 @@ namespace platformer {
         }
         level.height = int(lines.size());
         for (std::string_view line : lines) level.width = std::max(level.width, int(line.size()));
-        level.tiles.assign(std::size_t(level.width) * std::size_t(level.height), Tile::Empty);
+        level.map = mge::Tilemap({level.width, level.height}, {kTilePixels, kTilePixels});
+        level.map.addLayer("terrain");
 
         bool hasSpawn = false;
         for (int y = 0; y < level.height; y++)

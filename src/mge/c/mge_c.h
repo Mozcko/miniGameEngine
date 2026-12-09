@@ -163,10 +163,50 @@ MGE_C_API float mge_input_get_axis(mge_app* app, const char* axis);
 MGE_C_API void mge_input_mouse_delta(mge_app* app, float* dx, float* dy);
 MGE_C_API void mge_input_set_cursor_lock(mge_app* app, bool locked);
 
+/* --- Gamepad (#206) ---
+ * Slots 0..3 (player index). Button names: South, East, West, North, Back, Guide, Start, LeftStick,
+ * RightStick, LeftShoulder, RightShoulder, DpadUp, DpadDown, DpadLeft, DpadRight. Axis names: LeftX, LeftY,
+ * RightX, RightY (-1..1, y down), LeftTrigger, RightTrigger (0..1). Axis and stick values have the engine's
+ * deadzones applied (radial for sticks). Unknown names and slots read as released / 0. */
+#define MGE_MAX_GAMEPADS 4
+
+typedef enum mge_input_device {
+    MGE_INPUT_DEVICE_KEYBOARD_MOUSE = 0,
+    MGE_INPUT_DEVICE_GAMEPAD = 1
+} mge_input_device;
+
+MGE_C_API int mge_input_gamepad_count(mge_app* app);
+MGE_C_API bool mge_input_gamepad_connected(mge_app* app, int gamepad);
+/* Device name, or "" when the slot is empty. Valid until the next frame. */
+MGE_C_API const char* mge_input_gamepad_name(mge_app* app, int gamepad);
+MGE_C_API bool mge_input_gamepad_button_down(mge_app* app, int gamepad, const char* button);
+MGE_C_API bool mge_input_gamepad_button_pressed(mge_app* app, int gamepad, const char* button);
+MGE_C_API bool mge_input_gamepad_button_released(mge_app* app, int gamepad, const char* button);
+MGE_C_API float mge_input_gamepad_axis(mge_app* app, int gamepad, const char* axis);
+MGE_C_API void mge_input_gamepad_stick(mge_app* app, int gamepad, bool left, float* x, float* y);
+/* Rumble with intensities in [0, 1]; false without a window/platform or when the slot is empty. */
+MGE_C_API bool mge_input_gamepad_rumble(mge_app* app, int gamepad, float low_frequency, float high_frequency,
+                                        uint32_t duration_ms);
+/* Keyboard/mouse or gamepad, whichever had the last real input (for button prompts). */
+MGE_C_API mge_input_device mge_input_last_device(mge_app* app);
+MGE_C_API int mge_input_last_gamepad(mge_app* app);
+
+/* Adds a gamepad button to an action (alongside its key; either one triggers it). */
+MGE_C_API mge_result mge_input_bind_action_gamepad(mge_app* app, const char* action, int gamepad,
+                                                   const char* button);
+/* Adds a gamepad axis to an axis binding: value = axis * scale, summed with the keys and clamped to [-1, 1].
+ */
+MGE_C_API mge_result mge_input_bind_axis_gamepad(mge_app* app, const char* axis, int gamepad,
+                                                 const char* gamepad_axis, float scale);
+
 /**
  * Injects a key press or release for testing purposes (headless test injection).
  */
 MGE_C_API void mge_test_inject_key(mge_app* app, const char* key_name, bool down);
+/* Gamepad injection for tests: works headless too. Edges (pressed/released) last one frame. */
+MGE_C_API void mge_test_inject_gamepad(mge_app* app, int gamepad, bool connected, const char* name);
+MGE_C_API void mge_test_inject_gamepad_button(mge_app* app, int gamepad, const char* button, bool down);
+MGE_C_API void mge_test_inject_gamepad_axis(mge_app* app, int gamepad, const char* axis, float value);
 
 /* --- ECS --- */
 typedef struct mge_transform {

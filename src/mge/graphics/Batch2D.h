@@ -15,6 +15,21 @@ namespace mge {
     class Texture2D;
 
     // Rectangle in UI pixels: origin at top-left, y pointing down
+    // One sprite for Batch2D::sprite (#233). Logical pixels, y down.
+    struct SpriteDraw {
+        glm::vec2 position{0.0f};    // Where the pivot lands
+        glm::vec2 size{0.0f};        // Size before scaling
+        glm::vec2 pivot{0.5f, 0.5f}; // 0..1 inside the sprite (0.5 = centre, (0, 0) = top-left)
+        float rotation = 0.0f;       // Radians, clockwise on screen
+        glm::vec2 scale{1.0f};
+        bool flipX = false; // Mirror horizontally (e.g. the player facing left)
+        bool flipY = false;
+        glm::vec2 uvMin{0.0f}; // Texture2D convention, like image(): v up, (0, 0) = image bottom-left
+        glm::vec2 uvMax{1.0f};
+        glm::vec4 tint{1.0f};
+        bool nearest = false;
+    };
+
     struct Rect2D {
         glm::vec2 pos{0.0f};
         glm::vec2 size{0.0f};
@@ -56,6 +71,10 @@ namespace mge {
         void image(const Texture2D* texture, const glm::vec2& pos, const glm::vec2& size,
                    const glm::vec2& uvMin = glm::vec2(0.0f), const glm::vec2& uvMax = glm::vec2(1.0f),
                    const glm::vec4& tint = glm::vec4(1.0f), bool nearest = false);
+        // Sprite with pivot, rotation, scale and flips (#233). Batches with every other quad of the same
+        // texture and is clipped like image() (pushClip uses a GPU scissor, so rotated sprites are clipped
+        // exactly).
+        void sprite(const Texture2D* texture, const SpriteDraw& draw);
         // Text using font (its atlas already uploaded to atlasTexture). pos = top-left of the first line;
         // '\n' moves down a line. Returns the occupied size (like Font::measure)
         glm::vec2 text(const Font& font, const Texture2D* atlasTexture, const glm::vec2& pos,
@@ -64,6 +83,15 @@ namespace mge {
         // Clipping: anything outside is not drawn. Nested (intersection)
         void pushClip(const Rect2D& rect);
         void popClip();
+
+        // Sort layers (#216): primitives added after setLayer(n) belong to layer n (default 0). sortLayers()
+        // reorders the batch so lower layers draw first; within a layer the submission order is kept
+        // (stable), so a game can emit sprites in any order and still get background → actors → HUD.
+        // Renderer2D::flush calls it; it does nothing when every primitive is on one layer or the layers are
+        // already in order.
+        void setLayer(int layer) { m_layer = layer; }
+        int layer() const { return m_layer; }
+        void sortLayers();
 
         const std::vector<GpuVertex>& vertices() const { return m_vertices; }
         const std::vector<Draw2DCommand>& commands() const { return m_commands; }
@@ -76,10 +104,21 @@ namespace mge {
                   const glm::vec2& p1, const glm::vec2& uv0, const glm::vec2& uv1, const glm::vec4& color);
         void quadCorners(bool textured, const Texture2D* texture, bool nearest, const glm::vec2 corners[4],
                          const glm::vec2 uvs[4], const glm::vec4& color);
-        Draw2DCommand& commandFor(bool textured, const Texture2D* texture, bool nearest);
+        Draw2DCommand& commandFor(bool textured, const Texture2D* texture, bool nearest,
+                                  const std::optional<Rect2D>& clip);
+
+        // Per quad: its layer, command and whether it samples the texture (rebuilds the batch when sorting)
+        struct QuadInfo {
+            int layer = 0;
+            std::uint32_t command = 0;
+            bool textured = false;
+        };
 
         std::vector<GpuVertex> m_vertices;
         std::vector<Draw2DCommand> m_commands;
         std::vector<Rect2D> m_clipStack;
+        std::vector<QuadInfo> m_quads;
+        int m_layer = 0;
+        bool m_layersSorted = true; // Layers never decrease along m_quads
     };
 }

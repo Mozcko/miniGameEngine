@@ -35,6 +35,11 @@ namespace mge {
 
         // WAV → Sample at the mixer's sample rate (relative → mge::assetPath). kInvalidSample on failure
         SampleId loadWav(const std::filesystem::path& path);
+        // Ogg Vorbis → Sample, decoded whole (for sound effects; music streaming is #218). Same rules as
+        // loadWav
+        SampleId loadOgg(const std::filesystem::path& path);
+        // Picks loadWav or loadOgg from the extension (.wav / .ogg, any case)
+        SampleId loadSound(const std::filesystem::path& path);
         SampleId addSample(Sample sample) { return m_mixer.addSample(std::move(sample)); }
         // Renders an sfxr effect (#48) at the mixer's sample rate and registers it: mge::sfx::jump(), coin()…
         SampleId addSfx(const SfxParams& params, std::uint64_t seed = 0) {

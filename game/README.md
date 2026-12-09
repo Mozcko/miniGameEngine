@@ -96,6 +96,10 @@ CMake modules: `platform gpu graphics audio`.
 `handleActions()` (start of `onUpdate`) handles Quit, CaptureMouse, Pause and ToggleFly with `wasActionPressed`.
 Mouse look updates `CharacterController::look()` (only while the cursor is locked).
 
+Gamepad (#206): left stick moves, right stick looks (150°/s), RT/LT fly up/down, South (A/Cross) jumps, North toggles
+fly, left-stick click sprints, West throws, RB breaks / LB places (no cursor capture needed once the gamepad was the
+last device used), D-pad left/right cycles the hotbar, Start pauses, Back toggles the HUD.
+
 ### `handleWindowEvent(const SDL_Event&)` (platform event callback)
 | Event | Action |
 |-------|--------|

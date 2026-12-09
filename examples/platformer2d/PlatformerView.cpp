@@ -26,12 +26,12 @@ namespace platformer {
     }
 
     float viewScale(const Level& level, std::uint32_t framebufferHeight) {
-        const float levelHeight = float(level.height + 2) * kTilePixels;
+        const float levelHeight = float(level.height + 2) * float(kTilePixels);
         return std::max(1.0f, std::floor(float(framebufferHeight) / levelHeight));
     }
 
     namespace {
-        constexpr float kTile = kTilePixels;
+        constexpr float kTile = float(kTilePixels);
 
         void drawTile(mge::Renderer2D& ui, Tile tile, const glm::vec2& p, const Palette& palette) {
             switch (tile) {
@@ -66,26 +66,47 @@ namespace platformer {
         }
     }
 
+    mge::Camera2D sceneCamera(const Platformer& game, const glm::vec2& view) {
+        const Level& level = game.level();
+        const glm::vec2 levelSize = level.map.pixelSize();
+        const float playerX = game.playerPosition().x * float(kTilePixels);
+        mge::Camera2D camera;
+        camera.viewport = view;
+        camera.position.x =
+            std::clamp(playerX, view.x * 0.5f, std::max(view.x * 0.5f, levelSize.x - view.x * 0.5f));
+        camera.position.y = std::round(levelSize.y * 0.5f);
+        return camera;
+    }
+
     void drawScene(mge::Renderer2D& ui, const Platformer& game, int levelNumber) {
         const Level& level = game.level();
         const Palette palette = paletteFor(level.biome);
         const glm::vec2 view = ui.size();
+        const mge::Camera2D camera = sceneCamera(game, view);
+        // World pixels → screen, snapped to whole pixels (crisp edges)
+        const auto toScreen = [&](const glm::vec2& cell) {
+            return glm::round(camera.worldToScreen(cell * kTile));
+        };
+
+        // The player is emitted first; its layer still puts it in front of the terrain and items
+        ui.setLayer(kLayerPlayer);
+        const glm::vec2 size = Platformer::kPlayerSize * kTile;
+        ui.rect(toScreen(game.playerPosition()), size, {0.15f, 0.35f, 0.95f, 1.0f});
+        ui.rectOutline(toScreen(game.playerPosition()), size, {0.05f, 0.1f, 0.3f, 1.0f}, 2.0f);
+
+        ui.setLayer(kLayerSky);
         ui.rect({0.0f, 0.0f}, view, palette.sky);
 
-        // Camera: follows the player in x without leaving the level; level centered in y
-        const glm::vec2 player = game.playerPosition() * kTile;
-        const float maxX = std::max(0.0f, float(level.width) * kTile - view.x);
-        const glm::vec2 camera(std::clamp(player.x - view.x * 0.5f, 0.0f, maxX),
-                               -std::round((view.y - float(level.height) * kTile) * 0.5f));
-        const auto toScreen = [&](const glm::vec2& cell) { return glm::round(cell * kTile - camera); };
-
-        // Only visible columns
-        const int firstColumn = std::max(0, int(camera.x / kTile));
-        const int lastColumn = std::min(level.width - 1, int((camera.x + view.x) / kTile));
-        for (int y = 0; y < level.height; y++)
-            for (int x = firstColumn; x <= lastColumn; x++)
+        // Only the tiles the camera sees
+        ui.setLayer(kLayerTerrain);
+        glm::ivec2 first;
+        glm::ivec2 last;
+        level.map.visibleRange(camera.visibleBounds(), first, last);
+        for (int y = first.y; y <= last.y; y++)
+            for (int x = first.x; x <= last.x; x++)
                 drawTile(ui, level.at(x, y), toScreen(glm::vec2(float(x), float(y))), palette);
 
+        ui.setLayer(kLayerItems);
         for (std::size_t i = 0; i < level.items.size(); i++) {
             if (game.collected(i)) continue;
             const glm::vec2 p = toScreen(glm::vec2(level.items[i].cell));
@@ -101,11 +122,9 @@ namespace platformer {
             ui.rect(p + glm::vec2(9.0f, 15.0f), {4.0f, 4.0f}, {1, 1, 1, 1});
             ui.rect(p + glm::vec2(19.0f, 15.0f), {4.0f, 4.0f}, {1, 1, 1, 1});
         }
-        const glm::vec2 size = Platformer::kPlayerSize * kTile;
-        ui.rect(toScreen(game.playerPosition()), size, {0.15f, 0.35f, 0.95f, 1.0f});
-        ui.rectOutline(toScreen(game.playerPosition()), size, {0.05f, 0.1f, 0.3f, 1.0f}, 2.0f);
 
-        // HUD
+        // HUD (layer 0: also the layer the caller keeps drawing on)
+        ui.setLayer(kLayerHud);
         ui.rect({0.0f, 0.0f}, {view.x, 22.0f}, {0.0f, 0.0f, 0.0f, 0.45f});
         ui.text({8.0f, 7.0f},
                 "Level " + std::to_string(levelNumber) + " (" + level.biome + ")   coins " +

@@ -3,6 +3,7 @@
 #include <mge/gpu/CommandBuffer.h>
 #include <mge/gpu/GpuDevice.h>
 #include <mge/gpu/GpuMesh.h>
+#include <mge/graphics/JointPalette.h>
 #include <mge/graphics/Lighting.h>
 #include <mge/graphics/RenderQueue.h>
 #include <mge/graphics/Texture2D.h>
@@ -34,7 +35,8 @@ namespace mge {
         MeshRenderer(GpuDevice& device, SDL_GPUTextureFormat colorFormat);
 
         bool valid() const {
-            return m_opaque && m_cutout && m_transparent && m_lines && m_sampler && m_white;
+            return m_opaque && m_cutout && m_transparent && m_lines && m_sampler && m_white &&
+                   m_skinnedOpaque && m_skinnedCutout && m_skinnedTransparent;
         }
 
         // Begins the render pass on target (clears color and depth). The depth buffer is
@@ -57,6 +59,12 @@ namespace mge {
         // texture == nullptr → white (vertex color only)
         void draw(const GpuMesh& mesh, const glm::mat4& model, const Texture2D* texture = nullptr,
                   MeshPass pass = MeshPass::Opaque, const MeshMaterial& material = {});
+        // Skinned mesh (#201): its vertices are moved by palette joints [firstJoint, firstJoint + jointCount)
+        // (JointPalette::add, uploaded before begin()), then by model. Same lighting, passes and stats as
+        // draw()
+        void drawSkinned(const GpuSkinnedMesh& mesh, const JointPalette& palette, std::uint32_t firstJoint,
+                         std::uint32_t jointCount, const glm::mat4& model, const Texture2D* texture = nullptr,
+                         MeshPass pass = MeshPass::Opaque, const MeshMaterial& material = {});
         // Draws an already sorted queue (RenderQueue::sort)
         void submit(const RenderQueue& queue);
         // Line list (pairs of GpuVertex, position + color) with depth testing and no depth write.
@@ -83,6 +91,9 @@ namespace mge {
         GpuGraphicsPipeline m_cutout;
         GpuGraphicsPipeline m_transparent;
         GpuGraphicsPipeline m_lines;
+        GpuGraphicsPipeline m_skinnedOpaque;
+        GpuGraphicsPipeline m_skinnedCutout;
+        GpuGraphicsPipeline m_skinnedTransparent;
         GpuSampler m_sampler;
         Texture2D m_white;
         GpuTexture m_depth;
@@ -97,5 +108,10 @@ namespace mge {
         Lighting m_lighting = Lighting::unlit();
         bool m_lightingDirty = true;
         RenderStats m_stats;
+
+        SDL_GPUGraphicsPipeline* pipelineFor(MeshPass pass, bool skinned) const;
+        // Binds the pipeline, pushes the lighting if needed and binds the albedo texture
+        void prepareDraw(SDL_GPUGraphicsPipeline* pipeline, const Texture2D* texture);
+        void countDraw(MeshPass pass, std::uint32_t indexCount);
     };
 }

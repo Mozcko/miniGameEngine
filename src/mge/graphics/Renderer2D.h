@@ -48,8 +48,8 @@ namespace mge {
         }
         const GpuFont& builtinFont() const { return m_builtin; }
 
-        // Uploads the batch and draws it onto target (loads existing contents). Must call begin() again
-        // afterwards
+        // Sorts the layers (sortLayers), uploads the batch and draws it onto target (loads existing
+        // contents). Must call begin() again afterwards
         void flush(CommandBuffer& cmd, SDL_GPUTexture* target);
 
         // From the last flush

@@ -7,6 +7,67 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+First M11 (game-ready features, #199) work and the end of the English-everywhere cleanup (#236).
+
+### Added
+- **macOS in CI** (#183): a `macos` job (Metal through SDL3 GPU) building and testing the engine with Homebrew
+  dependencies (`scripts/ci-install-deps-macos.sh`); shaders also embed MSL (spirv-cross) in SDL GPU buffer order,
+  and stb headers are found outside `/usr/include`.
+- **glTF 2.0 / GLB models** (#200): headless `mge_gltf` loader on cgltf v1.14 (`loadGltfFile` → `GltfModel` with meshes,
+  materials, nodes and `sourceDir`), plus GPU upload and ECS instantiation in `mge_graphics` (external textures resolve
+  next to the model file). Guide: "3D Models" in `docs/ASSETS.md` (CC0 packs: KayKit, Kenney, Quaternius).
+- **Collision shapes** (#203): `MeshCollider` (static triangle-mesh BVH; raycast, sphere/capsule cast and overlap) and
+  `CollisionWorld` (layers/masks, triggers, voxels, ECS `Collider` component; mesh colliders follow their entity's
+  position).
+- **Capsule character controller** (#204) for mesh worlds: slopes, steps, ground snapping; fuzz test over a torture level
+  (#273: 10k random steps, zero penetration).
+- **Third-person camera rig** (#205): `ThirdPersonCamera` (orbit and zoom, smooth follow, spring-arm collision via a ray probe, lock-on).
+- **Gamepad input** (#206): gamepad buttons/axes in `InputState`/`ActionMap`, rebinding and text input; stick and
+  trigger deadzones with a response curve (`GamepadDeadzones`), `lastUsedDevice()` for prompts (#288); gamepads in the
+  C API and Python bindings, and gamepad bindings in the sandbox, platformer and Breakout (#290).
+- **Gameplay utilities** (#220, #289): `Tween<T>` / `Tweens` with time channels and `HitStop`, `Sequence`
+  (wait/call/waitUntil/during, looping) and a deferred `EventBus`; the application updates `tweens()` and dispatches
+  `events()` every frame.
+- **Navigation** (#209): flow fields and steering (`FlowField`, `steering::`, #291); hex grids and `findHexPath`,
+  the `NavAgent` component and system, `findGridPathAsync`, and `voxelWalkableCost` for voxel worlds (#292); built-in
+  navmeshes (`NavMesh::build` from collision triangles, A* + funnel string pulling + raycast shortcuts, off-mesh
+  links, `raycast`, `findNavPathAsync`, `advanceAlongPath`).
+- **Skeletal animation, headless part** (#201): `Skeleton`, `Pose`, `AnimationClip` (step/linear/cubic-spline channels,
+  shortest-path slerp), `samplePose`, `blendPoses`, `computeSkinMatrices`; glTF skins and animations are parsed
+  (`GltfModel::skins/animations`) and turned into skeletons and clips (`buildSkeleton`, `buildAnimationClip`).
+  100 characters × 30 joints sample + skin in ≈ 0.26 ms per frame (Release).
+- **Animator** (#202): animation state machine with float/bool/trigger parameters, layers, transitions with
+  conditions, exit times and crossfades, animation events delivered once per crossing (also across loops and large
+  steps), `addAnimatorSystem` (Fixed phase, deterministic) and `rootMotionDelta`. Independent of the pose type: states
+  name a skeletal clip or a sprite animation through `AnimatorState::clip`.
+- **GPU skinning** (#201): `GpuSkinVertex` (4 × u16 joints, 4 weights) in vertex slot 1, `uploadSkinnedMesh`,
+  `mesh_skinned.vert` reading joint matrices from a vertex storage buffer (`JointPalette`, one upload per frame for all
+  instances, no joint limit) and `MeshRenderer::drawSkinned` (same lighting and passes as `draw`).
+- **Gameplay math helpers** (core, headless): `mge::ease::` easing curves and `Ease` + `apply()` (#227); `Timer` and
+  `Cooldown` (#228); frame-rate independent `damp`/`dampRotation`/`smoothDamp` (#229); stick deadzones, response curves
+  and `TriggerButton` in `InputMath.h` (#230).
+- **Grid A\*** (#231): `findGridPath` (4/8-neighbour, corner cutting, expansion limit, deterministic).
+- **2D camera** (#232): `Camera2D` with follow deadzone, damping, bounds, trauma-style shake and pixel-perfect snapping.
+- **Sprites** (#233): `SpriteDraw` + `Batch2D::sprite()` (sub-rect, tint, flip, rotation around a pivot).
+- **2D toolkit** (#216): sprite sheets and frame animation (`SpriteSheet`, `SpriteAnimator`, Aseprite JSON import),
+  tilemaps (`Tilemap`: layers, dirty chunks for runtime edits, animated tiles, isometric and hexagonal projections,
+  object layers, autotile masks, Tiled `.tmj` import) drawn with `drawTilemap` through a `Camera2D`, and a small JSON
+  reader/writer (`mge::json`). `UvRect` moved from `mge_voxel` to core `math/Geometry.h`.
+  `Batch2D` sort layers (`setLayer`, `sortLayers`, run by `Renderer2D::flush`): lower layers draw first, submission order
+  kept within a layer. `examples/platformer2d` now runs on the toolkit (terrain in a `Tilemap`, `Camera2D`, layers);
+  its behaviour and golden image are unchanged.
+- **OGG Vorbis** (#235): `AudioModule::loadOgg` and `loadSound` (by extension) via vendored stb_vorbis; `decodeOgg`
+  resamples to the mixer rate.
+- **Breakout example** (#234): `examples/breakout`, a zero-asset game with headless, tested rules.
+
+### Changed
+- Every code comment, log message, test name and doc is now in English (#236, #237–#244).
+
+### Fixed
+- glTF models with external textures no longer lose them when uploaded without an explicit base directory (#200).
+- Mesh colliders on moved entities were tested at the origin; casts against voxels now report the true time of
+  impact (#203).
+
 ## [1.0.2] - 2026-11-24
 
 Polish release: the 1.0.x polish epic (#189) – ECS pointer stability, rigid-body contacts, LOD terrain and water, and

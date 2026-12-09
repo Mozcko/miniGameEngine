@@ -119,6 +119,13 @@ Overlay (#43): `DebugOverlay` (`addFrame(ms, frame->acquireMs)`, `setCounter(nam
 so it shows CPU vs swapchain wait, plus the profiler table (`setProfile`, see Profiling). Sandbox: F1 (on in Debug, off in Release;
 `SANDBOX_DEBUG=1` turns it on); F11 toggles the game HUD (crosshair, hotbar, mode, hour).
 
+## 2D toolkit (#216)
+`Camera2D` (world pixels, y down) + `Batch2D::sprite`. Core (headless): `2d/SpriteSheet.h` (`SpriteSheet::grid`, `uv()`,
+`SpriteAnimator`, `parseAsepriteJson`), `2d/Tilemap.h` (`Tilemap` layers of Tiled gids with flip bits, `set` → dirty chunks,
+`tileOrigin/worldToTile` for ortho/iso/hex, `animatedTile`, object layers, `parseTiledJson`), `Json.h` (`mge::json::parse/write`).
+Graphics: `drawTilemap(batch, map, textures, camera, {time})`, `drawSpriteFrame`. `Batch2D::setLayer(n)` = sort layer (lower
+first, stable; sorted in `Renderer2D::flush`). `examples/platformer2d` uses `Tilemap` (terrain), `Camera2D` and layers.
+
 ## Audio (M5)
 `mge_synth` (headless, always built): `Mixer` — game thread enqueues POD commands in a lock‑free `SpscQueue` (`playTone`,
 `playSample`, `stopAll`; volume/mute are atomics); the audio thread runs `render(out, frames)`: **no allocations, locks or logging**,
@@ -207,6 +214,24 @@ written by the game each frame; `enabled = false` while the chunk under the feet
 (sorted by entity id → deterministic; corrections go through `moveAabb` so bodies never enter voxels) + `addPhysicsSystem`.
 Sandbox controls: WASD, **Space** jump (fly: up/Shift down), **F** walk/fly, Ctrl sprint, **G** throw a box, **LMB** break / **RMB**
 place (hotbar **1–9**, 6‑block reach, outline always shown), **T** fast time, **F2** LOD, F3/F4 debug, P pause, Esc quit.
+Gamepad: sticks move/look, RT/LT fly, A jump, Y fly, X throw, RB/LB break/place, D-pad hotbar, Start pause (game/README.md).
+
+## Skeletal animation (#201, core, headless)
+`<mge/core/anim/…>`: `Skeleton(joints)` (any order; `order()` parents first; `rootTransform`), `Pose{local}`, `AnimationClip`
+(glTF-style channels: step/linear/cubic spline), `samplePose(clip, t, loop, pose)`, `blendPoses`, `computeSkinMatrices` (global ×
+inverse bind). glTF: `GltfModel::skins/animations`, `buildSkeleton(model, skin)`, `buildAnimationClip(s)` (`<mge/gltf/GltfAnimation.h>`).
+GPU: `device.uploadSkinnedMesh(mesh, joints, weights)` → `GpuSkinnedMesh` (`GpuSkinVertex` in slot 1), `JointPalette` (per frame
+`clear/add(skin)/upload()` **before** `renderer.begin`), `renderer.drawSkinned(mesh, palette, first, count, model, …)`
+(`mesh_skinned.vert`, joints in a vertex storage buffer, no joint limit).
+Animator (#202): `AnimatorController` (parameters + layers of states/transitions) shared by `Animator` components; `setFloat/
+setBool/setTrigger`, `update(dt)` (Fixed phase via `addAnimatorSystem`) → `events()` (markers, once per crossing), crossfade
+`layer().weight()`; `AnimatorState::clip` maps a state to the game's clip/sprite animation; `rootMotionDelta(clip, joint, t0, t1, loop)`.
+
+## Navigation (#209, core, headless)
+`<mge/core/nav/…>`: `findGridPath` (+`findGridPathAsync`), `FlowField` + `steering::`, hex grids (`findHexPath`), `NavAgent` +
+`addNavAgentSystem` (flow-field crowds), `NavMesh` (`build` from collision triangles, `findPath` → `NavPath{points, links}`,
+off-mesh links, `raycast`, `findNavPathAsync`, `advanceAlongPath`). Voxel worlds: `voxelWalkableCost` (mge_physics `VoxelNav.h`).
+Demo: `examples/nav_dungeon` (enemies chase the player; procedural or glTF level).
 
 ## Profiling & performance (M7)
 `app.profiler()` (`<mge/core/Profiler.h>`, main thread only): `MGE_PROFILE_SCOPE(profiler(), "name")`; phases (`frame`, `fixed`,
