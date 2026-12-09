@@ -15,6 +15,21 @@ namespace mge {
     class Texture2D;
 
     // Rectangle in UI pixels: origin at top-left, y pointing down
+    // One sprite for Batch2D::sprite (#233). Logical pixels, y down.
+    struct SpriteDraw {
+        glm::vec2 position{0.0f};    // Where the pivot lands
+        glm::vec2 size{0.0f};        // Size before scaling
+        glm::vec2 pivot{0.5f, 0.5f}; // 0..1 inside the sprite (0.5 = centre, (0, 0) = top-left)
+        float rotation = 0.0f;       // Radians, clockwise on screen
+        glm::vec2 scale{1.0f};
+        bool flipX = false; // Mirror horizontally (e.g. the player facing left)
+        bool flipY = false;
+        glm::vec2 uvMin{0.0f}; // Texture2D convention, like image(): v up, (0, 0) = image bottom-left
+        glm::vec2 uvMax{1.0f};
+        glm::vec4 tint{1.0f};
+        bool nearest = false;
+    };
+
     struct Rect2D {
         glm::vec2 pos{0.0f};
         glm::vec2 size{0.0f};
@@ -56,6 +71,10 @@ namespace mge {
         void image(const Texture2D* texture, const glm::vec2& pos, const glm::vec2& size,
                    const glm::vec2& uvMin = glm::vec2(0.0f), const glm::vec2& uvMax = glm::vec2(1.0f),
                    const glm::vec4& tint = glm::vec4(1.0f), bool nearest = false);
+        // Sprite with pivot, rotation, scale and flips (#233). Batches with every other quad of the same
+        // texture and is clipped like image() (pushClip uses a GPU scissor, so rotated sprites are clipped
+        // exactly).
+        void sprite(const Texture2D* texture, const SpriteDraw& draw);
         // Text using font (its atlas already uploaded to atlasTexture). pos = top-left of the first line;
         // '\n' moves down a line. Returns the occupied size (like Font::measure)
         glm::vec2 text(const Font& font, const Texture2D* atlasTexture, const glm::vec2& pos,

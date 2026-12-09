@@ -97,6 +97,30 @@ namespace mge {
         quad(true, texture, nearest, pos, pos + size, {uvMin.x, uvMax.y}, {uvMax.x, uvMin.y}, tint);
     }
 
+    void Batch2D::sprite(const Texture2D* texture, const SpriteDraw& draw) {
+        const glm::vec2 scaled = draw.size * draw.scale;
+        if (scaled.x == 0.0f || scaled.y == 0.0f) return;
+        // Corners relative to the pivot: top-left, top-right, bottom-right, bottom-left (as quad())
+        const glm::vec2 origin = -draw.pivot * scaled;
+        const glm::vec2 local[4] = {origin, origin + glm::vec2(scaled.x, 0.0f), origin + scaled,
+                                    origin + glm::vec2(0.0f, scaled.y)};
+        const float c = std::cos(draw.rotation);
+        const float s = std::sin(draw.rotation);
+        glm::vec2 corners[4];
+        for (int i = 0; i < 4; ++i) {
+            // With y down this rotation turns clockwise on screen
+            corners[i] =
+                draw.position + glm::vec2(local[i].x * c - local[i].y * s, local[i].x * s + local[i].y * c);
+        }
+        // Texture2D convention: screen top = v max. Flips swap the u or v ends.
+        const float uLeft = draw.flipX ? draw.uvMax.x : draw.uvMin.x;
+        const float uRight = draw.flipX ? draw.uvMin.x : draw.uvMax.x;
+        const float vTop = draw.flipY ? draw.uvMin.y : draw.uvMax.y;
+        const float vBottom = draw.flipY ? draw.uvMax.y : draw.uvMin.y;
+        const glm::vec2 uvs[4] = {{uLeft, vTop}, {uRight, vTop}, {uRight, vBottom}, {uLeft, vBottom}};
+        quadCorners(true, texture, draw.nearest, corners, uvs, draw.tint);
+    }
+
     glm::vec2 Batch2D::text(const Font& font, const Texture2D* atlasTexture, const glm::vec2& pos,
                             std::string_view str, const glm::vec4& color, float scale) {
         if (!font.valid() || str.empty()) return glm::vec2(0.0f);

@@ -11,6 +11,7 @@
 #include <mge/graphics/Renderer2D.h>
 #include <mge/graphics/TtfFont.h>
 
+#include <array>
 #include <cstdlib>
 #include <filesystem>
 #include <functional>
@@ -198,6 +199,121 @@ TEST_CASE("Batch2D: nested clips (intersection) split batches and fully clipped 
     batch.rect({0, 0}, {5, 5}, {1, 1, 1, 1});
     CHECK_FALSE(batch.commands().back().clip.has_value());
     batch.popClip(); // Extra pop: does not crash
+}
+
+namespace {
+    // The 4 distinct corners of a sprite quad in quadCorners order (top-left, top-right, bottom-right,
+    // bottom-left): vertices 0, 1, 2 and 5 of the 6 emitted
+    std::array<GpuVertex, 4> spriteCorners(const Batch2D& batch, std::size_t quad = 0) {
+        const auto& v = batch.vertices();
+        const std::size_t b = quad * 6;
+        return {v[b + 0], v[b + 1], v[b + 2], v[b + 5]};
+    }
+    void checkPos(const GpuVertex& v, float x, float y) {
+        CHECK(v.position.x == doctest::Approx(x).epsilon(1e-4));
+        CHECK(v.position.y == doctest::Approx(y).epsilon(1e-4));
+    }
+}
+
+TEST_CASE("Batch2D: sprite without rotation matches image()") {
+    const Texture2D tex;
+    Batch2D a;
+    a.image(&tex, {10, 20}, {30, 40}, {0.25f, 0.5f}, {0.75f, 1.0f});
+    Batch2D b;
+    SpriteDraw d;
+    d.position = {10, 20};
+    d.size = {30, 40};
+    d.pivot = {0, 0};
+    d.uvMin = {0.25f, 0.5f};
+    d.uvMax = {0.75f, 1.0f};
+    b.sprite(&tex, d);
+    REQUIRE(a.vertices().size() == b.vertices().size());
+    for (std::size_t i = 0; i < a.vertices().size(); ++i) {
+        CHECK(a.vertices()[i].position == b.vertices()[i].position);
+        CHECK(a.vertices()[i].uv == b.vertices()[i].uv);
+    }
+}
+
+TEST_CASE("Batch2D: sprite rotates 90 degrees clockwise around its centre") {
+    const Texture2D tex;
+    Batch2D batch;
+    SpriteDraw d;
+    d.position = {100, 100}; // Centre (pivot 0.5)
+    d.size = {20, 10};
+    d.rotation = glm::radians(90.0f);
+    batch.sprite(&tex, d);
+    const auto c = spriteCorners(batch);
+    // Unrotated top-left (-10, -5) turns clockwise (y down) to (+5, -10)
+    checkPos(c[0], 105, 90);
+    checkPos(c[1], 105, 110); // Top-right (+10, -5) -> (+5, +10)
+    checkPos(c[2], 95, 110);  // Bottom-right (+10, +5) -> (-5, +10)
+    checkPos(c[3], 95, 90);   // Bottom-left (-10, +5) -> (-5, -10)
+}
+
+TEST_CASE("Batch2D: sprite pivot (0, 0) rotates around the top-left; scale grows from the pivot") {
+    const Texture2D tex;
+    Batch2D batch;
+    SpriteDraw d;
+    d.position = {50, 50};
+    d.size = {10, 10};
+    d.pivot = {0, 0};
+    d.rotation = glm::radians(90.0f);
+    batch.sprite(&tex, d);
+    auto c = spriteCorners(batch);
+    checkPos(c[0], 50, 50); // The pivot itself does not move
+    checkPos(c[1], 50, 60); // Right edge now points down
+    checkPos(c[3], 40, 50);
+
+    batch.clear();
+    d.rotation = 0.0f;
+    d.scale = {2.0f, 3.0f};
+    batch.sprite(&tex, d);
+    c = spriteCorners(batch);
+    checkPos(c[0], 50, 50);
+    checkPos(c[2], 70, 80);
+}
+
+TEST_CASE("Batch2D: flipX swaps u, flipY swaps v") {
+    const Texture2D tex;
+    Batch2D batch;
+    SpriteDraw d;
+    d.size = {8, 8};
+    batch.sprite(&tex, d);
+    d.flipX = true;
+    batch.sprite(&tex, d);
+    d.flipX = false;
+    d.flipY = true;
+    batch.sprite(&tex, d);
+    const auto normal = spriteCorners(batch, 0);
+    const auto flippedX = spriteCorners(batch, 1);
+    const auto flippedY = spriteCorners(batch, 2);
+    for (int i = 0; i < 4; ++i) {
+        CHECK(flippedX[static_cast<std::size_t>(i)].uv.x ==
+              doctest::Approx(1.0f - normal[static_cast<std::size_t>(i)].uv.x));
+        CHECK(flippedX[static_cast<std::size_t>(i)].uv.y ==
+              doctest::Approx(normal[static_cast<std::size_t>(i)].uv.y));
+        CHECK(flippedY[static_cast<std::size_t>(i)].uv.y ==
+              doctest::Approx(1.0f - normal[static_cast<std::size_t>(i)].uv.y));
+    }
+    CHECK(normal[0].uv == glm::vec2(0.0f, 1.0f)); // Screen top-left = (uMin, vMax), as image()
+}
+
+TEST_CASE("Batch2D: sprites with the same texture share one draw command; zero size draws nothing") {
+    const Texture2D tex;
+    Batch2D batch;
+    SpriteDraw d;
+    d.size = {16, 16};
+    for (int i = 0; i < 50; ++i) {
+        d.position = {float(i) * 20.0f, 0.0f};
+        d.rotation = float(i) * 0.3f;
+        batch.sprite(&tex, d);
+    }
+    batch.image(&tex, {0, 100}, {16, 16});
+    CHECK(batch.commands().size() == 1);
+    CHECK(batch.quadCount() == 51);
+    d.size = {0, 16};
+    batch.sprite(&tex, d);
+    CHECK(batch.quadCount() == 51);
 }
 
 // --- Renderer2D (#42): on the GPU ---
