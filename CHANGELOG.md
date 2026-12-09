@@ -7,6 +7,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+First M11 (game-ready features, #199) work and the end of the English-everywhere cleanup (#236).
+
+### Added
+- **glTF 2.0 / GLB models** (#200): headless `mge_gltf` loader on cgltf v1.14 (`loadGltf` → `GltfModel` with meshes,
+  materials, nodes and `sourceDir`), plus GPU upload and ECS instantiation in `mge_graphics` (external textures resolve
+  next to the model file).
+- **Collision shapes** (#203): `MeshCollider` (static triangle-mesh BVH; raycast, sphere/capsule cast and overlap) and
+  `CollisionWorld` (layers/masks, triggers, voxels, ECS `Collider` component; mesh colliders follow their entity's
+  position).
+- **Capsule character controller** (#204) for mesh worlds: slopes, steps, ground snapping; fuzz test over a torture level
+  (#273: 10k random steps, zero penetration).
+- **Third-person camera rig** (#205): `ThirdPersonCamera` (orbit and zoom, smooth follow, spring-arm collision via a ray probe, lock-on).
+- **Gamepad input** (#206): gamepad buttons/axes in `InputState`/`ActionMap`, rebinding and text input.
+- **Gameplay math helpers** (core, headless): `mge::ease::` easing curves and `Ease` + `apply()` (#227); `Timer` and
+  `Cooldown` (#228); frame-rate independent `damp`/`dampRotation`/`smoothDamp` (#229); stick deadzones, response curves
+  and `TriggerButton` in `InputMath.h` (#230).
+- **Grid A\*** (#231): `findGridPath` (4/8-neighbour, corner cutting, expansion limit, deterministic).
+- **2D camera** (#232): `Camera2D` with follow deadzone, damping, bounds, trauma-style shake and pixel-perfect snapping.
+- **Sprites** (#233): `SpriteDraw` + `Batch2D::sprite()` (sub-rect, tint, flip, rotation around a pivot).
+- **OGG Vorbis** (#235): `AudioModule::loadOgg` and `loadSound` (by extension) via vendored stb_vorbis; `decodeOgg`
+  resamples to the mixer rate.
+- **Breakout example** (#234): `examples/breakout`, a zero-asset game with headless, tested rules.
+
+### Changed
+- Every code comment, log message, test name and doc is now in English (#236, #237–#244).
+
+### Fixed
+- glTF models with external textures no longer lose them when uploaded without an explicit base directory (#200).
+- Mesh colliders on moved entities were tested at the origin; casts against voxels now report the true time of
+  impact (#203).
+
 ## [1.0.2] - 2026-11-24
 
 Polish release: the 1.0.x polish epic (#189) – ECS pointer stability, rigid-body contacts, LOD terrain and water, and
