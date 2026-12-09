@@ -13,6 +13,17 @@ First M11 (game-ready features, #199) work and the end of the English-everywhere
 - **Point and spot lights** (#212): `PointLight`/`SpotLight` components, `gatherLocalLights`, and per-draw selection
   of the 8 lights that reach each mesh's bounding sphere (`MeshRenderer::setLocalLights`), lit in the mesh, cutout
   and skinned shaders with a smooth range falloff and soft spot cones. `GpuMesh` now carries a bounding sphere.
+- **Gameplay AI toolkit** (#210, core, headless): hierarchical `StateMachine`, behaviour trees (sequence, selector,
+  reactive selector, parallel, decorators, blackboard, tracing), perception (sight cones with a line-of-sight hook,
+  noise events, memory of last known positions) and utility scoring. `examples/nav_dungeon` gains a guard that
+  patrols, spots the player, chases over the navmesh, searches and returns to its patrol.
+- **Positional audio** (#218, part 1): `AudioListener`/`AudioSource` components and `SpatialAudio` (distance
+  attenuation inverse/linear, stereo pan, duller and quieter sounds behind, occlusion hook, voice priority and
+  virtualization that resumes in place); mixer sample voices with handles (loop, start offset, priority, 12 dB/oct
+  low-pass, ramped gain/pan changes); `Voice` and `Ui` buses.
+  Streamed music: `AudioStream` (lock-free ring buffer filled on a worker, read by the audio thread),
+  `Mixer::playStream` crossfading with songs, and `AudioModule::loadMusicStream` for OGG (decoded block by block
+  with stb_vorbis and resampled on the module's streaming thread).
 - **macOS in CI** (#183): a `macos` job (Metal through SDL3 GPU) building and testing the engine with Homebrew
   dependencies (`scripts/ci-install-deps-macos.sh`); shaders also embed MSL (spirv-cross) in SDL GPU buffer order,
   and stb headers are found outside `/usr/include`.

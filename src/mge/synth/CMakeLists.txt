@@ -11,6 +11,8 @@ add_library(mge_synth STATIC
     Offline.h Offline.cpp
     Sfx.h Sfx.cpp
     Music.h Music.cpp
+    SpatialAudio.h SpatialAudio.cpp
+    AudioStream.h AudioStream.cpp
 )
 add_library(mge::synth ALIAS mge_synth)
 set_target_properties(mge_synth PROPERTIES EXPORT_NAME synth)
@@ -25,6 +27,7 @@ mge_set_warnings(mge_synth)
 target_compile_definitions(mge_synth INTERFACE MGE_HAS_SYNTH=1)
 
 mge_install_headers(synth
+    AudioStream.h
     Delay.h
     Envelope.h
     Filter.h
@@ -35,4 +38,5 @@ mge_install_headers(synth
     Oscillator.h
     Sample.h
     Sfx.h
+    SpatialAudio.h
 )

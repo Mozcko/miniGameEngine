@@ -1,6 +1,7 @@
 #pragma once
 
 #include <mge/core/SpscQueue.h>
+#include <mge/synth/AudioStream.h>
 #include <mge/synth/Delay.h>
 #include <mge/synth/Instrument.h>
 #include <mge/synth/Music.h>
@@ -23,12 +24,15 @@ namespace mge {
         float pan = 0.0f;         // -1 left .. 1 right
     };
 
-    // Volume groups: effects (tones, notes, samples by default) and music
+    // Volume groups for the settings menu: effects (tones, notes, samples by default), music, voice
+    // (dialogue) and UI sounds. The master volume applies on top.
     enum class AudioBus : std::uint8_t {
         Effects,
-        Music
+        Music,
+        Voice,
+        Ui
     };
-    constexpr std::size_t kAudioBusCount = 2;
+    constexpr std::size_t kAudioBusCount = 4;
 
     // Identifies a playing note so it can be released or stopped (0 = none)
     struct VoiceHandle {
@@ -36,13 +40,28 @@ namespace mge {
         explicit operator bool() const { return id != 0; }
     };
 
+    // A sample voice with a handle (#218): loops, starts part-way, has a priority and an optional low-pass,
+    // and its gain/pan/low-pass can change while it plays (spatial audio)
+    struct SampleVoiceDesc {
+        float gain = 1.0f;
+        float pan = 0.0f; // -1 left .. 1 right
+        AudioBus bus = AudioBus::Effects;
+        bool loop = false;
+        std::size_t startFrame = 0; // Wrapped into the sample when looping
+        int priority = 0;           // Voice stealing never takes a voice with a higher priority
+        float lowpassHz = 0.0f;     // 0 = off
+    };
+
     using SongId = std::uint32_t;
     constexpr SongId kInvalidSong = 0xFFFFFFFFu;
+    using StreamId = std::uint32_t;
+    constexpr StreamId kInvalidStream = 0xFFFFFFFFu;
 
     struct MixerStats {
         std::uint32_t activeVoices = 0;
         std::uint64_t droppedCommands = 0; // Command queue was full
         std::uint64_t stolenVoices = 0;    // No free voices: replaced an active one
+        std::uint64_t droppedVoices = 0;   // No free voices and all outranked the new sample voice
     };
 
     // Engine mixer (#46, #47), headless: AudioModule connects it to the playback device; tests and the
@@ -60,6 +79,7 @@ namespace mge {
         static constexpr std::size_t kBlockFrames = 256; // render() processes chunks of this size
         static constexpr float kMaxDelaySeconds = 2.0f;
         static constexpr std::size_t kMaxSongs = 16;
+        static constexpr std::size_t kMaxStreams = 16;
 
         explicit Mixer(int sampleRate = kDefaultSampleRate);
         ~Mixer();
@@ -81,8 +101,14 @@ namespace mge {
         // release (then the release stage plays); <= 0 = held until releaseNote
         VoiceHandle playNote(const Instrument& instrument, float frequency, float velocity = 1.0f,
                              float duration = 0.25f, AudioBus bus = AudioBus::Effects);
+        // Sample voice with a handle (stop it with stopNote). Empty handle: unknown sample or full queue.
+        // When every voice is busy, it steals the lowest-priority (then oldest) voice whose priority is not
+        // higher than its own, or is dropped.
+        VoiceHandle playSampleVoice(SampleId id, const SampleVoiceDesc& desc);
+        // Changes a playing sample voice; the gain change is ramped over one block (no clicks)
+        bool setVoiceParams(VoiceHandle voice, float gain, float pan, float lowpassHz = 0.0f);
         bool releaseNote(VoiceHandle note); // Enters release (fades out via its envelope)
-        bool stopNote(VoiceHandle note);    // Cuts off immediately
+        bool stopNote(VoiceHandle note);    // Cuts off immediately (notes and sample voices)
         bool stopAll();                     // Voices and music
         bool setDelay(const DelaySettings& settings);
 
@@ -91,7 +117,12 @@ namespace mge {
         SongId addSong(const Song& song);
         bool playSong(SongId song, float fadeSeconds = 0.0f);
         bool stopMusic(float fadeSeconds = 0.0f);
-        // Current step of the playing song (-1 = none). For tests and tools
+        // Streamed music (#218): register an AudioStream (not owned: it must outlive its playback; something
+        // must call its pump() on a worker) and play it on the Music bus. Shares the two music players with
+        // songs, so playStream/playSong crossfade with each other. A non-looping stream stops at its end.
+        StreamId addStream(AudioStream* stream);
+        bool playStream(StreamId stream, float fadeSeconds = 0.0f);
+        // Current step of the playing song (-1 = none, or a stream). For tests and tools
         int musicStep() const { return m_musicStep.load(std::memory_order_relaxed); }
 
         // Master and per-bus volume 0..1 (master is smoothed to avoid clicks) and mute
@@ -120,7 +151,9 @@ namespace mge {
             StopAll,
             SetDelay,
             PlaySong,
-            StopMusic
+            StopMusic,
+            SetVoice,
+            PlayStream
         };
         struct Command {
             CommandType type = CommandType::StopAll;
@@ -134,6 +167,11 @@ namespace mge {
             float gain = 1.0f; // Sample gain or note velocity
             float pan = 0.0f;
             float duration = 0.0f; // Or fade duration (PlaySong/StopMusic)
+            // Sample voices
+            bool loop = false;
+            std::size_t startFrame = 0;
+            int priority = 0;
+            float lowpassHz = 0.0f;
         };
 
         // Song ready for the audio thread: notes sorted in time order
@@ -147,8 +185,9 @@ namespace mge {
         // Plays one song; two instances allow crossfading
         struct MusicPlayer {
             const CompiledSong* song = nullptr;
-            double position = 0.0; // Frames since step 0
-            std::size_t next = 0;  // Next note index
+            AudioStream* stream = nullptr; // Instead of a song
+            double position = 0.0;         // Frames since step 0
+            std::size_t next = 0;          // Next note index
             float gain = 0.0f;
             float target = 0.0f;
             float fadePerFrame = 0.0f;
@@ -169,6 +208,15 @@ namespace mge {
             int player = -1; // Music note: which player triggered it (for its fade gain)
             float gainLeft = 0.0f;
             float gainRight = 0.0f;
+            float targetLeft = 0.0f; // Sample voices: gains ramp toward these over a block
+            float targetRight = 0.0f;
+            int priority = 0;
+            bool loop = false;
+            float lowpass = 0.0f; // Coefficient of two cascaded one-pole stages, 12 dB/octave (0 = off)
+            float lowLeft = 0.0f;
+            float lowRight = 0.0f;
+            float lowLeft2 = 0.0f;
+            float lowRight2 = 0.0f;
             std::size_t frame = 0;
             std::size_t totalFrames = 0; // Tone/sample: length; note: frames until release (0 = held)
             // Tone
@@ -190,7 +238,8 @@ namespace mge {
 
         bool enqueue(const Command& command);
         void applyCommands();
-        Voice& allocateVoice();
+        Voice* allocateVoice(int priority = 0); // nullptr: every voice has a higher priority
+        float lowpassCoefficient(float hz) const;
         void startVoice(const Instrument& instrument, float frequency, float velocity, float duration,
                         AudioBus bus, std::uint32_t noteId, int player);
         // Music: frames until the next note (or loop), trigger due notes, advance and fade
@@ -198,6 +247,7 @@ namespace mge {
         void triggerMusic();
         void advanceMusic(std::size_t frames);
         void stopPlayer(MusicPlayer& player, float fadeSeconds);
+        MusicPlayer& startPlayer(float fadeSeconds); // Fades out the current one, returns the other
         // Accumulates the voice into out (frames ≤ kBlockFrames) and its echo send into m_send
         void mixVoice(Voice& voice, float* out, std::size_t frames, float busGain);
         void renderBlock(float* out, std::size_t frames);
@@ -212,6 +262,9 @@ namespace mge {
         std::atomic<std::size_t> m_sampleCount{0};
         std::unique_ptr<CompiledSong[]> m_songs; // Same as samples: fixed size, id published last
         std::atomic<std::size_t> m_songCount{0};
+        std::array<AudioStream*, kMaxStreams> m_streams{};
+        std::atomic<std::size_t> m_streamCount{0};
+        std::array<float, kBlockFrames * 2> m_streamBuffer{};
 
         // Audio thread state
         std::unique_ptr<std::array<Voice, kMaxVoices>> m_voices;
@@ -223,6 +276,7 @@ namespace mge {
         std::atomic<int> m_musicStep{-1};
         std::atomic<std::uint32_t> m_activeVoices{0};
         std::atomic<std::uint64_t> m_stolen{0};
+        std::atomic<std::uint64_t> m_droppedVoices{0};
 
         std::atomic<float> m_masterVolume{1.0f};
         std::array<std::atomic<float>, kAudioBusCount> m_busVolume{};

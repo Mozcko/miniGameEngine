@@ -331,3 +331,54 @@ TEST_CASE("AudioModule: loadOgg and loadSound register an OGG file in the mixer"
     std::filesystem::remove(path);
     audio.onShutdown(app);
 }
+
+TEST_CASE("VorbisStreamDecoder: decodes block by block, resampled, and rewinds (#218)") {
+    auto decoder = VorbisStreamDecoder::open(
+        std::vector<std::uint8_t>(kTone440Ogg, kTone440Ogg + sizeof(kTone440Ogg)), 48000);
+    REQUIRE(decoder);
+    CHECK(decoder->channels() == 1);
+    CHECK(decoder->sourceSampleRate() == 44100);
+    auto decodeAll = [&]() {
+        std::vector<float> all;
+        std::vector<float> block(733);
+        for (std::size_t got; (got = decoder->read(block.data(), block.size())) > 0;)
+            all.insert(all.end(), block.begin(), block.begin() + std::ptrdiff_t(got));
+        return all;
+    };
+    const std::vector<float> first = decodeAll();
+    const auto whole = decodeOgg(kTone440Ogg, sizeof(kTone440Ogg), 48000);
+    REQUIRE(whole);
+    CHECK(double(first.size()) == doctest::Approx(double(whole->frameCount())).epsilon(0.01));
+    CHECK(analysis::zeroCrossingHz(first, 48000, 500, first.size() - 500) ==
+          doctest::Approx(440.0f).epsilon(0.02));
+    REQUIRE(decoder->rewind());
+    const std::vector<float> second = decodeAll();
+    CHECK(second == first);
+    Log::setSink([](const LogRecord&) {});
+    CHECK_FALSE(VorbisStreamDecoder::open(std::vector<std::uint8_t>(512, 0xAB), 48000));
+    CHECK_FALSE(VorbisStreamDecoder::open({}, 48000));
+    Log::setSink(nullptr);
+}
+
+TEST_CASE("AudioModule: loadMusicStream decodes on its worker thread (#218)") {
+    SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
+    Application app(ApplicationConfig{});
+    AudioModule audio;
+    REQUIRE(audio.onInit(app));
+    const std::filesystem::path path = std::filesystem::temp_directory_path() / "mge_test_stream440.ogg";
+    {
+        std::ofstream out(path, std::ios::binary);
+        out.write(reinterpret_cast<const char*>(kTone440Ogg), sizeof(kTone440Ogg));
+    }
+    const StreamId id = audio.loadMusicStream(path);
+    REQUIRE(id != kInvalidStream);
+    REQUIRE(audio.stream(id) != nullptr);
+    CHECK(audio.stream(id)->buffered() > 0); // Filled before returning
+    CHECK(audio.playStream(id, 0.2f));
+    audio.restartStream(id);
+    Log::setSink([](const LogRecord&) {});
+    CHECK(audio.loadMusicStream("does/not/exist.ogg") == kInvalidStream);
+    Log::setSink(nullptr);
+    std::filesystem::remove(path);
+    audio.onShutdown(app); // Joins the worker
+}

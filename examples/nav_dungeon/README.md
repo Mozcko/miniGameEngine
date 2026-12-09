@@ -12,6 +12,10 @@ to the player a few times per second (staggered) and walks it.
 Level: procedural by default (no files). `NAV_DUNGEON_MODEL=path/to/level.glb` uses a glTF level instead; the player
 starts at the centre of its bounds and snaps to the nearest walkable triangle.
 
+**Guard (#210)**: a yellow guard patrols the last three rooms (`Guard.h`: `StateMachine` Patrol | Alert{Chase, Search} +
+`Perception` with walls blocking its view). Its sight cone turns red when it spots you; it chases along navmesh paths,
+searches where it last saw you and returns to patrol. The HUD shows its state.
+
 Controls: **WASD** / left stick move (idle → the player wanders on autopilot), **F3** shows the paths, **Esc** quits.
 
 Run: `cmake --build --preset dev --target run-nav_dungeon`. Smoke test: 120 frames offscreen.

@@ -7,6 +7,7 @@
 #include <SDL3/SDL.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cstdlib>
 #include <cctype>
 #include <cstring>
@@ -31,6 +32,7 @@ namespace mge {
     AudioModule::~AudioModule() {
         // In case the module is destroyed without onShutdown (failed init of another module)
         if (m_stream) SDL_DestroyAudioStream(m_stream);
+        stopStreamWorker();
     }
 
     bool AudioModule::onInit(Application& /*app*/) {
@@ -63,6 +65,7 @@ namespace mge {
             SDL_DestroyAudioStream(m_stream); // Closes the device; the callback stops running
             m_stream = nullptr;
         }
+        stopStreamWorker();
         if (m_subsystem) {
             quitAudioSubsystem();
             m_subsystem = false;
@@ -100,6 +103,66 @@ namespace mge {
         const SampleId id = m_mixer.addSample(std::move(*sample));
         if (id == kInvalidSample) MGE_LOG_ERROR("Audio", "Sample bank is full: ", full.string());
         return id;
+    }
+
+    StreamId AudioModule::loadMusicStream(const std::filesystem::path& path, bool loop) {
+        const std::filesystem::path full = path.is_absolute() ? path : assetPath(path.generic_string());
+        std::ifstream file(full, std::ios::binary);
+        if (!file) {
+            MGE_LOG_ERROR("Audio", "Could not open ", full.string());
+            return kInvalidStream;
+        }
+        std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(file)),
+                                        std::istreambuf_iterator<char>());
+        std::unique_ptr<VorbisStreamDecoder> decoder =
+            VorbisStreamDecoder::open(std::move(bytes), m_mixer.sampleRate());
+        if (!decoder) {
+            MGE_LOG_ERROR("Audio", "Could not decode ", full.string());
+            return kInvalidStream;
+        }
+        auto stream =
+            std::make_unique<AudioStream>(std::move(decoder), std::size_t(m_mixer.sampleRate()), loop);
+        stream->pump(); // Ready to play at once
+        std::lock_guard<std::mutex> lock(m_streamsMutex);
+        const StreamId id = m_mixer.addStream(stream.get());
+        if (id == kInvalidStream) {
+            MGE_LOG_ERROR("Audio", "Too many music streams: ", full.string());
+            return kInvalidStream;
+        }
+        m_streams.push_back(std::move(stream));
+        if (!m_streamThread.joinable()) {
+            m_stopStreams = false;
+            m_streamThread = std::thread([this] { streamWorker(); });
+        }
+        return id;
+    }
+
+    void AudioModule::restartStream(StreamId id) {
+        std::lock_guard<std::mutex> lock(m_streamsMutex);
+        if (id < m_streams.size()) m_streams[id]->restart();
+        m_streamsWake.notify_one();
+    }
+
+    const AudioStream* AudioModule::stream(StreamId id) const {
+        return id < m_streams.size() ? m_streams[id].get() : nullptr;
+    }
+
+    // Worker: keeps every stream's ring buffer full (decoding happens here, never on the audio thread)
+    void AudioModule::streamWorker() {
+        std::unique_lock<std::mutex> lock(m_streamsMutex);
+        while (!m_stopStreams) {
+            for (auto& stream : m_streams) stream->pump();
+            m_streamsWake.wait_for(lock, std::chrono::milliseconds(5), [this] { return m_stopStreams; });
+        }
+    }
+
+    void AudioModule::stopStreamWorker() {
+        {
+            std::lock_guard<std::mutex> lock(m_streamsMutex);
+            m_stopStreams = true;
+        }
+        m_streamsWake.notify_all();
+        if (m_streamThread.joinable()) m_streamThread.join();
     }
 
     SampleId AudioModule::loadSound(const std::filesystem::path& path) {

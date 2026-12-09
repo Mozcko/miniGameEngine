@@ -132,7 +132,7 @@ first, stable; sorted in `Renderer2D::flush`). `examples/platformer2d` uses `Til
 ## Audio (M5)
 `mge_synth` (headless, always built): `Mixer` — game thread enqueues POD commands in a lock‑free `SpscQueue` (`playTone`,
 `playSample`, `stopAll`; volume/mute are atomics); the audio thread runs `render(out, frames)`: **no allocations, locks or logging**,
-32 preallocated voices (oldest stolen), immutable samples in a fixed bank (never freed while playing). Float32 stereo 48 kHz.
+32 preallocated voices (lowest priority, then oldest, stolen), immutable samples in a fixed bank (never freed while playing). Float32 stereo 48 kHz.
 Synth (#47): `Instrument` (wave, `Adsr`, `Filter`, vibrato, pitch slide, delay send) → `playNote(instrument, hz, velocity, duration, bus)` →
 `VoiceHandle` (`releaseNote`/`stopNote`); buses `Effects`/`Music`; shared `Delay`; `softClip` on the master; `midiToHz`.
 SFX (#48): `SfxParams` (sfxr‑style) → `renderSfx` → Sample; `audio->addSfx(mge::sfx::jump())`; presets jump/coin/hurt/explosion/powerUp/click,
@@ -146,6 +146,15 @@ Offline (#50): `renderOffline(mixer, seconds)`, `writeWav`, `mge::analysis::` (r
 → audio tests compare features with tolerances, not samples. Listen: `examples/audio_gallery` → `<build>/gallery/audio/*.wav` (+ spectrogram PNGs).
 `AudioModule` (mge_audio): SDL3 device stream + callback; `loadWav` (→ `assetPath`, converted to float32), `play(id, gain, pan)`,
 `playTone`, `setMasterVolume`, `setMuted` (`MGE_MUTE=1`). No device / `SDL_AUDIODRIVER=dummy` → silent, never an error.
+Spatial (#218, headless): `mixer.playSampleVoice(id, SampleVoiceDesc{gain, pan, bus, loop, startFrame, priority, lowpassHz})` →
+`VoiceHandle` (`setVoiceParams` ramps, `stopNote` stops); stealing never takes a higher-priority voice. Buses Effects/Music/Voice/Ui.
+`SpatialAudio` + `AudioListener` (camera entity) + `AudioSource` (sample, loop, priority, `AudioAttenuation` inverse/linear, occlusion):
+`update(world.registry(), audio->mixer(), dt)` after TransformSystem → pan, distance, rear/occlusion low-pass, virtualizes beyond
+`maxVoices` and resumes in place.
+Streaming (#218): `AudioStream(decoder, capacityFrames, loop)` = SPSC ring filled by `pump()` on a worker, read by the audio thread;
+`mixer.addStream(&stream)` + `playStream(id, fade)` share the two music players with songs (crossfades both ways). `AudioModule::
+loadMusicStream("music/x.ogg")` (`VorbisStreamDecoder`: stb_vorbis block decode + linear resample; module-owned worker thread),
+`playStream`, `restartStream`.
 
 ## Debug draw (#38)
 `DebugDraw debug(device)`: `aabb/sphere/axes/line/frustum` then `debug.flush(renderer)` inside the render pass (after the queue).
@@ -249,6 +258,13 @@ setBool/setTrigger`, `update(dt)` (Fixed phase via `addAnimatorSystem`) → `eve
 `addNavAgentSystem` (flow-field crowds), `NavMesh` (`build` from collision triangles, `findPath` → `NavPath{points, links}`,
 off-mesh links, `raycast`, `findNavPathAsync`, `advanceAlongPath`). Voxel worlds: `voxelWalkableCost` (mge_physics `VoxelNav.h`).
 Demo: `examples/nav_dungeon` (enemies chase the player; procedural or glTF level).
+
+## Gameplay AI (#210, core, headless)
+`<mge/core/ai/…>`: `StateMachine<Context>` (hierarchical: `addState(name, {onEnter, onUpdate, onExit}, parent)`, `addTransition(from,
+to, condition)` – a parent's transitions cover its children; `update(ctx, dt)`, `path()` "Alert/Chase"); `BehaviorTree` (`bt::sequence/
+selector/reactiveSelector/parallel`, `inverter/succeeder/repeat/cooldown/timeout/guard`, `action/condition/wait/isTrue`; variadic
+children; `Blackboard` typed values; `setTracing`/`runningPath`); `Perception` (`inSightCone`, `LineOfSight` hook, `NoiseEvent`s, memory
+with `lastKnownPosition`; `sightConeOutline` for DebugDraw); `chooseUtility`/`utilityScore`. Demo: the guard in `examples/nav_dungeon`.
 
 ## Profiling & performance (M7)
 `app.profiler()` (`<mge/core/Profiler.h>`, main thread only): `MGE_PROFILE_SCOPE(profiler(), "name")`; phases (`frame`, `fixed`,

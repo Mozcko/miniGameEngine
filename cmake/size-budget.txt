@@ -6,7 +6,7 @@
 # Headless targets (audio_gallery, headless_smoke, procgen_gallery) do not link SDL3.
 #
 # Budgets are calculated as measured size + 10% rounded up to the nearest 4 KiB (4096 bytes).
-audio_gallery 94208
+audio_gallery 106496
 headless_smoke 131072
 procgen_gallery 135168
 sdf_glide 2961408
