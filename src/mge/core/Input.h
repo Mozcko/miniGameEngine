@@ -1,5 +1,7 @@
 #pragma once
 
+#include <mge/core/InputMath.h>
+
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -134,6 +136,23 @@ namespace mge {
         bool active() const { return !text.empty(); }
     };
 
+    // Shaping applied by InputState::gamepadAxis()/gamepadStick() (and so by ActionMap gamepad axes);
+    // gamepadAxisRaw() stays untouched. Sticks use a radial deadzone (keeps the direction, no "square"
+    // diagonals) and then the response curve; triggers use a 1D deadzone.
+    struct GamepadDeadzones {
+        float stickInner = 0.15f; // Stick length treated as rest (drift)
+        float stickOuter = 0.95f; // Stick length that already counts as fully pushed
+        float triggerInner = 0.05f;
+        float triggerOuter = 1.0f;
+        ResponseCurve stickCurve = ResponseCurve::Linear;
+    };
+
+    // The device the player touched last (to show keyboard or gamepad button prompts)
+    enum class InputDevice : std::uint8_t {
+        KeyboardMouse,
+        Gamepad
+    };
+
     // Keyboard, mouse, gamepad, and text input state for the current frame, with per-frame edges.
     class InputState {
     public:
@@ -186,6 +205,14 @@ namespace mge {
         float gamepadAxis(GamepadAxis axis, std::size_t gamepad = 0) const;
         Vec2f gamepadStick(bool left, std::size_t gamepad = 0) const;
 
+        void setGamepadDeadzones(const GamepadDeadzones& deadzones) { m_deadzones = deadzones; }
+        const GamepadDeadzones& gamepadDeadzones() const { return m_deadzones; }
+
+        // Last device with a real input: key or mouse button press, mouse movement, gamepad button press,
+        // or a stick/trigger pushed past half way (so stick drift does not switch the prompts)
+        InputDevice lastUsedDevice() const { return m_lastDevice; }
+        std::size_t lastUsedGamepad() const { return m_lastGamepad; }
+
         // Text input queries (committed UTF-8 text received this frame, plus active IME composition)
         const std::string& textInput() const { return m_textInput; }
         const TextComposition& textComposition() const { return m_textComposition; }
@@ -213,6 +240,9 @@ namespace mge {
         float m_wheel = 0.0f;
 
         std::array<GamepadState, kMaxGamepads> m_gamepads{};
+        GamepadDeadzones m_deadzones;
+        InputDevice m_lastDevice = InputDevice::KeyboardMouse;
+        std::size_t m_lastGamepad = 0;
 
         std::string m_textInput;
         TextComposition m_textComposition;
