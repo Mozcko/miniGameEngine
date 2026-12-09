@@ -18,4 +18,5 @@ add_subdirectory(breakout)
 add_subdirectory(nav_dungeon)
 add_subdirectory(guide_game)
 add_subdirectory(c_hello)
+add_subdirectory(particles)
 # scripts/new-game.sh appends lines below

@@ -14,6 +14,8 @@ First M11 (game-ready features, #199) work and the end of the English-everywhere
   speed, size and spin ranges; gravity and drag; colour/size curves over life; sprite-sheet frames; fixed pools with no
   per-frame allocation; deterministic per seed), `addParticleSystem` with self-removing one-shots, presets (sparks,
   fire, smoke, explosion, rain) and `drawParticles2D` for Batch2D. 50k particles update in about 0.2 ms.
+  3D: `ParticleRenderer` draws camera-facing billboards (alpha or additive, sprite-sheet frames, built-in soft dot)
+  in one upload per frame; `examples/particles` shows a bonfire with smoke, sword-hit sparks and a 2D explosion.
 - **Gameplay AI toolkit** (#210, core, headless): hierarchical `StateMachine`, behaviour trees (sequence, selector,
   reactive selector, parallel, decorators, blackboard, tracing), perception (sight cones with a line-of-sight hook,
   noise events, memory of last known positions) and utility scoring. `examples/nav_dungeon` gains a guard that
