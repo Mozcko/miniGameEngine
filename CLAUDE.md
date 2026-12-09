@@ -207,6 +207,7 @@ written by the game each frame; `enabled = false` while the chunk under the feet
 (sorted by entity id → deterministic; corrections go through `moveAabb` so bodies never enter voxels) + `addPhysicsSystem`.
 Sandbox controls: WASD, **Space** jump (fly: up/Shift down), **F** walk/fly, Ctrl sprint, **G** throw a box, **LMB** break / **RMB**
 place (hotbar **1–9**, 6‑block reach, outline always shown), **T** fast time, **F2** LOD, F3/F4 debug, P pause, Esc quit.
+Gamepad: sticks move/look, RT/LT fly, A jump, Y fly, X throw, RB/LB break/place, D-pad hotbar, Start pause (game/README.md).
 
 ## Profiling & performance (M7)
 `app.profiler()` (`<mge/core/Profiler.h>`, main thread only): `MGE_PROFILE_SCOPE(profiler(), "name")`; phases (`frame`, `fixed`,

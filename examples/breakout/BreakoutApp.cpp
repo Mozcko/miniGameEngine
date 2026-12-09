@@ -1,6 +1,7 @@
 // Zero-asset Breakout (#234): coloured rects and the built-in font through Renderer2D, synthesized sounds.
 // The rules live in BreakoutLogic (headless, tested in tests/examples/test_breakout.cpp).
 // A/D or arrows: move, Space: launch, P: pause, R: restart, F1: performance, Esc: quit.
+// Gamepad: left stick moves, South (A/Cross) launches, Start pauses, Back restarts.
 // BREAKOUT_DEMO=1 lets the autopilot play.
 #include <examples/breakout/BreakoutLogic.h>
 #include <mge/mge.h>
@@ -49,6 +50,11 @@ namespace {
             actions.bind("Restart", mge::Key::R);
             actions.bind("Overlay", mge::Key::F1);
             actions.bind("Quit", mge::Key::Escape);
+            // Gamepad (#206)
+            actions.bindAxis("Move", mge::GamepadAxis::LeftX);
+            actions.bind("Launch", mge::GamepadButton::South);
+            actions.bind("Pause", mge::GamepadButton::Start);
+            actions.bind("Restart", mge::GamepadButton::Back);
 
             const char* demo = std::getenv("BREAKOUT_DEMO");
             m_demo = demo && std::string(demo) == "1";

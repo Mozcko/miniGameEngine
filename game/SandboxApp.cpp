@@ -211,6 +211,24 @@ public:
         actions.bind("Slot7", Key::Num7);
         actions.bind("Slot8", Key::Num8);
         actions.bind("Slot9", Key::Num9);
+
+        // Gamepad (#206): left stick moves, right stick looks, triggers fly up/down, shoulders break/place
+        using mge::GamepadAxis;
+        using mge::GamepadButton;
+        actions.bindAxis("MoveForward", GamepadAxis::LeftY, -1.0f); // Stick y points down
+        actions.bindAxis("MoveRight", GamepadAxis::LeftX);
+        actions.bindAxis("MoveUp", GamepadAxis::RightTrigger);
+        actions.bindAxis("MoveUp", GamepadAxis::LeftTrigger, -1.0f);
+        actions.bind("Jump", GamepadButton::South);
+        actions.bind("ToggleFly", GamepadButton::North);
+        actions.bind("Sprint", GamepadButton::LeftStick);
+        actions.bind("Throw", GamepadButton::West);
+        actions.bind("Pause", GamepadButton::Start);
+        actions.bind("ToggleHud", GamepadButton::Back);
+        actions.bind("Break", GamepadButton::RightShoulder);
+        actions.bind("Place", GamepadButton::LeftShoulder);
+        actions.bind("SlotNext", GamepadButton::DpadRight);
+        actions.bind("SlotPrev", GamepadButton::DpadLeft);
     }
 
     // Resize no longer needs custom code: the engine adjusts cameras to the viewport (CameraSystem)
@@ -218,6 +236,12 @@ public:
         if (event.type == SDL_EVENT_WINDOW_FOCUS_GAINED && m_mouseCaptured && !m_isPaused) {
             m_platform->setCursorLocked(true);
         }
+    }
+
+    // Block targeting is active with a captured mouse, or while playing with a gamepad
+    bool aiming() const {
+        return m_platform->isCursorLocked() ||
+               m_platform->input().lastUsedDevice() == mge::InputDevice::Gamepad;
     }
 
     void handleActions() {
@@ -232,6 +256,8 @@ public:
                 m_selectedSlot = i;
             }
         }
+        if (m_platform->wasActionPressed("SlotNext")) m_selectedSlot = (m_selectedSlot + 1) % 9;
+        if (m_platform->wasActionPressed("SlotPrev")) m_selectedSlot = (m_selectedSlot + 8) % 9;
         if (m_platform->wasActionPressed("ToggleLod")) {
             m_lodEnabled = !m_lodEnabled;
             m_streamer->setSettings(streamingSettings());
@@ -274,9 +300,9 @@ public:
                 usePngAtlas();
         }
 
-        // Break block (left click with locked cursor) or capture cursor (if not locked)
+        // Break block (left click with locked cursor, or gamepad) or capture cursor (if not locked)
         if (m_platform->wasActionPressed("Break")) {
-            if (!m_platform->isCursorLocked()) {
+            if (!aiming()) {
                 if (!m_isPaused) {
                     m_platform->setCursorLocked(true);
                     m_breakCapturedThisClick = true;
@@ -286,7 +312,7 @@ public:
                 m_breakTimer = 0.25f;
             }
         } else if (m_platform->isActionDown("Break")) {
-            if (!m_breakCapturedThisClick && m_platform->isCursorLocked() && !m_isPaused) {
+            if (!m_breakCapturedThisClick && aiming() && !m_isPaused) {
                 m_breakTimer -= time().delta();
                 if (m_breakTimer <= 0.0f) {
                     breakBlock();
@@ -300,12 +326,12 @@ public:
 
         // Place block (right click) repeating every 0.25 s
         if (m_platform->wasActionPressed("Place")) {
-            if (m_platform->isCursorLocked() && !m_isPaused) {
+            if (aiming() && !m_isPaused) {
                 placeBlock();
                 m_placeTimer = 0.25f;
             }
         } else if (m_platform->isActionDown("Place")) {
-            if (m_platform->isCursorLocked() && !m_isPaused) {
+            if (aiming() && !m_isPaused) {
                 m_placeTimer -= time().delta();
                 if (m_placeTimer <= 0.0f) {
                     placeBlock();
@@ -494,6 +520,14 @@ public:
             constexpr float kSensitivity = 0.1f;
             controller.look(m_platform->input().mouseDelta().x * kSensitivity,
                             -m_platform->input().mouseDelta().y * kSensitivity);
+        }
+        // Gamepad look: right stick (deadzone already applied), degrees per second
+        if (!m_isPaused) {
+            constexpr float kStickLookSpeed = 150.0f;
+            const mge::Vec2f look =
+                m_platform->input().gamepadStick(false, m_platform->input().lastUsedGamepad());
+            controller.look(look.x * kStickLookSpeed * time().unscaledDelta(),
+                            -look.y * kStickLookSpeed * time().unscaledDelta());
         }
 
         // Movement intent
