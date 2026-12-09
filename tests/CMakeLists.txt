@@ -26,6 +26,7 @@ add_executable(mge_core_tests
     core/test_ecs.cpp
     core/test_geometry.cpp
     core/test_input.cpp
+    core/test_input_math.cpp
     core/test_jobs.cpp
     core/test_log.cpp
     core/test_random.cpp
