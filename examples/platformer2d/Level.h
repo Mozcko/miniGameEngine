@@ -1,5 +1,7 @@
 #pragma once
 
+#include <mge/core/2d/Tilemap.h>
+
 #include <filesystem>
 #include <optional>
 #include <string>
@@ -35,15 +37,20 @@ namespace platformer {
         ItemKind kind = ItemKind::Coin;
     };
 
-    // A parsed level. Cells (x, y) with y = 0 at the top row, matching the file
+    constexpr int kTilePixels = 32; // Size of a tile in world pixels (the map's tile size)
+
+    // A parsed level. Cells (x, y) with y = 0 at the top row, matching the file. The terrain lives in an
+    // mge::Tilemap (#216): one layer, tile id = Tile value (0 = empty), kTilePixels per tile
     struct Level {
         std::string biome; // GRASS, SAND, RED_SAND, ICE…
         int width = 0;
         int height = 0;
-        std::vector<Tile> tiles; // width × height, row by row
-        glm::ivec2 spawn{0};     // '@'
+        mge::Tilemap map;    // Layer kTerrainLayer
+        glm::ivec2 spawn{0}; // '@'
         std::vector<Item> items;
         std::vector<glm::ivec2> enemies; // 'E'
+
+        static constexpr int kTerrainLayer = 0;
 
         // Out of bounds: empty
         Tile at(int x, int y) const;
