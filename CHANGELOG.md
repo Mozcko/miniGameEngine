@@ -33,6 +33,10 @@ First M11 (game-ready features, #199) work and the end of the English-everywhere
   shortest-path slerp), `samplePose`, `blendPoses`, `computeSkinMatrices`; glTF skins and animations are parsed
   (`GltfModel::skins/animations`) and turned into skeletons and clips (`buildSkeleton`, `buildAnimationClip`).
   100 characters × 30 joints sample + skin in ≈ 0.26 ms per frame (Release).
+- **Animator** (#202): animation state machine with float/bool/trigger parameters, layers, transitions with
+  conditions, exit times and crossfades, animation events delivered once per crossing (also across loops and large
+  steps), `addAnimatorSystem` (Fixed phase, deterministic) and `rootMotionDelta`. Independent of the pose type: states
+  name a skeletal clip or a sprite animation through `AnimatorState::clip`.
 - **Gameplay math helpers** (core, headless): `mge::ease::` easing curves and `Ease` + `apply()` (#227); `Timer` and
   `Cooldown` (#228); frame-rate independent `damp`/`dampRotation`/`smoothDamp` (#229); stick deadzones, response curves
   and `TriggerButton` in `InputMath.h` (#230).

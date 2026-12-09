@@ -48,6 +48,11 @@ namespace mge {
     // Writes the animated channels of the clip into pose (other joints keep their values).
     // Channels whose joint is outside the pose are ignored.
     void samplePose(const AnimationClip& clip, float time, bool loop, Pose& pose);
+    // Root motion (#202): how far the joint's translation channel moved between two times (the clip's own
+    // time, like samplePose). Looping clips add one full cycle (last key - first key) per wrap, so a walk
+    // keeps going forward. Zero when the joint has no translation channel.
+    glm::vec3 rootMotionDelta(const AnimationClip& clip, int joint, float from, float to, bool loop);
+
     // Rest pose of the skeleton with the clip applied
     Pose samplePose(const Skeleton& skeleton, const AnimationClip& clip, float time, bool loop);
 

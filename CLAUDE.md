@@ -221,6 +221,9 @@ Gamepad: sticks move/look, RT/LT fly, A jump, Y fly, X throw, RB/LB break/place,
 (glTF-style channels: step/linear/cubic spline), `samplePose(clip, t, loop, pose)`, `blendPoses`, `computeSkinMatrices` (global ×
 inverse bind). glTF: `GltfModel::skins/animations`, `buildSkeleton(model, skin)`, `buildAnimationClip(s)` (`<mge/gltf/GltfAnimation.h>`).
 GPU skinning is not in yet.
+Animator (#202): `AnimatorController` (parameters + layers of states/transitions) shared by `Animator` components; `setFloat/
+setBool/setTrigger`, `update(dt)` (Fixed phase via `addAnimatorSystem`) → `events()` (markers, once per crossing), crossfade
+`layer().weight()`; `AnimatorState::clip` maps a state to the game's clip/sprite animation; `rootMotionDelta(clip, joint, t0, t1, loop)`.
 
 ## Navigation (#209, core, headless)
 `<mge/core/nav/…>`: `findGridPath` (+`findGridPathAsync`), `FlowField` + `steering::`, hex grids (`findHexPath`), `NavAgent` +

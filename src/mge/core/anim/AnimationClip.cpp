@@ -91,6 +91,18 @@ namespace mge {
         }
     }
 
+    glm::vec3 rootMotionDelta(const AnimationClip& clip, int joint, float from, float to, bool loop) {
+        const AnimationChannel* channel = nullptr;
+        for (const AnimationChannel& c : clip.channels)
+            if (c.joint == joint && c.path == AnimationPath::Translation) channel = &c;
+        if (!channel || clip.duration <= 0.0f) return glm::vec3(0.0f);
+        const auto at = [&](float t) { return glm::vec3(sampleChannel(*channel, t)); };
+        if (!loop) return at(clipTime(clip, to, false)) - at(clipTime(clip, from, false));
+        const float d = clip.duration;
+        const float wraps = std::floor(to / d) - std::floor(from / d);
+        return at(clipTime(clip, to, true)) - at(clipTime(clip, from, true)) + wraps * (at(d) - at(0.0f));
+    }
+
     Pose samplePose(const Skeleton& skeleton, const AnimationClip& clip, float time, bool loop) {
         Pose pose = skeleton.restPose();
         samplePose(clip, time, loop, pose);
