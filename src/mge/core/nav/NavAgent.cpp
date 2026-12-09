@@ -10,8 +10,10 @@
 namespace mge {
     namespace {
         std::int64_t bucketKey(glm::ivec2 b) {
-            return (static_cast<std::int64_t>(b.x) << 32) ^
-                   static_cast<std::int64_t>(static_cast<std::uint32_t>(b.y));
+            // Shift as unsigned: left-shifting a negative signed value is undefined behaviour
+            return static_cast<std::int64_t>(
+                (static_cast<std::uint64_t>(static_cast<std::uint32_t>(b.x)) << 32) |
+                static_cast<std::uint64_t>(static_cast<std::uint32_t>(b.y)));
         }
         glm::ivec2 cellOf(glm::vec2 grid) {
             return {static_cast<int>(std::floor(grid.x)), static_cast<int>(std::floor(grid.y))};
