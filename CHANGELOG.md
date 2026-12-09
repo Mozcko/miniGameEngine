@@ -13,6 +13,9 @@ First M11 (game-ready features, #199) work and the end of the English-everywhere
 - **macOS in CI** (#183): a `macos` job (Metal through SDL3 GPU) building and testing the engine with Homebrew
   dependencies (`scripts/ci-install-deps-macos.sh`); shaders also embed MSL (spirv-cross) in SDL GPU buffer order,
   and stb headers are found outside `/usr/include`.
+- **Zig and Odin examples on the C API** (#186): `examples/zig` (`@cImport` of `<mge/c/mge_c.h>`, `zig build run`) and
+  `examples/odin` (foreign bindings in `mge/mge_c.odin`) against `libmge_c`; `scripts/check-c-api-examples.sh` builds
+  the shared library and smoke-tests whichever toolchains are installed.
 - **glTF 2.0 / GLB models** (#200): headless `mge_gltf` loader on cgltf v1.14 (`loadGltfFile` → `GltfModel` with meshes,
   materials, nodes and `sourceDir`), plus GPU upload and ECS instantiation in `mge_graphics` (external textures resolve
   next to the model file). Guide: "3D Models" in `docs/ASSETS.md` (CC0 packs: KayKit, Kenney, Quaternius).
