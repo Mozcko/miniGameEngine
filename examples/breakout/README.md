@@ -9,6 +9,7 @@ A complete small game with no files: coloured rects and the built-in 8×8 font t
 | `BreakoutApp.cpp` | The application: input → `breakout::Input`, `step()` on the fixed tick, drawing, sounds. |
 
 Controls: **A/D** or arrows move, **Space** launches, **P** pauses, **R** restarts, **F1** performance overlay, **Esc** quits.
+Gamepad: left stick moves, South (A/Cross) launches, Start pauses, Back restarts.
 `BREAKOUT_DEMO=1` lets the autopilot play.
 
 Collision: the ball moves in sub-steps no longer than half its radius, so it cannot skip over a brick or the paddle even

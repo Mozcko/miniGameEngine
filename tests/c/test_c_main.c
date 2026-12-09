@@ -18,6 +18,11 @@ int main(int argc, char** argv) {
         if (test_c_input() != 0) return 1;
     }
 
+    if (!filter || strcmp(filter, "gamepad") == 0) {
+        printf("Running test: c:gamepad: state, bindings and injection\n");
+        if (test_c_gamepad() != 0) return 1;
+    }
+
     if (!filter || strcmp(filter, "audio") == 0) {
         printf("Running test: c:audio: offline rendering and SFX generation\n");
         if (test_c_audio() != 0) return 1;

@@ -90,16 +90,31 @@ static bool on_init_ecs(mge_app* app, void* user_data) {
 
     // 3. Add components
     Position* p1 = (Position*)mge_component_add(app, e1, posId);
-    if (!p1) { *result = 3; return false; }
-    p1->x = 10.0f; p1->y = 20.0f; p1->z = 30.0f;
+    if (!p1) {
+        *result = 3;
+        return false;
+    }
+    p1->x = 10.0f;
+    p1->y = 20.0f;
+    p1->z = 30.0f;
 
     Velocity* v1 = (Velocity*)mge_component_add(app, e1, velId);
-    if (!v1) { *result = 4; return false; }
-    v1->vx = 1.0f; v1->vy = 0.0f; v1->vz = 0.0f;
+    if (!v1) {
+        *result = 4;
+        return false;
+    }
+    v1->vx = 1.0f;
+    v1->vy = 0.0f;
+    v1->vz = 0.0f;
 
     Position* p2 = (Position*)mge_component_add(app, e2, posId);
-    if (!p2) { *result = 5; return false; }
-    p2->x = 100.0f; p2->y = 200.0f; p2->z = 300.0f;
+    if (!p2) {
+        *result = 5;
+        return false;
+    }
+    p2->x = 100.0f;
+    p2->y = 200.0f;
+    p2->z = 300.0f;
 
     // 4. has and get queries
     if (!mge_component_has(app, e1, posId) || !mge_component_has(app, e1, velId)) {

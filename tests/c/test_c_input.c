@@ -84,3 +84,99 @@ int test_c_input(void) {
     TEST_ASSERT_EQ(testResult, 0);
     return 0;
 }
+
+static bool on_init_gamepad(mge_app* app, void* user_data) {
+    int* result = (int*)user_data;
+    *result = 1;
+    if (mge_input_gamepad_count(app) != 0 || mge_input_gamepad_connected(app, 0)) return false;
+    if (mge_input_gamepad_name(app, 0)[0] != '\0') return false;
+
+    mge_test_inject_gamepad(app, 1, true, "Test Pad");
+    if (mge_input_gamepad_count(app) != 1 || !mge_input_gamepad_connected(app, 1)) return false;
+    if (strcmp(mge_input_gamepad_name(app, 1), "Test Pad") != 0) return false;
+
+    /* Bindings: unknown names are rejected */
+    if (mge_input_bind_action(app, "Jump", "Space") != MGE_OK) return false;
+    if (mge_input_bind_action_gamepad(app, "Jump", 1, "South") != MGE_OK) return false;
+    if (mge_input_bind_action_gamepad(app, "Jump", 1, "Banana") != MGE_ERROR_INVALID_ARGUMENT) return false;
+    if (mge_input_bind_action_gamepad(app, "Jump", 7, "South") != MGE_ERROR_INVALID_ARGUMENT) return false;
+    if (mge_input_bind_axis(app, "MoveX", "A", "D") != MGE_OK) return false;
+    if (mge_input_bind_axis_gamepad(app, "MoveX", 1, "LeftX", 1.0f) != MGE_OK) return false;
+    if (mge_input_bind_axis_gamepad(app, "MoveX", 1, "Sideways", 1.0f) != MGE_ERROR_INVALID_ARGUMENT)
+        return false;
+
+    /* Button drives the action; last used device follows */
+    if (mge_input_last_device(app) != MGE_INPUT_DEVICE_KEYBOARD_MOUSE) return false;
+    mge_test_inject_gamepad_button(app, 1, "South", true);
+    if (!mge_input_gamepad_button_down(app, 1, "South")) return false;
+    if (!mge_input_gamepad_button_pressed(app, 1, "South")) return false;
+    if (mge_input_gamepad_button_down(app, 0, "South")) return false;
+    if (!mge_input_is_action_down(app, "Jump") || !mge_input_is_action_pressed(app, "Jump")) return false;
+    if (mge_input_last_device(app) != MGE_INPUT_DEVICE_GAMEPAD || mge_input_last_gamepad(app) != 1)
+        return false;
+
+    /* Stick drift is removed by the deadzone; full tilt reaches the axis */
+    mge_test_inject_gamepad_axis(app, 1, "LeftX", 0.05f);
+    if (mge_input_gamepad_axis(app, 1, "LeftX") != 0.0f) return false;
+    if (mge_input_get_axis(app, "MoveX") != 0.0f) return false;
+    mge_test_inject_gamepad_axis(app, 1, "LeftX", -1.0f);
+    if (mge_input_get_axis(app, "MoveX") != -1.0f) return false;
+    /* Keys and the stick sum and clamp */
+    mge_test_inject_key(app, "A", true);
+    if (mge_input_get_axis(app, "MoveX") != -1.0f) return false;
+    mge_test_inject_key(app, "A", false);
+    float x = 0.0f;
+    float y = 1.0f;
+    mge_input_gamepad_stick(app, 1, true, &x, &y);
+    if (x != -1.0f || y != 0.0f) return false;
+
+    /* No window: rumble reports false instead of failing */
+    if (mge_input_gamepad_rumble(app, 1, 0.5f, 0.5f, 100)) return false;
+    /* Invalid slots and names read as nothing */
+    if (mge_input_gamepad_axis(app, -1, "LeftX") != 0.0f) return false;
+    if (mge_input_gamepad_button_down(app, 1, NULL)) return false;
+
+    *result = 2; /* Next frame checks that edges expired */
+    return true;
+}
+
+static void on_update_gamepad(mge_app* app, float dt, void* user_data) {
+    (void)dt;
+    int* result = (int*)user_data;
+    if (*result == 2) {
+        /* First frame: the press injected in on_init is still this frame's edge */
+        *result = mge_input_gamepad_button_pressed(app, 1, "South") ? 3 : 1;
+        return;
+    }
+    if (*result != 3) return;
+    *result = 1;
+    if (!mge_input_gamepad_button_down(app, 1, "South")) return;
+    if (mge_input_gamepad_button_pressed(app, 1, "South")) return; /* Pressed lasts one frame */
+    mge_test_inject_gamepad_button(app, 1, "South", false);
+    if (!mge_input_gamepad_button_released(app, 1, "South")) return;
+    if (!mge_input_is_action_released(app, "Jump")) return;
+    mge_test_inject_gamepad(app, 1, false, NULL);
+    if (mge_input_gamepad_count(app) != 0) return;
+    *result = 0;
+    mge_app_request_stop(app);
+}
+
+int test_c_gamepad(void) {
+    mge_app_config config;
+    memset(&config, 0, sizeof(config));
+    config.struct_size = sizeof(mge_app_config);
+    config.headless = true;
+    config.max_frames = 4;
+
+    int testResult = -1;
+    mge_app_callbacks callbacks;
+    memset(&callbacks, 0, sizeof(callbacks));
+    callbacks.struct_size = sizeof(mge_app_callbacks);
+    callbacks.on_init = on_init_gamepad;
+    callbacks.on_update = on_update_gamepad;
+    callbacks.user_data = &testResult;
+
+    mge_app_run(&config, &callbacks);
+    TEST_ASSERT_EQ(testResult, 0);
+    return 0;
+}

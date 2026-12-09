@@ -111,6 +111,20 @@ struct mge_app {
     };
     std::unordered_map<std::string, AxisBinding> axisBindings;
     std::unordered_map<std::string, bool> injectedKeys;
+    struct GamepadButtonBinding {
+        std::size_t gamepad = 0;
+        mge::GamepadButton button = mge::GamepadButton::South;
+    };
+    struct GamepadAxisBinding {
+        std::size_t gamepad = 0;
+        mge::GamepadAxis axis = mge::GamepadAxis::LeftX;
+        float scale = 1.0f;
+    };
+    std::unordered_map<std::string, std::vector<GamepadButtonBinding>> gamepadActionBindings;
+    std::unordered_map<std::string, std::vector<GamepadAxisBinding>> gamepadAxisBindings;
+    // Input state used when there is no platform module (headless games and tests)
+    mge::InputState headlessInput;
+    mge::InputState& input() { return platform ? platform->input() : headlessInput; }
     glm::vec2 mouseDelta{0.0f};
     glm::vec2 lastMousePos{0.0f};
     bool firstMouse = true;
@@ -187,6 +201,10 @@ namespace mge::c_impl {
             if (m_callbacks.on_render) {
                 m_callbacks.on_render(&m_cApp, m_callbacks.user_data);
             }
+
+            // Without a platform module nobody starts the input frame: do it here, so injected edges last
+            // exactly one frame
+            if (!m_cApp.platform) m_cApp.headlessInput.beginFrame();
 
             if (m_cApp.inRenderPass && m_cApp.meshRenderer) {
                 m_cApp.meshRenderer->end();
