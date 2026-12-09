@@ -71,6 +71,7 @@
 #ifdef MGE_HAS_PHYSICS
 #include <mge/physics/CapsuleCharacterController.h>
 #include <mge/physics/CharacterController.h>
+#include <mge/physics/CollisionWorld.h>
 #include <mge/physics/GridQuery.h>
 #include <mge/physics/MeshCollider.h>
 #include <mge/physics/PhysicsWorld.h>
@@ -105,6 +106,7 @@
 #include <mge/graphics/DayNight.h>
 #include <mge/graphics/DebugDraw.h>
 #include <mge/graphics/DebugOverlay.h>
+#include <mge/graphics/GpuModel.h>
 #include <mge/graphics/Lighting.h>
 #include <mge/graphics/MeshRenderer.h>
 #include <mge/graphics/Renderer2D.h>

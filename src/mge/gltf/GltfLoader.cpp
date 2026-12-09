@@ -344,6 +344,7 @@ namespace mge {
         }
 
         GltfModel model;
+        model.sourceDir = baseDir;
 
         // 1. Samplers
         model.samplers.reserve(gltf.samplers_count);
