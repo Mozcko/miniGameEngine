@@ -220,7 +220,9 @@ Gamepad: sticks move/look, RT/LT fly, A jump, Y fly, X throw, RB/LB break/place,
 `<mge/core/anim/…>`: `Skeleton(joints)` (any order; `order()` parents first; `rootTransform`), `Pose{local}`, `AnimationClip`
 (glTF-style channels: step/linear/cubic spline), `samplePose(clip, t, loop, pose)`, `blendPoses`, `computeSkinMatrices` (global ×
 inverse bind). glTF: `GltfModel::skins/animations`, `buildSkeleton(model, skin)`, `buildAnimationClip(s)` (`<mge/gltf/GltfAnimation.h>`).
-GPU skinning is not in yet.
+GPU: `device.uploadSkinnedMesh(mesh, joints, weights)` → `GpuSkinnedMesh` (`GpuSkinVertex` in slot 1), `JointPalette` (per frame
+`clear/add(skin)/upload()` **before** `renderer.begin`), `renderer.drawSkinned(mesh, palette, first, count, model, …)`
+(`mesh_skinned.vert`, joints in a vertex storage buffer, no joint limit).
 Animator (#202): `AnimatorController` (parameters + layers of states/transitions) shared by `Animator` components; `setFloat/
 setBool/setTrigger`, `update(dt)` (Fixed phase via `addAnimatorSystem`) → `events()` (markers, once per crossing), crossfade
 `layer().weight()`; `AnimatorState::clip` maps a state to the game's clip/sprite animation; `rootMotionDelta(clip, joint, t0, t1, loop)`.

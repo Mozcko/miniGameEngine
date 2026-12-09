@@ -8,6 +8,7 @@
 #include <vector>
 
 #include <glm/glm.hpp>
+#include <glm/gtc/type_precision.hpp>
 
 namespace mge {
 
@@ -37,4 +38,24 @@ namespace mge {
 
         bool empty() const { return indexCount == 0; }
     };
+
+    // Skinning attributes of one vertex (#201), in vertex buffer slot 1 next to GpuVertex: up to four
+    // joint indices (into the skin's joints) and their weights
+    struct GpuSkinVertex {
+        glm::u16vec4 joints{0};
+        glm::vec4 weights{0.0f};
+    };
+    static_assert(sizeof(GpuSkinVertex) == 24, "GpuSkinVertex must be tightly packed (no padding)");
+
+    // GpuMesh plus the per-vertex skinning buffer (GpuDevice::uploadSkinnedMesh)
+    struct GpuSkinnedMesh {
+        GpuMesh mesh;
+        GpuBuffer skin;
+
+        bool empty() const { return mesh.empty() || !skin; }
+    };
+
+    // Slot 1 layout for skinned pipelines (GraphicsPipelineDesc::skinnedVertexInput)
+    SDL_GPUVertexBufferDescription gpuSkinVertexBufferDescription();
+    std::array<SDL_GPUVertexAttribute, 2> gpuSkinVertexAttributes();
 }
