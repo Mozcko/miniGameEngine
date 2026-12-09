@@ -10,6 +10,7 @@ FetchContent_MakeAvailable(cgltf)
 add_library(mge_gltf STATIC
     GltfModel.h GltfModel.cpp
     GltfLoader.h GltfLoader.cpp
+    GltfAnimation.h GltfAnimation.cpp
 )
 add_library(mge::gltf ALIAS mge_gltf)
 set_target_properties(mge_gltf PROPERTIES EXPORT_NAME gltf)
@@ -28,4 +29,5 @@ target_compile_definitions(mge_gltf INTERFACE MGE_HAS_GLTF=1)
 mge_install_headers(gltf
     GltfModel.h
     GltfLoader.h
+    GltfAnimation.h
 )

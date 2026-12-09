@@ -215,6 +215,12 @@ Sandbox controls: WASD, **Space** jump (fly: up/Shift down), **F** walk/fly, Ctr
 place (hotbar **1–9**, 6‑block reach, outline always shown), **T** fast time, **F2** LOD, F3/F4 debug, P pause, Esc quit.
 Gamepad: sticks move/look, RT/LT fly, A jump, Y fly, X throw, RB/LB break/place, D-pad hotbar, Start pause (game/README.md).
 
+## Skeletal animation (#201, core, headless)
+`<mge/core/anim/…>`: `Skeleton(joints)` (any order; `order()` parents first; `rootTransform`), `Pose{local}`, `AnimationClip`
+(glTF-style channels: step/linear/cubic spline), `samplePose(clip, t, loop, pose)`, `blendPoses`, `computeSkinMatrices` (global ×
+inverse bind). glTF: `GltfModel::skins/animations`, `buildSkeleton(model, skin)`, `buildAnimationClip(s)` (`<mge/gltf/GltfAnimation.h>`).
+GPU skinning is not in yet.
+
 ## Navigation (#209, core, headless)
 `<mge/core/nav/…>`: `findGridPath` (+`findGridPathAsync`), `FlowField` + `steering::`, hex grids (`findHexPath`), `NavAgent` +
 `addNavAgentSystem` (flow-field crowds), `NavMesh` (`build` from collision triangles, `findPath` → `NavPath{points, links}`,

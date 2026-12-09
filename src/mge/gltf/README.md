@@ -12,6 +12,7 @@ and `GltfLoader.h`.
 | File | Contents |
 |------|----------|
 | `GltfModel.h/.cpp` | CPU model representation (`GltfModel`, `GltfScene`, `GltfNode`, `GltfMesh`, `GltfPrimitive`, `GltfMaterial`, `GltfTexture`, `GltfSampler`, `GltfImage`), `computeWorldTransforms()`, `bounds()` |
+| `GltfAnimation.h/.cpp` | `buildSkeleton(model, skin)` → `Skeleton` (joint order = the skin's, so `JOINTS_0` indices match; armature transform in `rootTransform`), `buildAnimationClip(s)(model, animation, skin)` → `AnimationClip` (#201) |
 | `GltfLoader.h/.cpp` | `loadGltfFromMemory()`, `loadGltfFile()` for JSON `.gltf` and binary `.glb` 2.0 via `cgltf` |
 
 ## Usage
@@ -40,5 +41,7 @@ if (model) {
   `emissiveTexture`, `alphaMode` (`OPAQUE`/`MASK`/`BLEND`), `alphaCutoff`, `doubleSided`.
 - Hierarchy: `scenes`, `defaultScene`, `nodes` with TRS (`translation`/`rotation`/`scale`) or 4×4 `matrix`
   decomposition, `computeWorldTransforms()` with cycle protection, `bounds()`.
+- Skins (`joints`, `inverseBindMatrices`, `skeleton`) and animations (translation/rotation/scale/weights channels,
+  `STEP`/`LINEAR`/`CUBICSPLINE`, normalized integer outputs); bad channels are skipped with a warning (#201).
 
 Tests: `tests/gltf/test_gltf.cpp` → `mge_gltf_tests`.

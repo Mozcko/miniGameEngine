@@ -472,7 +472,100 @@ namespace mge {
             model.nodes.push_back(std::move(outNode));
         }
 
-        // 7. Scenes
+        // 7. Skins (#201)
+        model.skins.reserve(gltf.skins_count);
+        for (cgltf_size i = 0; i < gltf.skins_count; ++i) {
+            const cgltf_skin& sk = gltf.skins[i];
+            GltfSkin out;
+            if (sk.name) out.name = sk.name;
+            out.skeletonRoot = indexOfPtr(sk.skeleton, gltf.nodes, gltf.nodes_count);
+            out.joints.reserve(sk.joints_count);
+            for (cgltf_size j = 0; j < sk.joints_count; ++j)
+                out.joints.push_back(indexOfPtr(sk.joints[j], gltf.nodes, gltf.nodes_count));
+            out.inverseBindMatrices.assign(sk.joints_count, glm::mat4(1.0f));
+            if (sk.inverse_bind_matrices) {
+                std::vector<float> m(sk.joints_count * 16);
+                if (cgltf_accessor_unpack_floats(sk.inverse_bind_matrices, m.data(), m.size()) == m.size()) {
+                    for (cgltf_size j = 0; j < sk.joints_count; ++j)
+                        out.inverseBindMatrices[j] = glm::make_mat4(m.data() + j * 16);
+                } else {
+                    MGE_LOG_WARN("Gltf", "Skin ", i, ": unreadable inverseBindMatrices, using identity");
+                }
+            }
+            model.skins.push_back(std::move(out));
+        }
+
+        // 8. Animations (#201)
+        model.animations.reserve(gltf.animations_count);
+        for (cgltf_size i = 0; i < gltf.animations_count; ++i) {
+            const cgltf_animation& anim = gltf.animations[i];
+            GltfAnimation out;
+            if (anim.name) out.name = anim.name;
+            for (cgltf_size c = 0; c < anim.channels_count; ++c) {
+                const cgltf_animation_channel& ch = anim.channels[c];
+                const cgltf_animation_sampler* sampler = ch.sampler;
+                if (!sampler || !sampler->input || !sampler->output || !ch.target_node) continue;
+                GltfAnimationChannel channel;
+                channel.node = indexOfPtr(ch.target_node, gltf.nodes, gltf.nodes_count);
+                int components = 3;
+                switch (ch.target_path) {
+                case cgltf_animation_path_type_translation:
+                    channel.path = GltfAnimationPath::Translation;
+                    break;
+                case cgltf_animation_path_type_rotation:
+                    channel.path = GltfAnimationPath::Rotation;
+                    components = 4;
+                    break;
+                case cgltf_animation_path_type_scale: channel.path = GltfAnimationPath::Scale; break;
+                case cgltf_animation_path_type_weights:
+                    channel.path = GltfAnimationPath::Weights;
+                    components = 1;
+                    break;
+                default: continue;
+                }
+                switch (sampler->interpolation) {
+                case cgltf_interpolation_type_step: channel.interpolation = GltfInterpolation::Step; break;
+                case cgltf_interpolation_type_cubic_spline:
+                    channel.interpolation = GltfInterpolation::CubicSpline;
+                    break;
+                default: channel.interpolation = GltfInterpolation::Linear; break;
+                }
+                const cgltf_size keys = sampler->input->count;
+                channel.times.resize(keys);
+                if (cgltf_accessor_unpack_floats(sampler->input, channel.times.data(), keys) != keys) {
+                    MGE_LOG_WARN("Gltf", "Animation ", i, ": unreadable keyframe times, channel skipped");
+                    continue;
+                }
+                // cgltf reads normalized integer rotations (byte/short) as floats in [-1, 1]
+                const cgltf_size elements = sampler->output->count;
+                const cgltf_size perElement = cgltf_num_components(sampler->output->type);
+                const cgltf_size perKey = channel.interpolation == GltfInterpolation::CubicSpline ? 3 : 1;
+                if (channel.path != GltfAnimationPath::Weights &&
+                    (perElement != cgltf_size(components) || elements != keys * perKey)) {
+                    MGE_LOG_WARN("Gltf", "Animation ", i,
+                                 ": output does not match its keyframes, channel skipped");
+                    continue;
+                }
+                std::vector<float> raw(elements * perElement);
+                if (cgltf_accessor_unpack_floats(sampler->output, raw.data(), raw.size()) != raw.size()) {
+                    MGE_LOG_WARN("Gltf", "Animation ", i, ": unreadable keyframe values, channel skipped");
+                    continue;
+                }
+                channel.values.resize(elements, glm::vec4(0.0f, 0.0f, 0.0f, 1.0f));
+                for (cgltf_size e = 0; e < elements; ++e)
+                    for (cgltf_size k = 0; k < perElement && k < 4; ++k)
+                        channel.values[e][int(k)] = raw[e * perElement + k];
+                if (!std::is_sorted(channel.times.begin(), channel.times.end())) {
+                    MGE_LOG_WARN("Gltf", "Animation ", i,
+                                 ": keyframe times are not increasing, channel skipped");
+                    continue;
+                }
+                out.channels.push_back(std::move(channel));
+            }
+            model.animations.push_back(std::move(out));
+        }
+
+        // 9. Scenes
         model.scenes.reserve(gltf.scenes_count);
         for (cgltf_size i = 0; i < gltf.scenes_count; ++i) {
             const cgltf_scene& sc = gltf.scenes[i];

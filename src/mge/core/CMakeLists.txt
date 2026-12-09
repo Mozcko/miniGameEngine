@@ -4,6 +4,8 @@ add_library(mge_core STATIC
     Assets.h Assets.cpp
     Camera2D.h Camera2D.cpp
     2d/SpriteSheet.h 2d/SpriteSheet.cpp
+    anim/AnimationClip.h anim/AnimationClip.cpp
+    anim/Skeleton.h anim/Skeleton.cpp
     2d/Tilemap.h 2d/Tilemap.cpp
     Json.h Json.cpp
     Input.h Input.cpp
@@ -72,6 +74,8 @@ mge_install_headers(core
     Camera2D.h
     2d/SpriteSheet.h
     2d/Tilemap.h
+    anim/AnimationClip.h
+    anim/Skeleton.h
     Json.h
     Input.h
     InputMath.h
