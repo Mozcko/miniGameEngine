@@ -554,8 +554,8 @@ namespace mge::cli {
             item.ok = false;
             item.detail = "Not found";
 #ifdef _WIN32
-            item.hint =
-                "Install Python >= 3.10 (https://www.python.org/downloads/ or winget install Python.Python.3)";
+            item.hint = "Install Python >= 3.10 (https://www.python.org/downloads/ or winget install "
+                        "Python.Python.3)";
 #else
             item.hint = "Install Python >= 3.10 (sudo apt install python3)";
 #endif
