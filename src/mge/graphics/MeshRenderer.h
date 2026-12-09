@@ -8,6 +8,7 @@
 #include <mge/graphics/JointPalette.h>
 #include <mge/graphics/Lighting.h>
 #include <mge/graphics/RenderQueue.h>
+#include <mge/graphics/ShadowMap.h>
 #include <mge/graphics/Texture2D.h>
 
 #include <array>
@@ -39,9 +40,9 @@ namespace mge {
         MeshRenderer(GpuDevice& device, SDL_GPUTextureFormat colorFormat);
 
         bool valid() const {
-            return m_opaque && m_cutout && m_transparent && m_lines && m_sampler && m_white &&
-                   m_skinnedOpaque && m_skinnedCutout && m_skinnedTransparent && m_instancedOpaque &&
-                   m_instancedCutout && m_instancedTransparent;
+            return m_opaque && m_cutout && m_transparent && m_lines && m_sampler && m_white && m_noShadows &&
+                   m_shadowSampler && m_skinnedOpaque && m_skinnedCutout && m_skinnedTransparent &&
+                   m_instancedOpaque && m_instancedCutout && m_instancedTransparent;
         }
 
         // Begins the render pass on target (clears color and depth). The depth buffer is
@@ -54,6 +55,7 @@ namespace mge {
             m_viewProjection = viewProjection;
             m_cameraPosition = cameraPosition;
             m_lightingDirty = true;
+            m_shadowsDirty = true; // The view depth uses the camera forward
         }
         // Lighting and fog (#33). Defaults to Lighting::unlit(): texture × vertex color as-is
         void setLighting(const Lighting& lighting) {
@@ -68,6 +70,12 @@ namespace mge {
             m_localLightsDirty = true;
         }
         const std::vector<LocalLight>& localLights() const { return m_localLights; }
+        // Sun shadows (#211): the shadow map rendered this frame (its last render()'s cascades), or nullptr.
+        // The pointer is kept: set it before each frame's draws (and nullptr to turn shadows off)
+        void setShadows(const ShadowMap* shadows) {
+            m_shadows = shadows;
+            m_shadowsDirty = true;
+        }
         // texture == nullptr → white (vertex color only)
         void draw(const GpuMesh& mesh, const glm::mat4& model, const Texture2D* texture = nullptr,
                   MeshPass pass = MeshPass::Opaque, const MeshMaterial& material = {});
@@ -104,6 +112,7 @@ namespace mge {
             m_boundPipeline = nullptr;
             m_lightingDirty = true;
             m_localLightsDirty = true;
+            m_shadowsDirty = true;
         }
 
         // From the current / last frame
@@ -140,6 +149,10 @@ namespace mge {
         std::array<std::uint32_t, kMaxLightsPerDraw> m_pushedLights{};
         std::size_t m_pushedLightCount = 0;
         bool m_localLightsDirty = true;
+        const ShadowMap* m_shadows = nullptr;
+        bool m_shadowsDirty = true;
+        GpuTexture m_noShadows; // 1×1 depth array bound when there is no shadow map
+        GpuSampler m_shadowSampler;
         RenderStats m_stats;
 
         SDL_GPUGraphicsPipeline* pipelineFor(MeshPass pass, bool skinned) const;
@@ -149,5 +162,6 @@ namespace mge {
         // Picks the local lights reaching the mesh's bounds and pushes them when they changed
         void pushLocalLights(const GpuMesh& mesh, const glm::mat4& model);
         void pushLocalLights(const glm::vec3& center, float radius);
+        void pushShadows();
     };
 }

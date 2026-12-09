@@ -88,6 +88,9 @@ No globbing: every target lists its sources explicitly – add new files to that
    Instancing (#214): `InstanceBuffer` (`add`/`addCulled(frustum, mesh, model)` → `upload()` before `begin`) +
    `renderer.drawInstanced(mesh, instances, first, count, texture, pass)` (`mesh_instanced.vert`, 96-byte `MeshInstance` in a
    vertex storage buffer); `batchQueue(queue, instances.instances())` + `renderer.submit(batches, instances)` instances a RenderQueue.
+   Shadows (#211): `ShadowSettings` (off by default) → `computeShadowCascades(view, fovY, aspect, near, sunDir, settings)` (core,
+   sphere-fitted, texel-snapped) → `ShadowMap::render(cmd, cascades, [&](ShadowPass& p){ p.draw/drawSkinned/drawInstanced/submit })`
+   before `renderer.begin`, then `renderer.setShadows(&shadowMap)`; mesh shaders do 3×3 PCF (`MGE_SHADOWS` in `lighting.glsl`; SDF unshadowed).
 
 ## Conventions
 - **One engine namespace `mge`** (game code: `sandbox`). Naming, enforced by

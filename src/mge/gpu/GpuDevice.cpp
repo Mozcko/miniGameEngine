@@ -170,8 +170,15 @@ namespace mge {
         info.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
         info.rasterizer_state.cull_mode = desc.cullMode;
         info.rasterizer_state.front_face = desc.frontFace;
-        info.target_info.color_target_descriptions = &color;
-        info.target_info.num_color_targets = 1;
+        if (desc.colorFormat != SDL_GPU_TEXTUREFORMAT_INVALID) {
+            info.target_info.color_target_descriptions = &color;
+            info.target_info.num_color_targets = 1;
+        }
+        if (desc.depthBiasConstant != 0.0f || desc.depthBiasSlope != 0.0f) {
+            info.rasterizer_state.enable_depth_bias = true;
+            info.rasterizer_state.depth_bias_constant_factor = desc.depthBiasConstant;
+            info.rasterizer_state.depth_bias_slope_factor = desc.depthBiasSlope;
+        }
 
         const SDL_GPUVertexBufferDescription buffer = gpuVertexBufferDescription();
         const auto attributes = gpuVertexAttributes();

@@ -5,6 +5,7 @@
 layout(set = 2, binding = 0) uniform sampler2D albedo;
 
 #define MGE_LOCAL_LIGHTS
+#define MGE_SHADOWS
 #include "mge/lighting.glsl"
 
 layout(location = 0) in vec4 inColor;

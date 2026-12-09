@@ -47,6 +47,15 @@ namespace mge {
             glm::uvec4 range; // x: first instance
         };
 
+        // Matches the Shadows block in lighting.glsl (MGE_SHADOWS)
+        struct ShadowUniform {
+            std::array<glm::mat4, kMaxShadowCascades> viewProjection{};
+            glm::vec4 splits{0.0f};
+            glm::vec4 texel{0.0f};
+            glm::vec4 params{0.0f}; // count, depth bias, normal offset (texels), max distance
+            glm::vec4 camera{0.0f}; // forward, 1 / resolution
+        };
+
         // Matches the LocalLights block in lighting.glsl (MGE_LOCAL_LIGHTS)
         struct LocalLightsUniform {
             glm::uvec4 count{0u};
@@ -70,8 +79,8 @@ namespace mge {
         ShaderResources vertexResources;
         vertexResources.uniformBuffers = 1; // Transforms
         ShaderResources fragmentResources;
-        fragmentResources.samplers = 1;       // albedo
-        fragmentResources.uniformBuffers = 2; // Lighting, LocalLights
+        fragmentResources.samplers = 2;       // albedo, shadow map
+        fragmentResources.uniformBuffers = 3; // Lighting, LocalLights, Shadows
         const GpuShader vertex = device.createShader(shaders::kMeshVert, vertexResources);
         const GpuShader fragment = device.createShader(shaders::kMeshFrag, fragmentResources);
         const GpuShader cutoutFragment = device.createShader(shaders::kMeshCutoutFrag, fragmentResources);
@@ -157,6 +166,44 @@ namespace mge {
         sampler.address_mode_w = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
         m_sampler = device.createSampler(sampler);
         m_white = Texture2D::white(device);
+        // Shadow sampling (#211): a comparison sampler and a 1×1 stand-in when no shadow map is set
+        SDL_GPUSamplerCreateInfo compare{};
+        compare.min_filter = SDL_GPU_FILTER_LINEAR;
+        compare.mag_filter = SDL_GPU_FILTER_LINEAR;
+        compare.address_mode_u = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
+        compare.address_mode_v = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
+        compare.address_mode_w = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
+        compare.enable_compare = true;
+        compare.compare_op = SDL_GPU_COMPAREOP_LESS_OR_EQUAL;
+        m_shadowSampler = device.createSampler(compare);
+        for (SDL_GPUTextureFormat f : {SDL_GPU_TEXTUREFORMAT_D32_FLOAT, SDL_GPU_TEXTUREFORMAT_D16_UNORM}) {
+            if (!SDL_GPUTextureSupportsFormat(device.get(), f, SDL_GPU_TEXTURETYPE_2D_ARRAY,
+                                              SDL_GPU_TEXTUREUSAGE_SAMPLER |
+                                                  SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET))
+                continue;
+            SDL_GPUTextureCreateInfo info{};
+            info.type = SDL_GPU_TEXTURETYPE_2D_ARRAY;
+            info.format = f;
+            info.usage = SDL_GPU_TEXTUREUSAGE_SAMPLER | SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET;
+            info.width = info.height = 1;
+            info.layer_count_or_depth = 1;
+            info.num_levels = 1;
+            m_noShadows = device.createTexture(info);
+            break;
+        }
+        if (m_noShadows) { // Defined contents (cleared to "far")
+            CommandBuffer init = device.acquireCommandBuffer();
+            SDL_GPUDepthStencilTargetInfo depth{};
+            depth.texture = m_noShadows.get();
+            depth.clear_depth = 1.0f;
+            depth.load_op = SDL_GPU_LOADOP_CLEAR;
+            depth.store_op = SDL_GPU_STOREOP_STORE;
+            depth.stencil_load_op = SDL_GPU_LOADOP_DONT_CARE;
+            depth.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
+            if (SDL_GPURenderPass* pass = SDL_BeginGPURenderPass(init.get(), nullptr, 0, &depth))
+                SDL_EndGPURenderPass(pass);
+            init.submit();
+        }
         if (!valid()) MGE_LOG_ERROR("Graphics", "Failed to create MeshRenderer");
     }
 
@@ -179,6 +226,7 @@ namespace mge {
         m_stats = {};
         m_lightingDirty = true; // New command buffer: must re-upload lighting uniforms
         m_localLightsDirty = true;
+        m_shadowsDirty = true;
         return static_cast<bool>(m_pass);
     }
 
@@ -201,9 +249,14 @@ namespace mge {
             SDL_PushGPUFragmentUniformData(m_cmd->get(), 0, &lighting, sizeof(lighting));
             m_lightingDirty = false;
         }
+        if (m_shadowsDirty) pushShadows();
         const Texture2D& albedo = texture && *texture ? *texture : m_white;
-        SDL_GPUTextureSamplerBinding binding{albedo.gpu().get(), m_sampler.get()};
-        SDL_BindGPUFragmentSamplers(m_pass.get(), 0, &binding, 1);
+        const bool shadows = m_shadows && m_shadows->valid() && m_shadows->settings().enabled;
+        const SDL_GPUTextureSamplerBinding bindings[2] = {
+            {albedo.gpu().get(), m_sampler.get()},
+            {shadows ? m_shadows->texture().get() : m_noShadows.get(),
+             shadows ? m_shadows->compareSampler() : m_shadowSampler.get()}};
+        SDL_BindGPUFragmentSamplers(m_pass.get(), 0, bindings, 2);
     }
 
     void MeshRenderer::pushLocalLights(const GpuMesh& mesh, const glm::mat4& model) {
@@ -233,6 +286,29 @@ namespace mge {
         m_pushedLightCount = count;
         m_localLightsDirty = false;
         m_stats.localLightUploads++;
+    }
+
+    void MeshRenderer::pushShadows() {
+        ShadowUniform data;
+        if (m_shadows && m_shadows->valid() && m_shadows->settings().enabled) {
+            const ShadowCascades& c = m_shadows->cascades();
+            const ShadowSettings& s = m_shadows->settings();
+            for (int i = 0; i < c.count && i < kMaxShadowCascades; ++i) {
+                data.viewProjection[std::size_t(i)] = c.cascades[std::size_t(i)].viewProjection;
+                data.splits[i] = c.cascades[std::size_t(i)].splitFar;
+                data.texel[i] = c.cascades[std::size_t(i)].texelSize;
+            }
+            data.params = glm::vec4(float(c.count), s.depthBias, s.normalOffset, s.maxDistance);
+            // Camera forward from the view-projection (near → far through the screen centre)
+            const glm::mat4 inv = glm::inverse(m_viewProjection);
+            const glm::vec4 nearPoint = inv * glm::vec4(0.0f, 0.0f, 0.0f, 1.0f);
+            const glm::vec4 farPoint = inv * glm::vec4(0.0f, 0.0f, 1.0f, 1.0f);
+            const glm::vec3 forward =
+                glm::normalize(glm::vec3(farPoint) / farPoint.w - glm::vec3(nearPoint) / nearPoint.w);
+            data.camera = glm::vec4(forward, 1.0f / float(std::max<std::uint32_t>(s.resolution, 1)));
+        }
+        SDL_PushGPUFragmentUniformData(m_cmd->get(), 2, &data, sizeof(data));
+        m_shadowsDirty = false;
     }
 
     void MeshRenderer::countDraw(MeshPass pass, std::uint32_t indexCount) {

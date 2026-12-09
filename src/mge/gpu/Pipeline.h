@@ -20,7 +20,8 @@ namespace mge {
     struct GraphicsPipelineDesc {
         const GpuShader* vertexShader = nullptr;
         const GpuShader* fragmentShader = nullptr;
-        SDL_GPUTextureFormat colorFormat = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
+        SDL_GPUTextureFormat colorFormat =
+            SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM; // INVALID = depth-only (shadows)
         // INVALID = no depth buffer
         SDL_GPUTextureFormat depthFormat = SDL_GPU_TEXTUREFORMAT_INVALID;
         bool depthTest = true; // Only if depthFormat is set
@@ -34,6 +35,9 @@ namespace mge {
         SDL_GPUCullMode cullMode = SDL_GPU_CULLMODE_BACK;
         SDL_GPUFrontFace frontFace = SDL_GPU_FRONTFACE_COUNTER_CLOCKWISE;
         BlendMode blend = BlendMode::None;
+        // Depth bias (shadow maps, #211): 0 = off
+        float depthBiasConstant = 0.0f;
+        float depthBiasSlope = 0.0f;
     };
 
     // Simplified description of a compute pipeline.

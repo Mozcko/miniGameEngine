@@ -38,6 +38,7 @@ add_library(mge_core STATIC
     Sequence.h Sequence.cpp
     math/Easing.h
     math/Geometry.h math/Geometry.cpp
+    math/ShadowCascades.h math/ShadowCascades.cpp
     math/Smoothing.h
     ecs/Camera.h ecs/Camera.cpp
     ecs/Entity.h
@@ -108,6 +109,7 @@ mge_install_headers(core
     Sequence.h
     math/Easing.h
     math/Geometry.h
+    math/ShadowCascades.h
     math/Smoothing.h
     ecs/Camera.h
     ecs/Entity.h
