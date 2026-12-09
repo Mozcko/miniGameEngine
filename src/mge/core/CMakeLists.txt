@@ -8,6 +8,8 @@ add_library(mge_core STATIC
     Jobs.h Jobs.cpp
     nav/FlowField.h nav/FlowField.cpp
     nav/GridPath.h nav/GridPath.cpp
+    nav/HexGrid.h nav/HexGrid.cpp
+    nav/NavAgent.h nav/NavAgent.cpp
     Log.h Log.cpp
     Module.h
     Profiler.h Profiler.cpp
@@ -90,4 +92,6 @@ mge_install_headers(core
     ecs/World.h
     nav/FlowField.h
     nav/GridPath.h
+    nav/HexGrid.h
+    nav/NavAgent.h
 )

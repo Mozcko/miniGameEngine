@@ -1,6 +1,7 @@
 # Physics module (headless: core + procgen + voxel). Always built, even without modules.
 add_library(mge_physics STATIC
     GridQuery.h
+    VoxelNav.h
     VoxelRaycast.h
     VoxelCollision.h VoxelCollision.cpp
     CharacterController.h CharacterController.cpp
@@ -33,5 +34,6 @@ mge_install_headers(physics
     RigidBody.h
     SpatialHash.h
     VoxelCollision.h
+    VoxelNav.h
     VoxelRaycast.h
 )

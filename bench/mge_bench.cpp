@@ -7,6 +7,7 @@
 #include <mge/core/math/Geometry.h>
 #include <mge/core/nav/FlowField.h>
 #include <mge/core/nav/GridPath.h>
+#include <mge/core/nav/NavAgent.h>
 #include <mge/physics/MeshCollider.h>
 #include <mge/physics/PhysicsWorld.h>
 #include <mge/physics/RigidBody.h>
@@ -587,6 +588,20 @@ namespace {
             for (glm::vec2& p : *agents) p += field->sample(p) * 0.05f;
             doNotOptimize(*agents);
         });
+
+        // NavAgent system with separation (acceptance target: 5,000 agents at 60 fps)
+        constexpr int kNavAgents = 5000;
+        auto registry = std::make_shared<Registry>();
+        for (int i = 0; i < kNavAgents; i++) {
+            const Entity e = registry->create();
+            Transform t;
+            t.position = {static_cast<float>((i * 37) % kSize) + 0.5f, 0.0f,
+                          static_cast<float>((i * 101) % kSize) + 0.5f};
+            registry->add<Transform>(e, t);
+            registry->add<mge::NavAgent>(e, mge::NavAgent{});
+        }
+        runner.add("nav: 5k NavAgents step (separation)", "ns/agent", kNavAgents,
+                   [=] { mge::stepNavAgents(*registry, *field, mge::NavGridMapping{}, 1.0f / 60.0f); });
     }
 }
 
