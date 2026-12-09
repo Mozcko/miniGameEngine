@@ -1,7 +1,7 @@
 # Minimal 2D platformer (#45): tests the 2D path (Renderer2D, input, audio) with the ASCII levels in
 # assets/levels and the WAVs in assets/sounds. The logic (levels + physics) is headless and has tests.
 add_library(platformer2d_logic STATIC Level.h Level.cpp Platformer.h Platformer.cpp)
-target_link_libraries(platformer2d_logic PUBLIC mge_core)
+target_link_libraries(platformer2d_logic PUBLIC mge_core mge_physics)
 target_include_directories(platformer2d_logic PUBLIC ${PROJECT_SOURCE_DIR})
 mge_set_warnings(platformer2d_logic)
 

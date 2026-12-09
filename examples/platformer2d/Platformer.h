@@ -1,6 +1,7 @@
 #pragma once
 
 #include <examples/platformer2d/Level.h>
+#include <mge/physics/KinematicController2D.h>
 
 #include <vector>
 
@@ -22,8 +23,8 @@ namespace platformer {
         bool finished = false; // Reached the end of the level
     };
 
-    // Platformer simulation (headless, testable): a box player against the level's solid tiles.
-    // Units: tiles; y points down, matching the file rows. Fixed timestep (onFixedUpdate).
+    // Platformer simulation (headless, testable): an mge::KinematicController2D (#217) against the level's
+    // solid tiles. Units: tiles; y points down, matching the file rows. Fixed timestep (onFixedUpdate).
     class Platformer {
     public:
         static constexpr glm::vec2 kPlayerSize{0.75f, 0.9f};
@@ -38,23 +39,19 @@ namespace platformer {
         void respawn();
 
         const Level& level() const { return m_level; }
-        glm::vec2 playerPosition() const { return m_position; } // Top-left corner
-        glm::vec2 playerVelocity() const { return m_velocity; }
-        bool grounded() const { return m_grounded; }
+        glm::vec2 playerPosition() const { return m_body.position(); } // Top-left corner
+        glm::vec2 playerVelocity() const { return m_body.velocity(); }
+        bool grounded() const { return m_body.grounded(); }
         bool collected(std::size_t item) const { return m_collected[item]; }
         int coins() const { return m_coins; }
         int deaths() const { return m_deaths; }
 
-    private:
-        // Does the box (top-left, size) touch any solid tile?
-        bool overlapsSolid(const glm::vec2& pos) const;
-        // Moves along one axis and stops against tiles; returns true on collision
-        bool moveAxis(int axis, float delta);
+        // Solid tiles; the left edge of the level is an invisible wall
+        mge::TileCollisionMap collision() const;
 
+    private:
         Level m_level;
-        glm::vec2 m_position{0.0f};
-        glm::vec2 m_velocity{0.0f};
-        bool m_grounded = false;
+        mge::KinematicController2D m_body;
         std::vector<bool> m_collected;
         int m_coins = 0;
         int m_deaths = 0;
