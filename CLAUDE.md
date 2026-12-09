@@ -123,7 +123,8 @@ so it shows CPU vs swapchain wait, plus the profiler table (`setProfile`, see Pr
 `Camera2D` (world pixels, y down) + `Batch2D::sprite`. Core (headless): `2d/SpriteSheet.h` (`SpriteSheet::grid`, `uv()`,
 `SpriteAnimator`, `parseAsepriteJson`), `2d/Tilemap.h` (`Tilemap` layers of Tiled gids with flip bits, `set` → dirty chunks,
 `tileOrigin/worldToTile` for ortho/iso/hex, `animatedTile`, object layers, `parseTiledJson`), `Json.h` (`mge::json::parse/write`).
-Graphics: `drawTilemap(batch, map, textures, camera, {time})`, `drawSpriteFrame`.
+Graphics: `drawTilemap(batch, map, textures, camera, {time})`, `drawSpriteFrame`. `Batch2D::setLayer(n)` = sort layer (lower
+first, stable; sorted in `Renderer2D::flush`). `examples/platformer2d` uses `Tilemap` (terrain), `Camera2D` and layers.
 
 ## Audio (M5)
 `mge_synth` (headless, always built): `Mixer` — game thread enqueues POD commands in a lock‑free `SpscQueue` (`playTone`,

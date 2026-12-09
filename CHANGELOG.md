@@ -46,6 +46,9 @@ First M11 (game-ready features, #199) work and the end of the English-everywhere
   tilemaps (`Tilemap`: layers, dirty chunks for runtime edits, animated tiles, isometric and hexagonal projections,
   object layers, autotile masks, Tiled `.tmj` import) drawn with `drawTilemap` through a `Camera2D`, and a small JSON
   reader/writer (`mge::json`). `UvRect` moved from `mge_voxel` to core `math/Geometry.h`.
+  `Batch2D` sort layers (`setLayer`, `sortLayers`, run by `Renderer2D::flush`): lower layers draw first, submission order
+  kept within a layer. `examples/platformer2d` now runs on the toolkit (terrain in a `Tilemap`, `Camera2D`, layers);
+  its behaviour and golden image are unchanged.
 - **OGG Vorbis** (#235): `AudioModule::loadOgg` and `loadSound` (by extension) via vendored stb_vorbis; `decodeOgg`
   resamples to the mixer rate.
 - **Breakout example** (#234): `examples/breakout`, a zero-asset game with headless, tested rules.

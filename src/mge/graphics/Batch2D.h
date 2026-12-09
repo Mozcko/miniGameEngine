@@ -84,6 +84,15 @@ namespace mge {
         void pushClip(const Rect2D& rect);
         void popClip();
 
+        // Sort layers (#216): primitives added after setLayer(n) belong to layer n (default 0). sortLayers()
+        // reorders the batch so lower layers draw first; within a layer the submission order is kept
+        // (stable), so a game can emit sprites in any order and still get background → actors → HUD.
+        // Renderer2D::flush calls it; it does nothing when every primitive is on one layer or the layers are
+        // already in order.
+        void setLayer(int layer) { m_layer = layer; }
+        int layer() const { return m_layer; }
+        void sortLayers();
+
         const std::vector<GpuVertex>& vertices() const { return m_vertices; }
         const std::vector<Draw2DCommand>& commands() const { return m_commands; }
         std::size_t quadCount() const { return m_vertices.size() / 6; }
@@ -95,10 +104,21 @@ namespace mge {
                   const glm::vec2& p1, const glm::vec2& uv0, const glm::vec2& uv1, const glm::vec4& color);
         void quadCorners(bool textured, const Texture2D* texture, bool nearest, const glm::vec2 corners[4],
                          const glm::vec2 uvs[4], const glm::vec4& color);
-        Draw2DCommand& commandFor(bool textured, const Texture2D* texture, bool nearest);
+        Draw2DCommand& commandFor(bool textured, const Texture2D* texture, bool nearest,
+                                  const std::optional<Rect2D>& clip);
+
+        // Per quad: its layer, command and whether it samples the texture (rebuilds the batch when sorting)
+        struct QuadInfo {
+            int layer = 0;
+            std::uint32_t command = 0;
+            bool textured = false;
+        };
 
         std::vector<GpuVertex> m_vertices;
         std::vector<Draw2DCommand> m_commands;
         std::vector<Rect2D> m_clipStack;
+        std::vector<QuadInfo> m_quads;
+        int m_layer = 0;
+        bool m_layersSorted = true; // Layers never decrease along m_quads
     };
 }
