@@ -5,6 +5,8 @@
 #include <mge/core/ecs/Registry.h>
 #include <mge/core/ecs/Transform.h>
 #include <mge/core/math/Geometry.h>
+#include <mge/core/nav/FlowField.h>
+#include <mge/core/nav/GridPath.h>
 #include <mge/physics/MeshCollider.h>
 #include <mge/physics/PhysicsWorld.h>
 #include <mge/physics/RigidBody.h>
@@ -544,6 +546,50 @@ namespace {
 
 } // namespace
 
+namespace {
+    // Navigation (#209): 256×256 map with scattered walls, deterministic
+    void registerNavBenchmarks(BenchRunner& runner) {
+        constexpr int kSize = 256;
+        auto walls = std::make_shared<std::vector<std::uint8_t>>(static_cast<std::size_t>(kSize * kSize), 0);
+        for (int y = 0; y < kSize; y++) {
+            for (int x = 0; x < kSize; x++) {
+                const std::uint32_t h =
+                    (static_cast<std::uint32_t>(x) * 73856093u) ^ (static_cast<std::uint32_t>(y) * 19349663u);
+                if ((h % 100u) < 18u && (x > 2 || y > 2) && (x < kSize - 3 || y < kSize - 3))
+                    (*walls)[static_cast<std::size_t>(y * kSize + x)] = 1;
+            }
+        }
+        const mge::GridCost cost = [walls](int x, int y) {
+            return (*walls)[static_cast<std::size_t>(y * kSize + x)] ? 0.0f : 1.0f;
+        };
+
+        runner.add("nav: A* 256x256 corner to corner", "ns/query", 1, [=] {
+            auto path = mge::findGridPath({kSize, kSize}, {0, 0}, {kSize - 1, kSize - 1}, cost);
+            doNotOptimize(path);
+        });
+
+        runner.add("nav: flow field build 256x256", "ns/cell", static_cast<std::uint64_t>(kSize * kSize),
+                   [=] {
+                       mge::FlowField field;
+                       field.build({kSize, kSize}, {{kSize / 2, kSize / 2}}, cost);
+                       doNotOptimize(field);
+                   });
+
+        auto field = std::make_shared<mge::FlowField>();
+        field->build({kSize, kSize}, {{kSize / 2, kSize / 2}}, cost);
+        constexpr int kAgents = 10000;
+        auto agents = std::make_shared<std::vector<glm::vec2>>();
+        for (int i = 0; i < kAgents; i++) {
+            agents->push_back(
+                {static_cast<float>((i * 37) % kSize) + 0.5f, static_cast<float>((i * 101) % kSize) + 0.5f});
+        }
+        runner.add("nav: 10k agents follow a flow field (1 step)", "ns/agent", kAgents, [=] {
+            for (glm::vec2& p : *agents) p += field->sample(p) * 0.05f;
+            doNotOptimize(*agents);
+        });
+    }
+}
+
 int main(int argc, char** argv) {
     BenchRunner runner(argc, argv);
 
@@ -552,6 +598,7 @@ int main(int argc, char** argv) {
     registerEcsBenchmarks(runner);
     registerVoxelBenchmarks(runner);
     registerPhysicsBenchmarks(runner);
+    registerNavBenchmarks(runner);
 
     const int repeats = runner.isQuick() ? 3 : 7;
     runner.run(repeats);

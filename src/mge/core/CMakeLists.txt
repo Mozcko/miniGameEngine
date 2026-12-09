@@ -6,6 +6,7 @@ add_library(mge_core STATIC
     Input.h Input.cpp
     InputMath.h
     Jobs.h Jobs.cpp
+    nav/FlowField.h nav/FlowField.cpp
     nav/GridPath.h nav/GridPath.cpp
     Log.h Log.cpp
     Module.h
@@ -87,5 +88,6 @@ mge_install_headers(core
     ecs/Registry.h
     ecs/Transform.h
     ecs/World.h
+    nav/FlowField.h
     nav/GridPath.h
 )
