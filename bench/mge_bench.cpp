@@ -11,6 +11,8 @@
 #include <mge/core/nav/NavMesh.h>
 #include <mge/core/2d/SpriteSheet.h>
 #include <mge/core/2d/Tilemap.h>
+#include <mge/core/anim/AnimationClip.h>
+#include <mge/core/anim/Skeleton.h>
 #include <mge/physics/MeshCollider.h>
 #include <mge/physics/PhysicsWorld.h>
 #include <mge/physics/RigidBody.h>
@@ -637,6 +639,47 @@ namespace {
 
 namespace {
     // 2D toolkit (#216): a 2,000 × 500 map edited and drawn every frame (acceptance: scrolls at 60 fps)
+    // Skeletal animation (#201): 100 characters × 30 joints, sample a clip and compute skin matrices
+    void registerAnimationBenchmarks(BenchRunner& runner) {
+        constexpr int kJoints = 30;
+        constexpr int kCharacters = 100;
+        std::vector<mge::Joint> joints(kJoints);
+        auto clip = std::make_shared<mge::AnimationClip>();
+        for (int j = 0; j < kJoints; j++) {
+            joints[std::size_t(j)].parent = j == 0 ? -1 : (j - 1) / 2;
+            joints[std::size_t(j)].rest.position = {0.0f, 0.2f, 0.0f};
+            mge::AnimationChannel rotation;
+            rotation.joint = j;
+            rotation.path = mge::AnimationPath::Rotation;
+            mge::AnimationChannel translation = rotation;
+            translation.path = mge::AnimationPath::Translation;
+            for (int k = 0; k <= 30; k++) { // 1 s at 30 keys/s
+                const float angle = 0.3f * std::sin(float(k) * 0.4f + float(j));
+                rotation.times.push_back(float(k) / 30.0f);
+                rotation.values.push_back({0.0f, 0.0f, std::sin(angle * 0.5f), std::cos(angle * 0.5f)});
+                translation.times.push_back(float(k) / 30.0f);
+                translation.values.push_back({0.0f, 0.2f + 0.01f * float(k % 3), 0.0f, 0.0f});
+            }
+            clip->channels.push_back(std::move(rotation));
+            clip->channels.push_back(std::move(translation));
+        }
+        clip->computeDuration();
+        auto skeleton = std::make_shared<mge::Skeleton>(std::move(joints));
+        auto poses = std::make_shared<std::vector<mge::Pose>>(kCharacters, skeleton->restPose());
+        auto skins = std::make_shared<std::vector<std::vector<glm::mat4>>>(kCharacters);
+        auto t = std::make_shared<float>(0.0f);
+        runner.add("anim: 100 characters x 30 joints sample + skin", "ns/character", kCharacters,
+                   [clip, skeleton, poses, skins, t] {
+                       *t += 1.0f / 60.0f;
+                       for (int c = 0; c < kCharacters; c++) {
+                           mge::Pose& pose = (*poses)[std::size_t(c)];
+                           mge::samplePose(*clip, *t + float(c) * 0.01f, true, pose);
+                           mge::computeSkinMatrices(*skeleton, pose, (*skins)[std::size_t(c)]);
+                       }
+                       doNotOptimize(*skins);
+                   });
+    }
+
     void register2dBenchmarks(BenchRunner& runner) {
         auto map = std::make_shared<mge::Tilemap>(glm::ivec2(2000, 500), glm::ivec2(16, 16));
         const int ground = map->addLayer("ground");
@@ -702,6 +745,7 @@ int main(int argc, char** argv) {
     registerPhysicsBenchmarks(runner);
     registerNavBenchmarks(runner);
     register2dBenchmarks(runner);
+    registerAnimationBenchmarks(runner);
 
     const int repeats = runner.isQuick() ? 3 : 7;
     runner.run(repeats);

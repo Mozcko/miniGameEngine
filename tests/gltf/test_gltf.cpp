@@ -1,4 +1,5 @@
 #include <doctest/doctest.h>
+#include <mge/gltf/GltfAnimation.h>
 #include <mge/gltf/GltfLoader.h>
 
 #include <cstdint>
@@ -405,4 +406,94 @@ TEST_CASE("loadGltfFile loads a GLB from disk and fails gracefully on missing fi
     REQUIRE(loaded->meshes.size() == 1);
     CHECK(loaded->meshes[0].name == "DiskTri");
     CHECK(loaded->meshes[0].primitives[0].mesh.triangleCount() == 1);
+}
+
+TEST_CASE("Skins and animations: parsed, then built into a Skeleton and AnimationClip (#201)") {
+    // Nodes: 0 "Armature" (translation 0,0,5) → 1 "Hips" → 2 "Spine" (translation 0,1,0); joints listed
+    // tip first, so joint 0 = Spine and joint 1 = Hips
+    std::vector<std::uint8_t> bin;
+    const float times[2] = {0.0f, 1.0f};
+    for (float v : times) appendBytes(bin, v); // 8 bytes
+    const float rotations[8] = {0, 0, 0, 1, 0, 0, 0.70710678f, 0.70710678f};
+    for (float v : rotations) appendBytes(bin, v); // 32 bytes
+    const float padding[2] = {0.0f, 0.0f};
+    for (float v : padding) appendBytes(bin, v); // 8 bytes: the matrices start 16-byte aligned
+    // Inverse bind matrices (column-major): Spine = translate(0,-1,-5), Hips = translate(0,0,-5)
+    const float ibm[32] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, -1, -5, 1,
+                           1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0,  -5, 1};
+    for (float v : ibm) appendBytes(bin, v); // 128 bytes at offset 48
+
+    const std::string uri = "data:application/octet-stream;base64," + encodeBase64(bin);
+    const std::string json = R"({
+        "asset": {"version": "2.0"},
+        "buffers": [{"byteLength": )" +
+                             std::to_string(bin.size()) + R"(, "uri": ")" + uri + R"("}],
+        "bufferViews": [
+            {"buffer": 0, "byteOffset": 0, "byteLength": 8},
+            {"buffer": 0, "byteOffset": 8, "byteLength": 32},
+            {"buffer": 0, "byteOffset": 48, "byteLength": 128}
+        ],
+        "accessors": [
+            {"bufferView": 0, "componentType": 5126, "count": 2, "type": "SCALAR", "min": [0], "max": [1]},
+            {"bufferView": 1, "componentType": 5126, "count": 2, "type": "VEC4"},
+            {"bufferView": 2, "componentType": 5126, "count": 2, "type": "MAT4"}
+        ],
+        "nodes": [
+            {"name": "Armature", "translation": [0, 0, 5], "children": [1]},
+            {"name": "Hips", "children": [2]},
+            {"name": "Spine", "translation": [0, 1, 0]}
+        ],
+        "skins": [{"name": "Rig", "joints": [2, 1], "inverseBindMatrices": 2, "skeleton": 1}],
+        "animations": [{
+            "name": "Bend",
+            "samplers": [{"input": 0, "output": 1, "interpolation": "LINEAR"}],
+            "channels": [{"sampler": 0, "target": {"node": 2, "path": "rotation"}}]
+        }],
+        "scenes": [{"nodes": [0]}],
+        "scene": 0
+    })";
+    const auto model = loadGltfFromMemory(reinterpret_cast<const std::uint8_t*>(json.data()), json.size());
+    REQUIRE(model.has_value());
+    REQUIRE(model->skins.size() == 1);
+    CHECK(model->skins[0].name == "Rig");
+    CHECK(model->skins[0].joints == std::vector<int>{2, 1});
+    CHECK(model->skins[0].skeletonRoot == 1);
+    CHECK(model->skins[0].inverseBindMatrices[0][3] == glm::vec4(0, -1, -5, 1));
+    REQUIRE(model->animations.size() == 1);
+    REQUIRE(model->animations[0].channels.size() == 1);
+    const GltfAnimationChannel& ch = model->animations[0].channels[0];
+    CHECK(ch.node == 2);
+    CHECK(ch.path == GltfAnimationPath::Rotation);
+    CHECK(ch.interpolation == GltfInterpolation::Linear);
+    CHECK(ch.times == std::vector<float>{0.0f, 1.0f});
+    CHECK(ch.values[1].w == doctest::Approx(0.70710678f));
+
+    const auto skeleton = buildSkeleton(*model, 0);
+    REQUIRE(skeleton.has_value());
+    REQUIRE(skeleton->jointCount() == 2);
+    CHECK(skeleton->joint(0).name == "Spine");
+    CHECK(skeleton->joint(0).parent == 1);
+    CHECK(skeleton->joint(1).parent == -1);
+    CHECK(glm::vec3(skeleton->rootTransform[3]) == glm::vec3(0, 0, 5)); // The armature's transform
+
+    // Rest pose: the inverse bind matrices undo the bind globals, so the skin matrices are identity
+    std::vector<glm::mat4> skin;
+    computeSkinMatrices(*skeleton, skeleton->restPose(), skin);
+    const glm::vec3 vertex(0.0f, 2.0f, 5.0f);
+    CHECK(glm::length(skinPosition(skin, vertex, {0, 0, 0, 0}, {1, 0, 0, 0}) - vertex) < 1e-5f);
+
+    const AnimationClip clip = buildAnimationClip(*model, 0, 0);
+    CHECK(clip.name == "Bend");
+    CHECK(clip.duration == 1.0f);
+    REQUIRE(clip.channels.size() == 1);
+    CHECK(clip.channels[0].joint == 0);
+    // End of the clip: Spine turned 90° around Z, so a point one unit above it swings to -X
+    const Pose pose = samplePose(*skeleton, clip, 1.0f, false);
+    computeSkinMatrices(*skeleton, pose, skin);
+    CHECK(glm::length(skinPosition(skin, vertex, {0, 0, 0, 0}, {1, 0, 0, 0}) - glm::vec3(-1, 1, 5)) < 1e-5f);
+    CHECK(buildAnimationClips(*model, 0).size() == 1);
+
+    // Bad indices are reported, not crashes
+    CHECK_FALSE(buildSkeleton(*model, 3).has_value());
+    CHECK(buildAnimationClip(*model, 5, 0).channels.empty());
 }

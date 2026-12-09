@@ -102,6 +102,42 @@ namespace mge {
         std::vector<int> children;
     };
 
+    // Skin: the nodes used as joints, in the order the vertices' JOINTS_0 indices refer to (#201)
+    struct GltfSkin {
+        std::string name;
+        std::vector<int> joints;                    // Node indices
+        std::vector<glm::mat4> inverseBindMatrices; // One per joint (identity when the file has none)
+        int skeletonRoot = -1;                      // Optional "skeleton" node
+    };
+
+    enum class GltfAnimationPath {
+        Translation,
+        Rotation,
+        Scale,
+        Weights // Morph targets: kept, not played
+    };
+
+    enum class GltfInterpolation {
+        Step,
+        Linear,
+        CubicSpline
+    };
+
+    // One animated property of one node. values: vec4 per output element (xyz for translation/scale,
+    // xyzw quaternion for rotation); CubicSpline keys store in-tangent, value, out-tangent
+    struct GltfAnimationChannel {
+        int node = -1;
+        GltfAnimationPath path = GltfAnimationPath::Translation;
+        GltfInterpolation interpolation = GltfInterpolation::Linear;
+        std::vector<float> times;
+        std::vector<glm::vec4> values;
+    };
+
+    struct GltfAnimation {
+        std::string name;
+        std::vector<GltfAnimationChannel> channels;
+    };
+
     struct GltfScene {
         std::string name;
         std::vector<int> rootNodes;
@@ -117,6 +153,8 @@ namespace mge {
         std::vector<GltfTexture> textures;
         std::vector<GltfSampler> samplers;
         std::vector<GltfImage> images;
+        std::vector<GltfSkin> skins;
+        std::vector<GltfAnimation> animations;
         // Directory the model was loaded from (the .gltf/.glb's folder, or the baseDir passed to
         // loadGltfFromMemory). External image URIs are relative to it; uploadModel() uses it by default.
         std::filesystem::path sourceDir;
