@@ -97,6 +97,7 @@ namespace mge {
         void end();
 
         // Active render pass and command buffer for complementary passes (SkyRenderer)
+        const glm::mat4& viewProjection() const { return m_viewProjection; }
         SDL_GPURenderPass* currentPass() const { return m_pass.get(); }
         CommandBuffer* currentCommandBuffer() const { return m_cmd; }
         void resetBoundPipeline() {

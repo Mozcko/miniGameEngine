@@ -201,6 +201,7 @@ if(MGE_BUILD_MODULES)
         render/test_particles2d.cpp
         render/test_local_lights.cpp
         render/test_instancing.cpp
+        render/test_particles3d.cpp
     )
     target_link_libraries(render_tests PRIVATE mge_graphics sandbox_world platformer2d_view doctest_header)
     if(MGE_STB_INCLUDE_DIR AND NOT MGE_STB_INCLUDE_DIR STREQUAL "/usr/include")

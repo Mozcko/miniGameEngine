@@ -120,6 +120,8 @@ Colour‑only meshes: `MeshMaterial{detailScale, detailStrength}` per draw (worl
 size/spin ranges, gravity, drag, `ParticleGradient`/`ParticleCurve` over life, frames, blend, seed) → `ParticleEmitter` (fixed pool, no
 per-frame allocation, deterministic; `update(dt, origin, rotation)`, `burst`, `finished()`); ECS: `addParticleSystem(world)` (Fixed,
 `destroyWhenFinished` one-shots); presets `particles::sparks/fire/smoke/explosion/rain`. 2D: `drawParticles2D(batch, emitter, options)`.
+3D: `ParticleRenderer` (mge_graphics): `add(emitter, camPos, camRight, camUp)` each frame, then `flush(renderer)` inside the MeshRenderer pass
+(camera-facing billboards, alpha or additive by `desc.blend`, depth-tested without writes). Demo: `examples/particles`.
 
 ## Text, 2D UI and overlay (#41–#43)
 `mge::Font` (procgen, headless): glyph atlas (`Image`) + metrics. `Font::builtin()` = embedded 8×8 font (no files, nearest, integer
