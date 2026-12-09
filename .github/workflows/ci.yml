@@ -70,6 +70,52 @@ jobs:
           cmake --build --preset ci --target ci_window ci_headless ci_headless_tests
           ctest --preset ci -R "ci_window|ci_headless"
 
+  # macOS build and tests with Metal via SDL3 GPU (Issue #183)
+  macos:
+    name: macos (Metal)
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache Homebrew downloads and stb headers
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/Library/Caches/Homebrew
+            /opt/homebrew/include/stb
+          key: ${{ runner.os }}-brew-${{ hashFiles('scripts/ci-install-deps-macos.sh') }}
+          restore-keys: |
+            ${{ runner.os }}-brew-
+
+      - name: Install dependencies (Homebrew + stb)
+        run: bash scripts/ci-install-deps-macos.sh
+
+      - name: ccache
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: macos-clang
+
+      - name: Configure (ci preset, warnings as errors, MSL shaders)
+        run: >
+          cmake --preset ci -G Ninja
+          -DCMAKE_C_COMPILER_LAUNCHER=ccache
+          -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+          -DCMAKE_PREFIX_PATH="$(brew --prefix)"
+
+      - name: Build
+        run: cmake --build --preset ci
+
+      - name: Test (non-GPU suite)
+        run: ctest --preset ci -LE gpu
+
+      - name: Test (Metal GPU & render suite)
+        # Standard GitHub-hosted macOS VMs may lack a paravirtualized Metal device;
+        # GpuTestContext runs on Metal (asserting driverName == "metal") when available
+        # and skips cleanly otherwise. Vulkan validation probe and offscreen swapchain
+        # smoke tests are Linux/Vulkan-specific.
+        run: ctest --preset ci -R "^(gpu:|render:)"
+
   # AddressSanitizer + UndefinedBehaviorSanitizer: unit tests, headless smoke (1000 frames, sin
   # módulos) y el sandbox real 120 frames offscreen (Mesa llvmpipe). Sin servidor gráfico.
   sanitizers:
@@ -566,6 +612,58 @@ jobs:
           mge new my_cli_py_game --lang python --template 2d --dir "${RUNNER_TEMP:-/tmp}/my_cli_py_game"
           cd "${RUNNER_TEMP:-/tmp}/my_cli_py_game"
           mge test
+
+  # mge CLI on Windows (Issue #182)
+  cli-windows:
+    name: mge cli (windows)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install GLM via vcpkg
+        shell: pwsh
+        run: |
+          & "$env:VCPKG_INSTALLATION_ROOT\vcpkg.exe" install glm:x64-windows
+
+      - name: Configure CLI and tests (Windows, MSVC)
+        shell: pwsh
+        run: |
+          cmake -S . -B build-cli-win `
+            -DCMAKE_CXX_STANDARD_INCLUDE_DIRECTORIES="$env:VCPKG_INSTALLATION_ROOT/installed/x64-windows/include" `
+            -DMGE_BUILD_MODULES=OFF `
+            -DMGE_BUILD_CLI=ON `
+            -DMGE_BUILD_TESTS=ON `
+            -DMGE_BUILD_BENCHMARKS=OFF `
+            -DMGE_BUILD_EXAMPLES=OFF `
+            -DMGE_BUILD_SANDBOX=OFF
+
+      - name: Build mge CLI and CLI tests
+        shell: pwsh
+        run: cmake --build build-cli-win --config Release --target mge mge_cli_tests
+
+      - name: Run mge CLI unit and wizard tests
+        shell: pwsh
+        run: ctest --test-dir build-cli-win -C Release -R "^cli:" --output-on-failure
+
+      - name: Smoke test mge.exe commands
+        shell: pwsh
+        run: |
+          $mge = (Resolve-Path "build-cli-win\Release\mge.exe").Path
+          & $mge --version
+          & $mge --help
+          $projDir = Join-Path $env:RUNNER_TEMP "win_cli_game"
+          if (Test-Path $projDir) { Remove-Item -Recurse -Force $projDir }
+          & $mge new win_cli_game --template headless --no-git --dir $projDir
+          if (-not (Test-Path (Join-Path $projDir "mge.project"))) { throw "Missing mge.project" }
+          if (-not (Test-Path (Join-Path $projDir "CMakeLists.txt"))) { throw "Missing CMakeLists.txt" }
+          if (-not (Test-Path (Join-Path $projDir "LICENSE"))) { throw "Missing LICENSE" }
+          if (-not (Test-Path (Join-Path $projDir ".vscode\tasks.json"))) { throw "Missing .vscode/tasks.json" }
+          Push-Location $projDir
+          try {
+            & $mge clean
+          } finally {
+            Pop-Location
+          }
 
   # Python bindings (Issue #162)
   python:
