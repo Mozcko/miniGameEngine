@@ -10,6 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 First M11 (game-ready features, #199) work and the end of the English-everywhere cleanup (#236).
 
 ### Added
+- **macOS in CI** (#183): a `macos` job (Metal through SDL3 GPU) building and testing the engine with Homebrew
+  dependencies (`scripts/ci-install-deps-macos.sh`); shaders also embed MSL (spirv-cross) in SDL GPU buffer order,
+  and stb headers are found outside `/usr/include`.
 - **`mge` CLI on Windows** (#182): native process spawning (`CreateProcessW`, quoting, `PATHEXT`, `.bat`/`.cmd`), VT
   colours, Windows checks in `mge doctor`, and a CI job that builds and tests the CLI on Windows.
 - **Zig and Odin examples on the C API** (#186): `examples/zig` (`@cImport` of `<mge/c/mge_c.h>`, `zig build run`) and
