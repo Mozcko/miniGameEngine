@@ -218,6 +218,12 @@ if(MGE_BUILD_MODULES)
     target_link_libraries(sdf_glide_tests PRIVATE sdf_glide_logic mge_procgen doctest_header)
     mge_set_warnings(sdf_glide_tests)
     doctest_discover_tests(sdf_glide_tests TEST_PREFIX "sdf_glide: ")
+
+    # Breakout (#234): paddle, bounces, bricks, lives and score, headless
+    add_executable(breakout_tests test_main.cpp examples/test_breakout.cpp)
+    target_link_libraries(breakout_tests PRIVATE breakout_logic doctest_header)
+    mge_set_warnings(breakout_tests)
+    doctest_discover_tests(breakout_tests TEST_PREFIX "breakout: ")
 endif()
 
 # --- mge CLI tests ---
