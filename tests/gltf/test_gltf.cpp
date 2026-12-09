@@ -400,6 +400,8 @@ TEST_CASE("loadGltfFile loads a GLB from disk and fails gracefully on missing fi
     const auto loaded = loadGltfFile(tempPath);
     fs::remove(tempPath);
     REQUIRE(loaded.has_value());
+    // The model remembers its folder, so external image URIs can be resolved later (uploadModel)
+    CHECK(loaded->sourceDir == tempPath.parent_path());
     REQUIRE(loaded->meshes.size() == 1);
     CHECK(loaded->meshes[0].name == "DiskTri");
     CHECK(loaded->meshes[0].primitives[0].mesh.triangleCount() == 1);
