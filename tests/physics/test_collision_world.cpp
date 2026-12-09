@@ -177,3 +177,75 @@ TEST_CASE("CollisionWorld: unified voxel world + MeshCollider + capsuleCast quer
     const float endZ = cap.feet.z + (-100.0f) * sweep->fraction;
     CHECK(endZ >= 1.0f + cap.radius - 0.02f);
 }
+
+TEST_CASE("CollisionWorld: a mesh collider follows its entity's position") {
+    const MeshData meshBox = primitives::box(glm::vec3(2.0f)); // [-1, 1]^3 in mesh space
+    const MeshCollider meshCol = MeshCollider::fromMesh(meshBox);
+
+    CollisionWorld cw;
+    const Entity meshEntity{3, 1};
+    cw.upsert(meshEntity, Collider::staticMesh(&meshCol), Transform{glm::vec3(10.0f, 0.0f, 0.0f)});
+
+    // Raycast down over the entity's position hits the top face (y = 1); over the origin it misses
+    const auto hit = cw.raycast(Ray({10.0f, 5.0f, 0.0f}, {0.0f, -1.0f, 0.0f}), 10.0f);
+    REQUIRE(hit.has_value());
+    CHECK(hit->entity == meshEntity);
+    CHECK(hit->distance == doctest::Approx(4.0f));
+    CHECK(hit->point.x == doctest::Approx(10.0f));
+    CHECK_FALSE(cw.raycast(Ray({0.0f, 5.0f, 0.0f}, {0.0f, -1.0f, 0.0f}), 10.0f).has_value());
+
+    // Overlaps and sweeps also use the moved mesh
+    std::vector<Entity> found;
+    cw.overlapSphere(Sphere{{10.0f, 1.2f, 0.0f}, 0.5f}, found);
+    CHECK(found == std::vector<Entity>{meshEntity});
+    cw.overlapSphere(Sphere{{0.0f, 1.2f, 0.0f}, 0.5f}, found);
+    CHECK(found.empty());
+
+    const auto sweep = cw.sphereCast(Sphere{{10.0f, 5.0f, 0.0f}, 0.5f}, glm::vec3(0.0f, -10.0f, 0.0f));
+    REQUIRE(sweep.has_value());
+    CHECK(sweep->entity == meshEntity);
+    CHECK(5.0f - 10.0f * sweep->fraction == doctest::Approx(1.5f).epsilon(0.02)); // centre stops at y = 1.5
+    CHECK(sweep->point.x == doctest::Approx(10.0f).epsilon(0.01));
+
+    // A trigger sphere next to the moved mesh overlaps it; one at the origin does not
+    const Entity near{4, 1};
+    const Entity far{5, 1};
+    cw.upsert(near, Collider::sphere(0.5f, /*isTrigger=*/true), Transform{glm::vec3(10.0f, 1.2f, 0.0f)});
+    cw.upsert(far, Collider::sphere(0.5f, /*isTrigger=*/true), Transform{glm::vec3(0.0f, 1.2f, 0.0f)});
+    const auto& events = cw.stepTriggers();
+    REQUIRE(events.size() == 1);
+    CHECK(events[0].type == TriggerEventType::Enter);
+    CHECK(events[0].a == meshEntity);
+    CHECK(events[0].b == near);
+}
+
+TEST_CASE("CollisionWorld: voxel sphereCast reports the time of impact, not the slide distance") {
+    BlockRegistry reg;
+    BlockDesc stone;
+    stone.name = "stone";
+    stone.solid = true;
+    const BlockId stoneId = reg.add(stone);
+    VoxelWorld voxels(reg);
+    voxels.loadChunk({0, 0, 0});
+    for (int x = 0; x < 16; ++x)
+        for (int z = 0; z < 16; ++z) voxels.setBlock({x, 0, z}, stoneId); // Floor, top at y = 1
+
+    CollisionWorld cw;
+    cw.setVoxelWorld(&voxels);
+
+    // Diagonal sweep: the sphere's bottom (y = 2.0 - 0.4 = 1.6) is 0.6 above the floor, so it touches at
+    // t = 0.6 / 2 = 0.3 of a (8, -2, 0) delta. It then slides along the floor, but the hit is at t = 0.3.
+    const Sphere sphere{{1.5f, 2.0f, 1.5f}, 0.4f};
+    const auto hit = cw.sphereCast(sphere, glm::vec3(8.0f, -2.0f, 0.0f));
+    REQUIRE(hit.has_value());
+    CHECK(hit->hitVoxel);
+    CHECK(hit->fraction == doctest::Approx(0.3f).epsilon(0.05));
+    CHECK(hit->normal.y == doctest::Approx(1.0f));
+
+    // Same for a capsule (feet at y = 1.5 → touches at t = 0.25)
+    const Capsule cap{{1.5f, 1.5f, 1.5f}, 0.4f, 1.6f};
+    const auto capHit = cw.capsuleCast(cap, glm::vec3(8.0f, -2.0f, 0.0f));
+    REQUIRE(capHit.has_value());
+    CHECK(capHit->hitVoxel);
+    CHECK(capHit->fraction == doctest::Approx(0.25f).epsilon(0.05));
+}

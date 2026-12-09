@@ -24,10 +24,13 @@ namespace mge {
         Box,     // Oriented box (halfExtents, oriented by entity Transform::rotation)
         Sphere,  // Sphere (radius)
         Capsule, // Upright capsule aligned with +Y (radius, height; entity position = feet)
-        Mesh     // Static triangle mesh (MeshCollider* with BVH)
+        Mesh     // Static triangle mesh (MeshCollider* with BVH). Moved by the entity's position + offset;
+                 // rotation is NOT applied (bake it into the MeshCollider with addMesh(mesh, transform)).
+                 // Mesh vs box and mesh vs mesh trigger overlaps use the bounding boxes.
     };
 
-    // Motion classification for colliders in CollisionWorld.
+    // Motion classification for colliders in CollisionWorld. Informational for now: both kinds are
+    // re-synced from their Transform every fixed step.
     enum class ColliderMotionType : std::uint8_t {
         Static,
         Kinematic
@@ -115,6 +118,8 @@ namespace mge {
     // Unified headless collision world combining static/kinematic shape colliders (oriented Box, Sphere,
     // Capsule, MeshCollider), optional VoxelWorld terrain, layer/mask filtering, and deterministic
     // trigger Enter/Stay/Exit events (#203).
+    // Limits: the voxel world takes part in raycast/sphereCast/capsuleCast (swept as the shape's bounding
+    // box) but not in overlap queries or triggers; queries test every collider (no broadphase yet).
     class CollisionWorld {
     public:
         explicit CollisionWorld(float broadphaseCellSize = 4.0f);

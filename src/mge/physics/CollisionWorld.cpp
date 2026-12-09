@@ -292,6 +292,61 @@ namespace mge {
             return std::nullopt;
         }
 
+        // A MeshCollider is stored in its own space; the entity's position (plus the collider offset) moves
+        // it. Rotation is not applied to meshes: bake it into the MeshCollider (MeshCollider::addMesh with a
+        // transform) instead.
+        glm::vec3 meshOriginOf(const Collider& col, const glm::vec3& pos, const glm::quat& rot) {
+            return worldCenterOf(col, pos, rot);
+        }
+
+        Capsule shifted(Capsule capsule, const glm::vec3& by) {
+            capsule.feet += by;
+            return capsule;
+        }
+
+        struct VoxelSweep {
+            float fraction = 1.0f;
+            glm::vec3 normal{0.0f, 1.0f, 0.0f};
+            Aabb box; // Swept box at `fraction`
+        };
+
+        // Time of impact of an AABB swept by `delta` through the voxel grid. moveAabb slides along walls, so
+        // |moved| / |delta| is not the moment of contact; bisect the largest fraction that moves unblocked.
+        std::optional<VoxelSweep> sweepVoxels(const Aabb& start, const glm::vec3& delta,
+                                              const SolidQuery& solid, float skin) {
+            MoveOptions opt;
+            opt.skin = skin;
+            const auto blockedAt = [&](float t, MoveResult& out) {
+                out = moveAabb(start, delta * t, solid, opt);
+                return out.blocked.x || out.blocked.y || out.blocked.z;
+            };
+            MoveResult full;
+            if (!blockedAt(1.0f, full)) return std::nullopt;
+
+            float lo = 0.0f;
+            float hi = 1.0f;
+            MoveResult atHi = full;
+            MoveResult probe;
+            for (int i = 0; i < 20; ++i) {
+                const float mid = 0.5f * (lo + hi);
+                if (blockedAt(mid, probe)) {
+                    hi = mid;
+                    atHi = probe;
+                } else {
+                    lo = mid;
+                }
+            }
+            VoxelSweep result;
+            result.fraction = lo;
+            glm::vec3 n(0.0f);
+            if (atHi.blocked.x) n.x = (delta.x > 0.0f) ? -1.0f : 1.0f;
+            if (atHi.blocked.y) n.y = (delta.y > 0.0f) ? -1.0f : 1.0f;
+            if (atHi.blocked.z) n.z = (delta.z > 0.0f) ? -1.0f : 1.0f;
+            result.normal = (glm::dot(n, n) > kEps) ? glm::normalize(n) : -glm::normalize(delta);
+            result.box = Aabb(start.min + delta * lo, start.max + delta * lo);
+            return result;
+        }
+
     } // namespace
 
     CollisionWorld::CollisionWorld(float broadphaseCellSize) : m_broadphase(broadphaseCellSize) {}
@@ -326,7 +381,12 @@ namespace mge {
         }
         case ColliderShapeType::Sphere: return Aabb::fromCenterExtents(center, glm::vec3(col.radius));
         case ColliderShapeType::Capsule: return Capsule{center, col.radius, col.height}.bounds();
-        case ColliderShapeType::Mesh: return col.mesh ? col.mesh->bounds() : Aabb{};
+        case ColliderShapeType::Mesh: {
+            if (!col.mesh || col.mesh->bounds().isEmpty()) return Aabb{};
+            const Aabb local = col.mesh->bounds();
+            const glm::vec3 origin = meshOriginOf(col, pos, rot);
+            return Aabb(local.min + origin, local.max + origin);
+        }
         }
         return Aabb{};
     }
@@ -386,26 +446,31 @@ namespace mge {
         }
         if (sa == ColliderShapeType::Mesh && a.collider.mesh) {
             std::vector<ShapeContact> contacts;
+            const glm::vec3 toLocal = -meshOriginOf(a.collider, a.position, a.rotation);
             if (sb == ColliderShapeType::Sphere) {
                 return a.collider.mesh->overlapSphere(
-                    Sphere{worldCenterOf(b.collider, b.position, b.rotation), b.collider.radius}, contacts);
+                    Sphere{worldCenterOf(b.collider, b.position, b.rotation) + toLocal, b.collider.radius},
+                    contacts);
             }
             if (sb == ColliderShapeType::Capsule) {
-                return a.collider.mesh->overlapCapsule(worldCapsuleOf(b.collider, b.position, b.rotation),
-                                                       contacts);
+                return a.collider.mesh->overlapCapsule(
+                    shifted(worldCapsuleOf(b.collider, b.position, b.rotation), toLocal), contacts);
             }
         }
         if (sb == ColliderShapeType::Mesh && b.collider.mesh) {
             std::vector<ShapeContact> contacts;
+            const glm::vec3 toLocal = -meshOriginOf(b.collider, b.position, b.rotation);
             if (sa == ColliderShapeType::Sphere) {
                 return b.collider.mesh->overlapSphere(
-                    Sphere{worldCenterOf(a.collider, a.position, a.rotation), a.collider.radius}, contacts);
+                    Sphere{worldCenterOf(a.collider, a.position, a.rotation) + toLocal, a.collider.radius},
+                    contacts);
             }
             if (sa == ColliderShapeType::Capsule) {
-                return b.collider.mesh->overlapCapsule(worldCapsuleOf(a.collider, a.position, a.rotation),
-                                                       contacts);
+                return b.collider.mesh->overlapCapsule(
+                    shifted(worldCapsuleOf(a.collider, a.position, a.rotation), toLocal), contacts);
             }
         }
+        // Mesh vs box and mesh vs mesh fall back to the bounding boxes (documented in CollisionWorld.h)
         return a.worldBounds.intersects(b.worldBounds);
     }
 
@@ -587,10 +652,12 @@ namespace mge {
             }
             case ColliderShapeType::Mesh: {
                 if (!e.collider.mesh) break;
-                const auto hit = e.collider.mesh->raycast(ray, closestT);
+                const glm::vec3 origin = meshOriginOf(e.collider, e.position, e.rotation);
+                const auto hit = e.collider.mesh->raycast(Ray(ray.origin - origin, ray.direction), closestT);
                 if (hit && hit->distance <= closestT) {
                     closestT = hit->distance;
-                    best = CollisionRaycastHit{e.entity, hit->distance, hit->point, hit->normal, false};
+                    best =
+                        CollisionRaycastHit{e.entity, hit->distance, hit->point + origin, hit->normal, false};
                 }
                 break;
             }
@@ -629,10 +696,12 @@ namespace mge {
             if (!e.worldBounds.intersects(swept)) continue;
 
             if (e.collider.shape == ColliderShapeType::Mesh && e.collider.mesh) {
-                const ShapeCastHit h = e.collider.mesh->sphereCast(sphere, delta, skin, candidates);
+                const glm::vec3 origin = meshOriginOf(e.collider, e.position, e.rotation);
+                const ShapeCastHit h = e.collider.mesh->sphereCast(
+                    Sphere{sphere.center - origin, sphere.radius}, delta, skin, candidates);
                 if (h.hit && h.fraction <= bestFrac) {
                     bestFrac = h.fraction;
-                    best = CollisionShapeCastHit{e.entity, h.fraction, h.normal, h.point, false};
+                    best = CollisionShapeCastHit{e.entity, h.fraction, h.normal, h.point + origin, false};
                 }
             } else {
                 const auto hit = sweepAnalytical(
@@ -675,21 +744,12 @@ namespace mge {
         }
 
         if (m_voxelWorld && (m_voxelLayer & queryMask) != 0u) {
+            // Voxels are swept with the sphere's bounding box (conservative near block edges)
             const Aabb startBox = Aabb::fromCenterExtents(sphere.center, glm::vec3(sphere.radius));
-            MoveOptions opt;
-            opt.skin = skin;
-            const MoveResult mv = moveAabb(startBox, delta, solidQuery(*m_voxelWorld), opt);
-            if (mv.blocked.x || mv.blocked.y || mv.blocked.z) {
-                const float frac = std::clamp(glm::length(mv.moved) / glm::length(delta), 0.0f, 1.0f);
-                if (frac <= bestFrac) {
-                    glm::vec3 n(0.0f);
-                    if (mv.blocked.x) n.x = (delta.x > 0.0f) ? -1.0f : 1.0f;
-                    if (mv.blocked.y) n.y = (delta.y > 0.0f) ? -1.0f : 1.0f;
-                    if (mv.blocked.z) n.z = (delta.z > 0.0f) ? -1.0f : 1.0f;
-                    n = (glm::dot(n, n) > kEps) ? glm::normalize(n) : -glm::normalize(delta);
-                    best = CollisionShapeCastHit{kNullEntity, frac, n, mv.box.center() - n * sphere.radius,
-                                                 true};
-                }
+            const auto vs = sweepVoxels(startBox, delta, solidQuery(*m_voxelWorld), skin);
+            if (vs && vs->fraction <= bestFrac) {
+                best = CollisionShapeCastHit{kNullEntity, vs->fraction, vs->normal,
+                                             vs->box.center() - vs->normal * sphere.radius, true};
             }
         }
 
@@ -719,10 +779,12 @@ namespace mge {
             if (!e.worldBounds.intersects(swept)) continue;
 
             if (e.collider.shape == ColliderShapeType::Mesh && e.collider.mesh) {
-                const ShapeCastHit h = e.collider.mesh->capsuleCast(capsule, delta, skin, candidates);
+                const glm::vec3 origin = meshOriginOf(e.collider, e.position, e.rotation);
+                const ShapeCastHit h =
+                    e.collider.mesh->capsuleCast(shifted(capsule, -origin), delta, skin, candidates);
                 if (h.hit && h.fraction <= bestFrac) {
                     bestFrac = h.fraction;
-                    best = CollisionShapeCastHit{e.entity, h.fraction, h.normal, h.point, false};
+                    best = CollisionShapeCastHit{e.entity, h.fraction, h.normal, h.point + origin, false};
                 }
             } else {
                 const auto hit = sweepAnalytical(
@@ -765,19 +827,10 @@ namespace mge {
         }
 
         if (m_voxelWorld && (m_voxelLayer & queryMask) != 0u) {
-            MoveOptions opt;
-            opt.skin = skin;
-            const MoveResult mv = moveAabb(capsule.bounds(), delta, solidQuery(*m_voxelWorld), opt);
-            if (mv.blocked.x || mv.blocked.y || mv.blocked.z) {
-                const float frac = std::clamp(glm::length(mv.moved) / glm::length(delta), 0.0f, 1.0f);
-                if (frac <= bestFrac) {
-                    glm::vec3 n(0.0f);
-                    if (mv.blocked.x) n.x = (delta.x > 0.0f) ? -1.0f : 1.0f;
-                    if (mv.blocked.y) n.y = (delta.y > 0.0f) ? -1.0f : 1.0f;
-                    if (mv.blocked.z) n.z = (delta.z > 0.0f) ? -1.0f : 1.0f;
-                    n = (glm::dot(n, n) > kEps) ? glm::normalize(n) : -glm::normalize(delta);
-                    best = CollisionShapeCastHit{kNullEntity, frac, n, mv.box.center(), true};
-                }
+            // Voxels are swept with the capsule's bounding box (conservative near block edges)
+            const auto vs = sweepVoxels(capsule.bounds(), delta, solidQuery(*m_voxelWorld), skin);
+            if (vs && vs->fraction <= bestFrac) {
+                best = CollisionShapeCastHit{kNullEntity, vs->fraction, vs->normal, vs->box.center(), true};
             }
         }
 
@@ -825,7 +878,11 @@ namespace mge {
                 hits = overlapSphereCapsule(sphere, worldCapsuleOf(e.collider, e.position, e.rotation));
                 break;
             case ColliderShapeType::Mesh:
-                hits = e.collider.mesh && e.collider.mesh->overlapSphere(sphere, contacts);
+                hits = e.collider.mesh &&
+                       e.collider.mesh->overlapSphere(
+                           Sphere{sphere.center - meshOriginOf(e.collider, e.position, e.rotation),
+                                  sphere.radius},
+                           contacts);
                 break;
             }
             if (hits) outEntities.push_back(e.entity);
@@ -860,7 +917,9 @@ namespace mge {
                 hits = overlapCapsuleCapsule(capsule, worldCapsuleOf(e.collider, e.position, e.rotation));
                 break;
             case ColliderShapeType::Mesh:
-                hits = e.collider.mesh && e.collider.mesh->overlapCapsule(capsule, contacts);
+                hits = e.collider.mesh &&
+                       e.collider.mesh->overlapCapsule(
+                           shifted(capsule, -meshOriginOf(e.collider, e.position, e.rotation)), contacts);
                 break;
             }
             if (hits) outEntities.push_back(e.entity);
