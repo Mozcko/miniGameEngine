@@ -19,6 +19,23 @@ namespace mge {
         return desc;
     }
 
+    SDL_GPUVertexBufferDescription gpuSkinVertexBufferDescription() {
+        SDL_GPUVertexBufferDescription desc{};
+        desc.slot = 1;
+        desc.pitch = sizeof(GpuSkinVertex);
+        desc.input_rate = SDL_GPU_VERTEXINPUTRATE_VERTEX;
+        return desc;
+    }
+
+    std::array<SDL_GPUVertexAttribute, 2> gpuSkinVertexAttributes() {
+        std::array<SDL_GPUVertexAttribute, 2> attributes{};
+        attributes[0] = {4, 1, SDL_GPU_VERTEXELEMENTFORMAT_USHORT4,
+                         static_cast<Uint32>(offsetof(GpuSkinVertex, joints))};
+        attributes[1] = {5, 1, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4,
+                         static_cast<Uint32>(offsetof(GpuSkinVertex, weights))};
+        return attributes;
+    }
+
     std::array<SDL_GPUVertexAttribute, 4> gpuVertexAttributes() {
         std::array<SDL_GPUVertexAttribute, 4> attributes{};
         attributes[0] = {0, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3,

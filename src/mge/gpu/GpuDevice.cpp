@@ -3,6 +3,7 @@
 #include <mge/core/Log.h>
 #include <mge/gpu/Swapchain.h>
 
+#include <algorithm>
 #include <cstring>
 #include <limits>
 
@@ -160,7 +161,18 @@ namespace mge {
 
         const SDL_GPUVertexBufferDescription buffer = gpuVertexBufferDescription();
         const auto attributes = gpuVertexAttributes();
-        if (desc.gpuVertexInput) {
+        const std::array<SDL_GPUVertexBufferDescription, 2> skinnedBuffers{buffer,
+                                                                           gpuSkinVertexBufferDescription()};
+        std::array<SDL_GPUVertexAttribute, 6> skinnedAttributes{};
+        std::copy(attributes.begin(), attributes.end(), skinnedAttributes.begin());
+        const auto skin = gpuSkinVertexAttributes();
+        std::copy(skin.begin(), skin.end(), skinnedAttributes.begin() + attributes.size());
+        if (desc.gpuVertexInput && desc.skinnedVertexInput) {
+            info.vertex_input_state.vertex_buffer_descriptions = skinnedBuffers.data();
+            info.vertex_input_state.num_vertex_buffers = static_cast<Uint32>(skinnedBuffers.size());
+            info.vertex_input_state.vertex_attributes = skinnedAttributes.data();
+            info.vertex_input_state.num_vertex_attributes = static_cast<Uint32>(skinnedAttributes.size());
+        } else if (desc.gpuVertexInput) {
             info.vertex_input_state.vertex_buffer_descriptions = &buffer;
             info.vertex_input_state.num_vertex_buffers = 1;
             info.vertex_input_state.vertex_attributes = attributes.data();
@@ -295,6 +307,29 @@ namespace mge {
             return GpuMesh{};
         result.vertexCount = static_cast<std::uint32_t>(vertices.size());
         result.indexCount = static_cast<std::uint32_t>(mesh.indices.size());
+        return result;
+    }
+
+    GpuSkinnedMesh GpuDevice::uploadSkinnedMesh(const MeshData& mesh, const std::vector<glm::u16vec4>& joints,
+                                                const std::vector<glm::vec4>& weights) {
+        GpuSkinnedMesh result;
+        if (joints.size() != mesh.positions.size() || weights.size() != mesh.positions.size()) {
+            MGE_LOG_ERROR("Gpu", "uploadSkinnedMesh: ", mesh.positions.size(), " vertices but ",
+                          joints.size(), " joints and ", weights.size(), " weights");
+            return result;
+        }
+        result.mesh = uploadMesh(mesh);
+        if (result.mesh.empty()) return GpuSkinnedMesh{};
+        std::vector<GpuSkinVertex> skin(joints.size());
+        for (std::size_t i = 0; i < skin.size(); ++i) {
+            // Weights normalised to sum 1 (exporters may leave them slightly off); all zero → joint 0
+            const float sum = weights[i].x + weights[i].y + weights[i].z + weights[i].w;
+            skin[i].joints = joints[i];
+            skin[i].weights = sum > 0.0f ? weights[i] / sum : glm::vec4(1.0f, 0.0f, 0.0f, 0.0f);
+        }
+        const auto bytes = static_cast<std::uint32_t>(skin.size() * sizeof(GpuSkinVertex));
+        result.skin = createBuffer(SDL_GPU_BUFFERUSAGE_VERTEX, bytes);
+        if (!uploadToBuffer(result.skin, skin.data(), bytes)) return GpuSkinnedMesh{};
         return result;
     }
 

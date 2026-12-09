@@ -187,6 +187,7 @@ if(MGE_BUILD_MODULES)
         render/test_text.cpp
         render/test_tilemap_draw.cpp
         render/test_daynight.cpp
+        render/test_skinning.cpp
     )
     target_link_libraries(render_tests PRIVATE mge_graphics sandbox_world platformer2d_view doctest_header)
     target_compile_definitions(render_tests PRIVATE
