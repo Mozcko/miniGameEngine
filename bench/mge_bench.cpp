@@ -643,19 +643,6 @@ namespace {
 namespace {
     // 2D toolkit (#216): a 2,000 × 500 map edited and drawn every frame (acceptance: scrolls at 60 fps)
     // Skeletal animation (#201): 100 characters × 30 joints, sample a clip and compute skin matrices
-    // 50k particles (#213): one emitter at steady state (rate 25k/s, life 2 s), one fixed step
-    void registerParticleBenchmarks(BenchRunner& runner) {
-        mge::ParticleEmitterDesc d;
-        d.capacity = 60000;
-        d.rate = 25000.0f;
-        d.lifeMin = d.lifeMax = 2.0f;
-        d.shape = mge::EmitterShape::Sphere;
-        d.radius = 1.0f;
-        d.drag = 0.5f;
-        auto emitter = std::make_shared<mge::ParticleEmitter>(d);
-        for (int i = 0; i < 130; i++) emitter->update(1.0f / 60.0f); // Fill to ~50k
-        runner.add("particles: 50k update (fixed step)", "ns/particle", 50000,
-                   [emitter] { emitter->update(1.0f / 60.0f); });
     // 100 lights in view (#212): per-draw selection of the 8 that reach each object, for 1000 draws
     void registerLightBenchmarks(BenchRunner& runner) {
         constexpr int kDraws = 1000;
@@ -673,6 +660,21 @@ namespace {
                 *sink += mge::selectLocalLights(*lights, center, 1.5f, chosen);
             }
         });
+    }
+
+    // 50k particles (#213): one emitter at steady state (rate 25k/s, life 2 s), one fixed step
+    void registerParticleBenchmarks(BenchRunner& runner) {
+        mge::ParticleEmitterDesc d;
+        d.capacity = 60000;
+        d.rate = 25000.0f;
+        d.lifeMin = d.lifeMax = 2.0f;
+        d.shape = mge::EmitterShape::Sphere;
+        d.radius = 1.0f;
+        d.drag = 0.5f;
+        auto emitter = std::make_shared<mge::ParticleEmitter>(d);
+        for (int i = 0; i < 130; i++) emitter->update(1.0f / 60.0f); // Fill to ~50k
+        runner.add("particles: 50k update (fixed step)", "ns/particle", 50000,
+                   [emitter] { emitter->update(1.0f / 60.0f); });
     }
 
     void registerAnimationBenchmarks(BenchRunner& runner) {
