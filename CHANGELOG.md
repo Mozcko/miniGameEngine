@@ -13,6 +13,10 @@ First M11 (game-ready features, #199) work and the end of the English-everywhere
 - **Point and spot lights** (#212): `PointLight`/`SpotLight` components, `gatherLocalLights`, and per-draw selection
   of the 8 lights that reach each mesh's bounding sphere (`MeshRenderer::setLocalLights`), lit in the mesh, cutout
   and skinned shaders with a smooth range falloff and soft spot cones. `GpuMesh` now carries a bounding sphere.
+- **Localization** (#221, part 1): `Localization` string tables from CSV (`key,en,es…`, RFC 4180 quoting, UTF-8),
+  `tr` with `{placeholders}`, CLDR plural categories (`trPlural`, Germanic/Romance/Slavic/Arabic/CJK rules),
+  fallback and regional-variant languages, runtime language switch with a revision counter. TTF fonts can bake extra
+  glyph ranges (`kLatin1Supplement`, `kCyrillic`, …) beyond ASCII.
 - **Gameplay AI toolkit** (#210, core, headless): hierarchical `StateMachine`, behaviour trees (sequence, selector,
   reactive selector, parallel, decorators, blackboard, tracing), perception (sight cones with a line-of-sight hook,
   noise events, memory of last known positions) and utility scoring. `examples/nav_dungeon` gains a guard that

@@ -6,6 +6,7 @@
 #include <cmath>
 #include <fstream>
 #include <iterator>
+#include <set>
 
 // stb_truetype with static functions (like stb_image in Texture2D.cpp)
 #define STBTT_STATIC
@@ -18,7 +19,8 @@ namespace mge {
         constexpr int kMaxAtlasSize = 2048;
     }
 
-    Font loadTtfFont(const std::vector<std::uint8_t>& ttfBytes, float pixelHeight) {
+    Font loadTtfFont(const std::vector<std::uint8_t>& ttfBytes, float pixelHeight,
+                     const std::vector<GlyphRange>& extraRanges) {
         if (ttfBytes.empty() || !(pixelHeight > 0.0f)) {
             MGE_LOG_ERROR("Font", "Empty TTF or invalid size (", pixelHeight, " px)");
             return {};
@@ -33,20 +35,38 @@ namespace mge {
         stbtt_GetFontVMetrics(&info, &ascent, &descent, &lineGap);
         const float scale = stbtt_ScaleForPixelHeight(&info, pixelHeight);
 
-        // Grow the atlas until all 95 glyphs fit
-        stbtt_bakedchar baked[Font::kGlyphCount];
+        // ASCII first (always), then the extra codepoints the font actually has
+        std::vector<int> codepoints;
+        for (char32_t c = Font::kFirstChar; c <= Font::kLastChar; ++c) codepoints.push_back(int(c));
+        std::set<int> extra;
+        for (const GlyphRange& r : extraRanges)
+            for (char32_t c = r.first; c <= r.last && c - r.first < 0x10000; ++c)
+                if ((c < Font::kFirstChar || c > Font::kLastChar) && stbtt_FindGlyphIndex(&info, int(c)) != 0)
+                    extra.insert(int(c));
+        codepoints.insert(codepoints.end(), extra.begin(), extra.end());
+
+        // Grow the atlas until every glyph fits
+        std::vector<stbtt_packedchar> packed(codepoints.size());
         std::vector<unsigned char> coverage;
         int size = 128;
         for (;; size *= 2) {
             if (size > kMaxAtlasSize) {
-                MGE_LOG_ERROR("Font", "Glyphs at ", pixelHeight, " px do not fit in a ", kMaxAtlasSize,
-                              " px atlas");
+                MGE_LOG_ERROR("Font", codepoints.size(), " glyphs at ", pixelHeight, " px do not fit in a ",
+                              kMaxAtlasSize, " px atlas");
                 return {};
             }
             coverage.assign(std::size_t(size) * std::size_t(size), 0);
-            if (stbtt_BakeFontBitmap(ttfBytes.data(), offset, pixelHeight, coverage.data(), size, size,
-                                     int(Font::kFirstChar), int(Font::kGlyphCount), baked) > 0)
-                break;
+            stbtt_pack_context context;
+            if (!stbtt_PackBegin(&context, coverage.data(), size, size, 0, 1, nullptr)) continue;
+            stbtt_PackSetOversampling(&context, 1, 1);
+            stbtt_pack_range range{};
+            range.font_size = pixelHeight;
+            range.array_of_unicode_codepoints = codepoints.data();
+            range.num_chars = int(codepoints.size());
+            range.chardata_for_range = packed.data();
+            const int ok = stbtt_PackFontRanges(&context, ttfBytes.data(), 0, &range, 1);
+            stbtt_PackEnd(&context);
+            if (ok) break;
         }
 
         // White with coverage in alpha: the caller applies the color when drawing
@@ -58,20 +78,26 @@ namespace mge {
             }
 
         const float baseline = std::round(float(ascent) * scale);
-        std::vector<Glyph> glyphs(Font::kGlyphCount);
-        for (std::size_t i = 0; i < Font::kGlyphCount; i++) {
-            const stbtt_bakedchar& b = baked[i];
-            Glyph& g = glyphs[i];
+        auto toGlyph = [baseline](const stbtt_packedchar& b) {
+            Glyph g;
             g.atlasPos = glm::ivec2(b.x0, b.y0);
-            g.size = glm::ivec2(b.x1 - b.x0, b.y1 - b.y0);
+            g.size = glm::ivec2(int(b.x1) - int(b.x0), int(b.y1) - int(b.y0));
             g.offset = glm::vec2(b.xoff, baseline + b.yoff); // yoff is relative to the baseline
             g.advance = b.xadvance;
-        }
+            return g;
+        };
+        std::vector<Glyph> glyphs(Font::kGlyphCount);
+        for (std::size_t i = 0; i < Font::kGlyphCount; i++) glyphs[i] = toGlyph(packed[i]);
+        std::vector<std::pair<char32_t, Glyph>> extraGlyphs;
+        for (std::size_t i = Font::kGlyphCount; i < codepoints.size(); i++)
+            extraGlyphs.emplace_back(char32_t(codepoints[i]), toGlyph(packed[i]));
         const float lineHeight = std::ceil(float(ascent - descent + lineGap) * scale);
-        return Font(std::move(atlas), std::move(glyphs), lineHeight, /*pixelFont=*/false);
+        return Font(std::move(atlas), std::move(glyphs), lineHeight, /*pixelFont=*/false,
+                    std::move(extraGlyphs));
     }
 
-    Font loadTtfFontFile(const std::filesystem::path& path, float pixelHeight) {
+    Font loadTtfFontFile(const std::filesystem::path& path, float pixelHeight,
+                         const std::vector<GlyphRange>& extraRanges) {
         const std::filesystem::path full = path.is_absolute() ? path : assetPath(path.generic_string());
         std::ifstream file(full, std::ios::binary);
         if (!file) {
@@ -80,7 +106,7 @@ namespace mge {
         }
         const std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(file)),
                                               std::istreambuf_iterator<char>());
-        Font font = loadTtfFont(bytes, pixelHeight);
+        Font font = loadTtfFont(bytes, pixelHeight, extraRanges);
         if (font.valid()) MGE_LOG_INFO("Font", "Font ", full.filename().string(), " (", pixelHeight, " px)");
         return font;
     }
