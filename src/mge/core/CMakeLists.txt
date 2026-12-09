@@ -3,6 +3,7 @@ add_library(mge_core STATIC
     Application.h Application.cpp
     Assets.h Assets.cpp
     Input.h Input.cpp
+    InputMath.h
     Jobs.h Jobs.cpp
     Log.h Log.cpp
     Module.h
@@ -57,6 +58,7 @@ mge_install_headers(core
     Application.h
     Assets.h
     Input.h
+    InputMath.h
     Jobs.h
     Log.h
     Module.h
