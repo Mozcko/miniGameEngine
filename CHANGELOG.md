@@ -10,6 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 First M11 (game-ready features, #199) work and the end of the English-everywhere cleanup (#236).
 
 ### Added
+- **Point and spot lights** (#212): `PointLight`/`SpotLight` components, `gatherLocalLights`, and per-draw selection
+  of the 8 lights that reach each mesh's bounding sphere (`MeshRenderer::setLocalLights`), lit in the mesh, cutout
+  and skinned shaders with a smooth range falloff and soft spot cones. `GpuMesh` now carries a bounding sphere.
 - **macOS in CI** (#183): a `macos` job (Metal through SDL3 GPU) building and testing the engine with Homebrew
   dependencies (`scripts/ci-install-deps-macos.sh`); shaders also embed MSL (spirv-cross) in SDL GPU buffer order,
   and stb headers are found outside `/usr/include`.

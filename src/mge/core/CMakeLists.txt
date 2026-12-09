@@ -12,6 +12,7 @@ add_library(mge_core STATIC
     Input.h Input.cpp
     InputMath.h
     Jobs.h Jobs.cpp
+    LocalLights.h LocalLights.cpp
     nav/FlowField.h nav/FlowField.cpp
     nav/GridPath.h nav/GridPath.cpp
     nav/HexGrid.h nav/HexGrid.cpp
@@ -108,6 +109,7 @@ mge_install_headers(core
     ecs/Registry.h
     ecs/Transform.h
     ecs/World.h
+    LocalLights.h
     nav/FlowField.h
     nav/GridPath.h
     nav/HexGrid.h

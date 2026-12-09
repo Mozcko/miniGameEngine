@@ -35,6 +35,9 @@ namespace mge {
         GpuBuffer indices;
         std::uint32_t vertexCount = 0;
         std::uint32_t indexCount = 0;
+        // Bounding sphere in mesh space (uploadMesh fills it; radius 0 = unknown). Used to pick local lights
+        glm::vec3 boundsCenter{0.0f};
+        float boundsRadius = 0.0f;
 
         bool empty() const { return indexCount == 0; }
     };

@@ -82,6 +82,9 @@ No globbing: every target lists its sources explicitly – add new files to that
    opaque/cutout front‑to‑back, transparent back‑to‑front. Blocks choose their pass with `BlockDesc::layer` (`RenderLayer`).
    Lighting (#33): `renderer.setLighting(Lighting)` (sun + hemisphere ambient + linear fog; default `Lighting::unlit()`),
    `setCamera(viewProjection, cameraPosition)`. Shaders share lighting, SDF, and raymarching libraries via `#include` (#36).
+   Local lights (#212): `PointLight`/`SpotLight` components (core) → `gatherLocalLights(registry, lights)` →
+   `renderer.setLocalLights(lights)`; each draw gets the ≤ 8 lights reaching its bounding sphere (`selectLocalLights`,
+   `GpuMesh::boundsCenter/Radius`) in a fragment UBO (`MGE_LOCAL_LIGHTS` in `lighting.glsl`, falloff (1 − (d/range)²)²).
 
 ## Conventions
 - **One engine namespace `mge`** (game code: `sandbox`). Naming, enforced by
