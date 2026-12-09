@@ -13,10 +13,13 @@ add_library(mge_core STATIC
     Random.h
     SpscQueue.h
     Clock.h Clock.cpp
+    EventBus.h EventBus.cpp
     FlyController.h FlyController.cpp
     ThirdPersonCamera.h ThirdPersonCamera.cpp
     Time.h
     Timer.h Timer.cpp
+    Tween.h Tween.cpp
+    Sequence.h Sequence.cpp
     math/Easing.h
     math/Geometry.h math/Geometry.cpp
     math/Smoothing.h
@@ -69,10 +72,13 @@ mge_install_headers(core
     Random.h
     SpscQueue.h
     Clock.h
+    EventBus.h
     FlyController.h
     ThirdPersonCamera.h
     Time.h
     Timer.h
+    Tween.h
+    Sequence.h
     math/Easing.h
     math/Geometry.h
     math/Smoothing.h

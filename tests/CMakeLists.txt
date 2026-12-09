@@ -39,6 +39,9 @@ add_executable(mge_core_tests
     core/test_third_person_camera.cpp
     core/test_time.cpp
     core/test_timer.cpp
+    core/test_tween.cpp
+    core/test_sequence.cpp
+    core/test_event_bus.cpp
     core/test_umbrella.cpp
     core/test_version.cpp
 )

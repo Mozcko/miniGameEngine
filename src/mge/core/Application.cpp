@@ -163,8 +163,13 @@ namespace mge {
 
                     {
                         MGE_PROFILE_SCOPE(m_profiler, "update");
+                        m_tweens.update(m_time.m_delta, m_time.m_unscaledDelta);
                         m_world.run(SystemPhase::Update, m_time.m_delta);
                         onUpdate(m_time.m_delta);
+                    }
+                    {
+                        MGE_PROFILE_SCOPE(m_profiler, "events");
+                        m_events.dispatch();
                     }
 
                     CameraSystem::update(m_world.registry(), m_viewport);
@@ -191,6 +196,9 @@ namespace mge {
         // Running jobs may reference game data: finish them before the game frees anything
         if (m_jobs) m_jobs->waitIdle();
         onShutdown();
+        // Callbacks may capture game objects: drop them before the modules go away
+        m_tweens.clear();
+        m_events.clear();
         shutdownModules();
         return m_exitCode;
     }
