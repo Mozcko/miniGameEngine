@@ -16,6 +16,16 @@ First M11 (game-ready features, #199) work and the end of the English-everywhere
   fire, smoke, explosion, rain) and `drawParticles2D` for Batch2D. 50k particles update in about 0.2 ms.
   3D: `ParticleRenderer` draws camera-facing billboards (alpha or additive, sprite-sheet frames, built-in soft dot)
   in one upload per frame; `examples/particles` shows a bonfire with smoke, sword-hit sparks and a 2D explosion.
+- **GPU instancing** (#214): `InstanceBuffer` (model, tint and a custom vec4 per instance, CPU frustum culling with
+  `addCulled`), `MeshRenderer::drawInstanced` for every pass with the same lighting, and `batchQueue` to turn a
+  RenderQueue into instanced batches. 10k cubes: one instanced draw is ~28× faster per frame than 10k draws (bench).
+- **Point and spot lights** (#212): `PointLight`/`SpotLight` components, `gatherLocalLights`, and per-draw selection
+  of the 8 lights that reach each mesh's bounding sphere (`MeshRenderer::setLocalLights`), lit in the mesh, cutout
+  and skinned shaders with a smooth range falloff and soft spot cones. `GpuMesh` now carries a bounding sphere.
+- **Localization** (#221, part 1): `Localization` string tables from CSV (`key,en,es…`, RFC 4180 quoting, UTF-8),
+  `tr` with `{placeholders}`, CLDR plural categories (`trPlural`, Germanic/Romance/Slavic/Arabic/CJK rules),
+  fallback and regional-variant languages, runtime language switch with a revision counter. TTF fonts can bake extra
+  glyph ranges (`kLatin1Supplement`, `kCyrillic`, …) beyond ASCII.
 - **Gameplay AI toolkit** (#210, core, headless): hierarchical `StateMachine`, behaviour trees (sequence, selector,
   reactive selector, parallel, decorators, blackboard, tracing), perception (sight cones with a line-of-sight hook,
   noise events, memory of last known positions) and utility scoring. `examples/nav_dungeon` gains a guard that
@@ -95,6 +105,8 @@ First M11 (game-ready features, #199) work and the end of the English-everywhere
 - Every code comment, log message, test name and doc is now in English (#236, #237–#244).
 
 ### Fixed
+- A stream whose last frames exactly filled its ring buffer counted a spurious underrun at the end: the worker now reads
+  one frame ahead when the ring is full, so the end of the data is known in time (#218; flaky on macOS CI).
 - glTF models with external textures no longer lose them when uploaded without an explicit base directory (#200).
 - Mesh colliders on moved entities were tested at the origin; casts against voxels now report the true time of
   impact (#203).

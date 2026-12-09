@@ -82,6 +82,12 @@ No globbing: every target lists its sources explicitly – add new files to that
    opaque/cutout front‑to‑back, transparent back‑to‑front. Blocks choose their pass with `BlockDesc::layer` (`RenderLayer`).
    Lighting (#33): `renderer.setLighting(Lighting)` (sun + hemisphere ambient + linear fog; default `Lighting::unlit()`),
    `setCamera(viewProjection, cameraPosition)`. Shaders share lighting, SDF, and raymarching libraries via `#include` (#36).
+   Local lights (#212): `PointLight`/`SpotLight` components (core) → `gatherLocalLights(registry, lights)` →
+   `renderer.setLocalLights(lights)`; each draw gets the ≤ 8 lights reaching its bounding sphere (`selectLocalLights`,
+   `GpuMesh::boundsCenter/Radius`) in a fragment UBO (`MGE_LOCAL_LIGHTS` in `lighting.glsl`, falloff (1 − (d/range)²)²).
+   Instancing (#214): `InstanceBuffer` (`add`/`addCulled(frustum, mesh, model)` → `upload()` before `begin`) +
+   `renderer.drawInstanced(mesh, instances, first, count, texture, pass)` (`mesh_instanced.vert`, 96-byte `MeshInstance` in a
+   vertex storage buffer); `batchQueue(queue, instances.instances())` + `renderer.submit(batches, instances)` instances a RenderQueue.
 
 ## Conventions
 - **One engine namespace `mge`** (game code: `sandbox`). Naming, enforced by
@@ -119,7 +125,10 @@ per-frame allocation, deterministic; `update(dt, origin, rotation)`, `burst`, `f
 
 ## Text, 2D UI and overlay (#41–#43)
 `mge::Font` (procgen, headless): glyph atlas (`Image`) + metrics. `Font::builtin()` = embedded 8×8 font (no files, nearest, integer
-scales); `loadTtfFont/loadTtfFontFile` (mge_graphics, stb_truetype, optional). UTF‑8 in, unknown characters → `?`.
+scales); `loadTtfFont/loadTtfFontFile(path, px, {kLatin1Supplement, kCyrillic, …})` (mge_graphics, stb_truetype, optional; extra
+glyph ranges beyond ASCII, #221). UTF‑8 in, unknown characters → `?`.
+Localization (#221, core): `Localization loc; loc.loadCsvFile("text/strings.csv")` (`key,en,es…`), `setLanguage`, `tr(key[, {{"name",
+ v}}])`, `trPlural(key, n)` (CLDR categories → `key.one/.few/.other`), fallback language, `revision()` for caches; no globals.
 2D UI (#42): `Renderer2D ui(device, format)`; per frame `ui.begin(w, h, round(frame->displayScale))`, `rect/rectOutline/line/image/
 text/pushClip`, then `ui.flush(cmd, swapchain)` after the 3D pass (loads, doesn't clear). Logical pixels, origin top‑left, y down.
 `Batch2D` = the CPU part (testable); untextured quads use `uv = kNoTexture`, so rects and text share one draw call.

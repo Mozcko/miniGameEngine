@@ -4,6 +4,7 @@
 
 #include <cstddef>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include <glm/glm.hpp>
@@ -30,8 +31,10 @@ namespace mge {
         static constexpr std::size_t kGlyphCount = kLastChar - kFirstChar + 1;
 
         Font() = default;
-        // glyphs: one per character from kFirstChar to kLastChar. pixelFont: sample unfiltered
-        Font(Image atlas, std::vector<Glyph> glyphs, float lineHeight, bool pixelFont);
+        // glyphs: one per character from kFirstChar to kLastChar. pixelFont: sample unfiltered.
+        // extra: glyphs beyond ASCII (#221: accents, Cyrillic, …), any order
+        Font(Image atlas, std::vector<Glyph> glyphs, float lineHeight, bool pixelFont,
+             std::vector<std::pair<char32_t, Glyph>> extra = {});
 
         // Embedded 8x8 font: 16x6 glyph atlas (128x48 px), 10 px line height
         static Font builtin();
@@ -43,12 +46,15 @@ namespace mge {
 
         // Glyph for a character; falls back to '?' if missing
         const Glyph& glyph(char32_t codepoint) const;
+        bool hasGlyph(char32_t codepoint) const;
+        std::size_t extraGlyphCount() const { return m_extra.size(); }
         // Text size in pixels (widest line × line count) at the given scale
         glm::vec2 measure(std::string_view text, float scale = 1.0f) const;
 
     private:
         Image m_atlas;
         std::vector<Glyph> m_glyphs;
+        std::vector<std::pair<char32_t, Glyph>> m_extra; // Sorted by codepoint
         float m_lineHeight = 0.0f;
         bool m_pixelFont = false;
     };

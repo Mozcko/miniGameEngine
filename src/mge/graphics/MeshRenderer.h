@@ -1,8 +1,10 @@
 #pragma once
 
+#include <mge/core/LocalLights.h>
 #include <mge/gpu/CommandBuffer.h>
 #include <mge/gpu/GpuDevice.h>
 #include <mge/gpu/GpuMesh.h>
+#include <mge/graphics/InstanceBuffer.h>
 #include <mge/graphics/JointPalette.h>
 #include <mge/graphics/Lighting.h>
 #include <mge/graphics/RenderQueue.h>
@@ -20,6 +22,8 @@ namespace mge {
     struct RenderStats {
         std::array<std::uint32_t, kMeshPassCount> drawCalls{};
         std::array<std::uint64_t, kMeshPassCount> triangles{};
+        std::uint32_t localLightUploads = 0; // Per-draw light lists sent (only when the selection changes)
+        std::uint64_t instances = 0;         // Instances drawn by drawInstanced (#214)
         std::uint32_t totalDrawCalls() const { return drawCalls[0] + drawCalls[1] + drawCalls[2]; }
         std::uint64_t totalTriangles() const { return triangles[0] + triangles[1] + triangles[2]; }
     };
@@ -36,7 +40,8 @@ namespace mge {
 
         bool valid() const {
             return m_opaque && m_cutout && m_transparent && m_lines && m_sampler && m_white &&
-                   m_skinnedOpaque && m_skinnedCutout && m_skinnedTransparent;
+                   m_skinnedOpaque && m_skinnedCutout && m_skinnedTransparent && m_instancedOpaque &&
+                   m_instancedCutout && m_instancedTransparent;
         }
 
         // Begins the render pass on target (clears color and depth). The depth buffer is
@@ -56,6 +61,13 @@ namespace mge {
             m_lightingDirty = true;
         }
         const Lighting& lighting() const { return m_lighting; }
+        // Point/spot lights for this frame (#212; e.g. gatherLocalLights(world.registry(), lights)). Each
+        // draw uses the up to 8 that reach its bounding sphere. Kept until changed; empty = none.
+        void setLocalLights(const std::vector<LocalLight>& lights) {
+            m_localLights = lights;
+            m_localLightsDirty = true;
+        }
+        const std::vector<LocalLight>& localLights() const { return m_localLights; }
         // texture == nullptr → white (vertex color only)
         void draw(const GpuMesh& mesh, const glm::mat4& model, const Texture2D* texture = nullptr,
                   MeshPass pass = MeshPass::Opaque, const MeshMaterial& material = {});
@@ -72,6 +84,13 @@ namespace mge {
                          const MeshMaterial& material = {});
         // Draws an already sorted queue (RenderQueue::sort)
         void submit(const RenderQueue& queue);
+        // Instancing (#214): `count` copies of mesh from instances[first…] (InstanceBuffer uploaded before
+        // begin)
+        void drawInstanced(const GpuMesh& mesh, const InstanceBuffer& instances, std::uint32_t first,
+                           std::uint32_t count, const Texture2D* texture = nullptr,
+                           MeshPass pass = MeshPass::Opaque, const MeshMaterial& material = {});
+        // Draws batchQueue() output: instanced batches from `instances`, single transparent items with draw()
+        void submit(const std::vector<InstanceBatch>& batches, const InstanceBuffer& instances);
         // Line list (pairs of GpuVertex, position + color) with depth testing and no depth write.
         // Used by DebugDraw::flush
         void drawLines(const GpuBuffer& vertices, std::uint32_t vertexCount);
@@ -84,6 +103,7 @@ namespace mge {
         void resetBoundPipeline() {
             m_boundPipeline = nullptr;
             m_lightingDirty = true;
+            m_localLightsDirty = true;
         }
 
         // From the current / last frame
@@ -100,6 +120,9 @@ namespace mge {
         GpuGraphicsPipeline m_skinnedOpaque;
         GpuGraphicsPipeline m_skinnedCutout;
         GpuGraphicsPipeline m_skinnedTransparent;
+        GpuGraphicsPipeline m_instancedOpaque;
+        GpuGraphicsPipeline m_instancedCutout;
+        GpuGraphicsPipeline m_instancedTransparent;
         GpuSampler m_sampler;
         Texture2D m_white;
         GpuTexture m_depth;
@@ -113,11 +136,18 @@ namespace mge {
         glm::vec3 m_cameraPosition = glm::vec3(0.0f);
         Lighting m_lighting = Lighting::unlit();
         bool m_lightingDirty = true;
+        std::vector<LocalLight> m_localLights;
+        std::array<std::uint32_t, kMaxLightsPerDraw> m_pushedLights{};
+        std::size_t m_pushedLightCount = 0;
+        bool m_localLightsDirty = true;
         RenderStats m_stats;
 
         SDL_GPUGraphicsPipeline* pipelineFor(MeshPass pass, bool skinned) const;
         // Binds the pipeline, pushes the lighting if needed and binds the albedo texture
         void prepareDraw(SDL_GPUGraphicsPipeline* pipeline, const Texture2D* texture);
         void countDraw(MeshPass pass, std::uint32_t indexCount);
+        // Picks the local lights reaching the mesh's bounds and pushes them when they changed
+        void pushLocalLights(const GpuMesh& mesh, const glm::mat4& model);
+        void pushLocalLights(const glm::vec3& center, float radius);
     };
 }

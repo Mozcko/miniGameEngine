@@ -4,6 +4,7 @@ add_library(mge_graphics STATIC
     Texture2D.h Texture2D.cpp
     MeshRenderer.h MeshRenderer.cpp
     JointPalette.h JointPalette.cpp
+    InstanceBuffer.h InstanceBuffer.cpp
     RenderQueue.h RenderQueue.cpp
     Lighting.h
     DebugDraw.h DebugDraw.cpp
@@ -33,7 +34,7 @@ target_link_libraries(mge_graphics PUBLIC mge_gpu mge_procgen mge_gltf)
 mge_set_warnings(mge_graphics)
 mge_add_shaders(mge_graphics SHADERS shaders/mesh.vert shaders/mesh_skinned.vert shaders/mesh.frag shaders/mesh_cutout.frag
     shaders/debug_lines.vert shaders/debug_lines.frag shaders/ui.vert shaders/ui.frag
-    shaders/sky.vert shaders/sky.frag shaders/particle.vert shaders/particle.frag)
+    shaders/sky.vert shaders/sky.frag shaders/mesh_instanced.vert shaders/particle.vert shaders/particle.frag)
 
 # For <mge/mge.h>: anything linking this module sees MGE_HAS_GRAPHICS
 target_compile_definitions(mge_graphics INTERFACE MGE_HAS_GRAPHICS=1)
@@ -55,4 +56,5 @@ mge_install_headers(graphics
     Texture2D.h
     TtfFont.h
     ParticleDraw.h
+    InstanceBuffer.h
 )
