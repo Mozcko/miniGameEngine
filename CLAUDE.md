@@ -85,6 +85,9 @@ No globbing: every target lists its sources explicitly – add new files to that
    Local lights (#212): `PointLight`/`SpotLight` components (core) → `gatherLocalLights(registry, lights)` →
    `renderer.setLocalLights(lights)`; each draw gets the ≤ 8 lights reaching its bounding sphere (`selectLocalLights`,
    `GpuMesh::boundsCenter/Radius`) in a fragment UBO (`MGE_LOCAL_LIGHTS` in `lighting.glsl`, falloff (1 − (d/range)²)²).
+   Instancing (#214): `InstanceBuffer` (`add`/`addCulled(frustum, mesh, model)` → `upload()` before `begin`) +
+   `renderer.drawInstanced(mesh, instances, first, count, texture, pass)` (`mesh_instanced.vert`, 96-byte `MeshInstance` in a
+   vertex storage buffer); `batchQueue(queue, instances.instances())` + `renderer.submit(batches, instances)` instances a RenderQueue.
 
 ## Conventions
 - **One engine namespace `mge`** (game code: `sandbox`). Naming, enforced by

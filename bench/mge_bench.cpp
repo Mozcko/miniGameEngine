@@ -32,7 +32,11 @@
 #if defined(MGE_BENCH_HAS_GPU)
 #include <mge/gpu/GpuDevice.h>
 #include <mge/gpu/GpuNoiseField.h>
+#include <mge/graphics/InstanceBuffer.h>
+#include <mge/graphics/MeshRenderer.h>
 #include <mge/graphics/TilemapDraw.h>
+#include <mge/procgen/Primitives.h>
+#include <glm/gtc/matrix_transform.hpp>
 #include <SDL3/SDL.h>
 #endif
 
@@ -661,6 +665,67 @@ namespace {
         });
     }
 
+    // 10k cubes: one draw per cube vs one instanced draw (#214); a whole frame each (record + submit + wait)
+    void registerInstancingBenchmarks(BenchRunner& runner) {
+#if defined(MGE_BENCH_HAS_GPU)
+        if (!std::getenv("SDL_VIDEODRIVER")) SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "offscreen");
+        if (!SDL_InitSubSystem(SDL_INIT_VIDEO)) return;
+        GpuDeviceOptions options;
+        options.debug = false;
+        std::unique_ptr<GpuDevice> devicePtr = GpuDevice::create(options);
+        if (!devicePtr) return;
+        struct State {
+            std::unique_ptr<GpuDevice> device;
+            std::unique_ptr<MeshRenderer> renderer;
+            std::unique_ptr<InstanceBuffer> instances;
+            GpuMesh cube;
+            GpuTexture target;
+            std::vector<glm::mat4> models;
+            ~State() {
+                cube = {};
+                target = {};
+                instances.reset();
+                renderer.reset();
+            }
+        };
+        auto st = std::make_shared<State>();
+        st->device = std::move(devicePtr);
+        st->renderer = std::make_unique<MeshRenderer>(*st->device, SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM);
+        st->instances = std::make_unique<InstanceBuffer>(*st->device);
+        st->cube =
+            st->device->uploadMesh(primitives::box(glm::vec3(0.5f), glm::vec4(0.8f, 0.6f, 0.3f, 1.0f)));
+        st->target = st->device->createRenderTarget(256, 256);
+        constexpr int kCount = 10000;
+        for (int i = 0; i < kCount; i++)
+            st->models.push_back(
+                glm::translate(glm::mat4(1.0f), glm::vec3(float(i % 100) - 50.0f, 0.0f, -float(i / 100))));
+        for (const glm::mat4& m : st->models) st->instances->add({m, glm::vec4(1.0f), glm::vec4(0.0f)});
+        st->instances->upload();
+        const glm::mat4 viewProj =
+            glm::perspectiveRH_ZO(glm::radians(60.0f), 1.0f, 0.1f, 200.0f) *
+            glm::lookAt(glm::vec3(0, 20, 20), glm::vec3(0, 0, -50), glm::vec3(0, 1, 0));
+        auto frame = [st, viewProj](bool instanced) {
+            CommandBuffer cmd = st->device->acquireCommandBuffer();
+            if (st->renderer->begin(cmd, st->target.get(), 256, 256, glm::vec4(0.0f))) {
+                st->renderer->setCamera(viewProj);
+                if (instanced)
+                    st->renderer->drawInstanced(st->cube, *st->instances, 0,
+                                                std::uint32_t(st->models.size()));
+                else
+                    for (const glm::mat4& m : st->models) st->renderer->draw(st->cube, m);
+                st->renderer->end();
+            }
+            cmd.submitAndWait();
+        };
+        runner.add("instancing: 10k cubes as 10k draws (frame)", "ns/cube", kCount,
+                   [frame] { frame(false); });
+        runner.add("instancing: 10k cubes as 1 instanced draw (frame)", "ns/cube", kCount,
+                   [frame] { frame(true); });
+#else
+        (void)runner;
+#endif
+    }
+
     void registerAnimationBenchmarks(BenchRunner& runner) {
         constexpr int kJoints = 30;
         constexpr int kCharacters = 100;
@@ -767,6 +832,7 @@ int main(int argc, char** argv) {
     registerNavBenchmarks(runner);
     register2dBenchmarks(runner);
     registerAnimationBenchmarks(runner);
+    registerInstancingBenchmarks(runner);
     registerLightBenchmarks(runner);
 
     const int repeats = runner.isQuick() ? 3 : 7;
