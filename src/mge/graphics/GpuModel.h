@@ -1,5 +1,7 @@
 #pragma once
 
+#include <mge/core/anim/AnimationClip.h>
+#include <mge/core/anim/Skeleton.h>
 #include <mge/core/ecs/Entity.h>
 #include <mge/core/ecs/Registry.h>
 #include <mge/core/ecs/Transform.h>
@@ -8,6 +10,7 @@
 #include <mge/gltf/GltfModel.h>
 #include <mge/gpu/GpuDevice.h>
 #include <mge/gpu/GpuMesh.h>
+#include <mge/graphics/JointPalette.h>
 #include <mge/graphics/RenderQueue.h>
 #include <mge/graphics/Texture2D.h>
 
@@ -17,6 +20,8 @@
 
 namespace mge {
 
+    class MeshRenderer;
+
     // One uploaded draw primitive inside a GpuModelMesh.
     struct GpuModelPrimitive {
         GpuMesh mesh;
@@ -24,6 +29,7 @@ namespace mge {
         MeshPass pass = MeshPass::Opaque;
         bool doubleSided = false;
         Aabb localBounds;
+        GpuBuffer skin; // Skinning attributes (JOINTS_0/WEIGHTS_0) when the primitive has them (#201)
     };
 
     // Uploaded mesh (one or more primitives) inside a GpuModel.
@@ -37,7 +43,17 @@ namespace mge {
         std::string name;
         Transform transform;
         int meshIndex = -1;
+        int skinIndex = -1;          // Into GpuModel::skins (#201)
+        glm::mat4 modelMatrix{1.0f}; // The node's transform in model space (default scene)
         std::vector<int> children;
+    };
+
+    // A glTF skin ready to animate (#201): its skeleton (joint order = the vertices' joint indices) and the
+    // model's animations as clips for it
+    struct GpuModelSkin {
+        Skeleton skeleton;
+        std::vector<AnimationClip> clips;
+        int findClip(std::string_view name) const; // -1 if unknown
     };
 
     // GPU-resident representation of a loaded GltfModel (meshes + decoded Texture2D images + node hierarchy).
@@ -48,6 +64,7 @@ namespace mge {
         std::vector<GpuModelMesh> meshes;
         std::vector<GpuModelNode> nodes;
         std::vector<int> rootNodes;
+        std::vector<GpuModelSkin> skins;
 
         bool empty() const { return meshes.empty() && nodes.empty(); }
         bool valid() const { return !empty(); }
@@ -77,13 +94,45 @@ namespace mge {
         std::vector<Entity> rootEntities;
     };
 
+    // Skinned mesh node of an instantiated model (#201). updateSkinnedModels fills pose and skin; the joints
+    // live in model space, so the mesh is drawn at the entity's world matrix × inverse(node model matrix).
+    struct SkinnedModelComponent {
+        const GpuModel* model = nullptr;
+        int meshIndex = -1;
+        int skinIndex = -1;
+        glm::mat4 inverseNodeMatrix{1.0f};
+        Pose pose;
+        std::vector<glm::mat4> skin;  // Skin matrices of the current pose
+        std::uint32_t firstJoint = 0; // In the JointPalette (prepareSkinnedModels)
+        MeshMaterial material;
+    };
+
+    // Plays one clip of the entity's skin when there is no Animator (#201)
+    struct AnimationPlayer {
+        int clip = 0;
+        float time = 0.0f;
+        float speed = 1.0f;
+        bool loop = true;
+    };
+
     // Creates one entity per node in `model` with Transform, Parent (for child nodes), and
-    // ModelMeshComponent (for nodes with a mesh). Run TransformSystem::update() before rendering.
+    // ModelMeshComponent (for nodes with a mesh) or SkinnedModelComponent (nodes with a mesh and a skin).
+    // Run TransformSystem::update() before rendering.
     ModelInstance instantiateModel(Registry& registry, const GpuModel& model);
     ModelInstance instantiateModel(World& world, const GpuModel& model);
 
     // Enqueues all entities that have <WorldTransform, ModelMeshComponent> into `queue`.
     void enqueueModelEntities(Registry& registry, RenderQueue& queue);
     void enqueueModelEntities(World& world, RenderQueue& queue);
+
+    // Skinned models, per frame (#201):
+    //   updateSkinnedModels(registry, dt);            // poses from an Animator (layer 0, crossfades blended:
+    //                                                 // AnimatorState::clip = clip index) or AnimationPlayer
+    //   prepareSkinnedModels(registry, palette);      // fills and uploads the palette: before renderer.begin
+    //   ... renderer.begin(...); renderer.submit(queue);
+    //   drawSkinnedModels(registry, renderer, palette);
+    void updateSkinnedModels(Registry& registry, float dt);
+    bool prepareSkinnedModels(Registry& registry, JointPalette& palette);
+    void drawSkinnedModels(Registry& registry, MeshRenderer& renderer, const JointPalette& palette);
 
 } // namespace mge
