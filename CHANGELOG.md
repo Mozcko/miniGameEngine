@@ -10,6 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 First M11 (game-ready features, #199) work and the end of the English-everywhere cleanup (#236).
 
 ### Added
+- **`mge` CLI on Windows** (#182): native process spawning (`CreateProcessW`, quoting, `PATHEXT`, `.bat`/`.cmd`), VT
+  colours, Windows checks in `mge doctor`, and a CI job that builds and tests the CLI on Windows.
 - **Zig and Odin examples on the C API** (#186): `examples/zig` (`@cImport` of `<mge/c/mge_c.h>`, `zig build run`) and
   `examples/odin` (foreign bindings in `mge/mge_c.odin`) against `libmge_c`; `scripts/check-c-api-examples.sh` builds
   the shared library and smoke-tests whichever toolchains are installed.
