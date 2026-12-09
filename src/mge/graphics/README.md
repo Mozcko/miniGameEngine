@@ -10,6 +10,7 @@ by default (`MODULES platform gpu graphics audio`).
 | `Texture2D.h/.cpp` | `Texture2D`: RGBA8 texture from a file (stb_image) or from pixels, region updates, tile copies from the original image |
 | `ParticleDraw.h/.cpp` | `drawParticles2D`: particles as Batch2D quads/sprites (sheet frames, rotation) (#213) |
 | `MeshRenderer.h/.cpp` | `MeshRenderer`, `RenderStats`: draws `GpuMesh`es with texture × vertex colour, camera, depth, in three passes; `drawSkinned` for `GpuSkinnedMesh` (#201) |
+| `MeshRenderer.h/.cpp` | `MeshRenderer`, `RenderStats`: draws `GpuMesh`es with texture × vertex colour, camera, depth, in three passes; `drawSkinned` for `GpuSkinnedMesh` (#201); `setLocalLights` (≤ 8 point/spot lights per draw, #212) |
 | `JointPalette.h/.cpp` | `JointPalette`: joint matrices of all skinned instances of a frame in one storage buffer (`clear`, `add`, `upload` before the render pass) (#201) |
 | `DebugDraw.h/.cpp` | `DebugLines` (CPU line builder: line, aabb, sphere, axes, frustum) and `DebugDraw` (+ GPU buffer, `flush(renderer)`) |
 | `TtfFont.h/.cpp` | `loadTtfFont(bytes, px)`, `loadTtfFontFile(path, px)`: optional TTF → `mge::Font` with stb_truetype (no SDL_ttf) |

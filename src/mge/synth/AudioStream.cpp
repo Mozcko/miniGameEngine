@@ -10,42 +10,52 @@ namespace mge {
         m_scratch.assign(m_capacity * 2, 0.0f);
     }
 
+    std::size_t AudioStream::readDecoded(float* out, std::size_t frames) {
+        std::size_t got = m_decoder->read(out, frames);
+        if (got == 0 && m_loop && m_decoder->rewind()) got = m_decoder->read(out, frames);
+        if (got == 0) m_ended.store(true, std::memory_order_release);
+        return got;
+    }
+
     std::size_t AudioStream::pump() {
         if (!m_decoder) return 0;
         const std::uint32_t requested = m_requested.load(std::memory_order_acquire);
         if (requested != m_epoch.load(std::memory_order_relaxed)) {
             m_decoder->rewind();
+            m_hasPending = false;
             m_ended.store(false, std::memory_order_relaxed);
             m_epochStart.store(m_write.load(std::memory_order_relaxed), std::memory_order_relaxed);
             m_epoch.store(requested, std::memory_order_release);
         }
-        if (m_ended.load(std::memory_order_relaxed)) return 0;
 
-        const int channels = std::clamp(m_decoder->channels(), 1, 2);
+        const std::size_t channels = std::size_t(std::clamp(m_decoder->channels(), 1, 2));
         std::size_t total = 0;
         for (int guard = 0; guard < 64; ++guard) {
+            if (m_ended.load(std::memory_order_relaxed) && !m_hasPending) break;
             const std::uint64_t write = m_write.load(std::memory_order_relaxed);
             const std::uint64_t read = m_read.load(std::memory_order_acquire);
             // The consumer may still be behind the restart point: only space after its position is free
             const std::size_t used = std::size_t(write - std::min(read, write));
             const std::size_t space = m_capacity - std::min(used, m_capacity);
-            if (space == 0) break;
-            std::size_t got = m_decoder->read(m_scratch.data(), space);
-            if (got == 0) {
-                if (m_loop && m_decoder->rewind()) {
-                    got = m_decoder->read(m_scratch.data(), space);
-                    if (got == 0) {
-                        m_ended.store(true, std::memory_order_release);
-                        break;
-                    }
-                } else {
-                    m_ended.store(true, std::memory_order_release);
-                    break;
-                }
+            if (space == 0) {
+                // Ring full: read one frame ahead, so the end of the data is known before the audio thread
+                // drains the ring (otherwise the last partial read would count as an underrun)
+                if (!m_hasPending && !m_ended.load(std::memory_order_relaxed))
+                    m_hasPending = readDecoded(m_pending.data(), 1) == 1;
+                break;
             }
+            std::size_t got = 0;
+            if (m_hasPending) {
+                std::copy_n(m_pending.begin(), channels, m_scratch.begin());
+                m_hasPending = false;
+                got = 1;
+            }
+            if (got < space && !m_ended.load(std::memory_order_relaxed))
+                got += readDecoded(m_scratch.data() + got * channels, space - got);
+            if (got == 0) break;
             for (std::size_t i = 0; i < got; ++i) {
                 const std::size_t slot = std::size_t((write + i) % m_capacity) * 2;
-                const float l = m_scratch[i * std::size_t(channels)];
+                const float l = m_scratch[i * channels];
                 const float r = channels == 2 ? m_scratch[i * 2 + 1] : l;
                 m_ring[slot] = l;
                 m_ring[slot + 1] = r;

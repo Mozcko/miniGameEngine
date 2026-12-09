@@ -4,6 +4,7 @@
 // Like mesh.frag, but discards pixels with alpha < 0.5 (cutout pass: leaves, plants).
 layout(set = 2, binding = 0) uniform sampler2D albedo;
 
+#define MGE_LOCAL_LIGHTS
 #include "mge/lighting.glsl"
 
 layout(location = 0) in vec4 inColor;

@@ -24,6 +24,7 @@ by the CI `core-only` job, which builds this target on a machine without SDL/GL 
 | `ai/StateMachine.h` | `mge` | Hierarchical FSM template (enter/update/exit, parent transitions, initial children, `path()`) (#210) |
 | `ai/BehaviorTree.h/.cpp` | `mge` | Behaviour trees (`bt::` composites, decorators, leaves), `Blackboard`, tracing (#210) |
 | `ai/Perception.h/.cpp` | `mge` | Sight cones + line-of-sight hook, hearing (`NoiseEvent`), memory; utility scoring (#210) |
+| `Localization.h/.cpp` | `mge` | String tables from CSV, `tr`/`trPlural` (CLDR plural rules), fallbacks, runtime language switch (#221) |
 | `nav/GridPath.h/.cpp` | `mge` | Grid A* (`findGridPath`: costs, diagonal and corner-cutting rules, expansion limit, deterministic; `findGridPathAsync` on `app.jobs()`) (#231) |
 | `nav/FlowField.h/.cpp` | `mge` | `FlowField` (Dijkstra from one or more goals → per-cell distance, next cell, direction; smooth `sample(position)`; `trace`) and `steering::` (`seek`, `arrive`, `separation`, `steer`) for many agents to one goal (#209) |
 | `nav/HexGrid.h/.cpp` | `mge` | Hex grids in axial coordinates: `hexDistance`, `kHexDirections`, `hexesInRange`, `hexToPoint`/`pointToHex` (pointy/flat top), `findHexPath` (A*) (#209) |

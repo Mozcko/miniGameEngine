@@ -1,6 +1,8 @@
 #include "Bench.h"
 
 #include <mge/core/Particles.h>
+#include <mge/core/LocalLights.h>
+#include <mge/core/Random.h>
 #include <mge/core/Jobs.h>
 #include <mge/core/Profiler.h>
 #include <mge/core/ecs/Registry.h>
@@ -654,6 +656,23 @@ namespace {
         for (int i = 0; i < 130; i++) emitter->update(1.0f / 60.0f); // Fill to ~50k
         runner.add("particles: 50k update (fixed step)", "ns/particle", 50000,
                    [emitter] { emitter->update(1.0f / 60.0f); });
+    // 100 lights in view (#212): per-draw selection of the 8 that reach each object, for 1000 draws
+    void registerLightBenchmarks(BenchRunner& runner) {
+        constexpr int kDraws = 1000;
+        auto lights = std::make_shared<std::vector<mge::LocalLight>>();
+        mge::Pcg32 rng(212, 1);
+        for (int i = 0; i < 100; i++)
+            lights->push_back(
+                mge::LocalLight::point({rng.nextFloat01() * 60.0f, 2.0f, rng.nextFloat01() * 60.0f},
+                                       {1.0f, 0.7f, 0.4f}, 1.0f, 4.0f + rng.nextFloat01() * 4.0f));
+        auto sink = std::make_shared<std::uint64_t>(0);
+        runner.add("lights: select 8 of 100 lights per draw", "ns/draw", kDraws, [lights, sink] {
+            std::uint32_t chosen[mge::kMaxLightsPerDraw];
+            for (int d = 0; d < kDraws; d++) {
+                const glm::vec3 center(float(d % 40) * 1.5f, 0.0f, float(d / 40) * 2.4f);
+                *sink += mge::selectLocalLights(*lights, center, 1.5f, chosen);
+            }
+        });
     }
 
     void registerAnimationBenchmarks(BenchRunner& runner) {
@@ -763,6 +782,7 @@ int main(int argc, char** argv) {
     register2dBenchmarks(runner);
     registerAnimationBenchmarks(runner);
     registerParticleBenchmarks(runner);
+    registerLightBenchmarks(runner);
 
     const int repeats = runner.isQuick() ? 3 : 7;
     runner.run(repeats);
