@@ -57,6 +57,10 @@ TEST_CASE("parseLevel reads biome, tiles, spawn, items, and enemies") {
     CHECK(level->at(1, 2) == Tile::Empty); // '@' is not solid
     CHECK_FALSE(level->solid(-1, 4));      // Out of bounds: empty
     CHECK_FALSE(level->solid(0, 100));
+    // The terrain is an mge::Tilemap (#216): one layer, tile id = Tile, 32-pixel tiles
+    CHECK(level->map.size() == glm::ivec2(12, 6));
+    CHECK(level->map.tileSize() == glm::ivec2(kTilePixels));
+    CHECK(level->map.get(Level::kTerrainLayer, {0, 4}) == mge::TileId(Tile::Ground));
 }
 
 TEST_CASE("parseLevel rejects levels without rows, without spawn, or with unknown characters") {

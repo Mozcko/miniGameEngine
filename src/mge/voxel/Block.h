@@ -6,6 +6,8 @@
 #include <string>
 #include <vector>
 
+#include <mge/core/math/Geometry.h>
+
 #include <glm/glm.hpp>
 
 namespace mge {
@@ -79,11 +81,8 @@ namespace mge {
         std::vector<BlockDesc> m_blocks;
     };
 
-    // UV rectangle of a tile in a columns × rows atlas (tile 0 at top-left, V pointing up)
-    struct UvRect {
-        glm::vec2 min;
-        glm::vec2 max;
-    };
+    // UvRect (core math/Geometry.h): UV rectangle of a tile in a columns × rows atlas (tile 0 at top-left, V
+    // up)
     struct TextureAtlas {
         int columns = 16;
         int rows = 16;

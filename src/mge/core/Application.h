@@ -1,10 +1,12 @@
 #pragma once
 
 #include <mge/core/Clock.h>
+#include <mge/core/EventBus.h>
 #include <mge/core/Jobs.h>
 #include <mge/core/Module.h>
 #include <mge/core/Profiler.h>
 #include <mge/core/Time.h>
+#include <mge/core/Tween.h>
 #include <mge/core/ecs/World.h>
 
 #include <glm/glm.hpp>
@@ -80,6 +82,11 @@ namespace mge {
         World& world() { return m_world; }
         const World& world() const { return m_world; }
 
+        // Tweens (#220), advanced every frame before the Update phase (scaled or unscaled time per tween)
+        Tweens& tweens() { return m_tweens; }
+        // Typed events (#220): emit() anywhere, delivered once per frame after onUpdate, before Render
+        EventBus& events() { return m_events; }
+
         // Size in pixels of the image being drawn. Updated each frame by the GPU module (the
         // swapchain follows the window); without a GPU it is config.width × config.height. Before the Render
         // phase, the loop adjusts autoAspect cameras to this size (CameraSystem).
@@ -138,6 +145,8 @@ namespace mge {
         Time m_time;
         Profiler m_profiler;
         World m_world;
+        Tweens m_tweens;
+        EventBus m_events;
         std::unique_ptr<JobSystem> m_jobs;
         glm::uvec2 m_viewport{0, 0};
         double m_fixedDeltaSeconds = 1.0 / 60.0; // Full precision for the accumulator

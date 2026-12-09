@@ -1,0 +1,261 @@
+// Animator state machine (#202): transitions, crossfades, triggers, events, root motion, determinism.
+#include <doctest/doctest.h>
+#include <mge/core/2d/SpriteSheet.h>
+#include <mge/core/anim/AnimationClip.h>
+#include <mge/core/anim/Animator.h>
+#include <mge/core/ecs/World.h>
+
+#include <memory>
+#include <string>
+#include <vector>
+
+using namespace mge;
+
+namespace {
+    AnimatorState state(std::string name, float duration, bool loop,
+                        std::vector<AnimatorEventMarker> events = {}) {
+        AnimatorState s;
+        s.name = std::move(name);
+        s.duration = duration;
+        s.loop = loop;
+        s.events = std::move(events);
+        return s;
+    }
+
+    // idle (loop) ⇄ walk (loop, footsteps at 0.25 and 0.75) on "speed"; "jump" trigger from any state
+    std::shared_ptr<AnimatorController> locomotion() {
+        auto c = std::make_shared<AnimatorController>();
+        c->addParameter("speed", AnimatorParameterType::Float);
+        c->addParameter("jump", AnimatorParameterType::Trigger);
+        c->addParameter("grounded", AnimatorParameterType::Bool);
+        AnimatorLayer& base = c->layers[std::size_t(c->addLayer("base"))];
+        const int idle = base.addState(state("idle", 2.0f, true));
+        const int walk = base.addState(state("walk", 1.0f, true, {{0.25f, "footstep"}, {0.75f, "footstep"}}));
+        const int jump = base.addState(state("jump", 0.5f, false, {{0.0f, "takeoff"}}));
+        base.addTransition(idle, walk, 0.2f).conditions = {{"speed", AnimatorConditionOp::Greater, 0.1f}};
+        base.addTransition(walk, idle, 0.2f).conditions = {{"speed", AnimatorConditionOp::Less, 0.1f}};
+        base.addTransition(-1, jump, 0.0f).conditions = {{"jump", AnimatorConditionOp::IsTrue, 0.0f}};
+        AnimatorTransition& land = base.addTransition(jump, idle, 0.1f);
+        land.exitTime = 1.0f;
+        land.conditions = {{"grounded", AnimatorConditionOp::IsTrue, 0.0f}};
+        return c;
+    }
+
+    int countEvents(const Animator& a, const std::string& name) {
+        int n = 0;
+        for (const AnimationEvent& e : a.events()) n += e.name == name ? 1 : 0;
+        return n;
+    }
+} // namespace
+
+TEST_CASE("Animator: float condition starts a crossfade whose weight ramps over its duration") {
+    Animator a(locomotion());
+    REQUIRE(a.valid());
+    CHECK(a.currentState() == 0);
+    a.update(0.5f);
+    CHECK(a.currentState() == 0); // speed 0: stays idle
+    a.setFloat("speed", 2.0f);
+    a.update(0.1f); // Transition taken at the end of this step
+    CHECK(a.currentState() == 1);
+    CHECK(a.layer().inTransition());
+    CHECK(a.layer().previousState == 0);
+    CHECK(a.layer().weight() == 0.0f);
+    a.update(0.05f);
+    CHECK(a.layer().weight() == doctest::Approx(0.25f));
+    a.update(0.1f);
+    CHECK(a.layer().weight() == doctest::Approx(0.75f));
+    a.update(0.05f);
+    CHECK_FALSE(a.layer().inTransition());
+    CHECK(a.layer().weight() == 1.0f);
+    CHECK(a.layer().time == doctest::Approx(0.2f));
+}
+
+TEST_CASE("Animator: events fire once per crossing, across loops and with large steps") {
+    auto c = locomotion();
+    Animator big(c);
+    big.play(0, 1);   // walk
+    big.update(3.0f); // Three loops in one step: six footsteps
+    CHECK(countEvents(big, "footstep") == 6);
+
+    Animator small(c);
+    small.setFloat("speed", 1.0f); // Keep walking
+    small.play(0, 1);
+    int total = 0;
+    for (int i = 0; i < 180; ++i) {
+        small.update(1.0f / 60.0f);
+        total += countEvents(small, "footstep");
+    }
+    CHECK(total == 6);
+    CHECK(small.layer().time == doctest::Approx(3.0f));
+
+    // Exactly on a marker: [from, to) — fires at the step that starts there, not twice
+    Animator exact(c);
+    exact.setFloat("speed", 1.0f);
+    exact.play(0, 1);
+    exact.update(0.25f);
+    CHECK(countEvents(exact, "footstep") == 0);
+    exact.update(0.25f);
+    CHECK(countEvents(exact, "footstep") == 1);
+    exact.update(0.25f);
+    CHECK(countEvents(exact, "footstep") == 0);
+    exact.update(0.25f);
+    CHECK(countEvents(exact, "footstep") == 1);
+}
+
+TEST_CASE("Animator: triggers are consumed by the transition that uses them; exit time waits for the clip") {
+    Animator a(locomotion());
+    a.setTrigger("jump");
+    CHECK(a.getBool("jump"));
+    a.update(1.0f / 60.0f);
+    CHECK(a.currentState() == 2);
+    CHECK_FALSE(a.getBool("jump"));        // Consumed
+    CHECK_FALSE(a.layer().inTransition()); // Duration 0: a cut
+    a.update(1.0f / 60.0f);
+    CHECK(countEvents(a, "takeoff") == 1); // Marker at 0 fires on the state's first step
+
+    // Any-state transitions never restart the state they lead to
+    a.setTrigger("jump");
+    a.update(0.1f);
+    CHECK(a.currentState() == 2);
+    CHECK(a.getBool("jump")); // Not consumed: nothing used it
+
+    // Landing needs the clip to finish (exit time 1) and grounded
+    a.resetTrigger("jump");
+    a.update(1.0f); // Clamped at the end of the one-shot clip
+    CHECK(a.finished());
+    CHECK(a.layer().time == 0.5f);
+    CHECK(a.currentState() == 2); // Not grounded yet
+    a.setBool("grounded", true);
+    a.update(0.0f);
+    CHECK(a.currentState() == 0);
+}
+
+TEST_CASE("Animator: same inputs give the same states and events (determinism)") {
+    auto c = locomotion();
+    Animator a(c);
+    Animator b(c);
+    std::vector<AnimationEvent> eventsA;
+    std::vector<AnimationEvent> eventsB;
+    for (int i = 0; i < 600; ++i) {
+        const float speed = (i / 90) % 2 == 0 ? 1.5f : 0.0f;
+        for (Animator* x : {&a, &b}) {
+            x->setFloat("speed", speed);
+            if (i % 200 == 150) x->setTrigger("jump");
+            x->setBool("grounded", true);
+            x->update(1.0f / 60.0f);
+        }
+        eventsA.insert(eventsA.end(), a.events().begin(), a.events().end());
+        eventsB.insert(eventsB.end(), b.events().begin(), b.events().end());
+        REQUIRE(a == b);
+    }
+    CHECK(eventsA == eventsB);
+    CHECK(eventsA.size() > 10);
+}
+
+TEST_CASE("Animator: light → light → heavy combo with buffered input and event-driven hit windows") {
+    auto c = std::make_shared<AnimatorController>();
+    c->addParameter("attack", AnimatorParameterType::Trigger);
+    AnimatorLayer& layer = c->layers[std::size_t(c->addLayer("combat"))];
+    const std::vector<AnimatorEventMarker> hits = {{0.15f, "hit_start"}, {0.30f, "hit_end"}};
+    const int idle = layer.addState(state("idle", 1.0f, true));
+    const int light1 = layer.addState(state("light1", 0.5f, false, hits));
+    const int light2 = layer.addState(state("light2", 0.5f, false, hits));
+    const int heavy = layer.addState(state("heavy", 0.8f, false, {{0.4f, "hit_start"}, {0.55f, "hit_end"}}));
+    const AnimatorCondition attack{"attack", AnimatorConditionOp::IsTrue, 0.0f};
+    layer.addTransition(idle, light1, 0.05f).conditions = {attack};
+    // Chain windows: from 60 % of the swing; an earlier press waits (the trigger stays set = buffered)
+    AnimatorTransition& toLight2 = layer.addTransition(light1, light2, 0.05f);
+    toLight2.exitTime = 0.6f;
+    toLight2.conditions = {attack};
+    AnimatorTransition& toHeavy = layer.addTransition(light2, heavy, 0.05f);
+    toHeavy.exitTime = 0.6f;
+    toHeavy.conditions = {attack};
+    for (int s : {light1, light2, heavy}) layer.addTransition(s, idle, 0.1f).exitTime = 1.0f;
+
+    Animator a(c);
+    const float dt = 1.0f / 60.0f;
+    std::vector<int> visited;           // Distinct states after each update
+    std::vector<std::string> hitStates; // State that was dealing damage when each hit window opened
+    bool hitboxActive = false;
+    int hitFrames = 0;
+    for (int frame = 0; frame < 150; ++frame) {
+        if (frame == 0 || frame == 6 || frame == 40) a.setTrigger("attack"); // 0 s, 0.1 s (early), 0.67 s
+        a.update(dt);
+        for (const AnimationEvent& e : a.events()) {
+            if (e.name == "hit_start") {
+                hitboxActive = true;
+                hitStates.push_back(layer.states[std::size_t(e.state)].name);
+            }
+            if (e.name == "hit_end") hitboxActive = false;
+        }
+        hitFrames += hitboxActive ? 1 : 0;
+        if (visited.empty() || visited.back() != a.currentState()) visited.push_back(a.currentState());
+    }
+    INFO("visited: " << [&] {
+        std::string out;
+        for (int v : visited) out += std::to_string(v) + " ";
+        return out;
+    }());
+    // Frame 0 already starts the first swing
+    CHECK(visited == std::vector<int>{light1, light2, heavy, idle});
+    CHECK(hitStates == std::vector<std::string>{"light1", "light2", "heavy"});
+    CHECK_FALSE(hitboxActive);
+    // 0.15 s per window = 9 frames at 60 Hz, give or take one frame for where the step edges fall
+    CHECK(hitFrames >= 3 * 8);
+    CHECK(hitFrames <= 3 * 10);
+    CHECK_FALSE(a.getBool("attack")); // Every press was used
+}
+
+TEST_CASE("Animator drives sprite-sheet animations through AnimatorState::clip") {
+    const std::vector<SpriteAnimation> sprites = {
+        {"idle", {0, 1}, {0.5f, 0.5f}, AnimationMode::Loop},
+        {"run", {4, 5, 6, 7}, {0.1f, 0.1f, 0.1f, 0.1f}, AnimationMode::Loop},
+    };
+    auto c = locomotion();
+    c->layers[0].states[0].clip = 0; // idle → sprites[0]
+    c->layers[0].states[1].clip = 1; // walk → sprites[1]
+    Animator animator(c);
+    SpriteAnimator sprite;
+    const auto sync = [&] {
+        const int clip = animator.currentStateDesc().clip;
+        if (clip >= 0) sprite.play(&sprites[std::size_t(clip)]);
+    };
+    sync();
+    CHECK(sprite.frame() == 0);
+    animator.setFloat("speed", 3.0f);
+    for (int i = 0; i < 9; ++i) { // 0.15 s
+        animator.update(1.0f / 60.0f);
+        sync();
+        sprite.update(1.0f / 60.0f);
+    }
+    CHECK(sprite.current() == &sprites[1]);
+    CHECK(sprite.frame() == 5); // 0.133 s into "run" (switched after the first step): second frame
+}
+
+TEST_CASE("rootMotionDelta: translation moved between two clip times, including loop wraps") {
+    AnimationClip walk;
+    AnimationChannel root;
+    root.joint = 0;
+    root.path = AnimationPath::Translation;
+    root.times = {0.0f, 1.0f};
+    root.values = {{0, 0, 0, 0}, {0, 0, 2, 0}}; // 2 m forward per cycle
+    walk.channels.push_back(root);
+    walk.computeDuration();
+    CHECK(rootMotionDelta(walk, 0, 0.25f, 0.5f, true).z == doctest::Approx(0.5f));
+    CHECK(rootMotionDelta(walk, 0, 0.75f, 1.25f, true).z == doctest::Approx(1.0f)); // Across the wrap
+    CHECK(rootMotionDelta(walk, 0, 0.0f, 3.0f, true).z == doctest::Approx(6.0f));
+    CHECK(rootMotionDelta(walk, 0, 0.5f, 3.0f, false).z == doctest::Approx(1.0f)); // One-shot clamps
+    CHECK(rootMotionDelta(walk, 1, 0.0f, 1.0f, true) == glm::vec3(0.0f));
+}
+
+TEST_CASE("addAnimatorSystem updates Animator components in the Fixed phase") {
+    World world;
+    addAnimatorSystem(world);
+    const Entity e = world.registry().create();
+    world.registry().add<Animator>(e, Animator(locomotion()));
+    world.registry().get<Animator>(e).setFloat("speed", 1.0f);
+    world.run(SystemPhase::Fixed, 0.1f);
+    CHECK(world.registry().get<Animator>(e).currentState() == 1);
+    world.run(SystemPhase::Update, 0.1f); // Not in this phase
+    CHECK(world.registry().get<Animator>(e).layer().fade == 0.0f);
+}

@@ -8,10 +8,12 @@ by default (`MODULES platform gpu graphics audio`).
 | File | Contents |
 |------|----------|
 | `Texture2D.h/.cpp` | `Texture2D`: RGBA8 texture from a file (stb_image) or from pixels, region updates, tile copies from the original image |
-| `MeshRenderer.h/.cpp` | `MeshRenderer`, `RenderStats`: draws `GpuMesh`es with texture × vertex colour, camera, depth, in three passes |
+| `MeshRenderer.h/.cpp` | `MeshRenderer`, `RenderStats`: draws `GpuMesh`es with texture × vertex colour, camera, depth, in three passes; `drawSkinned` for `GpuSkinnedMesh` (#201) |
+| `JointPalette.h/.cpp` | `JointPalette`: joint matrices of all skinned instances of a frame in one storage buffer (`clear`, `add`, `upload` before the render pass) (#201) |
 | `DebugDraw.h/.cpp` | `DebugLines` (CPU line builder: line, aabb, sphere, axes, frustum) and `DebugDraw` (+ GPU buffer, `flush(renderer)`) |
 | `TtfFont.h/.cpp` | `loadTtfFont(bytes, px)`, `loadTtfFontFile(path, px)`: optional TTF → `mge::Font` with stb_truetype (no SDL_ttf) |
 | `Batch2D.h/.cpp` | `Rect2D`, `Draw2DCommand`, `Batch2D`: CPU 2D batch (rects, outlines, lines, images, text, clip stack) |
+| `TilemapDraw.h/.cpp` | `drawTilemap` / `drawTilemapLayer` (camera-culled tiles into a Batch2D: animated tiles, flips, parallax, opacity) and `drawSpriteFrame` (a sheet frame at a world point through a `Camera2D`) (#216) |
 | `Renderer2D.h/.cpp` | `GpuFont` (font + atlas texture), `Renderer2D`: the batch on the GPU, pixel‑space UI drawn over the scene |
 | `DebugOverlay.h/.cpp` | `DebugOverlay`: FPS, frame‑time graph and named counters, drawn with `Renderer2D` |
 | `shaders/ui.vert/.frag` | 2D: orthographic projection in logical pixels; `texture × colour`, white when `uv.x < 0` |
@@ -21,6 +23,7 @@ by default (`MODULES platform gpu graphics audio`).
 | `DayNight.h/.cpp` | `DayNight`, `SkySettings`: procedural day/night cycle, sun position and sky/lighting keyframe interpolation (#35) |
 | `Sky.h/.cpp` | `SkyRenderer`: procedural sky pass, fullscreen triangle before opaque geometry (#35) |
 | `SdfRenderer.h/.cpp` | `SdfRenderer`, `SdfFrame`: SDF raymarching pass, fullscreen triangle with depth test and write, intersecting meshes (#36) |
+| `GpuModel.h/.cpp` | `GpuModel`, `uploadModel(device, gltfModel)`, `ModelMeshComponent`, `instantiateModel(world, model)`, `enqueueModelEntities(world, queue)` (#200) |
 | `shaders/mesh.vert/.frag`, `mesh_cutout.frag` | Embedded GLSL (`mge_add_shaders`): `viewProjection * model * position`; `texture(albedo, uv) * color`, lit and fogged; the cutout variant discards alpha < 0.5 |
 | `shaders/include/mge/` | Shared GLSL libraries (`lighting.glsl`, `sdf.glsl`, `raymarch.glsl`, see [`shaders/README.md`](shaders/README.md)) |
 
@@ -135,6 +138,11 @@ ui.flush(*frame->cmd, frame->swapchain);                 // draws on top, then c
 - **`Batch2D`** (CPU, testable without a GPU) collects the vertices and draw commands:
   - shapes: `rect`, `rectOutline` (inside the rect), `line` (a quad of any thickness);
   - `image(texture, pos, size, uvMin, uvMax, tint, nearest)`;
+  - `sprite(texture, SpriteDraw{position, size, pivot, rotation, scale, flipX, flipY, uvMin, uvMax, tint, nearest})` (#233):
+    rotated/scaled/flipped quads around a pivot; batches with `image()` and is clipped exactly (GPU scissor);
+  - sort layers (#216): `setLayer(n)` tags what comes next (default 0); `sortLayers()` (called by
+    `Renderer2D::flush`) draws lower layers first and keeps the submission order inside a layer, re-merging
+    draw commands; free when everything is on one layer or already in order;
   - `text(font, atlasTexture, pos, string, colour, scale)` returns the size it took; `\n` starts a
     new line;
   - `pushClip/popClip` nest by intersection, and anything fully clipped adds no vertices.

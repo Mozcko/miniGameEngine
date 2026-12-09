@@ -2,7 +2,7 @@
 // (colored rectangles, no textures), and plays sounds using the WAVs in assets/sounds. Serves to verify that
 // the 2D path (pixel UI, input, audio, assets) keeps working; not intended to be a full game.
 // A/D or arrows: move, Space/W/Up: jump, 1-4: level, S: synthesized/WAV sounds, F1: performance,
-// Esc: quit.
+// Esc: quit. Gamepad: left stick moves, South (A/Cross) jumps.
 #include <examples/platformer2d/PlatformerView.h>
 #include <mge/mge.h>
 
@@ -52,6 +52,8 @@ namespace {
             actions.bind("Jump", mge::Key::Space);
             actions.bind("Jump", mge::Key::W);
             actions.bind("Jump", mge::Key::Up);
+            actions.bindAxis("Move", mge::GamepadAxis::LeftX); // Gamepad (#206)
+            actions.bind("Jump", mge::GamepadButton::South);
             actions.bind("Overlay", mge::Key::F1);
             actions.bind("ToggleSounds", mge::Key::S);
             actions.bind("Quit", mge::Key::Escape);

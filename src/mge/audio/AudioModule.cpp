@@ -1,4 +1,5 @@
 #include <mge/audio/AudioModule.h>
+#include <mge/audio/OggDecoder.h>
 
 #include <mge/core/Assets.h>
 #include <mge/core/Log.h>
@@ -7,7 +8,10 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <cctype>
 #include <cstring>
+#include <fstream>
+#include <iterator>
 #include <string>
 
 namespace mge {
@@ -77,6 +81,34 @@ namespace mge {
             SDL_PutAudioStreamData(stream, self->m_scratch.data(), int(block) * kFrameBytes);
             frames -= block;
         }
+    }
+
+    SampleId AudioModule::loadOgg(const std::filesystem::path& path) {
+        const std::filesystem::path full = path.is_absolute() ? path : assetPath(path.generic_string());
+        std::ifstream file(full, std::ios::binary);
+        if (!file) {
+            MGE_LOG_ERROR("Audio", "Could not open ", full.string());
+            return kInvalidSample;
+        }
+        const std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(file)),
+                                              std::istreambuf_iterator<char>());
+        std::optional<Sample> sample = decodeOgg(bytes.data(), bytes.size(), m_mixer.sampleRate());
+        if (!sample) {
+            MGE_LOG_ERROR("Audio", "Could not decode ", full.string());
+            return kInvalidSample;
+        }
+        const SampleId id = m_mixer.addSample(std::move(*sample));
+        if (id == kInvalidSample) MGE_LOG_ERROR("Audio", "Sample bank is full: ", full.string());
+        return id;
+    }
+
+    SampleId AudioModule::loadSound(const std::filesystem::path& path) {
+        std::string ext = path.extension().string();
+        for (char& c : ext) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        if (ext == ".ogg") return loadOgg(path);
+        if (ext == ".wav") return loadWav(path);
+        MGE_LOG_ERROR("Audio", "Unsupported sound format: ", path.string(), " (use .wav or .ogg)");
+        return kInvalidSample;
     }
 
     SampleId AudioModule::loadWav(const std::filesystem::path& path) {

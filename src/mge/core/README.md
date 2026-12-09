@@ -17,6 +17,20 @@ by the CI `core-only` job, which builds this target on a machine without SDL/GL 
 | `Clock.h/.cpp` | `mge` | Time source: `SteadyClock` (real time), `ManualClock` (tests / deterministic headless runs, optional auto‑step) |
 | `Time.h` | `mge` | App‑owned time state (`app.time()`): scaled/unscaled delta, fixed delta, interpolation alpha, totals, time scale |
 | `Profiler.h/.cpp` | `mge` | Per-frame CPU profiling instrumentation: `Profiler`, `ScopedTimer`, `MGE_PROFILE_SCOPE` |
+| `Json.h/.cpp` | `mge::json` | Minimal JSON reader/writer (`parse` → `Value` with typed fallbacks and line/column errors, `write` compact or indented) for data files (#216) |
+| `2d/SpriteSheet.h/.cpp` | `mge` | `SpriteSheet` (grid or named frames, pivots, durations, `uv()`), `SpriteAnimation` (loop / once / ping-pong), `SpriteAnimator`, `parseAsepriteJson` (frame tags → animations) (#216) |
+| `2d/Tilemap.h/.cpp` | `mge` | `Tilemap`: layers of Tiled-style tile ids (flip bits), runtime edits with dirty chunks, orthogonal / isometric / hexagonal projections, tilesets with animated tiles and properties, object layers, `autotileMask4`, `parseTiledJson` (.tmj) (#216) |
+| `nav/GridPath.h/.cpp` | `mge` | Grid A* (`findGridPath`: costs, diagonal and corner-cutting rules, expansion limit, deterministic; `findGridPathAsync` on `app.jobs()`) (#231) |
+| `nav/FlowField.h/.cpp` | `mge` | `FlowField` (Dijkstra from one or more goals → per-cell distance, next cell, direction; smooth `sample(position)`; `trace`) and `steering::` (`seek`, `arrive`, `separation`, `steer`) for many agents to one goal (#209) |
+| `nav/HexGrid.h/.cpp` | `mge` | Hex grids in axial coordinates: `hexDistance`, `kHexDirections`, `hexesInRange`, `hexToPoint`/`pointToHex` (pointy/flat top), `findHexPath` (A*) (#209) |
+| `nav/NavAgent.h/.cpp` | `mge` | `NavAgent` component + `addNavAgentSystem(world, field, NavGridMapping)` (Fixed phase): many agents follow a `FlowField` on x/z with separation, never entering blocked cells (#209) |
+| `anim/Skeleton.h/.cpp` | `mge` | Skeletal animation (#201): `Joint{name, parent, rest, inverseBind}`, `Skeleton` (any joint order, evaluated parents first, `rootTransform`), `Pose`, `computeGlobalMatrices`, `computeSkinMatrices` (global × inverse bind), `blendPoses` (lerp + shortest slerp; weights 0/1 exact), `skinPosition` (CPU reference) |
+| `anim/Animator.h/.cpp` | `mge` | `Animator` state machine (#202): `AnimatorController` (float/bool/trigger parameters, layers of `AnimatorState`s with clip index, speed, loop and event markers; `AnimatorTransition` with conditions, exit time and crossfade), `update(dt)` → `events()` (once per marker crossing, also across loops and large steps), crossfade `weight()`, `addAnimatorSystem` (Fixed phase); pose-type independent |
+| `anim/AnimationClip.h/.cpp` | `mge` | `AnimationClip` of `AnimationChannel`s (joint, translation/rotation/scale, step/linear/cubic-spline keys as in glTF), `clipTime` (loop/clamp), `sampleChannel` (bit-exact at keys), `samplePose` (#201), `rootMotionDelta` (#202) |
+| `nav/NavMesh.h/.cpp` | `mge` | `NavMesh` (built in, no Recast): `build(positions, indices, {maxSlopeDegrees, weldDistance})` keeps walkable triangles, welds vertices and links shared edges; `findPath` = A* over triangles + funnel string pulling + raycast shortcuts → `NavPath{points, links}`; `addOffMeshLink` (jumps, ladders; one-way or both), `raycast` (line of sight), `findNearest`, `regionCount`; `findNavPathAsync`, `advanceAlongPath` (#209) |
+| `Tween.h/.cpp` | `mge` | `Tween<T>` (from/to, `ease::Ease`, delay, loops, yoyo, `onComplete`), `Tweens` (`app.tweens()`: scaled or unscaled `TimeChannel`, applied through callbacks, updated before the Update phase), `HitStop` (freeze/slow time for a few frames) (#220) |
+| `Sequence.h/.cpp` | `mge` | Scripted sequences as step lists: `wait`, `call`, `waitUntil`, `during(seconds, fn(t))`, custom `step`, loop; leftover time carries over (#220) |
+| `EventBus.h/.cpp` | `mge` | Typed events (`app.events()`): `subscribe<E>`, `emit` (queued, delivered once per frame after `onUpdate` and before Render, emission + subscription order), `publish` (immediate), chained events capped at 8 rounds (#220) |
 
 
 Tests: `tests/core/` → `mge_core_tests` (links only `mge_core`).
@@ -76,12 +90,14 @@ mge::Vec2f look = platform.input().mouseDelta();
 
 | Item | Behaviour |
 |------|-----------|
-| `InputState::beginFrame()` | Saves the previous key/button state and resets mouse delta and wheel. The platform module calls it before applying the frame's events |
-| `isDown` / `wasPressed` / `wasReleased` | Level / pressed this frame / released this frame, for `Key` and `MouseButton`. Press + release within one frame leaves no edge |
+| `InputState::beginFrame()` | Saves the previous key/mouse/gamepad button state and resets mouse delta, wheel, and committed text input. The platform module calls it before applying the frame's events |
+| `isDown` / `wasPressed` / `wasReleased` | Level / pressed this frame / released this frame, for `Key`, `MouseButton`, and `GamepadButton` (up to `kMaxGamepads = 4` slots). Press + release within one frame leaves no edge |
+| `gamepadAxis` / `gamepadStick` | Analog sticks (`[-1, 1]`) and triggers (`[0, 1]`) shaped by `GamepadDeadzones` (radial stick deadzone 0.15–0.95 + `ResponseCurve`, trigger deadzone 0.05; `setGamepadDeadzones`); ActionMap axes read these. `gamepadAxisRaw` = unshaped |
+| `lastUsedDevice` / `lastUsedGamepad` | `InputDevice::KeyboardMouse` or `Gamepad`, whichever had the last real input (press, mouse motion, stick/trigger past half way) – for button prompts |
+| `textInput()` / `textComposition()` | Committed UTF-8 text received this frame and active IME pre-edit composition (`TextComposition`) |
 | `mousePosition()`, `mouseDelta()`, `wheel()` | Position persists; delta and wheel accumulate per frame |
-| `clear()` | Releases everything (focus lost) |
-| `ActionMap::bind(action, Key / MouseButton)` | Any binding drives the action. `wasPressed` fires only when the first binding goes down; `wasReleased` only when the last one goes up |
-| `ActionMap::bindAxis(axis, positive, negative)` | Sums +1/−1 over all pairs, clamped to [−1, 1] |
+| `clear()` | Releases all keys/buttons/axes and clears text input (focus lost; preserves gamepad connections) |
+| `ActionMap::bind` / `rebind` / `unbind` / `serialize` / `deserialize` | Binds actions to `Key`, `MouseButton`, or `GamepadButton` (`InputBinding`) and axes to key pairs or `GamepadAxis` (`AxisBinding`), with runtime rebinding, `capturePressedInput()`, and line-based serialization |
 
 Tests: `tests/core/test_input.cpp`.
 

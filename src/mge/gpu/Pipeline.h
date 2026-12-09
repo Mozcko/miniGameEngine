@@ -28,6 +28,8 @@ namespace mge {
         SDL_GPUCompareOp compareOp = SDL_GPU_COMPAREOP_LESS;
         // true: GpuVertex vertices in slot 0 (meshes). false: no vertex buffers (shader uses gl_VertexIndex)
         bool gpuVertexInput = true;
+        // true (with gpuVertexInput): GpuSkinVertex in slot 1 too, at locations 4 (joints) and 5 (weights)
+        bool skinnedVertexInput = false;
         SDL_GPUPrimitiveType primitive = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
         SDL_GPUCullMode cullMode = SDL_GPU_CULLMODE_BACK;
         SDL_GPUFrontFace frontFace = SDL_GPU_FRONTFACE_COUNTER_CLOCKWISE;

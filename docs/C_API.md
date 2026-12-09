@@ -230,6 +230,14 @@ mge_add_c_game(my_c_game
 | `mge_input_mouse_delta(app, &dx, &dy)` | Reads mouse motion delta accumulated in the current frame. |
 | `mge_input_set_cursor_lock(app, locked)` | Captures and hides the OS cursor for FPS-style controls. |
 | `mge_test_inject_key(app, key, down)` | Injects synthetic key events for automated tests. |
+| `mge_input_gamepad_{count,connected,name}` | Connected gamepads (slots `0..MGE_MAX_GAMEPADS-1`, the player index). |
+| `mge_input_gamepad_button_{down,pressed,released}(app, pad, "South")` | Gamepad buttons by name (South/East/West/North, Back, Guide, Start, LeftStick, RightStick, LeftShoulder, RightShoulder, Dpad*). |
+| `mge_input_gamepad_axis(app, pad, "LeftX")` / `mge_input_gamepad_stick(app, pad, left, &x, &y)` | Sticks (-1..1, radial deadzone) and triggers (0..1). |
+| `mge_input_gamepad_rumble(app, pad, low, high, ms)` | Rumble; `false` without a window or when the slot is empty. |
+| `mge_input_last_device(app)` / `mge_input_last_gamepad(app)` | `MGE_INPUT_DEVICE_KEYBOARD_MOUSE` or `_GAMEPAD`, for button prompts. |
+| `mge_input_bind_action_gamepad(app, action, pad, button)` | Adds a gamepad button to an action (keys keep working). |
+| `mge_input_bind_axis_gamepad(app, axis, pad, gamepad_axis, scale)` | Adds a gamepad axis to an axis (summed with keys, clamped). |
+| `mge_test_inject_gamepad{,_button,_axis}` | Synthetic gamepad connection, buttons and axes for tests (also headless). |
 
 ### Entity Component System (ECS)
 | Function | Description |
