@@ -1,11 +1,11 @@
 #pragma once
 
-// Header "paraguas" del motor: #include <mge/mge.h> trae la API común.
-// El core siempre está incluido. Los módulos se incluyen solo si el programa los enlaza:
-// cada target de módulo define MGE_HAS_<MÓDULO> para quien lo usa (ver los CMakeLists de
-// src/mge/*). Así un programa headless nunca necesita los headers de SDL ni de la GPU.
+// Engine umbrella header: #include <mge/mge.h> brings in the common API.
+// The core is always included. Modules are included only if the program links them:
+// each module target defines MGE_HAS_<MODULE> for whoever uses it (see the CMakeLists in
+// src/mge/*). That way a headless program never needs the SDL or GPU headers.
 
-// --- Core (siempre) ---
+// --- Core (always) ---
 #include <mge/Version.h>
 #include <mge/core/Application.h>
 #include <mge/core/Assets.h>
@@ -25,7 +25,7 @@
 #include <mge/core/ecs/World.h>
 #include <mge/core/math/Geometry.h>
 
-// --- Generación procedural (headless) ---
+// --- Procedural generation (headless) ---
 #ifdef MGE_HAS_PROCGEN
 #include <mge/procgen/Font.h>
 #include <mge/procgen/Image.h>
@@ -43,7 +43,7 @@
 #include <mge/gltf/GltfModel.h>
 #endif
 
-// --- Mundos voxel (headless) ---
+// --- Voxel worlds (headless) ---
 #ifdef MGE_HAS_VOXEL
 #include <mge/voxel/Block.h>
 #include <mge/voxel/Chunk.h>
@@ -53,7 +53,7 @@
 #include <mge/voxel/VoxelWorld.h>
 #endif
 
-// --- Audio procedural (headless): mezclador, síntesis ---
+// --- Procedural audio (headless): mixer, synthesis ---
 #ifdef MGE_HAS_SYNTH
 #include <mge/synth/Delay.h>
 #include <mge/synth/Envelope.h>
@@ -67,7 +67,7 @@
 #include <mge/synth/Sfx.h>
 #endif
 
-// --- Física (headless) ---
+// --- Physics (headless) ---
 #ifdef MGE_HAS_PHYSICS
 #include <mge/physics/CapsuleCharacterController.h>
 #include <mge/physics/CharacterController.h>
@@ -81,7 +81,7 @@
 #include <mge/physics/VoxelRaycast.h>
 #endif
 
-// --- Plataforma: ventana e input de SDL ---
+// --- Platform: SDL window and input ---
 #ifdef MGE_HAS_PLATFORM
 #include <mge/platform/PlatformModule.h>
 #include <mge/platform/Window.h>
@@ -100,7 +100,7 @@
 #include <mge/gpu/Swapchain.h>
 #endif
 
-// --- Graphics: renderer sobre SDL3 GPU ---
+// --- Graphics: renderer on SDL3 GPU ---
 #ifdef MGE_HAS_GRAPHICS
 #include <mge/graphics/Batch2D.h>
 #include <mge/graphics/DayNight.h>
