@@ -10,6 +10,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 First M11 (game-ready features, #199) work and the end of the English-everywhere cleanup (#236).
 
 ### Added
+- **Localization** (#221, part 1): `Localization` string tables from CSV (`key,en,es…`, RFC 4180 quoting, UTF-8),
+  `tr` with `{placeholders}`, CLDR plural categories (`trPlural`, Germanic/Romance/Slavic/Arabic/CJK rules),
+  fallback and regional-variant languages, runtime language switch with a revision counter. TTF fonts can bake extra
+  glyph ranges (`kLatin1Supplement`, `kCyrillic`, …) beyond ASCII.
 - **Gameplay AI toolkit** (#210, core, headless): hierarchical `StateMachine`, behaviour trees (sequence, selector,
   reactive selector, parallel, decorators, blackboard, tracing), perception (sight cones with a line-of-sight hook,
   noise events, memory of last known positions) and utility scoring. `examples/nav_dungeon` gains a guard that

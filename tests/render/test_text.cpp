@@ -76,6 +76,37 @@ TEST_CASE("System TTF font bakes into an atlas with consistent metrics") {
     CHECK(font.measure("MM").x == doctest::Approx(2.0f * m.advance));
 }
 
+TEST_CASE("TTF fonts bake extra glyph ranges: accents and Cyrillic (#221)") {
+    const std::filesystem::path path = findSystemTtf();
+    if (path.empty()) {
+        MESSAGE("No known system TTF font found: skipping");
+        return;
+    }
+    const Font ascii = loadTtfFontFile(path, 24.0f);
+    const Font extended = loadTtfFontFile(path, 24.0f, {kLatin1Supplement, kCyrillic});
+    REQUIRE(extended.valid());
+    CHECK(ascii.extraGlyphCount() == 0);
+    CHECK(extended.extraGlyphCount() > 90);
+    CHECK_FALSE(ascii.hasGlyph(U'ñ'));
+    CHECK(extended.hasGlyph(U'ñ'));
+    CHECK(extended.hasGlyph(U'¡'));
+    // 'ñ' has its own glyph (not '?'), with pixels in the atlas
+    const Glyph& enye = extended.glyph(U'ñ');
+    const Glyph& question = extended.glyph(U'?');
+    CHECK(enye.atlasPos != question.atlasPos);
+    float alpha = 0.0f;
+    for (int y = 0; y < enye.size.y; y++)
+        for (int x = 0; x < enye.size.x; x++)
+            alpha += extended.atlas().get(enye.atlasPos.x + x, enye.atlasPos.y + y).a;
+    CHECK(alpha > 5.0f);
+    // ASCII metrics are unchanged by the extra ranges
+    CHECK(extended.glyph(U'M').advance == doctest::Approx(ascii.glyph(U'M').advance));
+    CHECK(extended.measure("MM").x == doctest::Approx(ascii.measure("MM").x));
+    if (extended.hasGlyph(U'Ж')) CHECK(extended.glyph(U'Ж').size.x > 0);
+    // A codepoint outside every range still falls back to '?'
+    CHECK(extended.glyph(U'語').atlasPos == question.atlasPos);
+}
+
 TEST_CASE("Invalid or missing TTF returns an invalid font (and logs an error)") {
     QuietLog quiet;
     CHECK_FALSE(loadTtfFont({}, 16.0f).valid());
