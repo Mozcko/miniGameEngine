@@ -5,6 +5,7 @@
 #include <mge/procgen/MeshData.h>
 
 #include <cstdint>
+#include <filesystem>
 #include <string>
 #include <vector>
 
@@ -116,6 +117,9 @@ namespace mge {
         std::vector<GltfTexture> textures;
         std::vector<GltfSampler> samplers;
         std::vector<GltfImage> images;
+        // Directory the model was loaded from (the .gltf/.glb's folder, or the baseDir passed to
+        // loadGltfFromMemory). External image URIs are relative to it; uploadModel() uses it by default.
+        std::filesystem::path sourceDir;
 
         bool empty() const { return meshes.empty() && nodes.empty(); }
         bool valid() const { return !empty(); }

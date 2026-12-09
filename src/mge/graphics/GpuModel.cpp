@@ -38,8 +38,9 @@ namespace mge {
                 tex = Texture2D::fromMemory(device, img.encodedBytes.data(), img.encodedBytes.size());
             } else if (!img.uri.empty()) {
                 const std::filesystem::path uriPath(img.uri);
+                const std::filesystem::path& dir = baseDir.empty() ? model.sourceDir : baseDir;
                 const std::filesystem::path resolved =
-                    (!baseDir.empty() && uriPath.is_relative()) ? (baseDir / uriPath) : uriPath;
+                    (!dir.empty() && uriPath.is_relative()) ? (dir / uriPath) : uriPath;
                 tex = Texture2D::fromFile(device, resolved);
             }
             out.textures.push_back(std::move(tex));

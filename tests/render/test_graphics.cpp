@@ -803,3 +803,78 @@ TEST_CASE("Render: GpuModel upload, embedded PNG texture, and ECS hierarchy gold
     gpuModel.clear();
     CHECK(gpuModel.empty());
 }
+
+namespace {
+    std::string base64Encode(const std::vector<std::uint8_t>& bytes) {
+        static const char* kTable = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        std::string out;
+        for (std::size_t i = 0; i < bytes.size(); i += 3) {
+            const std::uint32_t b0 = bytes[i];
+            const std::uint32_t b1 = (i + 1 < bytes.size()) ? bytes[i + 1] : 0u;
+            const std::uint32_t b2 = (i + 2 < bytes.size()) ? bytes[i + 2] : 0u;
+            const std::uint32_t triple = (b0 << 16) | (b1 << 8) | b2;
+            out += kTable[(triple >> 18) & 63u];
+            out += kTable[(triple >> 12) & 63u];
+            out += (i + 1 < bytes.size()) ? kTable[(triple >> 6) & 63u] : '=';
+            out += (i + 2 < bytes.size()) ? kTable[triple & 63u] : '=';
+        }
+        return out;
+    }
+}
+
+TEST_CASE("Render: uploadModel finds a .gltf's external texture next to the file (#200)") {
+    GpuTestContext gpu;
+    if (!gpu.available()) return;
+    GpuDevice& device = gpu.device();
+
+    // A .gltf with its texture in a separate PNG beside it (the layout of KayKit packs)
+    const std::filesystem::path dir = std::filesystem::temp_directory_path() / "mge_gltf_external_tex";
+    std::filesystem::create_directories(dir);
+    mge::Image red(4, 4);
+    for (int y = 0; y < 4; ++y)
+        for (int x = 0; x < 4; ++x) red.set(x, y, glm::vec4(1.0f, 0.0f, 0.0f, 1.0f));
+    REQUIRE(writePng(red, dir / "external_tex.png"));
+
+    std::vector<std::uint8_t> bin;
+    const float data[15] = {0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, // positions
+                            0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 1.0f};                  // uvs
+    bin.resize(sizeof(data));
+    std::memcpy(bin.data(), data, sizeof(data));
+    const std::string json = R"({
+        "asset": {"version": "2.0"},
+        "buffers": [{"byteLength": 60, "uri": "data:application/octet-stream;base64,)" +
+                             base64Encode(bin) + R"("}],
+        "bufferViews": [{"buffer": 0, "byteOffset": 0, "byteLength": 36},
+                        {"buffer": 0, "byteOffset": 36, "byteLength": 24}],
+        "accessors": [{"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3",
+                       "min": [0, 0, 0], "max": [1, 1, 0]},
+                      {"bufferView": 1, "componentType": 5126, "count": 3, "type": "VEC2"}],
+        "images": [{"uri": "external_tex.png"}],
+        "textures": [{"source": 0}],
+        "materials": [{"pbrMetallicRoughness": {"baseColorTexture": {"index": 0}}}],
+        "meshes": [{"primitives": [{"attributes": {"POSITION": 0, "TEXCOORD_0": 1}, "material": 0}]}],
+        "nodes": [{"mesh": 0}],
+        "scenes": [{"nodes": [0]}],
+        "scene": 0
+    })";
+    {
+        std::ofstream out(dir / "model.gltf", std::ios::binary);
+        REQUIRE(out.good());
+        out << json;
+    }
+
+    const auto cpuModel = loadGltfFile(dir / "model.gltf");
+    REQUIRE(cpuModel.has_value());
+    CHECK(cpuModel->sourceDir == dir);
+
+    // No baseDir argument: the texture is found through the model's sourceDir
+    GpuModel gpuModel = uploadModel(device, *cpuModel);
+    REQUIRE(gpuModel.textures.size() == 1);
+    CHECK(static_cast<bool>(gpuModel.textures[0]));
+    REQUIRE(gpuModel.meshes.size() == 1);
+    REQUIRE(gpuModel.meshes[0].primitives.size() == 1);
+    CHECK(gpuModel.meshes[0].primitives[0].textureIndex == 0);
+
+    gpuModel.clear();
+    std::filesystem::remove_all(dir);
+}

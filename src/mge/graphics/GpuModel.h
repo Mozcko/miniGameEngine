@@ -57,7 +57,9 @@ namespace mge {
     // Uploads a CPU GltfModel to the GPU: decodes embedded/external images to Texture2D via stb_image,
     // bakes material baseColorFactor into vertex colors, uploads each primitive to GpuMesh, and maps
     // GltfAlphaMode to MeshPass (Opaque / Cutout / Transparent).
-    // baseDir is used to resolve relative external image URIs (optional).
+    // External image URIs are resolved relative to baseDir, or to model.sourceDir (set by loadGltfFile) when
+    // baseDir is empty, so a .gltf with its textures next to it (e.g. KayKit packs) works without arguments.
+    // Limitation: materials marked doubleSided are still back-face culled by MeshRenderer.
     GpuModel uploadModel(GpuDevice& device, const GltfModel& model,
                          const std::filesystem::path& baseDir = {});
 
