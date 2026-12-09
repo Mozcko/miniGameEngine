@@ -3,6 +3,7 @@
 // uses any glTF level instead (its walkable triangles become the navmesh).
 // WASD / left stick: move (the player wanders on autopilot when idle). F3: show paths. Esc: quit.
 #include <examples/nav_dungeon/DungeonLogic.h>
+#include <examples/nav_dungeon/Guard.h>
 #include <mge/mge.h>
 
 #include <glm/gtc/matrix_transform.hpp>
@@ -50,10 +51,10 @@ namespace {
                 }
             }
             if (level.empty()) {
-                const navdungeon::Layout layout = navdungeon::generateLayout(7);
-                level = navdungeon::buildDungeonMesh(layout);
-                start =
-                    glm::vec3(layout.roomCenters.front().x + 0.5f, 0.0f, layout.roomCenters.front().y + 0.5f);
+                m_layout = navdungeon::generateLayout(7);
+                level = navdungeon::buildDungeonMesh(m_layout);
+                start = glm::vec3(m_layout.roomCenters.front().x + 0.5f, 0.0f,
+                                  m_layout.roomCenters.front().y + 0.5f);
             }
             m_sim = std::make_unique<navdungeon::DungeonSim>(level, start, 1234u);
             if (!m_sim->valid()) {
@@ -62,6 +63,14 @@ namespace {
             }
             MGE_LOG_INFO("NavDungeon", "Navmesh: ", m_sim->navMesh().triangleCount(), " triangles, ",
                          m_sim->navMesh().regionCount(), " regions");
+            // AI guard (#210) patrolling the last rooms of the procedural layout (sight cone needs its walls)
+            if (m_layout.roomCenters.size() >= 3) {
+                std::vector<glm::vec3> route;
+                for (std::size_t i = m_layout.roomCenters.size() - 3; i < m_layout.roomCenters.size(); ++i)
+                    route.emplace_back(m_layout.roomCenters[i].x + 0.5f, 0.0f,
+                                       m_layout.roomCenters[i].y + 0.5f);
+                m_guard = std::make_unique<navdungeon::Guard>(m_sim->navMesh(), m_layout, std::move(route));
+            }
 
             mge::GpuDevice& device = m_gpu->device();
             m_renderer = std::make_unique<mge::MeshRenderer>(device, m_gpu->swapchainFormat());
@@ -73,6 +82,8 @@ namespace {
                 device.uploadMesh(mge::primitives::uvSphere(0.35f, 20, 12, {0.3f, 0.75f, 1.0f, 1.0f}));
             m_enemyMesh =
                 device.uploadMesh(mge::primitives::box({0.5f, 0.7f, 0.5f}, {0.95f, 0.25f, 0.2f, 1.0f}));
+            m_guardMesh =
+                device.uploadMesh(mge::primitives::box({0.6f, 0.9f, 0.6f}, {0.95f, 0.8f, 0.2f, 1.0f}));
 
             m_lighting.sunDirection = glm::normalize(glm::vec3(-0.3f, -1.0f, -0.5f));
             m_lighting.sunColor = glm::vec3(1.0f, 0.9f, 0.8f);
@@ -89,6 +100,7 @@ namespace {
         void onFixedUpdate(float fixedDt) override {
             const glm::vec2 input(m_platform->axis("MoveX"), m_platform->axis("MoveZ"));
             m_sim->step(fixedDt, input);
+            if (m_guard) m_guard->step(fixedDt, m_sim->playerPosition());
         }
 
         void onUpdate(float) override {
@@ -117,6 +129,20 @@ namespace {
                     m_renderer->draw(m_enemyMesh, glm::translate(glm::mat4(1.0f),
                                                                  enemy.position + glm::vec3(0, 0.35f, 0)));
                 }
+                if (m_guard) {
+                    m_renderer->draw(
+                        m_guardMesh,
+                        glm::translate(glm::mat4(1.0f), m_guard->position() + glm::vec3(0, 0.45f, 0)));
+                    // Sight cone: red while alerted
+                    const glm::vec4 color = m_guard->alerted() ? glm::vec4(1.0f, 0.2f, 0.2f, 1.0f)
+                                                               : glm::vec4(1.0f, 0.9f, 0.3f, 1.0f);
+                    const std::vector<glm::vec3> cone =
+                        mge::sightConeOutline(m_guard->position() + glm::vec3(0, 0.1f, 0), m_guard->forward(),
+                                              m_guard->settings().sight);
+                    for (std::size_t i = 1; i < cone.size(); ++i) m_debug->line(cone[i - 1], cone[i], color);
+                    if (const mge::PerceivedTarget* t = m_guard->perception().best())
+                        m_debug->sphere(t->lastKnownPosition - glm::vec3(0, 1.0f, 0), 0.2f, color);
+                }
                 if (m_showPaths) {
                     const glm::vec3 lift(0.0f, 0.05f, 0.0f);
                     for (const navdungeon::Enemy& enemy : m_sim->enemies()) {
@@ -130,8 +156,8 @@ namespace {
                     for (std::size_t i = 1; i < points.size(); ++i) {
                         m_debug->line(points[i - 1] + lift, points[i] + lift, {0.3f, 0.8f, 1.0f, 1.0f});
                     }
-                    m_debug->flush(*m_renderer);
                 }
+                m_debug->flush(*m_renderer);
                 m_renderer->end();
             }
 
@@ -139,6 +165,9 @@ namespace {
             m_ui->text({16.0f, 16.0f}, "CAUGHT: " + std::to_string(m_sim->catches()), glm::vec4(1.0f), 2.0f);
             m_ui->text({16.0f, 44.0f}, "WASD MOVE (IDLE = AUTOPILOT)  F3 PATHS  ESC QUIT",
                        glm::vec4(0.8f, 0.8f, 0.9f, 1.0f), 1.0f);
+            if (m_guard)
+                m_ui->text({16.0f, 60.0f}, "GUARD: " + m_guard->state(), glm::vec4(1.0f, 0.9f, 0.3f, 1.0f),
+                           1.0f);
             m_ui->flush(*frame->cmd, frame->swapchain);
         }
 
@@ -146,6 +175,7 @@ namespace {
             m_levelMesh = {};
             m_playerMesh = {};
             m_enemyMesh = {};
+            m_guardMesh = {};
             m_debug.reset();
             m_renderer.reset();
             m_ui.reset();
@@ -162,12 +192,15 @@ namespace {
 
         mge::PlatformModule* m_platform = nullptr;
         mge::GpuModule* m_gpu = nullptr;
+        navdungeon::Layout m_layout;
         std::unique_ptr<navdungeon::DungeonSim> m_sim;
+        std::unique_ptr<navdungeon::Guard> m_guard;
         std::unique_ptr<mge::MeshRenderer> m_renderer;
         std::unique_ptr<mge::Renderer2D> m_ui;
         std::unique_ptr<mge::DebugDraw> m_debug;
         mge::GpuMesh m_levelMesh;
         mge::GpuMesh m_playerMesh;
+        mge::GpuMesh m_guardMesh;
         mge::GpuMesh m_enemyMesh;
         mge::Lighting m_lighting;
         bool m_showPaths = false;
