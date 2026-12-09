@@ -19,7 +19,7 @@ The high‑level renderer (textures, mesh drawing) is [`mge_graphics`](../graphi
 | `Handles.h` | `GpuHandle<T, Release>` and the aliases `GpuBuffer`, `GpuTransferBuffer`, `GpuTexture`, `GpuSampler`, `GpuShader`, `GpuGraphicsPipeline`, `GpuComputePipeline` |
 | `GpuDevice.h/.cpp` | `GpuDeviceOptions`, `GpuDevice` |
 | `CommandBuffer.h/.cpp` | `CommandBuffer`, `RenderPass`, `CopyPass`, `ColorTarget`, `DepthTarget` |
-| `GpuMesh.h/.cpp` | `GpuVertex` (48 B), `interleave(MeshData)`, vertex layout for pipelines, `GpuMesh` |
+| `GpuMesh.h/.cpp` | `GpuVertex` (48 B), `interleave(MeshData)`, vertex layout for pipelines, `GpuMesh`; `GpuSkinVertex` (24 B, slot 1) + `GpuSkinnedMesh` and their layout (`GraphicsPipelineDesc::skinnedVertexInput`) (#201) |
 | `GpuModule.h/.cpp` | `GpuModule`, `GpuFrame` |
 | `Swapchain.h/.cpp` | `choosePresentMode`, `chooseDepthFormat`, `presentModeName` (pure selection logic, tested without a GPU) |
 

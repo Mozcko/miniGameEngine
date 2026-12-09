@@ -36,6 +36,7 @@
 int test_c_lifecycle(void);
 int test_c_ecs(void);
 int test_c_input(void);
+int test_c_gamepad(void);
 int test_c_audio(void);
 int test_c_voxel(void);
 int test_c_safety(void);

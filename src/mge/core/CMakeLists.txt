@@ -2,17 +2,37 @@
 add_library(mge_core STATIC
     Application.h Application.cpp
     Assets.h Assets.cpp
+    Camera2D.h Camera2D.cpp
+    2d/SpriteSheet.h 2d/SpriteSheet.cpp
+    anim/AnimationClip.h anim/AnimationClip.cpp
+    anim/Animator.h anim/Animator.cpp
+    anim/Skeleton.h anim/Skeleton.cpp
+    2d/Tilemap.h 2d/Tilemap.cpp
+    Json.h Json.cpp
     Input.h Input.cpp
+    InputMath.h
     Jobs.h Jobs.cpp
+    nav/FlowField.h nav/FlowField.cpp
+    nav/GridPath.h nav/GridPath.cpp
+    nav/HexGrid.h nav/HexGrid.cpp
+    nav/NavAgent.h nav/NavAgent.cpp
+    nav/NavMesh.h nav/NavMesh.cpp
     Log.h Log.cpp
     Module.h
     Profiler.h Profiler.cpp
     Random.h
     SpscQueue.h
     Clock.h Clock.cpp
+    EventBus.h EventBus.cpp
     FlyController.h FlyController.cpp
+    ThirdPersonCamera.h ThirdPersonCamera.cpp
     Time.h
+    Timer.h Timer.cpp
+    Tween.h Tween.cpp
+    Sequence.h Sequence.cpp
+    math/Easing.h
     math/Geometry.h math/Geometry.cpp
+    math/Smoothing.h
     ecs/Camera.h ecs/Camera.cpp
     ecs/Entity.h
     ecs/Registry.h ecs/Registry.cpp
@@ -52,7 +72,15 @@ mge_set_warnings(mge_core)
 mge_install_headers(core
     Application.h
     Assets.h
+    Camera2D.h
+    2d/SpriteSheet.h
+    2d/Tilemap.h
+    anim/AnimationClip.h
+    anim/Animator.h
+    anim/Skeleton.h
+    Json.h
     Input.h
+    InputMath.h
     Jobs.h
     Log.h
     Module.h
@@ -60,12 +88,24 @@ mge_install_headers(core
     Random.h
     SpscQueue.h
     Clock.h
+    EventBus.h
     FlyController.h
+    ThirdPersonCamera.h
     Time.h
+    Timer.h
+    Tween.h
+    Sequence.h
+    math/Easing.h
     math/Geometry.h
+    math/Smoothing.h
     ecs/Camera.h
     ecs/Entity.h
     ecs/Registry.h
     ecs/Transform.h
     ecs/World.h
+    nav/FlowField.h
+    nav/GridPath.h
+    nav/HexGrid.h
+    nav/NavAgent.h
+    nav/NavMesh.h
 )

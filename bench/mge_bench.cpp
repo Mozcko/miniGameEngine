@@ -5,6 +5,15 @@
 #include <mge/core/ecs/Registry.h>
 #include <mge/core/ecs/Transform.h>
 #include <mge/core/math/Geometry.h>
+#include <mge/core/nav/FlowField.h>
+#include <mge/core/nav/GridPath.h>
+#include <mge/core/nav/NavAgent.h>
+#include <mge/core/nav/NavMesh.h>
+#include <mge/core/2d/SpriteSheet.h>
+#include <mge/core/2d/Tilemap.h>
+#include <mge/core/anim/AnimationClip.h>
+#include <mge/core/anim/Skeleton.h>
+#include <mge/physics/MeshCollider.h>
 #include <mge/physics/PhysicsWorld.h>
 #include <mge/physics/RigidBody.h>
 #include <mge/physics/SpatialHash.h>
@@ -21,6 +30,7 @@
 #if defined(MGE_BENCH_HAS_GPU)
 #include <mge/gpu/GpuDevice.h>
 #include <mge/gpu/GpuNoiseField.h>
+#include <mge/graphics/TilemapDraw.h>
 #include <SDL3/SDL.h>
 #endif
 
@@ -508,9 +518,222 @@ namespace {
             hash->computePairs(pairs);
             doNotOptimize(pairs);
         });
+
+        // e) MeshCollider BVH: 10k static triangles, 1k raycasts (#203)
+        auto meshCollider = std::make_shared<MeshCollider>();
+        constexpr int kGridSide = 71; // 71 * 71 * 2 = 10,082 triangles
+        for (int gz = 0; gz < kGridSide; ++gz) {
+            for (int gx = 0; gx < kGridSide; ++gx) {
+                const float x0 = static_cast<float>(gx);
+                const float z0 = static_cast<float>(gz);
+                const float y0 = std::sin(x0 * 0.2f) * std::cos(z0 * 0.2f);
+                const glm::vec3 v0(x0, y0, z0);
+                const glm::vec3 v1(x0 + 1.0f, y0, z0);
+                const glm::vec3 v2(x0 + 1.0f, y0, z0 + 1.0f);
+                const glm::vec3 v3(x0, y0, z0 + 1.0f);
+                meshCollider->addTriangle(v0, v2, v1);
+                meshCollider->addTriangle(v0, v3, v2);
+            }
+        }
+        meshCollider->build();
+
+        constexpr int kMeshRayCount = 1000;
+        runner.add("physics: MeshCollider BVH 1k raycasts (10k tris)", "ns/ray", kMeshRayCount,
+                   [meshCollider] {
+                       std::optional<MeshRaycastHit> lastHit;
+                       for (int i = 0; i < kMeshRayCount; ++i) {
+                           const float ox = static_cast<float>((i * 17) % kGridSide) + 0.35f;
+                           const float oz = static_cast<float>((i * 29) % kGridSide) + 0.65f;
+                           const Ray ray(glm::vec3(ox, 10.0f, oz), glm::vec3(0.0f, -1.0f, 0.0f));
+                           lastHit = meshCollider->raycast(ray, 50.0f);
+                       }
+                       doNotOptimize(lastHit);
+                   });
     }
 
 } // namespace
+
+namespace {
+    // Navigation (#209): 256×256 map with scattered walls, deterministic
+    void registerNavBenchmarks(BenchRunner& runner) {
+        constexpr int kSize = 256;
+        auto walls = std::make_shared<std::vector<std::uint8_t>>(static_cast<std::size_t>(kSize * kSize), 0);
+        for (int y = 0; y < kSize; y++) {
+            for (int x = 0; x < kSize; x++) {
+                const std::uint32_t h =
+                    (static_cast<std::uint32_t>(x) * 73856093u) ^ (static_cast<std::uint32_t>(y) * 19349663u);
+                if ((h % 100u) < 18u && (x > 2 || y > 2) && (x < kSize - 3 || y < kSize - 3))
+                    (*walls)[static_cast<std::size_t>(y * kSize + x)] = 1;
+            }
+        }
+        const mge::GridCost cost = [walls](int x, int y) {
+            return (*walls)[static_cast<std::size_t>(y * kSize + x)] ? 0.0f : 1.0f;
+        };
+
+        runner.add("nav: A* 256x256 corner to corner", "ns/query", 1, [=] {
+            auto path = mge::findGridPath({kSize, kSize}, {0, 0}, {kSize - 1, kSize - 1}, cost);
+            doNotOptimize(path);
+        });
+
+        runner.add("nav: flow field build 256x256", "ns/cell", static_cast<std::uint64_t>(kSize * kSize),
+                   [=] {
+                       mge::FlowField field;
+                       field.build({kSize, kSize}, {{kSize / 2, kSize / 2}}, cost);
+                       doNotOptimize(field);
+                   });
+
+        auto field = std::make_shared<mge::FlowField>();
+        field->build({kSize, kSize}, {{kSize / 2, kSize / 2}}, cost);
+        constexpr int kAgents = 10000;
+        auto agents = std::make_shared<std::vector<glm::vec2>>();
+        for (int i = 0; i < kAgents; i++) {
+            agents->push_back(
+                {static_cast<float>((i * 37) % kSize) + 0.5f, static_cast<float>((i * 101) % kSize) + 0.5f});
+        }
+        runner.add("nav: 10k agents follow a flow field (1 step)", "ns/agent", kAgents, [=] {
+            for (glm::vec2& p : *agents) p += field->sample(p) * 0.05f;
+            doNotOptimize(*agents);
+        });
+
+        // NavAgent system with separation (acceptance target: 5,000 agents at 60 fps)
+        constexpr int kNavAgents = 5000;
+        auto registry = std::make_shared<Registry>();
+        for (int i = 0; i < kNavAgents; i++) {
+            const Entity e = registry->create();
+            Transform t;
+            t.position = {static_cast<float>((i * 37) % kSize) + 0.5f, 0.0f,
+                          static_cast<float>((i * 101) % kSize) + 0.5f};
+            registry->add<Transform>(e, t);
+            registry->add<mge::NavAgent>(e, mge::NavAgent{});
+        }
+        runner.add("nav: 5k NavAgents step (separation)", "ns/agent", kNavAgents,
+                   [=] { mge::stepNavAgents(*registry, *field, mge::NavGridMapping{}, 1.0f / 60.0f); });
+
+        // Navmesh: 128×128 floor of unit quads (separate vertices, welded on build) with the same walls
+        constexpr int kMesh = 128;
+        auto positions = std::make_shared<std::vector<glm::vec3>>();
+        auto indices = std::make_shared<std::vector<std::uint32_t>>();
+        for (int z = 0; z < kMesh; z++) {
+            for (int x = 0; x < kMesh; x++) {
+                if ((*walls)[static_cast<std::size_t>(z * kSize + x)]) continue;
+                const auto base = static_cast<std::uint32_t>(positions->size());
+                const auto fx = static_cast<float>(x);
+                const auto fz = static_cast<float>(z);
+                positions->insert(
+                    positions->end(),
+                    {{fx, 0.0f, fz}, {fx, 0.0f, fz + 1}, {fx + 1, 0.0f, fz + 1}, {fx + 1, 0.0f, fz}});
+                indices->insert(indices->end(), {base, base + 1, base + 2, base, base + 2, base + 3});
+            }
+        }
+        runner.add("nav: navmesh build 128x128 quads", "ns/triangle", indices->size() / 3, [=] {
+            auto mesh = mge::NavMesh::build(*positions, *indices);
+            doNotOptimize(mesh);
+        });
+        auto navMesh = std::make_shared<mge::NavMesh>(mge::NavMesh::build(*positions, *indices));
+        runner.add("nav: navmesh path across 128x128", "ns/query", 1, [=] {
+            auto path = navMesh->findPath({0.5f, 0.0f, 0.5f}, {kMesh - 0.5f, 0.0f, kMesh - 0.5f});
+            doNotOptimize(path);
+        });
+    }
+}
+
+namespace {
+    // 2D toolkit (#216): a 2,000 × 500 map edited and drawn every frame (acceptance: scrolls at 60 fps)
+    // Skeletal animation (#201): 100 characters × 30 joints, sample a clip and compute skin matrices
+    void registerAnimationBenchmarks(BenchRunner& runner) {
+        constexpr int kJoints = 30;
+        constexpr int kCharacters = 100;
+        std::vector<mge::Joint> joints(kJoints);
+        auto clip = std::make_shared<mge::AnimationClip>();
+        for (int j = 0; j < kJoints; j++) {
+            joints[std::size_t(j)].parent = j == 0 ? -1 : (j - 1) / 2;
+            joints[std::size_t(j)].rest.position = {0.0f, 0.2f, 0.0f};
+            mge::AnimationChannel rotation;
+            rotation.joint = j;
+            rotation.path = mge::AnimationPath::Rotation;
+            mge::AnimationChannel translation = rotation;
+            translation.path = mge::AnimationPath::Translation;
+            for (int k = 0; k <= 30; k++) { // 1 s at 30 keys/s
+                const float angle = 0.3f * std::sin(float(k) * 0.4f + float(j));
+                rotation.times.push_back(float(k) / 30.0f);
+                rotation.values.push_back({0.0f, 0.0f, std::sin(angle * 0.5f), std::cos(angle * 0.5f)});
+                translation.times.push_back(float(k) / 30.0f);
+                translation.values.push_back({0.0f, 0.2f + 0.01f * float(k % 3), 0.0f, 0.0f});
+            }
+            clip->channels.push_back(std::move(rotation));
+            clip->channels.push_back(std::move(translation));
+        }
+        clip->computeDuration();
+        auto skeleton = std::make_shared<mge::Skeleton>(std::move(joints));
+        auto poses = std::make_shared<std::vector<mge::Pose>>(kCharacters, skeleton->restPose());
+        auto skins = std::make_shared<std::vector<std::vector<glm::mat4>>>(kCharacters);
+        auto t = std::make_shared<float>(0.0f);
+        runner.add("anim: 100 characters x 30 joints sample + skin", "ns/character", kCharacters,
+                   [clip, skeleton, poses, skins, t] {
+                       *t += 1.0f / 60.0f;
+                       for (int c = 0; c < kCharacters; c++) {
+                           mge::Pose& pose = (*poses)[std::size_t(c)];
+                           mge::samplePose(*clip, *t + float(c) * 0.01f, true, pose);
+                           mge::computeSkinMatrices(*skeleton, pose, (*skins)[std::size_t(c)]);
+                       }
+                       doNotOptimize(*skins);
+                   });
+    }
+
+    void register2dBenchmarks(BenchRunner& runner) {
+        auto map = std::make_shared<mge::Tilemap>(glm::ivec2(2000, 500), glm::ivec2(16, 16));
+        const int ground = map->addLayer("ground");
+        const int deco = map->addLayer("deco");
+        for (int y = 0; y < 500; y++) {
+            for (int x = 0; x < 2000; x++) {
+                map->layer(ground).tiles[static_cast<std::size_t>(y * 2000 + x)] =
+                    1 + static_cast<mge::TileId>((x * 7 + y * 3) % 16);
+                if ((x + y) % 5 == 0) map->layer(deco).tiles[static_cast<std::size_t>(y * 2000 + x)] = 17;
+            }
+        }
+        mge::Tileset ts;
+        ts.tileCount = 32;
+        ts.columns = 8;
+        ts.tileSize = {16, 16};
+        ts.imageSize = {128, 64};
+        ts.animations[16] = {{17, 0.2f}, {18, 0.2f}};
+        map->tilesets.push_back(ts);
+        runner.add("2d: tilemap edit + dirty chunks (1k sets)", "ns/set", 1000, [=] {
+            for (int i = 0; i < 1000; i++)
+                map->set(ground, {(i * 37) % 2000, (i * 11) % 500}, 1 + static_cast<mge::TileId>(i % 4));
+            auto dirty = map->takeDirtyChunks();
+            doNotOptimize(dirty);
+        });
+        auto sheet = std::make_shared<mge::SpriteSheet>(mge::SpriteSheet::grid({128, 128}, {16, 16}));
+        auto anim = std::make_shared<mge::SpriteAnimation>(
+            mge::SpriteAnimation{"run", {0, 1, 2, 3, 4, 5}, {}, mge::AnimationMode::Loop});
+        auto animators = std::make_shared<std::vector<mge::SpriteAnimator>>(10000);
+        for (mge::SpriteAnimator& a : *animators) a.play(anim.get());
+        // Capture anim too: the animators point at it
+        runner.add("2d: 10k sprite animators update", "ns/sprite", 10000, [animators, anim] {
+            for (mge::SpriteAnimator& a : *animators) a.update(1.0f / 60.0f);
+            doNotOptimize(*animators);
+            doNotOptimize(*anim);
+        });
+#if defined(MGE_BENCH_HAS_GPU)
+        auto batch = std::make_shared<mge::Batch2D>();
+        auto camera = std::make_shared<mge::Camera2D>();
+        camera->viewport = {1280.0f, 720.0f};
+        camera->zoom = 2.0f;
+        auto t = std::make_shared<float>(0.0f);
+        const std::vector<const mge::Texture2D*> textures{nullptr};
+        runner.add("2d: draw 2000x500 tilemap, 2 layers (1280x720, zoom 2)", "ns/frame", 1, [=] {
+            *t += 1.0f / 60.0f;
+            camera->position = {300.0f + *t * 400.0f, 4000.0f};
+            batch->clear();
+            mge::TilemapDrawOptions options;
+            options.time = *t;
+            const int drawn = mge::drawTilemap(*batch, *map, textures, *camera, options);
+            doNotOptimize(drawn);
+        });
+#endif
+    }
+}
 
 int main(int argc, char** argv) {
     BenchRunner runner(argc, argv);
@@ -520,6 +743,9 @@ int main(int argc, char** argv) {
     registerEcsBenchmarks(runner);
     registerVoxelBenchmarks(runner);
     registerPhysicsBenchmarks(runner);
+    registerNavBenchmarks(runner);
+    register2dBenchmarks(runner);
+    registerAnimationBenchmarks(runner);
 
     const int repeats = runner.isQuick() ? 3 : 7;
     runner.run(repeats);

@@ -143,6 +143,11 @@ Subclass `mge.Application` to define your game:
 - Properties:
   - `time`: `mge.Time` (`delta`, `fixed_delta`, `alpha`, `elapsed`, `frame_count`, `fps`, `time_scale`).
   - `input`: `mge.Input` (`bind_action`, `bind_axis`, `is_action_down`, `is_action_pressed`, `inject_key`, etc.).
+    Gamepads (#206): `gamepad_count`, `gamepad_connected(pad)`, `gamepad_down/pressed/released(pad, "South")`,
+    `gamepad_axis(pad, "LeftX")` and `gamepad_stick(pad, left)` (deadzones applied), `rumble(pad, low, high, ms)`,
+    `last_device` (`"keyboard_mouse"`/`"gamepad"`), `bind_action_gamepad(action, pad, button)`,
+    `bind_axis_gamepad(axis, pad, gamepad_axis, scale=1.0)`, and `inject_gamepad*` for headless tests.
+    Unknown names raise `ValueError`, slots outside 0..3 raise `IndexError`.
   - `world`: `mge.World` (ECS coordinator).
   - `renderer`: `mge.Renderer` (Mesh, Texture, UI drawing).
   - `audio`: `mge.Audio` (Sound effect and music playback).

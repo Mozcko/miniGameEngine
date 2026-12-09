@@ -3,6 +3,7 @@
 
 #include <mge/core/Clock.h>
 
+#include <algorithm>
 #include <string>
 
 namespace mge::python {
@@ -71,29 +72,130 @@ namespace mge::python {
 
     bool InputState::isActionDown(const std::string& action) const {
         auto it = m_actionBindings.find(action);
-        if (it == m_actionBindings.end()) return false;
-        return isKeyDown(it->second);
+        if (it != m_actionBindings.end() && isKeyDown(it->second)) return true;
+        return gamepadAction(action, 0);
     }
 
     bool InputState::isActionPressed(const std::string& action) const {
         auto it = m_actionBindings.find(action);
-        if (it == m_actionBindings.end()) return false;
-        return isKeyPressed(it->second);
+        if (it != m_actionBindings.end() && isKeyPressed(it->second)) return true;
+        return gamepadAction(action, 1);
     }
 
     bool InputState::isActionReleased(const std::string& action) const {
         auto it = m_actionBindings.find(action);
-        if (it == m_actionBindings.end()) return false;
-        return isKeyReleased(it->second);
+        if (it != m_actionBindings.end() && isKeyReleased(it->second)) return true;
+        return gamepadAction(action, 2);
     }
 
     float InputState::getAxis(const std::string& axis) const {
-        auto it = m_axisBindings.find(axis);
-        if (it == m_axisBindings.end()) return 0.0f;
         float value = 0.0f;
-        if (isKeyDown(it->second.posKey)) value += 1.0f;
-        if (isKeyDown(it->second.negKey)) value -= 1.0f;
-        return value;
+        auto it = m_axisBindings.find(axis);
+        if (it != m_axisBindings.end()) {
+            if (isKeyDown(it->second.posKey)) value += 1.0f;
+            if (isKeyDown(it->second.negKey)) value -= 1.0f;
+        }
+        auto padIt = m_gamepadAxes.find(axis);
+        if (padIt != m_gamepadAxes.end()) {
+            for (const GamepadAxisBinding& b : padIt->second)
+                value += state().gamepadAxis(b.axis, b.gamepad) * b.scale;
+        }
+        return std::clamp(value, -1.0f, 1.0f);
+    }
+
+    // --- Gamepad ---
+    namespace {
+        std::size_t checkedSlot(int gamepad) {
+            if (gamepad < 0 || gamepad >= static_cast<int>(mge::InputState::kMaxGamepads))
+                throw nanobind::index_error("gamepad slot must be in 0..3");
+            return static_cast<std::size_t>(gamepad);
+        }
+        mge::GamepadButton checkedButton(const std::string& name) {
+            const mge::GamepadButton button = mge::gamepadButtonFromName(name);
+            if (button == mge::GamepadButton::Count)
+                throw nanobind::value_error(("unknown gamepad button '" + name + "'").c_str());
+            return button;
+        }
+        mge::GamepadAxis checkedAxis(const std::string& name) {
+            const mge::GamepadAxis axis = mge::gamepadAxisFromName(name);
+            if (axis == mge::GamepadAxis::Count)
+                throw nanobind::value_error(("unknown gamepad axis '" + name + "'").c_str());
+            return axis;
+        }
+    }
+
+    mge::InputState& InputState::state() {
+        return (m_app && m_app->platform()) ? m_app->platform()->input() : m_headless;
+    }
+    const mge::InputState& InputState::state() const {
+        return (m_app && m_app->platform()) ? m_app->platform()->input() : m_headless;
+    }
+
+    bool InputState::gamepadAction(const std::string& action, int checkType) const {
+        auto it = m_gamepadActions.find(action);
+        if (it == m_gamepadActions.end()) return false;
+        for (const GamepadButtonBinding& b : it->second) {
+            if (checkType == 0 && state().isDown(b.button, b.gamepad)) return true;
+            if (checkType == 1 && state().wasPressed(b.button, b.gamepad)) return true;
+            if (checkType == 2 && state().wasReleased(b.button, b.gamepad)) return true;
+        }
+        return false;
+    }
+
+    int InputState::gamepadCount() const {
+        return static_cast<int>(state().connectedGamepadCount());
+    }
+    bool InputState::gamepadConnected(int gamepad) const {
+        return state().isGamepadConnected(checkedSlot(gamepad));
+    }
+    std::string InputState::gamepadName(int gamepad) const {
+        return state().gamepadName(checkedSlot(gamepad));
+    }
+    bool InputState::gamepadButtonDown(int gamepad, const std::string& button) const {
+        return state().isDown(checkedButton(button), checkedSlot(gamepad));
+    }
+    bool InputState::gamepadButtonPressed(int gamepad, const std::string& button) const {
+        return state().wasPressed(checkedButton(button), checkedSlot(gamepad));
+    }
+    bool InputState::gamepadButtonReleased(int gamepad, const std::string& button) const {
+        return state().wasReleased(checkedButton(button), checkedSlot(gamepad));
+    }
+    float InputState::gamepadAxis(int gamepad, const std::string& axis) const {
+        return state().gamepadAxis(checkedAxis(axis), checkedSlot(gamepad));
+    }
+    glm::vec2 InputState::gamepadStick(int gamepad, bool left) const {
+        const mge::Vec2f stick = state().gamepadStick(left, checkedSlot(gamepad));
+        return {stick.x, stick.y};
+    }
+    bool InputState::rumble(int gamepad, float lowFrequency, float highFrequency, std::uint32_t durationMs) {
+        const std::size_t slot = checkedSlot(gamepad);
+        if (!m_app || !m_app->platform()) return false;
+        return m_app->platform()->rumbleGamepad(slot, lowFrequency, highFrequency, durationMs);
+    }
+    std::string InputState::lastDevice() const {
+        return state().lastUsedDevice() == mge::InputDevice::Gamepad ? "gamepad" : "keyboard_mouse";
+    }
+    int InputState::lastGamepad() const {
+        return static_cast<int>(state().lastUsedGamepad());
+    }
+    void InputState::bindActionGamepad(const std::string& action, int gamepad, const std::string& button) {
+        m_gamepadActions[action].push_back({checkedSlot(gamepad), checkedButton(button)});
+    }
+    void InputState::bindAxisGamepad(const std::string& axis, int gamepad, const std::string& gamepadAxis,
+                                     float scale) {
+        m_gamepadAxes[axis].push_back({checkedSlot(gamepad), checkedAxis(gamepadAxis), scale});
+    }
+    void InputState::injectGamepad(int gamepad, bool connected, const std::string& name) {
+        state().setGamepadConnected(checkedSlot(gamepad), connected, name);
+    }
+    void InputState::injectGamepadButton(int gamepad, const std::string& button, bool down) {
+        state().setGamepadButton(checkedSlot(gamepad), checkedButton(button), down);
+    }
+    void InputState::injectGamepadAxis(int gamepad, const std::string& axis, float value) {
+        state().setGamepadAxis(checkedSlot(gamepad), checkedAxis(axis), value);
+    }
+    void InputState::endFrame() {
+        if (!m_app || !m_app->platform()) m_headless.beginFrame();
     }
 
     bool InputState::isKeyDown(const std::string& key) const {
@@ -362,6 +464,7 @@ namespace mge::python {
             m_meshRenderer->end();
             m_inRenderPass = false;
         }
+        m_input.endFrame(); // Headless: injected gamepad edges last exactly one frame
 
         if (m_gpu) {
             const auto* frame = m_gpu->frame();
@@ -520,7 +623,31 @@ namespace mge::python {
             .def("mouse_released", &InputState::isMouseReleased, nb::arg("button") = 0)
             .def("set_relative_mouse", &InputState::setRelativeMouse, nb::arg("locked"))
             .def("is_relative_mouse", &InputState::isRelativeMouse)
-            .def("inject_key", &InputState::injectKey, nb::arg("key"), nb::arg("down"));
+            .def("inject_key", &InputState::injectKey, nb::arg("key"), nb::arg("down"))
+            // Gamepad (#206)
+            .def_prop_ro("gamepad_count", &InputState::gamepadCount)
+            .def("gamepad_connected", &InputState::gamepadConnected, nb::arg("gamepad") = 0)
+            .def("gamepad_name", &InputState::gamepadName, nb::arg("gamepad") = 0)
+            .def("gamepad_down", &InputState::gamepadButtonDown, nb::arg("gamepad"), nb::arg("button"))
+            .def("gamepad_pressed", &InputState::gamepadButtonPressed, nb::arg("gamepad"), nb::arg("button"))
+            .def("gamepad_released", &InputState::gamepadButtonReleased, nb::arg("gamepad"),
+                 nb::arg("button"))
+            .def("gamepad_axis", &InputState::gamepadAxis, nb::arg("gamepad"), nb::arg("axis"))
+            .def("gamepad_stick", &InputState::gamepadStick, nb::arg("gamepad") = 0, nb::arg("left") = true)
+            .def("rumble", &InputState::rumble, nb::arg("gamepad"), nb::arg("low_frequency"),
+                 nb::arg("high_frequency"), nb::arg("duration_ms"))
+            .def_prop_ro("last_device", &InputState::lastDevice)
+            .def_prop_ro("last_gamepad", &InputState::lastGamepad)
+            .def("bind_action_gamepad", &InputState::bindActionGamepad, nb::arg("action"), nb::arg("gamepad"),
+                 nb::arg("button"))
+            .def("bind_axis_gamepad", &InputState::bindAxisGamepad, nb::arg("axis"), nb::arg("gamepad"),
+                 nb::arg("gamepad_axis"), nb::arg("scale") = 1.0f)
+            .def("inject_gamepad", &InputState::injectGamepad, nb::arg("gamepad"), nb::arg("connected"),
+                 nb::arg("name") = "")
+            .def("inject_gamepad_button", &InputState::injectGamepadButton, nb::arg("gamepad"),
+                 nb::arg("button"), nb::arg("down"))
+            .def("inject_gamepad_axis", &InputState::injectGamepadAxis, nb::arg("gamepad"), nb::arg("axis"),
+                 nb::arg("value"));
 
         // --- Application ---
         nb::class_<mge::Application, PyApplication>(m, "Application")

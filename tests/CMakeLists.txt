@@ -22,16 +22,34 @@ add_executable(mge_core_tests
     core/test_application.cpp
     core/test_assets.cpp
     core/test_camera.cpp
+    core/test_camera2d.cpp
+    core/test_json.cpp
+    core/test_sprite_sheet.cpp
+    core/test_tilemap.cpp
+    core/test_animation.cpp
+    core/test_animator.cpp
+    core/test_easing.cpp
     core/test_ecs.cpp
     core/test_geometry.cpp
+    core/test_grid_path.cpp
+    core/test_flow_field.cpp
+    core/test_hex_nav.cpp
+    core/test_nav_mesh.cpp
     core/test_input.cpp
+    core/test_input_math.cpp
     core/test_jobs.cpp
     core/test_log.cpp
     core/test_random.cpp
+    core/test_smoothing.cpp
     core/test_spsc_queue.cpp
     core/test_log_stripped.cpp
     core/test_profiler.cpp
+    core/test_third_person_camera.cpp
     core/test_time.cpp
+    core/test_timer.cpp
+    core/test_tween.cpp
+    core/test_sequence.cpp
+    core/test_event_bus.cpp
     core/test_umbrella.cpp
     core/test_version.cpp
 )
@@ -53,6 +71,14 @@ add_executable(mge_procgen_tests
 target_link_libraries(mge_procgen_tests PRIVATE mge_procgen doctest_header)
 mge_set_warnings(mge_procgen_tests)
 doctest_discover_tests(mge_procgen_tests TEST_PREFIX "procgen: ")
+
+add_executable(mge_gltf_tests
+    test_main.cpp
+    gltf/test_gltf.cpp
+)
+target_link_libraries(mge_gltf_tests PRIVATE mge_gltf doctest_header)
+mge_set_warnings(mge_gltf_tests)
+doctest_discover_tests(mge_gltf_tests TEST_PREFIX "gltf: ")
 
 add_executable(mge_synth_tests
     test_main.cpp
@@ -94,6 +120,11 @@ add_executable(mge_physics_tests
     test_main.cpp
     physics/test_collision.cpp
     physics/test_character.cpp
+    physics/test_mesh_collider.cpp
+    physics/test_voxel_nav.cpp
+    physics/test_collision_world.cpp
+    physics/test_capsule_character.cpp
+    physics/test_capsule_fuzz.cpp
     physics/test_spatial_hash.cpp
     physics/test_rigid_body.cpp
 )
@@ -113,7 +144,7 @@ if(MGE_BUILD_MODULES)
     doctest_discover_tests(mge_platform_tests TEST_PREFIX "platform: ")
 
     # Audio with SDL's dummy driver (no sound card)
-    add_executable(mge_audio_tests test_main.cpp audio/test_audio_module.cpp)
+    add_executable(mge_audio_tests test_main.cpp audio/test_audio_module.cpp audio/test_ogg.cpp)
     target_link_libraries(mge_audio_tests PRIVATE mge_audio doctest_header)
     mge_set_warnings(mge_audio_tests)
     doctest_discover_tests(mge_audio_tests TEST_PREFIX "audio: "
@@ -155,7 +186,9 @@ if(MGE_BUILD_MODULES)
         render/test_render_scenes.cpp
         render/test_graphics.cpp
         render/test_text.cpp
+        render/test_tilemap_draw.cpp
         render/test_daynight.cpp
+        render/test_skinning.cpp
     )
     target_link_libraries(render_tests PRIVATE mge_graphics sandbox_world platformer2d_view doctest_header)
     target_compile_definitions(render_tests PRIVATE
@@ -199,6 +232,18 @@ if(MGE_BUILD_MODULES)
     target_link_libraries(sdf_glide_tests PRIVATE sdf_glide_logic mge_procgen doctest_header)
     mge_set_warnings(sdf_glide_tests)
     doctest_discover_tests(sdf_glide_tests TEST_PREFIX "sdf_glide: ")
+
+    # Breakout (#234): paddle, bounces, bricks, lives and score, headless
+    add_executable(breakout_tests test_main.cpp examples/test_breakout.cpp)
+    target_link_libraries(breakout_tests PRIVATE breakout_logic doctest_header)
+    mge_set_warnings(breakout_tests)
+    doctest_discover_tests(breakout_tests TEST_PREFIX "breakout: ")
+
+    # Navmesh dungeon (#209): enemies chase the player on a navmesh built from the level mesh, headless
+    add_executable(nav_dungeon_tests test_main.cpp examples/test_nav_dungeon.cpp)
+    target_link_libraries(nav_dungeon_tests PRIVATE nav_dungeon_logic doctest_header)
+    mge_set_warnings(nav_dungeon_tests)
+    doctest_discover_tests(nav_dungeon_tests TEST_PREFIX "nav_dungeon: ")
 endif()
 
 # --- mge CLI tests ---
@@ -235,6 +280,7 @@ if(MGE_BUILD_MODULES)
     add_test(NAME "c:lifecycle: headless lifecycle and timers" COMMAND mge_c_tests lifecycle)
     add_test(NAME "c:ecs: dynamic component registration and systems" COMMAND mge_c_tests ecs)
     add_test(NAME "c:input: action mapping and queries" COMMAND mge_c_tests input)
+    add_test(NAME "c:gamepad: state, bindings and injection" COMMAND mge_c_tests gamepad)
     add_test(NAME "c:audio: offline render and sfx generation" COMMAND mge_c_tests audio)
     add_test(NAME "c:voxel: world, c generator and raycast" COMMAND mge_c_tests voxel)
     add_test(NAME "c:safety: safe gpu resource release on shutdown" COMMAND mge_c_tests safety)

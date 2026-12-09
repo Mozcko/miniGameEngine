@@ -6,7 +6,9 @@
 
 #include <memory>
 #include <string>
+#include <cstdint>
 #include <unordered_map>
+#include <vector>
 
 namespace mge::python {
 
@@ -40,7 +42,28 @@ namespace mge::python {
 
         void injectKey(const std::string& key, bool down);
 
+        // Gamepad (#206): state with deadzones, bindings by name, rumble, last used device
+        int gamepadCount() const;
+        bool gamepadConnected(int gamepad) const;
+        std::string gamepadName(int gamepad) const;
+        bool gamepadButtonDown(int gamepad, const std::string& button) const;
+        bool gamepadButtonPressed(int gamepad, const std::string& button) const;
+        bool gamepadButtonReleased(int gamepad, const std::string& button) const;
+        float gamepadAxis(int gamepad, const std::string& axis) const;
+        glm::vec2 gamepadStick(int gamepad, bool left) const;
+        bool rumble(int gamepad, float lowFrequency, float highFrequency, std::uint32_t durationMs);
+        std::string lastDevice() const; // "keyboard_mouse" or "gamepad"
+        int lastGamepad() const;
+        void bindActionGamepad(const std::string& action, int gamepad, const std::string& button);
+        void bindAxisGamepad(const std::string& axis, int gamepad, const std::string& gamepadAxis,
+                             float scale);
+        void injectGamepad(int gamepad, bool connected, const std::string& name);
+        void injectGamepadButton(int gamepad, const std::string& button, bool down);
+        void injectGamepadAxis(int gamepad, const std::string& axis, float value);
+
         void updateMouse();
+        // Starts the next input frame when there is no platform module (headless)
+        void endFrame();
 
     private:
         PyApplication* m_app = nullptr;
@@ -53,6 +76,21 @@ namespace mge::python {
         std::unordered_map<std::string, bool> m_injectedKeys;
         std::unordered_map<std::string, bool> m_injectedPressed;
         std::unordered_map<std::string, bool> m_injectedReleased;
+        struct GamepadButtonBinding {
+            std::size_t gamepad = 0;
+            mge::GamepadButton button = mge::GamepadButton::South;
+        };
+        struct GamepadAxisBinding {
+            std::size_t gamepad = 0;
+            mge::GamepadAxis axis = mge::GamepadAxis::LeftX;
+            float scale = 1.0f;
+        };
+        std::unordered_map<std::string, std::vector<GamepadButtonBinding>> m_gamepadActions;
+        std::unordered_map<std::string, std::vector<GamepadAxisBinding>> m_gamepadAxes;
+        mge::InputState m_headless;
+        mge::InputState& state();
+        const mge::InputState& state() const;
+        bool gamepadAction(const std::string& action, int checkType) const;
         glm::vec2 m_mouseDelta{0.0f};
         glm::vec2 m_lastMousePos{0.0f};
         bool m_firstMouse = true;
