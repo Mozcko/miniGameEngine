@@ -10,9 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 First M11 (game-ready features, #199) work and the end of the English-everywhere cleanup (#236).
 
 ### Added
-- **glTF 2.0 / GLB models** (#200): headless `mge_gltf` loader on cgltf v1.14 (`loadGltf` → `GltfModel` with meshes,
+- **glTF 2.0 / GLB models** (#200): headless `mge_gltf` loader on cgltf v1.14 (`loadGltfFile` → `GltfModel` with meshes,
   materials, nodes and `sourceDir`), plus GPU upload and ECS instantiation in `mge_graphics` (external textures resolve
-  next to the model file).
+  next to the model file). Guide: "3D Models" in `docs/ASSETS.md` (CC0 packs: KayKit, Kenney, Quaternius).
 - **Collision shapes** (#203): `MeshCollider` (static triangle-mesh BVH; raycast, sphere/capsule cast and overlap) and
   `CollisionWorld` (layers/masks, triggers, voxels, ECS `Collider` component; mesh colliders follow their entity's
   position).

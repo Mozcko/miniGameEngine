@@ -47,6 +47,35 @@ All loaders adhere to the following principles:
 
 ---
 
+## 3D Models (glTF 2.0)
+
+`mge_gltf` (headless) parses glTF 2.0 with cgltf; `mge_graphics` uploads the result (#200, #201).
+
+```cpp
+#include <mge/gltf/GltfLoader.h>
+#include <mge/graphics/GpuModel.h>
+
+std::optional<mge::GltfModel> source = mge::loadGltfFile("models/knight.glb"); // Relative to the asset root
+if (!source) return false;                                                    // Already logged
+m_model = mge::uploadModel(device, *source);           // Meshes, textures, skins and clips on the GPU
+mge::instantiateModel(world, m_model);                 // One entity per node (Transform/Parent)
+// Per frame: mge::enqueueModelEntities(world, queue); skinned nodes: see "Skeletal animation" in CLAUDE.md
+// onShutdown: m_model.clear(); before GpuModule destroys the device
+```
+
+- **Formats**: `.glb` and `.gltf` with external `.bin` buffers, data URIs and PNG/JPG images (stb_image). External files are
+  looked up next to the `.gltf`. `loadGltfFromMemory` takes bytes plus an optional base directory.
+- **Data kept**: one `MeshData` per primitive (UV V flipped to the engine convention), node hierarchy (TRS or matrix), materials
+  (base colour factor and texture, alpha mode → opaque/cutout/transparent pass, alpha cutoff, double-sided; metallic/roughness
+  kept in the data but not drawn yet), skins and animations.
+- **Errors**: missing files, truncated or malformed files, and bad accessors are logged and
+  return `std::nullopt` (fuzz-style tests under ASan in `tests/gltf/`).
+- **Free asset packs**: [KayKit](https://kaylousberg.itch.io/), [Kenney](https://kenney.nl/assets) and
+  [Quaternius](https://quaternius.com/) publish CC0 models as glTF/GLB that load directly. Keep their licence file next to the
+  models in your game's asset folder; the engine repository itself ships none.
+
+---
+
 ## Zero-Asset Verification in CI
 
 The CI pipeline includes a dedicated **`zero-asset`** job (`.github/workflows/ci.yml`) to enforce that the engine's procedural promise is never broken by regressions:
