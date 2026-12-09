@@ -184,7 +184,10 @@ m_spatial.update(world.registry(), audio->mixer(), dt);
   they resume at the right point. One-shots turn `playing` off when they end.
 - Underneath: `Mixer::playSampleVoice` (handle; loop, start offset, priority, low-pass) and `setVoiceParams` (ramped over
   a block). A new voice never steals one with a higher priority (`MixerStats::droppedVoices`).
-- Not yet: Doppler, OGG streaming (part 2 of #218).
+- Streaming: `AudioStream` wraps a `StreamDecoder` in a lock-free stereo ring buffer. A worker calls `pump()`; the audio
+  thread only copies (`Mixer::addStream` + `playStream(id, fade)`, which shares the music players with songs, so they
+  crossfade). `restart()` skips stale audio. Underruns are counted. `AudioModule::loadMusicStream` does all of this for OGG.
+- Not yet: Doppler.
 
 ## Offline rendering and analysis (#50)
 Audio can be produced and checked without a device:

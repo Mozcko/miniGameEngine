@@ -244,6 +244,23 @@ namespace mge {
         return enqueue(command);
     }
 
+    StreamId Mixer::addStream(AudioStream* stream) {
+        const std::size_t index = m_streamCount.load(std::memory_order_relaxed);
+        if (!stream || index >= kMaxStreams) return kInvalidStream;
+        m_streams[index] = stream;
+        m_streamCount.store(index + 1, std::memory_order_release);
+        return static_cast<StreamId>(index);
+    }
+
+    bool Mixer::playStream(StreamId stream, float fadeSeconds) {
+        if (stream >= m_streamCount.load(std::memory_order_acquire)) return false;
+        Command command;
+        command.type = CommandType::PlayStream;
+        command.sample = stream;
+        command.duration = fadeSeconds;
+        return enqueue(command);
+    }
+
     bool Mixer::stopMusic(float fadeSeconds) {
         Command command;
         command.type = CommandType::StopMusic;
@@ -264,11 +281,33 @@ namespace mge {
             if (voice.player == index) voice.kind = VoiceKind::Free;
     }
 
+    // Fade out (or cut) the current music; the other player starts from the beginning
+    Mixer::MusicPlayer& Mixer::startPlayer(float fade) {
+        std::size_t slot = 0;
+        for (std::size_t p = 0; p < m_players.size(); p++) {
+            if (m_players[p].active && m_players[p].target > 0.0f) {
+                stopPlayer(m_players[p], fade);
+                slot = 1 - p;
+            }
+        }
+        if (m_players[slot].active) stopPlayer(m_players[slot], 0.0f); // Stale half-finished fade
+        MusicPlayer& player = m_players[slot];
+        player.song = nullptr;
+        player.stream = nullptr;
+        player.position = 0.0;
+        player.next = 0;
+        player.target = 1.0f;
+        player.gain = fade > 0.0f ? 0.0f : 1.0f;
+        player.fadePerFrame = fade > 0.0f ? 1.0f / (fade * float(m_sampleRate)) : 0.0f;
+        player.active = true;
+        return player;
+    }
+
     std::size_t Mixer::framesUntilMusicEvent() const {
         double until = 1e18;
         for (const MusicPlayer& player : m_players) {
-            if (!player.active || player.target == 0.0f)
-                continue; // A fading-out player triggers no more notes
+            if (!player.active || player.target == 0.0f || !player.song)
+                continue; // A fading-out player triggers no more notes; streams have no notes
             const CompiledSong& song = *player.song;
             const double nextFrame = player.next < song.events.size()
                                          ? double(song.events[player.next].step) * song.framesPerStep
@@ -281,7 +320,7 @@ namespace mge {
     void Mixer::triggerMusic() {
         for (std::size_t p = 0; p < m_players.size(); p++) {
             MusicPlayer& player = m_players[p];
-            if (!player.active || player.target == 0.0f) continue;
+            if (!player.active || player.target == 0.0f || !player.song) continue;
             const CompiledSong& song = *player.song;
             for (int guard = 0; guard < 2; guard++) {
                 while (player.next < song.events.size() &&
@@ -316,7 +355,11 @@ namespace mge {
                 stopPlayer(player, 0.0f);
                 continue;
             }
-            if (player.target > 0.0f) step = int(player.position / player.song->framesPerStep);
+            if (player.stream && player.stream->finished()) {
+                stopPlayer(player, 0.0f);
+                continue;
+            }
+            if (player.target > 0.0f && player.song) step = int(player.position / player.song->framesPerStep);
         }
         m_musicStep.store(step, std::memory_order_relaxed);
     }
@@ -330,24 +373,17 @@ namespace mge {
                 for (MusicPlayer& player : m_players) player.active = false;
                 break;
             case CommandType::PlaySong: {
-                // Fade out (or cut) the currently playing song; start the new one from the beginning
-                const float fade = command.duration;
-                std::size_t slot = 0;
-                for (std::size_t p = 0; p < m_players.size(); p++) {
-                    if (m_players[p].active && m_players[p].target > 0.0f) {
-                        stopPlayer(m_players[p], fade);
-                        slot = 1 - p;
-                    }
-                }
-                if (m_players[slot].active) stopPlayer(m_players[slot], 0.0f); // Stale half-finished fade
-                MusicPlayer& player = m_players[slot];
+                MusicPlayer& player = startPlayer(command.duration);
                 player.song = &m_songs[command.sample];
-                player.position = 0.0;
-                player.next = 0;
-                player.target = 1.0f;
-                player.gain = fade > 0.0f ? 0.0f : 1.0f;
-                player.fadePerFrame = fade > 0.0f ? 1.0f / (fade * float(m_sampleRate)) : 0.0f;
-                player.active = true;
+                break;
+            }
+            case CommandType::PlayStream: {
+                // One reader per stream: a player still fading out the same stream is cut
+                AudioStream* stream = m_streams[command.sample];
+                for (MusicPlayer& other : m_players)
+                    if (other.active && other.stream == stream) stopPlayer(other, 0.0f);
+                MusicPlayer& player = startPlayer(command.duration);
+                player.stream = stream;
                 break;
             }
             case CommandType::StopMusic:
@@ -537,6 +573,13 @@ namespace mge {
                 const float fade = voice.player >= 0 ? m_players[std::size_t(voice.player)].gain : 1.0f;
                 mixVoice(voice, out, frames, busGain[std::size_t(voice.bus)] * fade);
             }
+        // Streamed music: already decoded by a worker, only copied here
+        for (MusicPlayer& player : m_players) {
+            if (!player.active || !player.stream) continue;
+            const std::size_t got = player.stream->read(m_streamBuffer.data(), frames);
+            const float gain = player.gain * busGain[std::size_t(AudioBus::Music)];
+            for (std::size_t i = 0; i < got * 2; i++) out[i] += m_streamBuffer[i] * gain;
+        }
 
         // Echo: send goes in, wet echo comes out (even with no new send, the echo tail keeps ringing)
         if (m_delay.settings().mix > 0.0f) {

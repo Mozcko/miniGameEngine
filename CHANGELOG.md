@@ -14,6 +14,9 @@ First M11 (game-ready features, #199) work and the end of the English-everywhere
   attenuation inverse/linear, stereo pan, duller and quieter sounds behind, occlusion hook, voice priority and
   virtualization that resumes in place); mixer sample voices with handles (loop, start offset, priority, 12 dB/oct
   low-pass, ramped gain/pan changes); `Voice` and `Ui` buses.
+  Streamed music: `AudioStream` (lock-free ring buffer filled on a worker, read by the audio thread),
+  `Mixer::playStream` crossfading with songs, and `AudioModule::loadMusicStream` for OGG (decoded block by block
+  with stb_vorbis and resampled on the module's streaming thread).
 - **`mge` CLI on Windows** (#182): native process spawning (`CreateProcessW`, quoting, `PATHEXT`, `.bat`/`.cmd`), VT
   colours, Windows checks in `mge doctor`, and a CI job that builds and tests the CLI on Windows.
 - **Zig and Odin examples on the C API** (#186): `examples/zig` (`@cImport` of `<mge/c/mge_c.h>`, `zig build run`) and
