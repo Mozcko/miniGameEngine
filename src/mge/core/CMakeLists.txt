@@ -2,6 +2,7 @@
 add_library(mge_core STATIC
     Application.h Application.cpp
     Assets.h Assets.cpp
+    Camera2D.h Camera2D.cpp
     Input.h Input.cpp
     InputMath.h
     Jobs.h Jobs.cpp
@@ -58,6 +59,7 @@ mge_set_warnings(mge_core)
 mge_install_headers(core
     Application.h
     Assets.h
+    Camera2D.h
     Input.h
     InputMath.h
     Jobs.h
