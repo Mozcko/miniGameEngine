@@ -116,6 +116,7 @@ TEST_CASE("cli: project detection") {
     std::filesystem::path tempDir = std::filesystem::temp_directory_path() / "mge_test_proj_detect";
     std::filesystem::remove_all(tempDir);
     std::filesystem::create_directories(tempDir);
+    // detectProject returns canonical paths (on macOS /var is a symlink to /private/var)
     tempDir = std::filesystem::canonical(tempDir);
 
     // Without a project file

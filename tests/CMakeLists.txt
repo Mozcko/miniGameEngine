@@ -129,6 +129,9 @@ add_executable(mge_physics_tests
     physics/test_capsule_fuzz.cpp
     physics/test_spatial_hash.cpp
     physics/test_rigid_body.cpp
+    physics/test_tile_collision2d.cpp
+    physics/test_kinematic2d.cpp
+    physics/test_collision2d.cpp
 )
 target_link_libraries(mge_physics_tests PRIVATE mge_physics doctest_header)
 mge_set_warnings(mge_physics_tests)
@@ -193,6 +196,9 @@ if(MGE_BUILD_MODULES)
         render/test_skinning.cpp
     )
     target_link_libraries(render_tests PRIVATE mge_graphics sandbox_world platformer2d_view doctest_header)
+    if(MGE_STB_INCLUDE_DIR AND NOT MGE_STB_INCLUDE_DIR STREQUAL "/usr/include")
+        target_include_directories(render_tests SYSTEM PRIVATE ${MGE_STB_INCLUDE_DIR})
+    endif()
     target_compile_definitions(render_tests PRIVATE
         MGE_TEST_ASSET_DIR="${PROJECT_SOURCE_DIR}/assets"
         MGE_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/render/golden"
