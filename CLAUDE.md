@@ -223,6 +223,9 @@ inverse bind). glTF: `GltfModel::skins/animations`, `buildSkeleton(model, skin)`
 GPU: `device.uploadSkinnedMesh(mesh, joints, weights)` → `GpuSkinnedMesh` (`GpuSkinVertex` in slot 1), `JointPalette` (per frame
 `clear/add(skin)/upload()` **before** `renderer.begin`), `renderer.drawSkinned(mesh, palette, first, count, model, …)`
 (`mesh_skinned.vert`, joints in a vertex storage buffer, no joint limit).
+Animator (#202): `AnimatorController` (parameters + layers of states/transitions) shared by `Animator` components; `setFloat/
+setBool/setTrigger`, `update(dt)` (Fixed phase via `addAnimatorSystem`) → `events()` (markers, once per crossing), crossfade
+`layer().weight()`; `AnimatorState::clip` maps a state to the game's clip/sprite animation; `rootMotionDelta(clip, joint, t0, t1, loop)`.
 
 ## Navigation (#209, core, headless)
 `<mge/core/nav/…>`: `findGridPath` (+`findGridPathAsync`), `FlowField` + `steering::`, hex grids (`findHexPath`), `NavAgent` +
