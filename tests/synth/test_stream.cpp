@@ -187,3 +187,17 @@ TEST_CASE("AudioStream: songs and streams crossfade through the same music playe
     renderOffline(mixer, std::size_t(512));
     CHECK(mixer.musicStep() >= 0);
 }
+
+TEST_CASE("AudioStream: the end of a stream that exactly fills the ring is not an underrun (#218)") {
+    // 1000 frames, ring of 1000: one pump fills it without the decoder reporting the end yet
+    AudioStream stream(std::make_unique<TestDecoder>(1000), 1000, false);
+    Mixer mixer(kRate);
+    const StreamId id = mixer.addStream(&stream);
+    stream.pump();
+    REQUIRE(mixer.playStream(id));
+    const std::vector<float> out = renderOffline(mixer, std::size_t(1024)); // Asks for more than is left
+    CHECK(maxError(std::vector<float>(out.begin(), out.begin() + 2000), 0, 1000) < 1e-5f);
+    CHECK(stream.underruns() == 0);
+    stream.pump();
+    CHECK(stream.finished());
+}

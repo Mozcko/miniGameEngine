@@ -89,6 +89,8 @@ First M11 (game-ready features, #199) work and the end of the English-everywhere
 - Every code comment, log message, test name and doc is now in English (#236, #237–#244).
 
 ### Fixed
+- A stream whose last frames exactly filled its ring buffer counted a spurious underrun at the end: the worker now reads
+  one frame ahead when the ring is full, so the end of the data is known in time (#218; flaky on macOS CI).
 - glTF models with external textures no longer lose them when uploaded without an explicit base directory (#200).
 - Mesh colliders on moved entities were tested at the origin; casts against voxels now report the true time of
   impact (#203).
