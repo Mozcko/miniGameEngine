@@ -3,6 +3,7 @@
 add_library(mge_graphics STATIC
     Texture2D.h Texture2D.cpp
     MeshRenderer.h MeshRenderer.cpp
+    JointPalette.h JointPalette.cpp
     RenderQueue.h RenderQueue.cpp
     Lighting.h
     DebugDraw.h DebugDraw.cpp
@@ -24,7 +25,7 @@ target_include_directories(mge_graphics PUBLIC
 )
 target_link_libraries(mge_graphics PUBLIC mge_gpu mge_procgen mge_gltf)
 mge_set_warnings(mge_graphics)
-mge_add_shaders(mge_graphics SHADERS shaders/mesh.vert shaders/mesh.frag shaders/mesh_cutout.frag
+mge_add_shaders(mge_graphics SHADERS shaders/mesh.vert shaders/mesh_skinned.vert shaders/mesh.frag shaders/mesh_cutout.frag
     shaders/debug_lines.vert shaders/debug_lines.frag shaders/ui.vert shaders/ui.frag
     shaders/sky.vert shaders/sky.frag)
 
@@ -33,6 +34,7 @@ target_compile_definitions(mge_graphics INTERFACE MGE_HAS_GRAPHICS=1)
 
 mge_install_headers(graphics
     Batch2D.h
+    JointPalette.h
     DayNight.h
     DebugDraw.h
     DebugOverlay.h
