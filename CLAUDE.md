@@ -215,6 +215,12 @@ written by the game each frame; `enabled = false` while the chunk under the feet
 Sandbox controls: WASD, **Space** jump (fly: up/Shift down), **F** walk/fly, Ctrl sprint, **G** throw a box, **LMB** break / **RMB**
 place (hotbar **1–9**, 6‑block reach, outline always shown), **T** fast time, **F2** LOD, F3/F4 debug, P pause, Esc quit.
 Gamepad: sticks move/look, RT/LT fly, A jump, Y fly, X throw, RB/LB break/place, D-pad hotbar, Start pause (game/README.md).
+2D (#217, y down): `TileCollisionMap{shape(ivec2) → TileShape, tileSize}` (`tileCollisionFromTilemap(map, layer, shapeOf)`);
+`TileShape` solid / one-way / slope(leftHeight, rightHeight) (45° and 1:2 presets) / ladder (top rung = one-way). `moveBox2D(box, delta,
+map, {grounded, stepHeight, snapDistance, dropThrough})` → x then y, never tunnels; slopes sampled under the box centre (they govern
+their row, so corners may overlap the tiles beside them). `raycastTiles`, `overlapsSolidTiles`. `KinematicController2D` (data
+`KinematicSettings2D`: accel, variable jump, coyote, buffer, wall slide/jump, dashes, ladders) – `step(input, map, dt)` in the Fixed
+phase; `examples/platformer2d` runs on it.
 
 ## Skeletal animation (#201, core, headless)
 `<mge/core/anim/…>`: `Skeleton(joints)` (any order; `order()` parents first; `rootTransform`), `Pose{local}`, `AnimationClip`

@@ -118,7 +118,7 @@ TEST_CASE("Player falls to the floor, walks, jumps, and does not pass through wa
 
     // To the left, the invisible boundary wall
     run(game, {-1.0f, false}, 120);
-    CHECK(game.playerPosition().x == doctest::Approx(0.0f));
+    CHECK(game.playerPosition().x == doctest::Approx(0.0f).epsilon(1e-3)); // Collision skin
 }
 
 TEST_CASE("Coins on touch, falling into pits, and reaching the goal") {
