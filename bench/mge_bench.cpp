@@ -8,6 +8,7 @@
 #include <mge/core/nav/FlowField.h>
 #include <mge/core/nav/GridPath.h>
 #include <mge/core/nav/NavAgent.h>
+#include <mge/core/nav/NavMesh.h>
 #include <mge/physics/MeshCollider.h>
 #include <mge/physics/PhysicsWorld.h>
 #include <mge/physics/RigidBody.h>
@@ -602,6 +603,32 @@ namespace {
         }
         runner.add("nav: 5k NavAgents step (separation)", "ns/agent", kNavAgents,
                    [=] { mge::stepNavAgents(*registry, *field, mge::NavGridMapping{}, 1.0f / 60.0f); });
+
+        // Navmesh: 128×128 floor of unit quads (separate vertices, welded on build) with the same walls
+        constexpr int kMesh = 128;
+        auto positions = std::make_shared<std::vector<glm::vec3>>();
+        auto indices = std::make_shared<std::vector<std::uint32_t>>();
+        for (int z = 0; z < kMesh; z++) {
+            for (int x = 0; x < kMesh; x++) {
+                if ((*walls)[static_cast<std::size_t>(z * kSize + x)]) continue;
+                const auto base = static_cast<std::uint32_t>(positions->size());
+                const auto fx = static_cast<float>(x);
+                const auto fz = static_cast<float>(z);
+                positions->insert(
+                    positions->end(),
+                    {{fx, 0.0f, fz}, {fx, 0.0f, fz + 1}, {fx + 1, 0.0f, fz + 1}, {fx + 1, 0.0f, fz}});
+                indices->insert(indices->end(), {base, base + 1, base + 2, base, base + 2, base + 3});
+            }
+        }
+        runner.add("nav: navmesh build 128x128 quads", "ns/triangle", indices->size() / 3, [=] {
+            auto mesh = mge::NavMesh::build(*positions, *indices);
+            doNotOptimize(mesh);
+        });
+        auto navMesh = std::make_shared<mge::NavMesh>(mge::NavMesh::build(*positions, *indices));
+        runner.add("nav: navmesh path across 128x128", "ns/query", 1, [=] {
+            auto path = navMesh->findPath({0.5f, 0.0f, 0.5f}, {kMesh - 0.5f, 0.0f, kMesh - 0.5f});
+            doNotOptimize(path);
+        });
     }
 }
 

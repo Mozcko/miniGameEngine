@@ -19,7 +19,16 @@ First M11 (game-ready features, #199) work and the end of the English-everywhere
 - **Capsule character controller** (#204) for mesh worlds: slopes, steps, ground snapping; fuzz test over a torture level
   (#273: 10k random steps, zero penetration).
 - **Third-person camera rig** (#205): `ThirdPersonCamera` (orbit and zoom, smooth follow, spring-arm collision via a ray probe, lock-on).
-- **Gamepad input** (#206): gamepad buttons/axes in `InputState`/`ActionMap`, rebinding and text input.
+- **Gamepad input** (#206): gamepad buttons/axes in `InputState`/`ActionMap`, rebinding and text input; stick and
+  trigger deadzones with a response curve (`GamepadDeadzones`), `lastUsedDevice()` for prompts (#288); gamepads in the
+  C API and Python bindings, and gamepad bindings in the sandbox, platformer and Breakout (#290).
+- **Gameplay utilities** (#220, #289): `Tween<T>` / `Tweens` with time channels and `HitStop`, `Sequence`
+  (wait/call/waitUntil/during, looping) and a deferred `EventBus`; the application updates `tweens()` and dispatches
+  `events()` every frame.
+- **Navigation** (#209): flow fields and steering (`FlowField`, `steering::`, #291); hex grids and `findHexPath`,
+  the `NavAgent` component and system, `findGridPathAsync`, and `voxelWalkableCost` for voxel worlds (#292); built-in
+  navmeshes (`NavMesh::build` from collision triangles, A* + funnel string pulling + raycast shortcuts, off-mesh
+  links, `raycast`, `findNavPathAsync`, `advanceAlongPath`).
 - **Gameplay math helpers** (core, headless): `mge::ease::` easing curves and `Ease` + `apply()` (#227); `Timer` and
   `Cooldown` (#228); frame-rate independent `damp`/`dampRotation`/`smoothDamp` (#229); stick deadzones, response curves
   and `TriggerButton` in `InputMath.h` (#230).
