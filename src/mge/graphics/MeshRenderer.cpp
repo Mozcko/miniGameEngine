@@ -193,7 +193,13 @@ namespace mge {
     void MeshRenderer::drawSkinned(const GpuSkinnedMesh& mesh, const JointPalette& palette,
                                    std::uint32_t firstJoint, std::uint32_t jointCount, const glm::mat4& model,
                                    const Texture2D* texture, MeshPass pass, const MeshMaterial& material) {
-        if (!m_pass || mesh.empty() || !palette.valid() || jointCount == 0) return;
+        drawSkinned(mesh.mesh, mesh.skin, palette, firstJoint, jointCount, model, texture, pass, material);
+    }
+
+    void MeshRenderer::drawSkinned(const GpuMesh& mesh, const GpuBuffer& skin, const JointPalette& palette,
+                                   std::uint32_t firstJoint, std::uint32_t jointCount, const glm::mat4& model,
+                                   const Texture2D* texture, MeshPass pass, const MeshMaterial& material) {
+        if (!m_pass || mesh.empty() || !skin || !palette.valid() || jointCount == 0) return;
         if (std::uint64_t(firstJoint) + jointCount > palette.capacity()) {
             MGE_LOG_ERROR("Graphics", "drawSkinned: joints [", firstJoint, ", ", firstJoint + jointCount,
                           ") outside the palette (", palette.capacity(), ")");
@@ -207,12 +213,12 @@ namespace mge {
         SDL_GPUBuffer* storage = palette.buffer().get();
         SDL_BindGPUVertexStorageBuffers(m_pass.get(), 0, &storage, 1);
 
-        const SDL_GPUBufferBinding vertices[2] = {{mesh.mesh.vertices.get(), 0}, {mesh.skin.get(), 0}};
-        SDL_GPUBufferBinding indices{mesh.mesh.indices.get(), 0};
+        const SDL_GPUBufferBinding vertices[2] = {{mesh.vertices.get(), 0}, {skin.get(), 0}};
+        SDL_GPUBufferBinding indices{mesh.indices.get(), 0};
         SDL_BindGPUVertexBuffers(m_pass.get(), 0, vertices, 2);
         SDL_BindGPUIndexBuffer(m_pass.get(), &indices, SDL_GPU_INDEXELEMENTSIZE_32BIT);
-        SDL_DrawGPUIndexedPrimitives(m_pass.get(), mesh.mesh.indexCount, 1, 0, 0, 0);
-        countDraw(pass, mesh.mesh.indexCount);
+        SDL_DrawGPUIndexedPrimitives(m_pass.get(), mesh.indexCount, 1, 0, 0, 0);
+        countDraw(pass, mesh.indexCount);
     }
 
     void MeshRenderer::submit(const RenderQueue& queue) {

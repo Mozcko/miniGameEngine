@@ -39,7 +39,9 @@ First M11 (game-ready features, #199) work and the end of the English-everywhere
   name a skeletal clip or a sprite animation through `AnimatorState::clip`.
 - **GPU skinning** (#201): `GpuSkinVertex` (4 × u16 joints, 4 weights) in vertex slot 1, `uploadSkinnedMesh`,
   `mesh_skinned.vert` reading joint matrices from a vertex storage buffer (`JointPalette`, one upload per frame for all
-  instances, no joint limit) and `MeshRenderer::drawSkinned` (same lighting and passes as `draw`).
+  instances, no joint limit) and `MeshRenderer::drawSkinned` (same lighting and passes as `draw`). Skinned glTF
+  models: `uploadModel` keeps skeletons and clips, `instantiateModel` adds `SkinnedModelComponent`, and
+  `updateSkinnedModels`/`prepareSkinnedModels`/`drawSkinnedModels` animate them with an `AnimationPlayer` or an `Animator`.
 - **Gameplay math helpers** (core, headless): `mge::ease::` easing curves and `Ease` + `apply()` (#227); `Timer` and
   `Cooldown` (#228); frame-rate independent `damp`/`dampRotation`/`smoothDamp` (#229); stick deadzones, response curves
   and `TriggerButton` in `InputMath.h` (#230).

@@ -4,7 +4,9 @@
 
 #include <doctest/doctest.h>
 #include <mge/core/anim/AnimationClip.h>
+#include <mge/core/anim/Animator.h>
 #include <mge/core/anim/Skeleton.h>
+#include <mge/graphics/GpuModel.h>
 #include <mge/graphics/JointPalette.h>
 #include <mge/graphics/MeshRenderer.h>
 
@@ -188,4 +190,153 @@ TEST_CASE("JointPalette: grows past its first buffer; drawSkinned rejects joints
     CHECK(renderer.drawCalls() == 0);
     // Mismatched skin arrays are rejected
     CHECK(device.uploadSkinnedMesh(tube.mesh, {}, tube.weights).empty());
+}
+
+namespace {
+    // The tube as a glTF model built in code: "Character" (armature, offset +0.6 x) → joints "root" → "tip",
+    // plus a "Body" mesh node using skin 0, and one animation "Bend" (tip 0° → 70° over 1 s)
+    GltfModel tubeModel(const SkinnedTube& tube) {
+        GltfModel model;
+        const glm::vec3 armature(0.6f, 0.0f, 0.0f);
+        GltfPrimitive prim;
+        prim.mesh = tube.mesh;
+        for (glm::vec3& p : prim.mesh.positions) p += armature; // Authored in model space, around the bones
+        prim.joints = tube.joints;
+        prim.weights = tube.weights;
+        GltfMesh mesh;
+        mesh.primitives.push_back(std::move(prim));
+        model.meshes.push_back(std::move(mesh));
+
+        model.nodes.resize(4);
+        model.nodes[0].name = "Character";
+        model.nodes[0].transform.position = armature;
+        model.nodes[0].children = {1, 3};
+        model.nodes[1].name = "root";
+        model.nodes[1].children = {2};
+        model.nodes[2].name = "tip";
+        model.nodes[2].transform.position = {0.0f, 1.0f, 0.0f};
+        model.nodes[3].name = "Body";
+        model.nodes[3].meshIndex = 0;
+        model.nodes[3].skinIndex = 0;
+        model.nodes[3].transform.position = {3.0f, 0.0f, 0.0f}; // Ignored for skinned meshes (glTF rule)
+
+        GltfSkin skin;
+        skin.joints = {1, 2};
+        skin.inverseBindMatrices = {
+            glm::inverse(glm::translate(glm::mat4(1.0f), armature)),
+            glm::inverse(glm::translate(glm::mat4(1.0f), armature + glm::vec3(0, 1, 0)))};
+        model.skins.push_back(skin);
+
+        const glm::quat bent = glm::angleAxis(glm::radians(70.0f), glm::vec3(0, 0, 1));
+        GltfAnimation anim;
+        anim.name = "Bend";
+        GltfAnimationChannel channel;
+        channel.node = 2;
+        channel.path = GltfAnimationPath::Rotation;
+        channel.times = {0.0f, 1.0f};
+        channel.values = {{0, 0, 0, 1}, {bent.x, bent.y, bent.z, bent.w}};
+        anim.channels.push_back(channel);
+        model.animations.push_back(anim);
+
+        GltfScene scene;
+        scene.rootNodes = {0};
+        model.scenes.push_back(scene);
+        model.defaultScene = 0;
+        return model;
+    }
+
+    bool sameMatrices(const std::vector<glm::mat4>& a, const std::vector<glm::mat4>& b) {
+        if (a.size() != b.size()) return false;
+        for (std::size_t i = 0; i < a.size(); ++i)
+            for (int c = 0; c < 4; ++c)
+                if (glm::length(a[i][c] - b[i][c]) > 1e-5f) return false;
+        return true;
+    }
+} // namespace
+
+TEST_CASE("Render: skinned glTF model through ECS (AnimationPlayer / Animator) matches CPU skinning (#201)") {
+    GpuTestContext gpu;
+    if (!gpu.available()) return;
+    GpuDevice& device = gpu.device();
+    MeshRenderer renderer(device, SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM);
+    JointPalette palette(device);
+    REQUIRE(renderer.valid());
+
+    const SkinnedTube tube = makeTube();
+    const GltfModel source = tubeModel(tube);
+    GpuModel model = uploadModel(device, source);
+    REQUIRE(model.skins.size() == 1);
+    CHECK(model.skins[0].skeleton.jointCount() == 2);
+    CHECK(model.skins[0].findClip("Bend") == 0);
+    REQUIRE(static_cast<bool>(model.meshes[0].primitives[0].skin));
+
+    Registry registry;
+    const ModelInstance instance = instantiateModel(registry, model);
+    const Entity body = instance.entities[3];
+    REQUIRE(registry.has<SkinnedModelComponent>(body));
+    CHECK_FALSE(registry.has<ModelMeshComponent>(body));
+    const glm::vec3 placementOffset(-1.0f, 0.0f, 0.0f);
+    registry.get<Transform>(instance.entities[0]).position += placementOffset; // Move the whole character
+
+    // AnimationPlayer: end of the clip
+    registry.add<AnimationPlayer>(body, AnimationPlayer{0, 0.0f, 1.0f, false});
+    updateSkinnedModels(registry, 1.0f);
+    const Skeleton& skeleton = model.skins[0].skeleton;
+    std::vector<glm::mat4> expected;
+    computeSkinMatrices(skeleton, samplePose(skeleton, model.skins[0].clips[0], 1.0f, false), expected);
+    CHECK(sameMatrices(registry.get<SkinnedModelComponent>(body).skin, expected));
+
+    TransformSystem::update(registry);
+    REQUIRE(prepareSkinnedModels(registry, palette));
+    const mge_test::Image ecsImage =
+        render(device, renderer, [&] { drawSkinnedModels(registry, renderer, palette); });
+    CHECK(renderer.drawCalls() == 1);
+
+    // Reference: the model-space mesh skinned on the CPU, drawn at the placement (the Body node's own
+    // transform is ignored, the armature offset is in the joints)
+    MeshData reference = source.meshes[0].primitives[0].mesh;
+    for (std::size_t i = 0; i < reference.positions.size(); ++i)
+        reference.positions[i] =
+            skinPosition(expected, reference.positions[i], tube.joints[i], tube.weights[i]);
+    for (std::size_t i = 0; i < reference.normals.size(); ++i) {
+        glm::mat3 blended(0.0f);
+        for (int k = 0; k < 4; ++k) blended += tube.weights[i][k] * glm::mat3(expected[tube.joints[i][k]]);
+        reference.normals[i] = glm::normalize(blended * reference.normals[i]);
+    }
+    const GpuMesh referenceMesh = device.uploadMesh(reference);
+    const glm::mat4 placement = glm::translate(glm::mat4(1.0f), placementOffset);
+    const mge_test::Image cpuImage =
+        render(device, renderer, [&] { renderer.draw(referenceMesh, placement); });
+    CHECK(differingPixels(ecsImage, cpuImage, 6) < int(kSize * kSize / 100));
+
+    // Animator: crossfade from "rest" (no clip) to "bend" (clip 0) over 1 s; halfway, the pose is the 50 %
+    // blend
+    auto controller = std::make_shared<AnimatorController>();
+    controller->addParameter("bend", AnimatorParameterType::Trigger);
+    AnimatorLayer& layer = controller->layers[std::size_t(controller->addLayer("base"))];
+    AnimatorState rest;
+    rest.name = "rest";
+    const int restState = layer.addState(rest);
+    AnimatorState bendState;
+    bendState.name = "bend";
+    bendState.clip = 0;
+    bendState.loop = false;
+    const int bendIndex = layer.addState(bendState);
+    layer.addTransition(restState, bendIndex, 1.0f).conditions = {
+        {"bend", AnimatorConditionOp::IsTrue, 0.0f}};
+    registry.remove<AnimationPlayer>(body);
+    registry.add<Animator>(body, Animator(controller));
+    Animator& animator = registry.get<Animator>(body);
+    animator.setTrigger("bend");
+    animator.update(0.0f);
+    animator.update(0.5f);
+    REQUIRE(animator.layer().inTransition());
+    updateSkinnedModels(registry, 0.5f);
+    Pose blended;
+    blendPoses(skeleton.restPose(), samplePose(skeleton, model.skins[0].clips[0], 0.5f, false), 0.5f,
+               blended);
+    computeSkinMatrices(skeleton, blended, expected);
+    CHECK(sameMatrices(registry.get<SkinnedModelComponent>(body).skin, expected));
+
+    model.clear(); // Before the device (as in onShutdown)
 }

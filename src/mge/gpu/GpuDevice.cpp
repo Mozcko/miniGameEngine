@@ -310,6 +310,22 @@ namespace mge {
         return result;
     }
 
+    GpuBuffer GpuDevice::uploadSkinAttributes(const std::vector<glm::u16vec4>& joints,
+                                              const std::vector<glm::vec4>& weights) {
+        if (joints.empty() || joints.size() != weights.size()) return GpuBuffer{};
+        std::vector<GpuSkinVertex> skin(joints.size());
+        for (std::size_t i = 0; i < skin.size(); ++i) {
+            // Weights normalised to sum 1 (exporters may leave them slightly off); all zero → joint 0
+            const float sum = weights[i].x + weights[i].y + weights[i].z + weights[i].w;
+            skin[i].joints = joints[i];
+            skin[i].weights = sum > 0.0f ? weights[i] / sum : glm::vec4(1.0f, 0.0f, 0.0f, 0.0f);
+        }
+        const auto bytes = static_cast<std::uint32_t>(skin.size() * sizeof(GpuSkinVertex));
+        GpuBuffer buffer = createBuffer(SDL_GPU_BUFFERUSAGE_VERTEX, bytes);
+        if (!uploadToBuffer(buffer, skin.data(), bytes)) return GpuBuffer{};
+        return buffer;
+    }
+
     GpuSkinnedMesh GpuDevice::uploadSkinnedMesh(const MeshData& mesh, const std::vector<glm::u16vec4>& joints,
                                                 const std::vector<glm::vec4>& weights) {
         GpuSkinnedMesh result;
@@ -320,16 +336,8 @@ namespace mge {
         }
         result.mesh = uploadMesh(mesh);
         if (result.mesh.empty()) return GpuSkinnedMesh{};
-        std::vector<GpuSkinVertex> skin(joints.size());
-        for (std::size_t i = 0; i < skin.size(); ++i) {
-            // Weights normalised to sum 1 (exporters may leave them slightly off); all zero → joint 0
-            const float sum = weights[i].x + weights[i].y + weights[i].z + weights[i].w;
-            skin[i].joints = joints[i];
-            skin[i].weights = sum > 0.0f ? weights[i] / sum : glm::vec4(1.0f, 0.0f, 0.0f, 0.0f);
-        }
-        const auto bytes = static_cast<std::uint32_t>(skin.size() * sizeof(GpuSkinVertex));
-        result.skin = createBuffer(SDL_GPU_BUFFERUSAGE_VERTEX, bytes);
-        if (!uploadToBuffer(result.skin, skin.data(), bytes)) return GpuSkinnedMesh{};
+        result.skin = uploadSkinAttributes(joints, weights);
+        if (!result.skin) return GpuSkinnedMesh{};
         return result;
     }
 
