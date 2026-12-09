@@ -13,6 +13,7 @@ add_library(mge_core STATIC
     FlyController.h FlyController.cpp
     ThirdPersonCamera.h ThirdPersonCamera.cpp
     Time.h
+    Timer.h Timer.cpp
     math/Easing.h
     math/Geometry.h math/Geometry.cpp
     ecs/Camera.h ecs/Camera.cpp
@@ -65,6 +66,7 @@ mge_install_headers(core
     FlyController.h
     ThirdPersonCamera.h
     Time.h
+    Timer.h
     math/Easing.h
     math/Geometry.h
     ecs/Camera.h
