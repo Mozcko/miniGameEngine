@@ -36,6 +36,7 @@ add_executable(mge_core_tests
     core/test_hex_nav.cpp
     core/test_nav_mesh.cpp
     core/test_local_lights.cpp
+    core/test_localization.cpp
     core/test_ai.cpp
     core/test_input.cpp
     core/test_input_math.cpp
