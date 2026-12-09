@@ -231,6 +231,12 @@ if(MGE_BUILD_MODULES)
     target_link_libraries(breakout_tests PRIVATE breakout_logic doctest_header)
     mge_set_warnings(breakout_tests)
     doctest_discover_tests(breakout_tests TEST_PREFIX "breakout: ")
+
+    # Navmesh dungeon (#209): enemies chase the player on a navmesh built from the level mesh, headless
+    add_executable(nav_dungeon_tests test_main.cpp examples/test_nav_dungeon.cpp)
+    target_link_libraries(nav_dungeon_tests PRIVATE nav_dungeon_logic doctest_header)
+    mge_set_warnings(nav_dungeon_tests)
+    doctest_discover_tests(nav_dungeon_tests TEST_PREFIX "nav_dungeon: ")
 endif()
 
 # --- mge CLI tests ---

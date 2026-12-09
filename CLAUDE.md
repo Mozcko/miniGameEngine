@@ -213,6 +213,7 @@ Gamepad: sticks move/look, RT/LT fly, A jump, Y fly, X throw, RB/LB break/place,
 `<mge/core/nav/…>`: `findGridPath` (+`findGridPathAsync`), `FlowField` + `steering::`, hex grids (`findHexPath`), `NavAgent` +
 `addNavAgentSystem` (flow-field crowds), `NavMesh` (`build` from collision triangles, `findPath` → `NavPath{points, links}`,
 off-mesh links, `raycast`, `findNavPathAsync`, `advanceAlongPath`). Voxel worlds: `voxelWalkableCost` (mge_physics `VoxelNav.h`).
+Demo: `examples/nav_dungeon` (enemies chase the player; procedural or glTF level).
 
 ## Profiling & performance (M7)
 `app.profiler()` (`<mge/core/Profiler.h>`, main thread only): `MGE_PROFILE_SCOPE(profiler(), "name")`; phases (`frame`, `fixed`,

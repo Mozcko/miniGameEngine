@@ -15,6 +15,7 @@ add_subdirectory(tone)
 add_subdirectory(sdf_scene)
 add_subdirectory(sdf_glide)
 add_subdirectory(breakout)
+add_subdirectory(nav_dungeon)
 add_subdirectory(guide_game)
 add_subdirectory(c_hello)
 # scripts/new-game.sh appends lines below
