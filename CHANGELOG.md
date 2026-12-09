@@ -12,6 +12,9 @@ First M11 (game-ready features, #199) work and the end of the English-everywhere
 ### Added
 - **`mge` CLI on Windows** (#182): native process spawning (`CreateProcessW`, quoting, `PATHEXT`, `.bat`/`.cmd`), VT
   colours, Windows checks in `mge doctor`, and a CI job that builds and tests the CLI on Windows.
+- **Zig and Odin examples on the C API** (#186): `examples/zig` (`@cImport` of `<mge/c/mge_c.h>`, `zig build run`) and
+  `examples/odin` (foreign bindings in `mge/mge_c.odin`) against `libmge_c`; `scripts/check-c-api-examples.sh` builds
+  the shared library and smoke-tests whichever toolchains are installed.
 - **glTF 2.0 / GLB models** (#200): headless `mge_gltf` loader on cgltf v1.14 (`loadGltfFile` → `GltfModel` with meshes,
   materials, nodes and `sourceDir`), plus GPU upload and ECS instantiation in `mge_graphics` (external textures resolve
   next to the model file). Guide: "3D Models" in `docs/ASSETS.md` (CC0 packs: KayKit, Kenney, Quaternius).
