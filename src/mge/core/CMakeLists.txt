@@ -10,6 +10,7 @@ add_library(mge_core STATIC
     nav/GridPath.h nav/GridPath.cpp
     nav/HexGrid.h nav/HexGrid.cpp
     nav/NavAgent.h nav/NavAgent.cpp
+    nav/NavMesh.h nav/NavMesh.cpp
     Log.h Log.cpp
     Module.h
     Profiler.h Profiler.cpp
@@ -94,4 +95,5 @@ mge_install_headers(core
     nav/GridPath.h
     nav/HexGrid.h
     nav/NavAgent.h
+    nav/NavMesh.h
 )
