@@ -15,6 +15,7 @@ add_library(mge_core STATIC
     ai/BehaviorTree.h ai/BehaviorTree.cpp
     ai/Perception.h ai/Perception.cpp
     ai/StateMachine.h
+    Localization.h Localization.cpp
     nav/FlowField.h nav/FlowField.cpp
     nav/GridPath.h nav/GridPath.cpp
     nav/HexGrid.h nav/HexGrid.cpp
@@ -114,6 +115,7 @@ mge_install_headers(core
     ai/BehaviorTree.h
     ai/Perception.h
     ai/StateMachine.h
+    Localization.h
     nav/FlowField.h
     nav/GridPath.h
     nav/HexGrid.h

@@ -111,7 +111,10 @@ Colour‑only meshes: `MeshMaterial{detailScale, detailStrength}` per draw (worl
 
 ## Text, 2D UI and overlay (#41–#43)
 `mge::Font` (procgen, headless): glyph atlas (`Image`) + metrics. `Font::builtin()` = embedded 8×8 font (no files, nearest, integer
-scales); `loadTtfFont/loadTtfFontFile` (mge_graphics, stb_truetype, optional). UTF‑8 in, unknown characters → `?`.
+scales); `loadTtfFont/loadTtfFontFile(path, px, {kLatin1Supplement, kCyrillic, …})` (mge_graphics, stb_truetype, optional; extra
+glyph ranges beyond ASCII, #221). UTF‑8 in, unknown characters → `?`.
+Localization (#221, core): `Localization loc; loc.loadCsvFile("text/strings.csv")` (`key,en,es…`), `setLanguage`, `tr(key[, {{"name",
+ v}}])`, `trPlural(key, n)` (CLDR categories → `key.one/.few/.other`), fallback language, `revision()` for caches; no globals.
 2D UI (#42): `Renderer2D ui(device, format)`; per frame `ui.begin(w, h, round(frame->displayScale))`, `rect/rectOutline/line/image/
 text/pushClip`, then `ui.flush(cmd, swapchain)` after the 3D pass (loads, doesn't clear). Logical pixels, origin top‑left, y down.
 `Batch2D` = the CPU part (testable); untextured quads use `uv = kNoTexture`, so rects and text share one draw call.

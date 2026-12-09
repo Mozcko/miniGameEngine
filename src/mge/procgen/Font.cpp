@@ -10,9 +10,20 @@ namespace mge {
         constexpr float kBuiltinLineHeight = 10.0f; // 8 px + 2 px line spacing
     }
 
-    Font::Font(Image atlas, std::vector<Glyph> glyphs, float lineHeight, bool pixelFont)
-        : m_atlas(std::move(atlas)), m_glyphs(std::move(glyphs)), m_lineHeight(lineHeight),
-          m_pixelFont(pixelFont) {}
+    Font::Font(Image atlas, std::vector<Glyph> glyphs, float lineHeight, bool pixelFont,
+               std::vector<std::pair<char32_t, Glyph>> extra)
+        : m_atlas(std::move(atlas)), m_glyphs(std::move(glyphs)), m_extra(std::move(extra)),
+          m_lineHeight(lineHeight), m_pixelFont(pixelFont) {
+        std::sort(m_extra.begin(), m_extra.end(),
+                  [](const auto& a, const auto& b) { return a.first < b.first; });
+    }
+
+    bool Font::hasGlyph(char32_t codepoint) const {
+        if (codepoint >= kFirstChar && codepoint <= kLastChar) return !m_glyphs.empty();
+        const auto it = std::lower_bound(m_extra.begin(), m_extra.end(), codepoint,
+                                         [](const auto& e, char32_t c) { return e.first < c; });
+        return it != m_extra.end() && it->first == codepoint;
+    }
 
     Font Font::builtin() {
         const int rows = int((kGlyphCount + kBuiltinColumns - 1) / kBuiltinColumns);
@@ -40,7 +51,12 @@ namespace mge {
     const Glyph& Font::glyph(char32_t codepoint) const {
         static const Glyph kNone;
         if (m_glyphs.empty()) return kNone;
-        if (codepoint < kFirstChar || codepoint > kLastChar) codepoint = U'?';
+        if (codepoint < kFirstChar || codepoint > kLastChar) {
+            const auto it = std::lower_bound(m_extra.begin(), m_extra.end(), codepoint,
+                                             [](const auto& e, char32_t c) { return e.first < c; });
+            if (it != m_extra.end() && it->first == codepoint) return it->second;
+            codepoint = U'?';
+        }
         return m_glyphs[codepoint - kFirstChar];
     }
 
