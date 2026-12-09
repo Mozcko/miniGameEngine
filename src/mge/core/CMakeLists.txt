@@ -13,6 +13,9 @@ add_library(mge_core STATIC
     InputMath.h
     Jobs.h Jobs.cpp
     Particles.h Particles.cpp
+    ai/BehaviorTree.h ai/BehaviorTree.cpp
+    ai/Perception.h ai/Perception.cpp
+    ai/StateMachine.h
     nav/FlowField.h nav/FlowField.cpp
     nav/GridPath.h nav/GridPath.cpp
     nav/HexGrid.h nav/HexGrid.cpp
@@ -110,6 +113,9 @@ mge_install_headers(core
     ecs/Transform.h
     ecs/World.h
     Particles.h
+    ai/BehaviorTree.h
+    ai/Perception.h
+    ai/StateMachine.h
     nav/FlowField.h
     nav/GridPath.h
     nav/HexGrid.h

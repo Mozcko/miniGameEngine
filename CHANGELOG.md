@@ -14,6 +14,10 @@ First M11 (game-ready features, #199) work and the end of the English-everywhere
   speed, size and spin ranges; gravity and drag; colour/size curves over life; sprite-sheet frames; fixed pools with no
   per-frame allocation; deterministic per seed), `addParticleSystem` with self-removing one-shots, presets (sparks,
   fire, smoke, explosion, rain) and `drawParticles2D` for Batch2D. 50k particles update in about 0.2 ms.
+- **Gameplay AI toolkit** (#210, core, headless): hierarchical `StateMachine`, behaviour trees (sequence, selector,
+  reactive selector, parallel, decorators, blackboard, tracing), perception (sight cones with a line-of-sight hook,
+  noise events, memory of last known positions) and utility scoring. `examples/nav_dungeon` gains a guard that
+  patrols, spots the player, chases over the navmesh, searches and returns to its patrol.
 - **Positional audio** (#218, part 1): `AudioListener`/`AudioSource` components and `SpatialAudio` (distance
   attenuation inverse/linear, stereo pan, duller and quieter sounds behind, occlusion hook, voice priority and
   virtualization that resumes in place); mixer sample voices with handles (loop, start offset, priority, 12 dB/oct

@@ -262,6 +262,13 @@ setBool/setTrigger`, `update(dt)` (Fixed phase via `addAnimatorSystem`) → `eve
 off-mesh links, `raycast`, `findNavPathAsync`, `advanceAlongPath`). Voxel worlds: `voxelWalkableCost` (mge_physics `VoxelNav.h`).
 Demo: `examples/nav_dungeon` (enemies chase the player; procedural or glTF level).
 
+## Gameplay AI (#210, core, headless)
+`<mge/core/ai/…>`: `StateMachine<Context>` (hierarchical: `addState(name, {onEnter, onUpdate, onExit}, parent)`, `addTransition(from,
+to, condition)` – a parent's transitions cover its children; `update(ctx, dt)`, `path()` "Alert/Chase"); `BehaviorTree` (`bt::sequence/
+selector/reactiveSelector/parallel`, `inverter/succeeder/repeat/cooldown/timeout/guard`, `action/condition/wait/isTrue`; variadic
+children; `Blackboard` typed values; `setTracing`/`runningPath`); `Perception` (`inSightCone`, `LineOfSight` hook, `NoiseEvent`s, memory
+with `lastKnownPosition`; `sightConeOutline` for DebugDraw); `chooseUtility`/`utilityScore`. Demo: the guard in `examples/nav_dungeon`.
+
 ## Profiling & performance (M7)
 `app.profiler()` (`<mge/core/Profiler.h>`, main thread only): `MGE_PROFILE_SCOPE(profiler(), "name")`; phases (`frame`, `fixed`,
 `update`, `render`, `modules.*`) and every World system are timed automatically; `DebugOverlay::setProfile(profiler)`. Off at runtime
