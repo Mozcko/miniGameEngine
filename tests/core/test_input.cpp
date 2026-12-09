@@ -1,6 +1,8 @@
 #include <doctest/doctest.h>
 #include <mge/core/Input.h>
 
+#include <cmath>
+
 using namespace mge;
 
 TEST_CASE("Key edges: pressed only on first frame, held after, released on release") {
@@ -178,6 +180,7 @@ TEST_CASE("Gamepad: raw sticks, triggers, and clear") {
     InputState input;
     input.setGamepadConnected(0, true, "Pad");
 
+    input.setGamepadDeadzones({0.0f, 1.0f, 0.0f, 1.0f, ResponseCurve::Linear}); // Shaping off: raw values
     input.setGamepadAxis(0, GamepadAxis::LeftX, 0.10f);
     CHECK(input.gamepadAxisRaw(GamepadAxis::LeftX, 0) == doctest::Approx(0.10f));
     CHECK(input.gamepadAxis(GamepadAxis::LeftX, 0) == doctest::Approx(0.10f));
@@ -204,6 +207,8 @@ TEST_CASE("Gamepad: raw sticks, triggers, and clear") {
 
 TEST_CASE("ActionMap: gamepad actions, analog axes, and rebinding") {
     InputState input;
+    input.setGamepadDeadzones(
+        {0.0f, 1.0f, 0.0f, 1.0f, ResponseCurve::Linear}); // Raw values (scale/sign only)
     ActionMap actions;
     actions.bind("Jump", Key::Space);
     actions.bind("Jump", GamepadButton::South, 0);
@@ -327,4 +332,78 @@ TEST_CASE("Text input accumulates per frame and IME composition persists until c
     input.clear();
     CHECK(input.textInput().empty());
     CHECK_FALSE(input.textComposition().active());
+}
+
+TEST_CASE("Gamepad: default deadzones remove drift and keep the stick direction") {
+    InputState input;
+    input.setGamepadConnected(0, true, "Pad");
+    const GamepadDeadzones dz = input.gamepadDeadzones();
+
+    // Drift inside the inner radius reads as rest, on both axes and through gamepadStick
+    input.setGamepadAxis(0, GamepadAxis::LeftX, 0.08f);
+    input.setGamepadAxis(0, GamepadAxis::LeftY, -0.08f);
+    CHECK(input.gamepadAxis(GamepadAxis::LeftX, 0) == 0.0f);
+    CHECK(input.gamepadStick(true, 0).y == 0.0f);
+    CHECK(input.gamepadAxisRaw(GamepadAxis::LeftX, 0) == doctest::Approx(0.08f));
+
+    // Radial: a diagonal keeps its 45 degrees and reaches full length at the outer radius
+    const float d = dz.stickOuter / std::sqrt(2.0f);
+    input.setGamepadAxis(0, GamepadAxis::RightX, d);
+    input.setGamepadAxis(0, GamepadAxis::RightY, d);
+    const Vec2f right = input.gamepadStick(false, 0);
+    CHECK(right.x == doctest::Approx(right.y));
+    CHECK(std::sqrt(right.x * right.x + right.y * right.y) == doctest::Approx(1.0f));
+
+    // Rescaled between inner and outer, continuous at the inner edge
+    input.setGamepadAxis(0, GamepadAxis::LeftY, 0.0f);
+    input.setGamepadAxis(0, GamepadAxis::LeftX, dz.stickInner + 0.01f);
+    CHECK(input.gamepadAxis(GamepadAxis::LeftX, 0) ==
+          doctest::Approx(0.01f / (dz.stickOuter - dz.stickInner)));
+
+    // Triggers: 1D deadzone
+    input.setGamepadAxis(0, GamepadAxis::LeftTrigger, 0.03f);
+    CHECK(input.gamepadAxis(GamepadAxis::LeftTrigger, 0) == 0.0f);
+    input.setGamepadAxis(0, GamepadAxis::LeftTrigger, 1.0f);
+    CHECK(input.gamepadAxis(GamepadAxis::LeftTrigger, 0) == doctest::Approx(1.0f));
+
+    // Response curve on the stick length
+    GamepadDeadzones cubic = dz;
+    cubic.stickCurve = ResponseCurve::Cubic;
+    input.setGamepadDeadzones(cubic);
+    input.setGamepadAxis(0, GamepadAxis::LeftX, dz.stickInner + 0.5f * (dz.stickOuter - dz.stickInner));
+    CHECK(input.gamepadAxis(GamepadAxis::LeftX, 0) == doctest::Approx(0.125f));
+}
+
+TEST_CASE("Gamepad: ActionMap axes read the shaped values") {
+    InputState input;
+    input.setGamepadConnected(0, true, "Pad");
+    ActionMap actions;
+    actions.bindAxis("MoveX", GamepadAxis::LeftX);
+    input.setGamepadAxis(0, GamepadAxis::LeftX, 0.1f);
+    CHECK(actions.axis(input, "MoveX") == 0.0f);
+    input.setGamepadAxis(0, GamepadAxis::LeftX, -1.0f);
+    CHECK(actions.axis(input, "MoveX") == doctest::Approx(-1.0f));
+}
+
+TEST_CASE("Input: last used device follows real input, not stick drift") {
+    InputState input;
+    CHECK(input.lastUsedDevice() == InputDevice::KeyboardMouse);
+    input.setGamepadConnected(1, true, "Pad");
+
+    input.setGamepadAxis(1, GamepadAxis::LeftX, 0.2f); // Drift / light touch
+    CHECK(input.lastUsedDevice() == InputDevice::KeyboardMouse);
+    input.setGamepadAxis(1, GamepadAxis::LeftX, 0.9f);
+    CHECK(input.lastUsedDevice() == InputDevice::Gamepad);
+    CHECK(input.lastUsedGamepad() == 1);
+
+    input.addMouseDelta(3.0f, 0.0f);
+    CHECK(input.lastUsedDevice() == InputDevice::KeyboardMouse);
+
+    input.setGamepadButton(1, GamepadButton::South, true);
+    CHECK(input.lastUsedDevice() == InputDevice::Gamepad);
+    input.setGamepadButton(1, GamepadButton::South, false); // Releases do not count
+    input.setKey(Key::Space, false);
+    CHECK(input.lastUsedDevice() == InputDevice::Gamepad);
+    input.setKey(Key::Space, true);
+    CHECK(input.lastUsedDevice() == InputDevice::KeyboardMouse);
 }

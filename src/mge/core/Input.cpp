@@ -110,11 +110,13 @@ namespace mge {
     void InputState::setKey(Key key, bool down) {
         if (key == Key::Unknown || key == Key::Count) return;
         m_keys[index(key)] = down;
+        if (down) m_lastDevice = InputDevice::KeyboardMouse;
     }
 
     void InputState::setMouseButton(MouseButton button, bool down) {
         if (button == MouseButton::Count) return;
         m_buttons[index(button)] = down;
+        if (down) m_lastDevice = InputDevice::KeyboardMouse;
     }
 
     void InputState::setMousePosition(float x, float y) {
@@ -124,6 +126,7 @@ namespace mge {
     void InputState::addMouseDelta(float dx, float dy) {
         m_mouseDelta.x += dx;
         m_mouseDelta.y += dy;
+        if (dx != 0.0f || dy != 0.0f) m_lastDevice = InputDevice::KeyboardMouse;
     }
 
     void InputState::addWheel(float amount) {
@@ -146,13 +149,21 @@ namespace mge {
     void InputState::setGamepadButton(std::size_t gamepad, GamepadButton button, bool down) {
         if (gamepad >= kMaxGamepads || button == GamepadButton::Count) return;
         m_gamepads[gamepad].buttons[index(button)] = down;
+        if (down) {
+            m_lastDevice = InputDevice::Gamepad;
+            m_lastGamepad = gamepad;
+        }
     }
 
     void InputState::setGamepadAxis(std::size_t gamepad, GamepadAxis axis, float value) {
         if (gamepad >= kMaxGamepads || axis == GamepadAxis::Count) return;
         const bool isTrigger = (axis == GamepadAxis::LeftTrigger || axis == GamepadAxis::RightTrigger);
-        m_gamepads[gamepad].axes[index(axis)] =
-            isTrigger ? std::clamp(value, 0.0f, 1.0f) : std::clamp(value, -1.0f, 1.0f);
+        const float clamped = isTrigger ? std::clamp(value, 0.0f, 1.0f) : std::clamp(value, -1.0f, 1.0f);
+        m_gamepads[gamepad].axes[index(axis)] = clamped;
+        if (std::abs(clamped) > 0.5f) {
+            m_lastDevice = InputDevice::Gamepad;
+            m_lastGamepad = gamepad;
+        }
     }
 
     void InputState::addTextInput(const std::string& utf8) {
@@ -244,16 +255,28 @@ namespace mge {
     }
 
     float InputState::gamepadAxis(GamepadAxis axis, std::size_t gamepad) const {
-        // TODO(#230): apply deadzones
-        return gamepadAxisRaw(axis, gamepad);
+        switch (axis) {
+        case GamepadAxis::LeftX: return gamepadStick(true, gamepad).x;
+        case GamepadAxis::LeftY: return gamepadStick(true, gamepad).y;
+        case GamepadAxis::RightX: return gamepadStick(false, gamepad).x;
+        case GamepadAxis::RightY: return gamepadStick(false, gamepad).y;
+        case GamepadAxis::LeftTrigger:
+        case GamepadAxis::RightTrigger:
+            return applyDeadzone(gamepadAxisRaw(axis, gamepad), m_deadzones.triggerInner,
+                                 m_deadzones.triggerOuter);
+        case GamepadAxis::Count: break;
+        }
+        return 0.0f;
     }
 
     Vec2f InputState::gamepadStick(bool left, std::size_t gamepad) const {
         if (gamepad >= kMaxGamepads) return {0.0f, 0.0f};
         const GamepadAxis xAxis = left ? GamepadAxis::LeftX : GamepadAxis::RightX;
         const GamepadAxis yAxis = left ? GamepadAxis::LeftY : GamepadAxis::RightY;
-        // TODO(#230): apply deadzones
-        return {gamepadAxisRaw(xAxis, gamepad), gamepadAxisRaw(yAxis, gamepad)};
+        const glm::vec2 raw(gamepadAxisRaw(xAxis, gamepad), gamepadAxisRaw(yAxis, gamepad));
+        const glm::vec2 shaped = applyCurve(
+            applyRadialDeadzone(raw, m_deadzones.stickInner, m_deadzones.stickOuter), m_deadzones.stickCurve);
+        return {shaped.x, shaped.y};
     }
 
     // --- InputBinding & AxisBinding ---
