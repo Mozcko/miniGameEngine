@@ -1,5 +1,6 @@
 #include <doctest/doctest.h>
 #include <examples/nav_dungeon/DungeonLogic.h>
+#include <examples/nav_dungeon/Guard.h>
 
 #include <glm/gtc/matrix_transform.hpp>
 
@@ -113,4 +114,93 @@ TEST_CASE("glTF levels: node transforms and material colours are applied") {
     REQUIRE(sim.valid());
     CHECK(sim.playerPosition().y == doctest::Approx(3.0f));
     CHECK_FALSE(DungeonSim(flat, {0.0f, 0.0f, 0.0f}, 1u).valid()); // Start far from every triangle
+}
+
+TEST_CASE("Guard (#210): patrols, spots the player in its cone, chases, searches, returns to patrol") {
+    const Layout layout = generateLayout(7);
+    const mge::MeshData level = buildDungeonMesh(layout);
+    const mge::NavMesh mesh = mge::NavMesh::build(level.positions, level.indices);
+    REQUIRE(layout.roomCenters.size() >= 4);
+    std::vector<glm::vec3> route;
+    for (std::size_t i = 0; i < 3; ++i) route.push_back(centerOf(layout, i));
+    Guard guard(mesh, layout, route);
+    const float dt = 1.0f / 30.0f;
+    // Hide the player in the last room, far from the route; the guard patrols and visits its waypoints
+    const glm::vec3 hidden = centerOf(layout, layout.roomCenters.size() - 1);
+    std::size_t visited = 0, lastWaypoint = guard.waypoint();
+    for (int i = 0; i < 30 * 60 && visited < 2; ++i) {
+        guard.step(dt, hidden);
+        if (guard.waypoint() != lastWaypoint) {
+            ++visited;
+            lastWaypoint = guard.waypoint();
+        }
+        if (guard.alerted()) break;
+    }
+    CHECK(guard.state() == "Patrol");
+    CHECK(visited >= 2);
+
+    // The player steps in front of the guard: chase starts and the distance shrinks
+    // (first a point 2–4 tiles ahead that is floor and in line of sight; keep patrolling until there is one)
+    glm::vec3 player(0.0f);
+    bool found = false;
+    for (int tries = 0; tries < 600 && !found; ++tries) {
+        for (float d = 4.0f; d >= 2.0f && !found; d -= 0.5f) {
+            const glm::vec3 p = guard.position() + guard.forward() * d;
+            found = layout.isFloor(int(std::floor(p.x)), int(std::floor(p.z))) &&
+                    layoutLineOfSight(layout, guard.position() + glm::vec3(0, 1.2f, 0),
+                                      p + glm::vec3(0, 1.2f, 0));
+            if (found) player = glm::vec3(p.x, 0.0f, p.z);
+        }
+        if (!found) guard.step(dt, hidden);
+    }
+    REQUIRE(found);
+    REQUIRE(guard.state() == "Patrol");
+    guard.step(dt, player);
+    CHECK(guard.state() == "Alert/Chase");
+    const float before = glm::distance(guard.position(), player);
+    for (int i = 0; i < 15; ++i) guard.step(dt, player);
+    CHECK(glm::distance(guard.position(), player) < before);
+
+    // The player vanishes (teleports out of sight): the guard searches the last known position, then patrols
+    for (int i = 0; i < 4; ++i) guard.step(dt, hidden);
+    CHECK(guard.state() == "Alert/Search");
+    const glm::vec3 lastKnown = guard.perception().find(Guard::kPlayer)->lastKnownPosition;
+    CHECK(glm::distance(glm::vec2(lastKnown.x, lastKnown.z), glm::vec2(player.x, player.z)) < 0.01f);
+    bool backOnPatrol = false;
+    for (int i = 0; i < 30 * 20 && !backOnPatrol; ++i) {
+        guard.step(dt, hidden);
+        backOnPatrol = guard.state() == "Patrol";
+    }
+    CHECK(backOnPatrol);
+
+    // A noise makes a patrolling guard go and look
+    guard.step(dt, hidden, {{guard.position() + glm::vec3(2.0f, 0.0f, 0.0f), 6.0f, Guard::kPlayer}});
+    CHECK(guard.state() == "Alert/Search");
+}
+
+TEST_CASE("Guard (#210): walls block the sight cone, and runs are deterministic") {
+    Layout layout;
+    layout.width = 10;
+    layout.height = 3;
+    layout.floor.assign(30, 1);
+    layout.floor[std::size_t(1 * 10 + 5)] = 0; // A pillar in the middle row
+    CHECK_FALSE(layoutLineOfSight(layout, {1.5f, 1.0f, 1.5f}, {8.5f, 1.0f, 1.5f}));
+    CHECK(layoutLineOfSight(layout, {1.5f, 1.0f, 0.5f}, {8.5f, 1.0f, 0.5f}));
+
+    auto run = [] {
+        const Layout l = generateLayout(11);
+        const mge::MeshData level = buildDungeonMesh(l);
+        const mge::NavMesh mesh = mge::NavMesh::build(level.positions, level.indices);
+        Guard g(mesh, l, {centerOf(l, 0), centerOf(l, 1)});
+        DungeonSim sim(level, centerOf(l, 2), 3, SimSettings{0});
+        std::vector<glm::vec3> trail;
+        for (int i = 0; i < 600; ++i) {
+            sim.step(1.0f / 30.0f);
+            g.step(1.0f / 30.0f, sim.playerPosition());
+            if (i % 30 == 0) trail.push_back(g.position());
+        }
+        trail.push_back(glm::vec3(float(g.chasing()), 0.0f, 0.0f));
+        return trail;
+    };
+    CHECK(run() == run());
 }
