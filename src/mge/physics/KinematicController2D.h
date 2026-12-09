@@ -1,6 +1,6 @@
 #pragma once
 
-#include <mge/physics/TileCollision2D.h>
+#include <mge/physics/Collision2D.h>
 
 #include <glm/glm.hpp>
 
@@ -65,6 +65,9 @@ namespace mge {
                                        const glm::vec2& position = {});
 
         KinematicEvents2D step(const KinematicInput2D& input, const TileCollisionMap& map, float dt);
+        // Against tiles and solid box colliders. Standing on a collider carries the body by its
+        // displacement() (move platforms, then step the controller).
+        KinematicEvents2D step(const KinematicInput2D& input, const Collision2DScene& scene, float dt);
 
         // Top-left corner of the box
         glm::vec2 position() const { return m_position; }
@@ -76,6 +79,7 @@ namespace mge {
         int facing() const { return m_facing; }     // -1 / 1
         int wallSide() const { return m_wallSide; } // -1 left, 1 right, 0 none (airborne only)
         int dashesLeft() const { return m_dashesLeft; }
+        Entity groundEntity() const { return m_groundEntity; } // Collider stood on (null on tiles / airborne)
 
         // Moves without collision and clears all motion state (respawns, level transitions)
         void teleport(const glm::vec2& position);
@@ -102,6 +106,7 @@ namespace mge {
         bool m_jumpHeld = false;
         bool m_dashHeld = false;
         bool m_jumpRising = false; // Rising from a jump: releasing jump cuts the speed once
+        Entity m_groundEntity = kNullEntity;
     };
 
 } // namespace mge

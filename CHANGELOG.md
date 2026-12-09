@@ -43,6 +43,9 @@ First M11 (game-ready features, #199) work and the end of the English-everywhere
   (45° and 1:2) and ladder tiles, `moveBox2D` (swept, no tunnelling, step-up and ground snapping), `raycastTiles`,
   Tilemap layers as collision; `KinematicController2D` with acceleration, variable jump height, coyote time, jump
   buffer, wall slide/jump, dashes and ladders, deterministic in the Fixed phase. The 2D platformer now runs on it.
+  Shape colliders (`Collider2D`: box, circle, capsule; layers/masks, triggers, one-way boxes) in `CollisionWorld2D`
+  with raycasts, overlap queries and Enter/Stay/Exit events; moving platforms that carry the controller; simple 2D
+  rigid bodies (`RigidBody2D`, `PhysicsWorld2D`) without rotation.
 - **Grid A\*** (#231): `findGridPath` (4/8-neighbour, corner cutting, expansion limit, deterministic).
 - **2D camera** (#232): `Camera2D` with follow deadzone, damping, bounds, trauma-style shake and pixel-perfect snapping.
 - **Sprites** (#233): `SpriteDraw` + `Batch2D::sprite()` (sub-rect, tint, flip, rotation around a pivot).

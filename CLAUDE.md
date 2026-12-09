@@ -221,6 +221,11 @@ map, {grounded, stepHeight, snapDistance, dropThrough})` → x then y, never tun
 their row, so corners may overlap the tiles beside them). `raycastTiles`, `overlapsSolidTiles`. `KinematicController2D` (data
 `KinematicSettings2D`: accel, variable jump, coyote, buffer, wall slide/jump, dashes, ladders) – `step(input, map, dt)` in the Fixed
 phase; `examples/platformer2d` runs on it.
+Shapes (#217): `Collider2D` (box / circle / vertical capsule, layer/mask, `isTrigger`, `oneWay` boxes) + `CollisionWorld2D`
+(`syncFromRegistry` from Transform.xy, `stepTriggers` → Enter/Stay/Exit, `raycast`, `overlap`, `displacement(e)`); `overlaps(a, b,
+&contact)`, `raycastShape`. `Collision2DScene{tiles, colliders, mask, ignore}` → `moveBox2D(box, delta, scene)` also stops at solid and
+one-way boxes (`groundEntity`); the controller's `step(input, scene, dt)` rides moving platforms (move them, then step).
+`RigidBody2D` + `PhysicsWorld2D::step(registry, colliders, tiles, dt)`: no rotation, sweep then impulse contacts, deterministic.
 
 ## Skeletal animation (#201, core, headless)
 `<mge/core/anim/…>`: `Skeleton(joints)` (any order; `order()` parents first; `rootTransform`), `Pose{local}`, `AnimationClip`

@@ -20,6 +20,8 @@ and `<mge/mge.h>` exposes it automatically.
 | `PhysicsWorld.h/.cpp` | `PhysicsSettings`, `PhysicsWorld`, `addPhysicsSystem` |
 | `TileCollision2D.h/.cpp` | 2D tiles (y down): `TileShape` (solid, one-way, slopes, ladders), `TileCollisionMap`, `tileCollisionFromTilemap`, `moveBox2D`, `raycastTiles` (#217) |
 | `KinematicController2D.h/.cpp` | Platformer controller: variable jump, coyote time, jump buffer, wall slide/jump, dash, ladders (#217) |
+| `Collision2D.h/.cpp` | `Shape2D`, `overlaps`, `raycastShape`, `Collider2D`, `CollisionWorld2D` (layers/masks, triggers, queries, platform displacement), `moveBox2D(scene)` (#217) |
+| `PhysicsWorld2D.h/.cpp` | `RigidBody2D`, `PhysicsWorld2D`: non-rotating 2D bodies (#217) |
 
 ## Swept AABB Collision – `<mge/physics/VoxelCollision.h>` (#52)
 
