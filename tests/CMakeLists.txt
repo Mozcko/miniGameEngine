@@ -131,7 +131,7 @@ if(MGE_BUILD_MODULES)
     doctest_discover_tests(mge_platform_tests TEST_PREFIX "platform: ")
 
     # Audio with SDL's dummy driver (no sound card)
-    add_executable(mge_audio_tests test_main.cpp audio/test_audio_module.cpp)
+    add_executable(mge_audio_tests test_main.cpp audio/test_audio_module.cpp audio/test_ogg.cpp)
     target_link_libraries(mge_audio_tests PRIVATE mge_audio doctest_header)
     mge_set_warnings(mge_audio_tests)
     doctest_discover_tests(mge_audio_tests TEST_PREFIX "audio: "
