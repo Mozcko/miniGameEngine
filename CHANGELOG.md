@@ -14,6 +14,9 @@ First M11 (game-ready features, #199) work and the end of the English-everywhere
   speed, size and spin ranges; gravity and drag; colour/size curves over life; sprite-sheet frames; fixed pools with no
   per-frame allocation; deterministic per seed), `addParticleSystem` with self-removing one-shots, presets (sparks,
   fire, smoke, explosion, rain) and `drawParticles2D` for Batch2D. 50k particles update in about 0.2 ms.
+- **GPU instancing** (#214): `InstanceBuffer` (model, tint and a custom vec4 per instance, CPU frustum culling with
+  `addCulled`), `MeshRenderer::drawInstanced` for every pass with the same lighting, and `batchQueue` to turn a
+  RenderQueue into instanced batches. 10k cubes: one instanced draw is ~28× faster per frame than 10k draws (bench).
 - **Point and spot lights** (#212): `PointLight`/`SpotLight` components, `gatherLocalLights`, and per-draw selection
   of the 8 lights that reach each mesh's bounding sphere (`MeshRenderer::setLocalLights`), lit in the mesh, cutout
   and skinned shaders with a smooth range falloff and soft spot cones. `GpuMesh` now carries a bounding sphere.
