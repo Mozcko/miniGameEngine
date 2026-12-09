@@ -23,6 +23,9 @@ add_executable(mge_core_tests
     core/test_assets.cpp
     core/test_camera.cpp
     core/test_camera2d.cpp
+    core/test_json.cpp
+    core/test_sprite_sheet.cpp
+    core/test_tilemap.cpp
     core/test_easing.cpp
     core/test_ecs.cpp
     core/test_geometry.cpp
@@ -181,6 +184,7 @@ if(MGE_BUILD_MODULES)
         render/test_render_scenes.cpp
         render/test_graphics.cpp
         render/test_text.cpp
+        render/test_tilemap_draw.cpp
         render/test_daynight.cpp
     )
     target_link_libraries(render_tests PRIVATE mge_graphics sandbox_world platformer2d_view doctest_header)

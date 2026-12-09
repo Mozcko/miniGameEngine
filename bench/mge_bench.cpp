@@ -9,6 +9,8 @@
 #include <mge/core/nav/GridPath.h>
 #include <mge/core/nav/NavAgent.h>
 #include <mge/core/nav/NavMesh.h>
+#include <mge/core/2d/SpriteSheet.h>
+#include <mge/core/2d/Tilemap.h>
 #include <mge/physics/MeshCollider.h>
 #include <mge/physics/PhysicsWorld.h>
 #include <mge/physics/RigidBody.h>
@@ -26,6 +28,7 @@
 #if defined(MGE_BENCH_HAS_GPU)
 #include <mge/gpu/GpuDevice.h>
 #include <mge/gpu/GpuNoiseField.h>
+#include <mge/graphics/TilemapDraw.h>
 #include <SDL3/SDL.h>
 #endif
 
@@ -632,6 +635,63 @@ namespace {
     }
 }
 
+namespace {
+    // 2D toolkit (#216): a 2,000 × 500 map edited and drawn every frame (acceptance: scrolls at 60 fps)
+    void register2dBenchmarks(BenchRunner& runner) {
+        auto map = std::make_shared<mge::Tilemap>(glm::ivec2(2000, 500), glm::ivec2(16, 16));
+        const int ground = map->addLayer("ground");
+        const int deco = map->addLayer("deco");
+        for (int y = 0; y < 500; y++) {
+            for (int x = 0; x < 2000; x++) {
+                map->layer(ground).tiles[static_cast<std::size_t>(y * 2000 + x)] =
+                    1 + static_cast<mge::TileId>((x * 7 + y * 3) % 16);
+                if ((x + y) % 5 == 0) map->layer(deco).tiles[static_cast<std::size_t>(y * 2000 + x)] = 17;
+            }
+        }
+        mge::Tileset ts;
+        ts.tileCount = 32;
+        ts.columns = 8;
+        ts.tileSize = {16, 16};
+        ts.imageSize = {128, 64};
+        ts.animations[16] = {{17, 0.2f}, {18, 0.2f}};
+        map->tilesets.push_back(ts);
+        runner.add("2d: tilemap edit + dirty chunks (1k sets)", "ns/set", 1000, [=] {
+            for (int i = 0; i < 1000; i++)
+                map->set(ground, {(i * 37) % 2000, (i * 11) % 500}, 1 + static_cast<mge::TileId>(i % 4));
+            auto dirty = map->takeDirtyChunks();
+            doNotOptimize(dirty);
+        });
+        auto sheet = std::make_shared<mge::SpriteSheet>(mge::SpriteSheet::grid({128, 128}, {16, 16}));
+        auto anim = std::make_shared<mge::SpriteAnimation>(
+            mge::SpriteAnimation{"run", {0, 1, 2, 3, 4, 5}, {}, mge::AnimationMode::Loop});
+        auto animators = std::make_shared<std::vector<mge::SpriteAnimator>>(10000);
+        for (mge::SpriteAnimator& a : *animators) a.play(anim.get());
+        // Capture anim too: the animators point at it
+        runner.add("2d: 10k sprite animators update", "ns/sprite", 10000, [animators, anim] {
+            for (mge::SpriteAnimator& a : *animators) a.update(1.0f / 60.0f);
+            doNotOptimize(*animators);
+            doNotOptimize(*anim);
+        });
+#if defined(MGE_BENCH_HAS_GPU)
+        auto batch = std::make_shared<mge::Batch2D>();
+        auto camera = std::make_shared<mge::Camera2D>();
+        camera->viewport = {1280.0f, 720.0f};
+        camera->zoom = 2.0f;
+        auto t = std::make_shared<float>(0.0f);
+        const std::vector<const mge::Texture2D*> textures{nullptr};
+        runner.add("2d: draw 2000x500 tilemap, 2 layers (1280x720, zoom 2)", "ns/frame", 1, [=] {
+            *t += 1.0f / 60.0f;
+            camera->position = {300.0f + *t * 400.0f, 4000.0f};
+            batch->clear();
+            mge::TilemapDrawOptions options;
+            options.time = *t;
+            const int drawn = mge::drawTilemap(*batch, *map, textures, *camera, options);
+            doNotOptimize(drawn);
+        });
+#endif
+    }
+}
+
 int main(int argc, char** argv) {
     BenchRunner runner(argc, argv);
 
@@ -641,6 +701,7 @@ int main(int argc, char** argv) {
     registerVoxelBenchmarks(runner);
     registerPhysicsBenchmarks(runner);
     registerNavBenchmarks(runner);
+    register2dBenchmarks(runner);
 
     const int repeats = runner.isQuick() ? 3 : 7;
     runner.run(repeats);

@@ -119,6 +119,12 @@ Overlay (#43): `DebugOverlay` (`addFrame(ms, frame->acquireMs)`, `setCounter(nam
 so it shows CPU vs swapchain wait, plus the profiler table (`setProfile`, see Profiling). Sandbox: F1 (on in Debug, off in Release;
 `SANDBOX_DEBUG=1` turns it on); F11 toggles the game HUD (crosshair, hotbar, mode, hour).
 
+## 2D toolkit (#216)
+`Camera2D` (world pixels, y down) + `Batch2D::sprite`. Core (headless): `2d/SpriteSheet.h` (`SpriteSheet::grid`, `uv()`,
+`SpriteAnimator`, `parseAsepriteJson`), `2d/Tilemap.h` (`Tilemap` layers of Tiled gids with flip bits, `set` → dirty chunks,
+`tileOrigin/worldToTile` for ortho/iso/hex, `animatedTile`, object layers, `parseTiledJson`), `Json.h` (`mge::json::parse/write`).
+Graphics: `drawTilemap(batch, map, textures, camera, {time})`, `drawSpriteFrame`.
+
 ## Audio (M5)
 `mge_synth` (headless, always built): `Mixer` — game thread enqueues POD commands in a lock‑free `SpscQueue` (`playTone`,
 `playSample`, `stopAll`; volume/mute are atomics); the audio thread runs `render(out, frames)`: **no allocations, locks or logging**,
