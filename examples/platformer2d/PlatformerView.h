@@ -1,6 +1,7 @@
 #pragma once
 
 #include <examples/platformer2d/Platformer.h>
+#include <mge/core/Camera2D.h>
 #include <mge/graphics/Renderer2D.h>
 
 #include <string>
@@ -8,8 +9,6 @@
 #include <glm/glm.hpp>
 
 namespace platformer {
-
-    constexpr float kTilePixels = 32.0f; // Logical pixels per tile
 
     // Biome colors (#BIOME in the level file)
     struct Palette {
@@ -20,7 +19,20 @@ namespace platformer {
     // Integer scale so the level (plus margin) fits vertically: crisp pixels
     float viewScale(const Level& level, std::uint32_t framebufferHeight);
 
+    // Batch2D sort layers of the scene (#216): drawn back to front whatever order the code emits them in.
+    // Negative, so whatever the caller adds after drawScene() on the default layer 0 (the F1 overlay) stays
+    // on top; the HUD is layer 0 too, drawn first
+    constexpr int kLayerSky = -4;
+    constexpr int kLayerTerrain = -3;
+    constexpr int kLayerItems = -2;
+    constexpr int kLayerPlayer = -1;
+    constexpr int kLayerHud = 0;
+
+    // Camera (one world pixel = one logical pixel): follows the player along x without leaving the level;
+    // the level is centred vertically. view = logical size of the screen
+    mge::Camera2D sceneCamera(const Platformer& game, const glm::vec2& view);
+
     // Draws the level, items, enemies, player, and HUD into ui (between begin and flush), using colored
-    // rects and the embedded font: no textures. The camera follows the player along x
+    // rects and the embedded font: no textures. Only the tiles inside the camera are drawn
     void drawScene(mge::Renderer2D& ui, const Platformer& game, int levelNumber);
 }

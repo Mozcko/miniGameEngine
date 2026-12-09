@@ -139,6 +139,9 @@ ui.flush(*frame->cmd, frame->swapchain);                 // draws on top, then c
   - `image(texture, pos, size, uvMin, uvMax, tint, nearest)`;
   - `sprite(texture, SpriteDraw{position, size, pivot, rotation, scale, flipX, flipY, uvMin, uvMax, tint, nearest})` (#233):
     rotated/scaled/flipped quads around a pivot; batches with `image()` and is clipped exactly (GPU scissor);
+  - sort layers (#216): `setLayer(n)` tags what comes next (default 0); `sortLayers()` (called by
+    `Renderer2D::flush`) draws lower layers first and keeps the submission order inside a layer, re-merging
+    draw commands; free when everything is on one layer or already in order;
   - `text(font, atlasTexture, pos, string, colour, scale)` returns the size it took; `\n` starts a
     new line;
   - `pushClip/popClip` nest by intersection, and anything fully clipped adds no vertices.

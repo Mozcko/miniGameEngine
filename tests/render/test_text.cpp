@@ -316,6 +316,60 @@ TEST_CASE("Batch2D: sprites with the same texture share one draw command; zero s
     CHECK(batch.quadCount() == 51);
 }
 
+TEST_CASE("Batch2D: sortLayers draws lower layers first and keeps submission order within a layer (#216)") {
+    const Texture2D a;
+    const Texture2D b;
+    Batch2D batch;
+    batch.setLayer(2);
+    batch.rect({0, 0}, {1, 1}, {1, 0, 0, 1}); // HUD
+    batch.setLayer(0);
+    batch.image(&a, {1, 0}, {1, 1}); // Background
+    batch.setLayer(1);
+    batch.image(&b, {2, 0}, {1, 1}); // Actor
+    batch.setLayer(0);
+    batch.image(&a, {3, 0}, {1, 1}); // Background again
+    REQUIRE(batch.quadCount() == 4);
+    batch.sortLayers();
+    REQUIRE(batch.quadCount() == 4);
+    // Quad order by x of the first vertex: layer 0 (x 1, x 3), layer 1 (x 2), layer 2 (x 0)
+    const auto x = [&](std::size_t quad) { return batch.vertices()[quad * 6].position.x; };
+    CHECK(x(0) == 1.0f);
+    CHECK(x(1) == 3.0f);
+    CHECK(x(2) == 2.0f);
+    CHECK(x(3) == 0.0f);
+    // The two background quads merge into one command; the untextured HUD rect joins the actor batch
+    REQUIRE(batch.commands().size() == 2);
+    CHECK(batch.commands()[0].texture == &a);
+    CHECK(batch.commands()[0].firstVertex == 0);
+    CHECK(batch.commands()[0].vertexCount == 12);
+    CHECK(batch.commands()[1].texture == &b);
+    CHECK(batch.commands()[1].firstVertex == 12);
+    CHECK(batch.commands()[1].vertexCount == 12);
+    CHECK(batch.vertices()[18].uv.x == Batch2D::kNoTexture);
+    // Sorting again is a no-op; clear() resets the layer
+    batch.sortLayers();
+    CHECK(batch.commands().size() == 2);
+    batch.clear();
+    CHECK(batch.layer() == 0);
+}
+
+TEST_CASE("Batch2D: sortLayers keeps each quad's clip rect") {
+    const Texture2D tex;
+    Batch2D batch;
+    batch.setLayer(1);
+    batch.pushClip({{0, 0}, {10, 10}});
+    batch.image(&tex, {0, 0}, {4, 4});
+    batch.popClip();
+    batch.setLayer(0);
+    batch.image(&tex, {5, 5}, {4, 4});
+    batch.sortLayers();
+    REQUIRE(batch.commands().size() == 2);
+    CHECK_FALSE(batch.commands()[0].clip.has_value());
+    REQUIRE(batch.commands()[1].clip.has_value());
+    CHECK(*batch.commands()[1].clip == Rect2D{{0, 0}, {10, 10}});
+    CHECK(batch.vertices()[0].position.x == 5.0f);
+}
+
 // --- Renderer2D (#42): on the GPU ---
 
 namespace {

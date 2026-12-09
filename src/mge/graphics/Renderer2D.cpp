@@ -69,6 +69,7 @@ namespace mge {
     void Renderer2D::flush(CommandBuffer& cmd, SDL_GPUTexture* target) {
         m_drawCalls = 0;
         m_vertexCount = 0;
+        sortLayers();
         const auto count = static_cast<std::uint32_t>(vertices().size());
         if (!valid() || !target || count == 0 || m_width == 0 || m_height == 0) {
             clear();

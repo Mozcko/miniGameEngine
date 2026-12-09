@@ -15,11 +15,13 @@ namespace mge {
         m_vertices.clear();
         m_commands.clear();
         m_clipStack.clear();
+        m_quads.clear();
+        m_layer = 0;
+        m_layersSorted = true;
     }
 
-    Draw2DCommand& Batch2D::commandFor(bool textured, const Texture2D* texture, bool nearest) {
-        const std::optional<Rect2D> clip =
-            m_clipStack.empty() ? std::nullopt : std::optional<Rect2D>(m_clipStack.back());
+    Draw2DCommand& Batch2D::commandFor(bool textured, const Texture2D* texture, bool nearest,
+                                       const std::optional<Rect2D>& clip) {
         if (!m_commands.empty()) {
             Draw2DCommand& last = m_commands.back();
             if (last.clip == clip) {
@@ -45,7 +47,11 @@ namespace mge {
                               const glm::vec2 corners[4], const glm::vec2 uvs[4], const glm::vec4& color) {
         // Fully clipped: do not emit vertices
         if (!m_clipStack.empty() && m_clipStack.back().empty()) return;
-        Draw2DCommand& command = commandFor(textured, texture, nearest);
+        const std::optional<Rect2D> clip =
+            m_clipStack.empty() ? std::nullopt : std::optional<Rect2D>(m_clipStack.back());
+        Draw2DCommand& command = commandFor(textured, texture, nearest, clip);
+        if (!m_quads.empty() && m_layer < m_quads.back().layer) m_layersSorted = false;
+        m_quads.push_back({m_layer, static_cast<std::uint32_t>(m_commands.size() - 1), textured});
         constexpr int kOrder[6] = {0, 1, 2, 0, 2, 3};
         for (int i : kOrder) {
             GpuVertex v{};
@@ -154,6 +160,36 @@ namespace mge {
         }
         widest = std::max(widest, pen.x - origin.x);
         return {widest, float(lines) * font.lineHeight() * scale};
+    }
+
+    void Batch2D::sortLayers() {
+        if (m_layersSorted) return;
+        std::vector<std::uint32_t> order(m_quads.size());
+        for (std::size_t i = 0; i < order.size(); ++i) order[i] = static_cast<std::uint32_t>(i);
+        std::stable_sort(order.begin(), order.end(), [this](std::uint32_t a, std::uint32_t b) {
+            return m_quads[a].layer < m_quads[b].layer;
+        });
+
+        std::vector<GpuVertex> vertices;
+        vertices.reserve(m_vertices.size());
+        std::vector<QuadInfo> quads;
+        quads.reserve(m_quads.size());
+        const std::vector<Draw2DCommand> oldCommands = std::move(m_commands);
+        m_commands.clear();
+        for (std::uint32_t index : order) {
+            const QuadInfo& info = m_quads[index];
+            const Draw2DCommand& source = oldCommands[info.command];
+            // The same merge rules as when the quads were added, now in layer order
+            Draw2DCommand& command = commandFor(info.textured, source.texture, source.nearest, source.clip);
+            if (command.vertexCount == 0) command.firstVertex = static_cast<std::uint32_t>(vertices.size());
+            const auto first = m_vertices.begin() + std::ptrdiff_t(index) * 6;
+            vertices.insert(vertices.end(), first, first + 6);
+            command.vertexCount += 6;
+            quads.push_back({info.layer, static_cast<std::uint32_t>(m_commands.size() - 1), info.textured});
+        }
+        m_vertices = std::move(vertices);
+        m_quads = std::move(quads);
+        m_layersSorted = true;
     }
 
     void Batch2D::pushClip(const Rect2D& rect) {
