@@ -51,6 +51,10 @@ First M11 (game-ready features, #199) work and the end of the English-everywhere
 - **Gameplay math helpers** (core, headless): `mge::ease::` easing curves and `Ease` + `apply()` (#227); `Timer` and
   `Cooldown` (#228); frame-rate independent `damp`/`dampRotation`/`smoothDamp` (#229); stick deadzones, response curves
   and `TriggerButton` in `InputMath.h` (#230).
+- **2D tile collision and a kinematic platformer controller** (#217, `mge_physics`, headless): solid, one-way, slope
+  (45° and 1:2) and ladder tiles, `moveBox2D` (swept, no tunnelling, step-up and ground snapping), `raycastTiles`,
+  Tilemap layers as collision; `KinematicController2D` with acceleration, variable jump height, coyote time, jump
+  buffer, wall slide/jump, dashes and ladders, deterministic in the Fixed phase. The 2D platformer now runs on it.
 - **Grid A\*** (#231): `findGridPath` (4/8-neighbour, corner cutting, expansion limit, deterministic).
 - **2D camera** (#232): `Camera2D` with follow deadzone, damping, bounds, trauma-style shake and pixel-perfect snapping.
 - **Sprites** (#233): `SpriteDraw` + `Batch2D::sprite()` (sub-rect, tint, flip, rotation around a pivot).

@@ -18,6 +18,8 @@ and `<mge/mge.h>` exposes it automatically.
 | `SpatialHash.h/.cpp` | `SpatialHash`: 3D uniform-grid broadphase, `computePairs`, `query` |
 | `RigidBody.h/.cpp` | `ShapeType` (Box, Sphere), `RigidBody` component |
 | `PhysicsWorld.h/.cpp` | `PhysicsSettings`, `PhysicsWorld`, `addPhysicsSystem` |
+| `TileCollision2D.h/.cpp` | 2D tiles (y down): `TileShape` (solid, one-way, slopes, ladders), `TileCollisionMap`, `tileCollisionFromTilemap`, `moveBox2D`, `raycastTiles` (#217) |
+| `KinematicController2D.h/.cpp` | Platformer controller: variable jump, coyote time, jump buffer, wall slide/jump, dash, ladders (#217) |
 
 ## Swept AABB Collision – `<mge/physics/VoxelCollision.h>` (#52)
 

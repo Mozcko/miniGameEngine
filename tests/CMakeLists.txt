@@ -127,6 +127,8 @@ add_executable(mge_physics_tests
     physics/test_capsule_fuzz.cpp
     physics/test_spatial_hash.cpp
     physics/test_rigid_body.cpp
+    physics/test_tile_collision2d.cpp
+    physics/test_kinematic2d.cpp
 )
 target_link_libraries(mge_physics_tests PRIVATE mge_physics doctest_header)
 mge_set_warnings(mge_physics_tests)

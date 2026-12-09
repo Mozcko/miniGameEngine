@@ -11,6 +11,8 @@ add_library(mge_physics STATIC
     SpatialHash.h SpatialHash.cpp
     RigidBody.h RigidBody.cpp
     PhysicsWorld.h PhysicsWorld.cpp
+    TileCollision2D.h TileCollision2D.cpp
+    KinematicController2D.h KinematicController2D.cpp
 )
 add_library(mge::physics ALIAS mge_physics)
 set_target_properties(mge_physics PROPERTIES EXPORT_NAME physics)
@@ -29,10 +31,12 @@ mge_install_headers(physics
     CharacterController.h
     CollisionWorld.h
     GridQuery.h
+    KinematicController2D.h
     MeshCollider.h
     PhysicsWorld.h
     RigidBody.h
     SpatialHash.h
+    TileCollision2D.h
     VoxelCollision.h
     VoxelNav.h
     VoxelRaycast.h
