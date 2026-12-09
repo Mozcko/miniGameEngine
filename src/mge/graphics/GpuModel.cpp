@@ -1,8 +1,13 @@
 #include <mge/graphics/GpuModel.h>
 
 #include <mge/core/Log.h>
+#include <mge/core/anim/Animator.h>
+#include <mge/gltf/GltfAnimation.h>
+#include <mge/graphics/MeshRenderer.h>
 
+#include <algorithm>
 #include <cstddef>
+#include <optional>
 
 namespace mge {
 
@@ -24,6 +29,7 @@ namespace mge {
         textures.clear();
         nodes.clear();
         rootNodes.clear();
+        skins.clear();
     }
 
     GpuModel uploadModel(GpuDevice& device, const GltfModel& model, const std::filesystem::path& baseDir) {
@@ -88,6 +94,13 @@ namespace mge {
                     dstPrim.mesh = device.uploadMesh(srcPrim.mesh);
                 }
 
+                // Skinning attributes (#201): only when they cover every vertex
+                const std::size_t vertices = srcPrim.mesh.positions.size();
+                if (!dstPrim.mesh.empty() && srcPrim.joints.size() == vertices &&
+                    srcPrim.weights.size() == vertices) {
+                    dstPrim.skin = device.uploadSkinAttributes(srcPrim.joints, srcPrim.weights);
+                }
+
                 if (!dstPrim.mesh.empty()) {
                     dstMesh.primitives.push_back(std::move(dstPrim));
                 }
@@ -98,11 +111,15 @@ namespace mge {
         // 3. Copy node hierarchy and root node list
         out.nodes.reserve(model.nodes.size());
         std::vector<bool> hasParent(model.nodes.size(), false);
-        for (const GltfNode& srcNode : model.nodes) {
+        const std::vector<glm::mat4> modelMatrices = model.computeWorldTransforms();
+        for (std::size_t n = 0; n < model.nodes.size(); ++n) {
+            const GltfNode& srcNode = model.nodes[n];
             GpuModelNode dstNode;
             dstNode.name = srcNode.name;
             dstNode.transform = srcNode.transform;
             dstNode.meshIndex = srcNode.meshIndex;
+            dstNode.skinIndex = srcNode.skinIndex;
+            if (n < modelMatrices.size()) dstNode.modelMatrix = modelMatrices[n];
             dstNode.children = srcNode.children;
             for (const int childIdx : srcNode.children) {
                 if (childIdx >= 0 && static_cast<std::size_t>(childIdx) < hasParent.size()) {
@@ -110,6 +127,15 @@ namespace mge {
                 }
             }
             out.nodes.push_back(std::move(dstNode));
+        }
+
+        // 4. Skins and their animation clips (#201)
+        out.skins.resize(model.skins.size());
+        for (std::size_t s = 0; s < model.skins.size(); ++s) {
+            if (std::optional<Skeleton> skeleton = buildSkeleton(model, static_cast<int>(s))) {
+                out.skins[s].skeleton = std::move(*skeleton);
+                out.skins[s].clips = buildAnimationClips(model, static_cast<int>(s));
+            }
         }
 
         if (model.defaultScene >= 0 && static_cast<std::size_t>(model.defaultScene) < model.scenes.size()) {
@@ -135,7 +161,25 @@ namespace mge {
             const Entity e = registry.create();
             registry.add<Transform>(e, node.transform);
             if (node.meshIndex >= 0 && static_cast<std::size_t>(node.meshIndex) < model.meshes.size()) {
-                registry.add<ModelMeshComponent>(e, ModelMeshComponent{&model, node.meshIndex, {}});
+                const GpuModelMesh& mesh = model.meshes[static_cast<std::size_t>(node.meshIndex)];
+                const bool skinned =
+                    node.skinIndex >= 0 && static_cast<std::size_t>(node.skinIndex) < model.skins.size() &&
+                    model.skins[static_cast<std::size_t>(node.skinIndex)].skeleton.jointCount() > 0 &&
+                    std::any_of(mesh.primitives.begin(), mesh.primitives.end(),
+                                [](const GpuModelPrimitive& p) { return static_cast<bool>(p.skin); });
+                if (skinned) {
+                    SkinnedModelComponent comp;
+                    comp.model = &model;
+                    comp.meshIndex = node.meshIndex;
+                    comp.skinIndex = node.skinIndex;
+                    comp.inverseNodeMatrix = glm::inverse(node.modelMatrix);
+                    const Skeleton& skeleton = model.skins[static_cast<std::size_t>(node.skinIndex)].skeleton;
+                    comp.pose = skeleton.restPose();
+                    computeSkinMatrices(skeleton, comp.pose, comp.skin);
+                    registry.add<SkinnedModelComponent>(e, std::move(comp));
+                } else {
+                    registry.add<ModelMeshComponent>(e, ModelMeshComponent{&model, node.meshIndex, {}});
+                }
             }
             instance.entities[i] = e;
         }
@@ -190,6 +234,82 @@ namespace mge {
 
     void enqueueModelEntities(World& world, RenderQueue& queue) {
         enqueueModelEntities(world.registry(), queue);
+    }
+
+    int GpuModelSkin::findClip(std::string_view name) const {
+        for (std::size_t i = 0; i < clips.size(); ++i)
+            if (clips[i].name == name) return static_cast<int>(i);
+        return -1;
+    }
+
+    namespace {
+        const AnimationClip* clipAt(const GpuModelSkin& skin, int index) {
+            if (index < 0 || static_cast<std::size_t>(index) >= skin.clips.size()) return nullptr;
+            return &skin.clips[static_cast<std::size_t>(index)];
+        }
+    } // namespace
+
+    void updateSkinnedModels(Registry& registry, float dt) {
+        registry.each<SkinnedModelComponent>([&](Entity e, SkinnedModelComponent& comp) {
+            if (!comp.model || comp.skinIndex < 0 ||
+                static_cast<std::size_t>(comp.skinIndex) >= comp.model->skins.size())
+                return;
+            const GpuModelSkin& skin = comp.model->skins[static_cast<std::size_t>(comp.skinIndex)];
+            comp.pose = skin.skeleton.restPose();
+            if (const Animator* animator = registry.tryGet<Animator>(e);
+                animator && animator->valid() && animator->layerCount() > 0) {
+                // Layer 0: the current state's clip, blended with the fading-out state during a crossfade
+                const AnimatorLayerState& layer = animator->layer(0);
+                const AnimatorLayer& desc = animator->controller().layers[0];
+                const AnimatorState& current = desc.states[static_cast<std::size_t>(layer.state)];
+                if (const AnimationClip* clip = clipAt(skin, current.clip))
+                    samplePose(*clip, layer.time, current.loop, comp.pose);
+                if (layer.inTransition()) {
+                    const AnimatorState& previous =
+                        desc.states[static_cast<std::size_t>(layer.previousState)];
+                    Pose from = skin.skeleton.restPose();
+                    if (const AnimationClip* clip = clipAt(skin, previous.clip))
+                        samplePose(*clip, layer.previousTime, previous.loop, from);
+                    blendPoses(from, comp.pose, layer.weight(), comp.pose);
+                }
+            } else if (AnimationPlayer* player = registry.tryGet<AnimationPlayer>(e)) {
+                player->time += dt * player->speed;
+                if (const AnimationClip* clip = clipAt(skin, player->clip))
+                    samplePose(*clip, player->time, player->loop, comp.pose);
+            }
+            computeSkinMatrices(skin.skeleton, comp.pose, comp.skin);
+        });
+    }
+
+    bool prepareSkinnedModels(Registry& registry, JointPalette& palette) {
+        palette.clear();
+        registry.each<SkinnedModelComponent>(
+            [&](Entity, SkinnedModelComponent& comp) { comp.firstJoint = palette.add(comp.skin); });
+        return palette.upload();
+    }
+
+    void drawSkinnedModels(Registry& registry, MeshRenderer& renderer, const JointPalette& palette) {
+        registry.each<WorldTransform, SkinnedModelComponent>([&](Entity, const WorldTransform& world,
+                                                                 const SkinnedModelComponent& comp) {
+            if (!comp.model || comp.meshIndex < 0 ||
+                static_cast<std::size_t>(comp.meshIndex) >= comp.model->meshes.size() || comp.skin.empty())
+                return;
+            const glm::mat4 placement = world.matrix * comp.inverseNodeMatrix;
+            for (const GpuModelPrimitive& prim :
+                 comp.model->meshes[static_cast<std::size_t>(comp.meshIndex)].primitives) {
+                const Texture2D* tex = nullptr;
+                if (prim.textureIndex >= 0 &&
+                    static_cast<std::size_t>(prim.textureIndex) < comp.model->textures.size())
+                    tex = &comp.model->textures[static_cast<std::size_t>(prim.textureIndex)];
+                if (prim.skin) {
+                    renderer.drawSkinned(prim.mesh, prim.skin, palette, comp.firstJoint,
+                                         static_cast<std::uint32_t>(comp.skin.size()), placement, tex,
+                                         prim.pass, comp.material);
+                } else {
+                    renderer.draw(prim.mesh, world.matrix, tex, prim.pass, comp.material);
+                }
+            }
+        });
     }
 
 } // namespace mge

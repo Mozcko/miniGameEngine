@@ -73,6 +73,9 @@ namespace mge {
         // Uploads a MeshData (interleaved vertices + indices). Empty mesh → empty GpuMesh
         GpuMesh uploadMesh(const MeshData& mesh);
         // Mesh + skinning attributes (one joints/weights entry per vertex; weights are normalised) (#201)
+        // Only the slot-1 skinning buffer (for a mesh uploaded separately). Empty buffer on mismatched sizes
+        GpuBuffer uploadSkinAttributes(const std::vector<glm::u16vec4>& joints,
+                                       const std::vector<glm::vec4>& weights);
         GpuSkinnedMesh uploadSkinnedMesh(const MeshData& mesh, const std::vector<glm::u16vec4>& joints,
                                          const std::vector<glm::vec4>& weights);
         // Reads an RGBA8 texture back to the CPU (blocks until the GPU finishes). For tests and screenshots.

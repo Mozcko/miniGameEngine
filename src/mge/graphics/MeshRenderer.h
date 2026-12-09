@@ -65,6 +65,11 @@ namespace mge {
         void drawSkinned(const GpuSkinnedMesh& mesh, const JointPalette& palette, std::uint32_t firstJoint,
                          std::uint32_t jointCount, const glm::mat4& model, const Texture2D* texture = nullptr,
                          MeshPass pass = MeshPass::Opaque, const MeshMaterial& material = {});
+        // Same, with the mesh and its skinning buffer (GpuDevice::uploadSkinAttributes) held separately
+        void drawSkinned(const GpuMesh& mesh, const GpuBuffer& skin, const JointPalette& palette,
+                         std::uint32_t firstJoint, std::uint32_t jointCount, const glm::mat4& model,
+                         const Texture2D* texture = nullptr, MeshPass pass = MeshPass::Opaque,
+                         const MeshMaterial& material = {});
         // Draws an already sorted queue (RenderQueue::sort)
         void submit(const RenderQueue& queue);
         // Line list (pairs of GpuVertex, position + color) with depth testing and no depth write.

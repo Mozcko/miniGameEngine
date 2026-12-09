@@ -14,6 +14,13 @@ First M11 (game-ready features, #199) work and the end of the English-everywhere
   reactive selector, parallel, decorators, blackboard, tracing), perception (sight cones with a line-of-sight hook,
   noise events, memory of last known positions) and utility scoring. `examples/nav_dungeon` gains a guard that
   patrols, spots the player, chases over the navmesh, searches and returns to its patrol.
+- **Positional audio** (#218, part 1): `AudioListener`/`AudioSource` components and `SpatialAudio` (distance
+  attenuation inverse/linear, stereo pan, duller and quieter sounds behind, occlusion hook, voice priority and
+  virtualization that resumes in place); mixer sample voices with handles (loop, start offset, priority, 12 dB/oct
+  low-pass, ramped gain/pan changes); `Voice` and `Ui` buses.
+  Streamed music: `AudioStream` (lock-free ring buffer filled on a worker, read by the audio thread),
+  `Mixer::playStream` crossfading with songs, and `AudioModule::loadMusicStream` for OGG (decoded block by block
+  with stb_vorbis and resampled on the module's streaming thread).
 - **macOS in CI** (#183): a `macos` job (Metal through SDL3 GPU) building and testing the engine with Homebrew
   dependencies (`scripts/ci-install-deps-macos.sh`); shaders also embed MSL (spirv-cross) in SDL GPU buffer order,
   and stb headers are found outside `/usr/include`.
@@ -51,10 +58,19 @@ First M11 (game-ready features, #199) work and the end of the English-everywhere
   name a skeletal clip or a sprite animation through `AnimatorState::clip`.
 - **GPU skinning** (#201): `GpuSkinVertex` (4 × u16 joints, 4 weights) in vertex slot 1, `uploadSkinnedMesh`,
   `mesh_skinned.vert` reading joint matrices from a vertex storage buffer (`JointPalette`, one upload per frame for all
-  instances, no joint limit) and `MeshRenderer::drawSkinned` (same lighting and passes as `draw`).
+  instances, no joint limit) and `MeshRenderer::drawSkinned` (same lighting and passes as `draw`). Skinned glTF
+  models: `uploadModel` keeps skeletons and clips, `instantiateModel` adds `SkinnedModelComponent`, and
+  `updateSkinnedModels`/`prepareSkinnedModels`/`drawSkinnedModels` animate them with an `AnimationPlayer` or an `Animator`.
 - **Gameplay math helpers** (core, headless): `mge::ease::` easing curves and `Ease` + `apply()` (#227); `Timer` and
   `Cooldown` (#228); frame-rate independent `damp`/`dampRotation`/`smoothDamp` (#229); stick deadzones, response curves
   and `TriggerButton` in `InputMath.h` (#230).
+- **2D tile collision and a kinematic platformer controller** (#217, `mge_physics`, headless): solid, one-way, slope
+  (45° and 1:2) and ladder tiles, `moveBox2D` (swept, no tunnelling, step-up and ground snapping), `raycastTiles`,
+  Tilemap layers as collision; `KinematicController2D` with acceleration, variable jump height, coyote time, jump
+  buffer, wall slide/jump, dashes and ladders, deterministic in the Fixed phase. The 2D platformer now runs on it.
+  Shape colliders (`Collider2D`: box, circle, capsule; layers/masks, triggers, one-way boxes) in `CollisionWorld2D`
+  with raycasts, overlap queries and Enter/Stay/Exit events; moving platforms that carry the controller; simple 2D
+  rigid bodies (`RigidBody2D`, `PhysicsWorld2D`) without rotation.
 - **Grid A\*** (#231): `findGridPath` (4/8-neighbour, corner cutting, expansion limit, deterministic).
 - **2D camera** (#232): `Camera2D` with follow deadzone, damping, bounds, trauma-style shake and pixel-perfect snapping.
 - **Sprites** (#233): `SpriteDraw` + `Batch2D::sprite()` (sub-rect, tint, flip, rotation around a pivot).

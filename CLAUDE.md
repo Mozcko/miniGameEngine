@@ -129,7 +129,7 @@ first, stable; sorted in `Renderer2D::flush`). `examples/platformer2d` uses `Til
 ## Audio (M5)
 `mge_synth` (headless, always built): `Mixer` — game thread enqueues POD commands in a lock‑free `SpscQueue` (`playTone`,
 `playSample`, `stopAll`; volume/mute are atomics); the audio thread runs `render(out, frames)`: **no allocations, locks or logging**,
-32 preallocated voices (oldest stolen), immutable samples in a fixed bank (never freed while playing). Float32 stereo 48 kHz.
+32 preallocated voices (lowest priority, then oldest, stolen), immutable samples in a fixed bank (never freed while playing). Float32 stereo 48 kHz.
 Synth (#47): `Instrument` (wave, `Adsr`, `Filter`, vibrato, pitch slide, delay send) → `playNote(instrument, hz, velocity, duration, bus)` →
 `VoiceHandle` (`releaseNote`/`stopNote`); buses `Effects`/`Music`; shared `Delay`; `softClip` on the master; `midiToHz`.
 SFX (#48): `SfxParams` (sfxr‑style) → `renderSfx` → Sample; `audio->addSfx(mge::sfx::jump())`; presets jump/coin/hurt/explosion/powerUp/click,
@@ -143,6 +143,15 @@ Offline (#50): `renderOffline(mixer, seconds)`, `writeWav`, `mge::analysis::` (r
 → audio tests compare features with tolerances, not samples. Listen: `examples/audio_gallery` → `<build>/gallery/audio/*.wav` (+ spectrogram PNGs).
 `AudioModule` (mge_audio): SDL3 device stream + callback; `loadWav` (→ `assetPath`, converted to float32), `play(id, gain, pan)`,
 `playTone`, `setMasterVolume`, `setMuted` (`MGE_MUTE=1`). No device / `SDL_AUDIODRIVER=dummy` → silent, never an error.
+Spatial (#218, headless): `mixer.playSampleVoice(id, SampleVoiceDesc{gain, pan, bus, loop, startFrame, priority, lowpassHz})` →
+`VoiceHandle` (`setVoiceParams` ramps, `stopNote` stops); stealing never takes a higher-priority voice. Buses Effects/Music/Voice/Ui.
+`SpatialAudio` + `AudioListener` (camera entity) + `AudioSource` (sample, loop, priority, `AudioAttenuation` inverse/linear, occlusion):
+`update(world.registry(), audio->mixer(), dt)` after TransformSystem → pan, distance, rear/occlusion low-pass, virtualizes beyond
+`maxVoices` and resumes in place.
+Streaming (#218): `AudioStream(decoder, capacityFrames, loop)` = SPSC ring filled by `pump()` on a worker, read by the audio thread;
+`mixer.addStream(&stream)` + `playStream(id, fade)` share the two music players with songs (crossfades both ways). `AudioModule::
+loadMusicStream("music/x.ogg")` (`VorbisStreamDecoder`: stb_vorbis block decode + linear resample; module-owned worker thread),
+`playStream`, `restartStream`.
 
 ## Debug draw (#38)
 `DebugDraw debug(device)`: `aabb/sphere/axes/line/frustum` then `debug.flush(renderer)` inside the render pass (after the queue).
@@ -215,6 +224,17 @@ written by the game each frame; `enabled = false` while the chunk under the feet
 Sandbox controls: WASD, **Space** jump (fly: up/Shift down), **F** walk/fly, Ctrl sprint, **G** throw a box, **LMB** break / **RMB**
 place (hotbar **1–9**, 6‑block reach, outline always shown), **T** fast time, **F2** LOD, F3/F4 debug, P pause, Esc quit.
 Gamepad: sticks move/look, RT/LT fly, A jump, Y fly, X throw, RB/LB break/place, D-pad hotbar, Start pause (game/README.md).
+2D (#217, y down): `TileCollisionMap{shape(ivec2) → TileShape, tileSize}` (`tileCollisionFromTilemap(map, layer, shapeOf)`);
+`TileShape` solid / one-way / slope(leftHeight, rightHeight) (45° and 1:2 presets) / ladder (top rung = one-way). `moveBox2D(box, delta,
+map, {grounded, stepHeight, snapDistance, dropThrough})` → x then y, never tunnels; slopes sampled under the box centre (they govern
+their row, so corners may overlap the tiles beside them). `raycastTiles`, `overlapsSolidTiles`. `KinematicController2D` (data
+`KinematicSettings2D`: accel, variable jump, coyote, buffer, wall slide/jump, dashes, ladders) – `step(input, map, dt)` in the Fixed
+phase; `examples/platformer2d` runs on it.
+Shapes (#217): `Collider2D` (box / circle / vertical capsule, layer/mask, `isTrigger`, `oneWay` boxes) + `CollisionWorld2D`
+(`syncFromRegistry` from Transform.xy, `stepTriggers` → Enter/Stay/Exit, `raycast`, `overlap`, `displacement(e)`); `overlaps(a, b,
+&contact)`, `raycastShape`. `Collision2DScene{tiles, colliders, mask, ignore}` → `moveBox2D(box, delta, scene)` also stops at solid and
+one-way boxes (`groundEntity`); the controller's `step(input, scene, dt)` rides moving platforms (move them, then step).
+`RigidBody2D` + `PhysicsWorld2D::step(registry, colliders, tiles, dt)`: no rotation, sweep then impulse contacts, deterministic.
 
 ## Skeletal animation (#201, core, headless)
 `<mge/core/anim/…>`: `Skeleton(joints)` (any order; `order()` parents first; `rootTransform`), `Pose{local}`, `AnimationClip`
@@ -223,6 +243,9 @@ inverse bind). glTF: `GltfModel::skins/animations`, `buildSkeleton(model, skin)`
 GPU: `device.uploadSkinnedMesh(mesh, joints, weights)` → `GpuSkinnedMesh` (`GpuSkinVertex` in slot 1), `JointPalette` (per frame
 `clear/add(skin)/upload()` **before** `renderer.begin`), `renderer.drawSkinned(mesh, palette, first, count, model, …)`
 (`mesh_skinned.vert`, joints in a vertex storage buffer, no joint limit).
+glTF models: `uploadModel` keeps `GpuModel::skins` (skeleton + clips); `instantiateModel` puts a `SkinnedModelComponent` on skinned
+nodes; add an `AnimationPlayer` or an `Animator` (`state.clip` = clip index, crossfades blended), then per frame
+`updateSkinnedModels(world, dt)` → `prepareSkinnedModels(world, palette)` (before `begin`) → `drawSkinnedModels(world, renderer, palette)`.
 Animator (#202): `AnimatorController` (parameters + layers of states/transitions) shared by `Animator` components; `setFloat/
 setBool/setTrigger`, `update(dt)` (Fixed phase via `addAnimatorSystem`) → `events()` (markers, once per crossing), crossfade
 `layer().weight()`; `AnimatorState::clip` maps a state to the game's clip/sprite animation; `rootMotionDelta(clip, joint, t0, t1, loop)`.
