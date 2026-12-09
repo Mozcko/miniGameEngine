@@ -129,7 +129,7 @@ first, stable; sorted in `Renderer2D::flush`). `examples/platformer2d` uses `Til
 ## Audio (M5)
 `mge_synth` (headless, always built): `Mixer` — game thread enqueues POD commands in a lock‑free `SpscQueue` (`playTone`,
 `playSample`, `stopAll`; volume/mute are atomics); the audio thread runs `render(out, frames)`: **no allocations, locks or logging**,
-32 preallocated voices (oldest stolen), immutable samples in a fixed bank (never freed while playing). Float32 stereo 48 kHz.
+32 preallocated voices (lowest priority, then oldest, stolen), immutable samples in a fixed bank (never freed while playing). Float32 stereo 48 kHz.
 Synth (#47): `Instrument` (wave, `Adsr`, `Filter`, vibrato, pitch slide, delay send) → `playNote(instrument, hz, velocity, duration, bus)` →
 `VoiceHandle` (`releaseNote`/`stopNote`); buses `Effects`/`Music`; shared `Delay`; `softClip` on the master; `midiToHz`.
 SFX (#48): `SfxParams` (sfxr‑style) → `renderSfx` → Sample; `audio->addSfx(mge::sfx::jump())`; presets jump/coin/hurt/explosion/powerUp/click,
@@ -143,6 +143,11 @@ Offline (#50): `renderOffline(mixer, seconds)`, `writeWav`, `mge::analysis::` (r
 → audio tests compare features with tolerances, not samples. Listen: `examples/audio_gallery` → `<build>/gallery/audio/*.wav` (+ spectrogram PNGs).
 `AudioModule` (mge_audio): SDL3 device stream + callback; `loadWav` (→ `assetPath`, converted to float32), `play(id, gain, pan)`,
 `playTone`, `setMasterVolume`, `setMuted` (`MGE_MUTE=1`). No device / `SDL_AUDIODRIVER=dummy` → silent, never an error.
+Spatial (#218, headless): `mixer.playSampleVoice(id, SampleVoiceDesc{gain, pan, bus, loop, startFrame, priority, lowpassHz})` →
+`VoiceHandle` (`setVoiceParams` ramps, `stopNote` stops); stealing never takes a higher-priority voice. Buses Effects/Music/Voice/Ui.
+`SpatialAudio` + `AudioListener` (camera entity) + `AudioSource` (sample, loop, priority, `AudioAttenuation` inverse/linear, occlusion):
+`update(world.registry(), audio->mixer(), dt)` after TransformSystem → pan, distance, rear/occlusion low-pass, virtualizes beyond
+`maxVoices` and resumes in place.
 
 ## Debug draw (#38)
 `DebugDraw debug(device)`: `aabb/sphere/axes/line/frustum` then `debug.flush(renderer)` inside the render pass (after the queue).

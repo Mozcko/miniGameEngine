@@ -58,3 +58,31 @@ TEST_CASE("Mixer::render does not allocate memory (notes, samples, tones, delay,
     tCounting = false;
     CHECK(gAllocations.load() == 0);
 }
+
+TEST_CASE(
+    "Mixer::render does not allocate with sample voices (loop, low-pass, live params, priorities) (#218)") {
+    using namespace mge;
+    Mixer mixer(48000);
+    Sample s;
+    s.data.assign(3000, 0.25f);
+    const SampleId id = mixer.addSample(std::move(s));
+    std::vector<VoiceHandle> voices;
+    for (int i = 0; i < 40; i++) {
+        SampleVoiceDesc desc;
+        desc.loop = true;
+        desc.priority = i % 3;
+        desc.lowpassHz = i % 2 ? 1500.0f : 0.0f;
+        desc.startFrame = std::size_t(i) * 100;
+        voices.push_back(mixer.playSampleVoice(id, desc));
+    }
+    std::vector<float> out(4096 * 2);
+    gAllocations = 0;
+    for (int frame = 0; frame < 50; frame++) {
+        for (std::size_t v = 0; v < voices.size(); v++)
+            mixer.setVoiceParams(voices[v], 0.5f, float(frame % 5) * 0.4f - 0.8f, float(frame * 50));
+        tCounting = true;
+        mixer.render(out.data(), 1024);
+        tCounting = false;
+    }
+    CHECK(gAllocations.load() == 0);
+}

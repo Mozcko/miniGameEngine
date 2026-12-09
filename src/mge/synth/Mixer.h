@@ -23,17 +23,32 @@ namespace mge {
         float pan = 0.0f;         // -1 left .. 1 right
     };
 
-    // Volume groups: effects (tones, notes, samples by default) and music
+    // Volume groups for the settings menu: effects (tones, notes, samples by default), music, voice
+    // (dialogue) and UI sounds. The master volume applies on top.
     enum class AudioBus : std::uint8_t {
         Effects,
-        Music
+        Music,
+        Voice,
+        Ui
     };
-    constexpr std::size_t kAudioBusCount = 2;
+    constexpr std::size_t kAudioBusCount = 4;
 
     // Identifies a playing note so it can be released or stopped (0 = none)
     struct VoiceHandle {
         std::uint32_t id = 0;
         explicit operator bool() const { return id != 0; }
+    };
+
+    // A sample voice with a handle (#218): loops, starts part-way, has a priority and an optional low-pass,
+    // and its gain/pan/low-pass can change while it plays (spatial audio)
+    struct SampleVoiceDesc {
+        float gain = 1.0f;
+        float pan = 0.0f; // -1 left .. 1 right
+        AudioBus bus = AudioBus::Effects;
+        bool loop = false;
+        std::size_t startFrame = 0; // Wrapped into the sample when looping
+        int priority = 0;           // Voice stealing never takes a voice with a higher priority
+        float lowpassHz = 0.0f;     // 0 = off
     };
 
     using SongId = std::uint32_t;
@@ -43,6 +58,7 @@ namespace mge {
         std::uint32_t activeVoices = 0;
         std::uint64_t droppedCommands = 0; // Command queue was full
         std::uint64_t stolenVoices = 0;    // No free voices: replaced an active one
+        std::uint64_t droppedVoices = 0;   // No free voices and all outranked the new sample voice
     };
 
     // Engine mixer (#46, #47), headless: AudioModule connects it to the playback device; tests and the
@@ -81,8 +97,14 @@ namespace mge {
         // release (then the release stage plays); <= 0 = held until releaseNote
         VoiceHandle playNote(const Instrument& instrument, float frequency, float velocity = 1.0f,
                              float duration = 0.25f, AudioBus bus = AudioBus::Effects);
+        // Sample voice with a handle (stop it with stopNote). Empty handle: unknown sample or full queue.
+        // When every voice is busy, it steals the lowest-priority (then oldest) voice whose priority is not
+        // higher than its own, or is dropped.
+        VoiceHandle playSampleVoice(SampleId id, const SampleVoiceDesc& desc);
+        // Changes a playing sample voice; the gain change is ramped over one block (no clicks)
+        bool setVoiceParams(VoiceHandle voice, float gain, float pan, float lowpassHz = 0.0f);
         bool releaseNote(VoiceHandle note); // Enters release (fades out via its envelope)
-        bool stopNote(VoiceHandle note);    // Cuts off immediately
+        bool stopNote(VoiceHandle note);    // Cuts off immediately (notes and sample voices)
         bool stopAll();                     // Voices and music
         bool setDelay(const DelaySettings& settings);
 
@@ -120,7 +142,8 @@ namespace mge {
             StopAll,
             SetDelay,
             PlaySong,
-            StopMusic
+            StopMusic,
+            SetVoice
         };
         struct Command {
             CommandType type = CommandType::StopAll;
@@ -134,6 +157,11 @@ namespace mge {
             float gain = 1.0f; // Sample gain or note velocity
             float pan = 0.0f;
             float duration = 0.0f; // Or fade duration (PlaySong/StopMusic)
+            // Sample voices
+            bool loop = false;
+            std::size_t startFrame = 0;
+            int priority = 0;
+            float lowpassHz = 0.0f;
         };
 
         // Song ready for the audio thread: notes sorted in time order
@@ -169,6 +197,15 @@ namespace mge {
             int player = -1; // Music note: which player triggered it (for its fade gain)
             float gainLeft = 0.0f;
             float gainRight = 0.0f;
+            float targetLeft = 0.0f; // Sample voices: gains ramp toward these over a block
+            float targetRight = 0.0f;
+            int priority = 0;
+            bool loop = false;
+            float lowpass = 0.0f; // Coefficient of two cascaded one-pole stages, 12 dB/octave (0 = off)
+            float lowLeft = 0.0f;
+            float lowRight = 0.0f;
+            float lowLeft2 = 0.0f;
+            float lowRight2 = 0.0f;
             std::size_t frame = 0;
             std::size_t totalFrames = 0; // Tone/sample: length; note: frames until release (0 = held)
             // Tone
@@ -190,7 +227,8 @@ namespace mge {
 
         bool enqueue(const Command& command);
         void applyCommands();
-        Voice& allocateVoice();
+        Voice* allocateVoice(int priority = 0); // nullptr: every voice has a higher priority
+        float lowpassCoefficient(float hz) const;
         void startVoice(const Instrument& instrument, float frequency, float velocity, float duration,
                         AudioBus bus, std::uint32_t noteId, int player);
         // Music: frames until the next note (or loop), trigger due notes, advance and fade
@@ -223,6 +261,7 @@ namespace mge {
         std::atomic<int> m_musicStep{-1};
         std::atomic<std::uint32_t> m_activeVoices{0};
         std::atomic<std::uint64_t> m_stolen{0};
+        std::atomic<std::uint64_t> m_droppedVoices{0};
 
         std::atomic<float> m_masterVolume{1.0f};
         std::array<std::atomic<float>, kAudioBusCount> m_busVolume{};

@@ -87,6 +87,7 @@ add_executable(mge_synth_tests
     synth/test_offline.cpp
     synth/test_sfx.cpp
     synth/test_music.cpp
+    synth/test_spatial.cpp
 )
 target_link_libraries(mge_synth_tests PRIVATE mge_synth doctest_header)
 mge_set_warnings(mge_synth_tests)

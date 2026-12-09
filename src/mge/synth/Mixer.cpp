@@ -104,6 +104,35 @@ namespace mge {
         return enqueue(command);
     }
 
+    VoiceHandle Mixer::playSampleVoice(SampleId id, const SampleVoiceDesc& desc) {
+        if (!sample(id)) return {};
+        Command command;
+        command.type = CommandType::PlaySample;
+        command.sample = id;
+        command.gain = desc.gain;
+        command.pan = desc.pan;
+        command.bus = desc.bus;
+        command.loop = desc.loop;
+        command.startFrame = desc.startFrame;
+        command.priority = desc.priority;
+        command.lowpassHz = desc.lowpassHz;
+        command.noteId = m_nextNoteId++;
+        if (m_nextNoteId == 0) m_nextNoteId = 1;
+        if (!enqueue(command)) return {};
+        return VoiceHandle{command.noteId};
+    }
+
+    bool Mixer::setVoiceParams(VoiceHandle voice, float gain, float pan, float lowpassHz) {
+        if (!voice) return false;
+        Command command;
+        command.type = CommandType::SetVoice;
+        command.noteId = voice.id;
+        command.gain = gain;
+        command.pan = pan;
+        command.lowpassHz = lowpassHz;
+        return enqueue(command);
+    }
+
     bool Mixer::stopAll() {
         return enqueue(Command{});
     }
@@ -128,27 +157,45 @@ namespace mge {
         stats.activeVoices = m_activeVoices.load(std::memory_order_relaxed);
         stats.droppedCommands = m_dropped.load(std::memory_order_relaxed);
         stats.stolenVoices = m_stolen.load(std::memory_order_relaxed);
+        stats.droppedVoices = m_droppedVoices.load(std::memory_order_relaxed);
         return stats;
     }
 
-    // A free voice; otherwise the quietest releasing voice; otherwise the oldest voice
-    Mixer::Voice& Mixer::allocateVoice() {
-        Voice* oldest = nullptr;
+    // A free voice; otherwise, among voices whose priority is not higher: the quietest releasing note, else
+    // the lowest priority, then the oldest. nullptr when every voice outranks the new one.
+    Mixer::Voice* Mixer::allocateVoice(int priority) {
+        Voice* victim = nullptr;
         Voice* quietest = nullptr;
         for (Voice& voice : *m_voices) {
-            if (voice.kind == VoiceKind::Free) return voice;
-            if (!oldest || voice.startOrder < oldest->startOrder) oldest = &voice;
+            if (voice.kind == VoiceKind::Free) {
+                voice.priority = priority;
+                return &voice;
+            }
+            if (voice.priority > priority) continue;
+            if (!victim || voice.priority < victim->priority ||
+                (voice.priority == victim->priority && voice.startOrder < victim->startOrder))
+                victim = &voice;
             if (voice.kind == VoiceKind::Note && voice.envelope.releasing() &&
                 (!quietest || voice.envelope.level() < quietest->envelope.level()))
                 quietest = &voice;
         }
+        Voice* chosen = quietest ? quietest : victim;
+        if (!chosen) return nullptr;
         m_stolen.fetch_add(1, std::memory_order_relaxed);
-        return quietest ? *quietest : *oldest;
+        chosen->priority = priority;
+        return chosen;
+    }
+
+    float Mixer::lowpassCoefficient(float hz) const {
+        if (!(hz > 0.0f) || hz >= 0.45f * float(m_sampleRate)) return 0.0f;
+        return 1.0f - std::exp(-6.2831853f * hz / float(m_sampleRate));
     }
 
     void Mixer::startVoice(const Instrument& in, float frequency, float velocity, float duration,
                            AudioBus bus, std::uint32_t noteId, int player) {
-        Voice& voice = allocateVoice();
+        Voice* slot = allocateVoice();
+        if (!slot) return;
+        Voice& voice = *slot;
         voice.kind = VoiceKind::Note;
         voice.bus = bus;
         voice.noteId = noteId;
@@ -314,17 +361,32 @@ namespace mge {
             case CommandType::Release:
             case CommandType::Stop:
                 for (Voice& voice : *m_voices) {
-                    if (voice.kind != VoiceKind::Note || voice.noteId != command.noteId) continue;
-                    if (command.type == CommandType::Stop)
+                    if (voice.kind == VoiceKind::Free || voice.noteId != command.noteId ||
+                        command.noteId == 0)
+                        continue;
+                    if (command.type == CommandType::Stop || voice.kind != VoiceKind::Note)
                         voice.kind = VoiceKind::Free;
                     else
                         voice.envelope.noteOff();
                 }
                 break;
+            case CommandType::SetVoice:
+                for (Voice& voice : *m_voices) {
+                    if (voice.kind != VoiceKind::Sample || voice.noteId != command.noteId ||
+                        command.noteId == 0)
+                        continue;
+                    panGains(command.pan, voice.targetLeft, voice.targetRight);
+                    voice.targetLeft *= command.gain * kSqrt2;
+                    voice.targetRight *= command.gain * kSqrt2;
+                    voice.lowpass = lowpassCoefficient(command.lowpassHz);
+                }
+                break;
             case CommandType::PlayTone: {
                 const ToneDesc& tone = command.tone;
                 if (tone.duration <= 0.0f || tone.frequency <= 0.0f) break;
-                Voice& voice = allocateVoice();
+                Voice* slot = allocateVoice();
+                if (!slot) break;
+                Voice& voice = *slot;
                 voice.kind = VoiceKind::Tone;
                 voice.bus = AudioBus::Effects;
                 voice.noteId = 0;
@@ -344,20 +406,34 @@ namespace mge {
             }
             case CommandType::PlaySample: {
                 const Sample* data = sample(command.sample);
-                if (!data) break;
-                Voice& voice = allocateVoice();
+                if (!data || data->frameCount() == 0) break;
+                Voice* slot = allocateVoice(command.priority);
+                if (!slot) {
+                    m_droppedVoices.fetch_add(1, std::memory_order_relaxed);
+                    break;
+                }
+                Voice& voice = *slot;
                 voice.kind = VoiceKind::Sample;
                 voice.bus = command.bus;
-                voice.noteId = 0;
+                voice.noteId = command.noteId;
                 voice.player = -1;
-                voice.frame = 0;
                 voice.sample = data;
                 voice.totalFrames = data->frameCount();
+                voice.loop = command.loop;
+                voice.frame = command.loop ? command.startFrame % voice.totalFrames : command.startFrame;
+                if (voice.frame >= voice.totalFrames) {
+                    voice.kind = VoiceKind::Free;
+                    break;
+                }
                 voice.delaySend = 0.0f;
+                voice.lowpass = lowpassCoefficient(command.lowpassHz);
+                voice.lowLeft = voice.lowRight = voice.lowLeft2 = voice.lowRight2 = 0.0f;
                 panGains(command.pan, voice.gainLeft, voice.gainRight);
                 // Constant-power pan with gain 1 at center (a centered mono sample plays at original level)
                 voice.gainLeft *= command.gain * kSqrt2;
                 voice.gainRight *= command.gain * kSqrt2;
+                voice.targetLeft = voice.gainLeft;
+                voice.targetRight = voice.gainRight;
                 voice.startOrder = m_nextOrder++;
                 break;
             }
@@ -391,13 +467,34 @@ namespace mge {
         case VoiceKind::Sample: {
             const Sample& s = *voice.sample;
             const float* data = s.data.data();
-            for (std::size_t i = 0; i < frames && voice.frame < voice.totalFrames; i++, voice.frame++) {
-                const float l = data[voice.frame * std::size_t(s.channels)];
-                const float r = s.channels == 2 ? data[voice.frame * 2 + 1] : l;
-                out[i * 2] += l * left;
-                out[i * 2 + 1] += r * right;
+            // Gains ramp from the current to the target values over this block
+            const float stepLeft = (voice.targetLeft - voice.gainLeft) * busGain / float(frames);
+            const float stepRight = (voice.targetRight - voice.gainRight) * busGain / float(frames);
+            float gl = left, gr = right;
+            const float a = voice.lowpass;
+            for (std::size_t i = 0; i < frames; i++, voice.frame++) {
+                if (voice.frame >= voice.totalFrames) {
+                    if (!voice.loop) break;
+                    voice.frame = 0;
+                }
+                float l = data[voice.frame * std::size_t(s.channels)];
+                float r = s.channels == 2 ? data[voice.frame * 2 + 1] : l;
+                if (a > 0.0f) {
+                    voice.lowLeft += a * (l - voice.lowLeft);
+                    voice.lowRight += a * (r - voice.lowRight);
+                    voice.lowLeft2 += a * (voice.lowLeft - voice.lowLeft2);
+                    voice.lowRight2 += a * (voice.lowRight - voice.lowRight2);
+                    l = voice.lowLeft2;
+                    r = voice.lowRight2;
+                }
+                gl += stepLeft;
+                gr += stepRight;
+                out[i * 2] += l * gl;
+                out[i * 2 + 1] += r * gr;
             }
-            if (voice.frame >= voice.totalFrames) voice.kind = VoiceKind::Free;
+            voice.gainLeft = voice.targetLeft;
+            voice.gainRight = voice.targetRight;
+            if (!voice.loop && voice.frame >= voice.totalFrames) voice.kind = VoiceKind::Free;
             return;
         }
         case VoiceKind::Note: {
