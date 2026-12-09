@@ -10,6 +10,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 First M11 (game-ready features, #199) work and the end of the English-everywhere cleanup (#236).
 
 ### Added
+- **Positional audio** (#218, part 1): `AudioListener`/`AudioSource` components and `SpatialAudio` (distance
+  attenuation inverse/linear, stereo pan, duller and quieter sounds behind, occlusion hook, voice priority and
+  virtualization that resumes in place); mixer sample voices with handles (loop, start offset, priority, 12 dB/oct
+  low-pass, ramped gain/pan changes); `Voice` and `Ui` buses.
 - **macOS in CI** (#183): a `macos` job (Metal through SDL3 GPU) building and testing the engine with Homebrew
   dependencies (`scripts/ci-install-deps-macos.sh`); shaders also embed MSL (spirv-cross) in SDL GPU buffer order,
   and stb headers are found outside `/usr/include`.

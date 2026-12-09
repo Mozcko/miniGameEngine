@@ -164,6 +164,28 @@ audio->playSong(id, 1.0f);                                   // loops forever; 1
 - `sandboxNight()`: 52 BPM, ~18 s. Slower, calmer nocturnal pads (Am, F, C, Em) and gentle sine
   chimes with echo.
 
+## Positional audio (#218)
+
+`SpatialAudio` (`SpatialAudio.h`) turns `AudioSource` components into mixer voices heard by an `AudioListener` (usually on the
+camera entity; −Z forward, +X right):
+
+```cpp
+AudioSource& steps = world.add<AudioSource>(enemy);
+steps.sample = footstepsId;
+steps.loop = true;
+steps.attenuation = {AttenuationModel::Inverse, 2.0f, 40.0f, 1.0f};
+// Each frame, after TransformSystem:
+m_spatial.update(world.registry(), audio->mixer(), dt);
+```
+
+- Gain = `distanceGain` × rear gain (behind the listener) × occlusion gain; pan from the direction; behind and occluded
+  sounds get a low-pass. `occlusion` can be a hook (e.g. a voxel raycast) or written by the game.
+- At most `maxVoices` (24) sources play; the rest are virtual (ranked by priority, then loudness) and keep their time, so
+  they resume at the right point. One-shots turn `playing` off when they end.
+- Underneath: `Mixer::playSampleVoice` (handle; loop, start offset, priority, low-pass) and `setVoiceParams` (ramped over
+  a block). A new voice never steals one with a higher priority (`MixerStats::droppedVoices`).
+- Not yet: Doppler, OGG streaming (part 2 of #218).
+
 ## Offline rendering and analysis (#50)
 Audio can be produced and checked without a device:
 - `renderOffline(mixer, frames | seconds)` runs `render` on the calling thread and returns the
