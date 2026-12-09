@@ -16,6 +16,7 @@ add_library(mge_core STATIC
     Timer.h Timer.cpp
     math/Easing.h
     math/Geometry.h math/Geometry.cpp
+    math/Smoothing.h
     ecs/Camera.h ecs/Camera.cpp
     ecs/Entity.h
     ecs/Registry.h ecs/Registry.cpp
@@ -69,6 +70,7 @@ mge_install_headers(core
     Timer.h
     math/Easing.h
     math/Geometry.h
+    math/Smoothing.h
     ecs/Camera.h
     ecs/Entity.h
     ecs/Registry.h
