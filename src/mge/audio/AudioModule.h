@@ -4,7 +4,12 @@
 #include <mge/synth/Mixer.h>
 #include <mge/synth/Sfx.h>
 
+#include <atomic>
+#include <condition_variable>
 #include <filesystem>
+#include <memory>
+#include <mutex>
+#include <thread>
 #include <vector>
 
 struct SDL_AudioStream;
@@ -63,6 +68,16 @@ namespace mge {
         SongId addSong(const Song& song) { return m_mixer.addSong(song); }
         bool playSong(SongId song, float fadeSeconds = 0.0f) { return m_mixer.playSong(song, fadeSeconds); }
         bool stopMusic(float fadeSeconds = 0.0f) { return m_mixer.stopMusic(fadeSeconds); }
+        // Streamed music (#218): the OGG stays compressed in memory and is decoded on a worker thread into a
+        // ring buffer (about 1 s); never on the audio thread. Same path rules as loadOgg. kInvalidStream on
+        // failure. playStream crossfades with songs and other streams like playSong.
+        StreamId loadMusicStream(const std::filesystem::path& path, bool loop = true);
+        bool playStream(StreamId stream, float fadeSeconds = 0.0f) {
+            return m_mixer.playStream(stream, fadeSeconds);
+        }
+        // Next audio comes from the start of the stream (briefly silent while the worker refills)
+        void restartStream(StreamId stream);
+        const AudioStream* stream(StreamId stream) const;
         bool stopAll() { return m_mixer.stopAll(); }
 
         void setMasterVolume(float volume) { m_mixer.setMasterVolume(volume); }
@@ -74,7 +89,16 @@ namespace mge {
     private:
         static void feed(void* userdata, SDL_AudioStream* stream, int additionalBytes, int totalBytes);
 
+        void streamWorker();
+        void stopStreamWorker();
+
         Mixer m_mixer;
+        // Streams: owned here (the mixer keeps raw pointers); the worker pumps them every few milliseconds
+        std::vector<std::unique_ptr<AudioStream>> m_streams;
+        std::mutex m_streamsMutex;
+        std::condition_variable m_streamsWake;
+        std::thread m_streamThread;
+        bool m_stopStreams = false; // Guarded by m_streamsMutex
         SDL_AudioStream* m_stream = nullptr;
         bool m_subsystem = false;
         std::vector<float> m_scratch; // Mixing block (preallocated in onInit, never on the audio thread)

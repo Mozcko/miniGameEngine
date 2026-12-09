@@ -148,6 +148,10 @@ Spatial (#218, headless): `mixer.playSampleVoice(id, SampleVoiceDesc{gain, pan, 
 `SpatialAudio` + `AudioListener` (camera entity) + `AudioSource` (sample, loop, priority, `AudioAttenuation` inverse/linear, occlusion):
 `update(world.registry(), audio->mixer(), dt)` after TransformSystem → pan, distance, rear/occlusion low-pass, virtualizes beyond
 `maxVoices` and resumes in place.
+Streaming (#218): `AudioStream(decoder, capacityFrames, loop)` = SPSC ring filled by `pump()` on a worker, read by the audio thread;
+`mixer.addStream(&stream)` + `playStream(id, fade)` share the two music players with songs (crossfades both ways). `AudioModule::
+loadMusicStream("music/x.ogg")` (`VorbisStreamDecoder`: stb_vorbis block decode + linear resample; module-owned worker thread),
+`playStream`, `restartStream`.
 
 ## Debug draw (#38)
 `DebugDraw debug(device)`: `aabb/sphere/axes/line/frustum` then `debug.flush(renderer)` inside the render pass (after the queue).

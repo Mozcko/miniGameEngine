@@ -1,6 +1,7 @@
 #pragma once
 
 #include <mge/core/SpscQueue.h>
+#include <mge/synth/AudioStream.h>
 #include <mge/synth/Delay.h>
 #include <mge/synth/Instrument.h>
 #include <mge/synth/Music.h>
@@ -53,6 +54,8 @@ namespace mge {
 
     using SongId = std::uint32_t;
     constexpr SongId kInvalidSong = 0xFFFFFFFFu;
+    using StreamId = std::uint32_t;
+    constexpr StreamId kInvalidStream = 0xFFFFFFFFu;
 
     struct MixerStats {
         std::uint32_t activeVoices = 0;
@@ -76,6 +79,7 @@ namespace mge {
         static constexpr std::size_t kBlockFrames = 256; // render() processes chunks of this size
         static constexpr float kMaxDelaySeconds = 2.0f;
         static constexpr std::size_t kMaxSongs = 16;
+        static constexpr std::size_t kMaxStreams = 16;
 
         explicit Mixer(int sampleRate = kDefaultSampleRate);
         ~Mixer();
@@ -113,7 +117,12 @@ namespace mge {
         SongId addSong(const Song& song);
         bool playSong(SongId song, float fadeSeconds = 0.0f);
         bool stopMusic(float fadeSeconds = 0.0f);
-        // Current step of the playing song (-1 = none). For tests and tools
+        // Streamed music (#218): register an AudioStream (not owned: it must outlive its playback; something
+        // must call its pump() on a worker) and play it on the Music bus. Shares the two music players with
+        // songs, so playStream/playSong crossfade with each other. A non-looping stream stops at its end.
+        StreamId addStream(AudioStream* stream);
+        bool playStream(StreamId stream, float fadeSeconds = 0.0f);
+        // Current step of the playing song (-1 = none, or a stream). For tests and tools
         int musicStep() const { return m_musicStep.load(std::memory_order_relaxed); }
 
         // Master and per-bus volume 0..1 (master is smoothed to avoid clicks) and mute
@@ -143,7 +152,8 @@ namespace mge {
             SetDelay,
             PlaySong,
             StopMusic,
-            SetVoice
+            SetVoice,
+            PlayStream
         };
         struct Command {
             CommandType type = CommandType::StopAll;
@@ -175,8 +185,9 @@ namespace mge {
         // Plays one song; two instances allow crossfading
         struct MusicPlayer {
             const CompiledSong* song = nullptr;
-            double position = 0.0; // Frames since step 0
-            std::size_t next = 0;  // Next note index
+            AudioStream* stream = nullptr; // Instead of a song
+            double position = 0.0;         // Frames since step 0
+            std::size_t next = 0;          // Next note index
             float gain = 0.0f;
             float target = 0.0f;
             float fadePerFrame = 0.0f;
@@ -236,6 +247,7 @@ namespace mge {
         void triggerMusic();
         void advanceMusic(std::size_t frames);
         void stopPlayer(MusicPlayer& player, float fadeSeconds);
+        MusicPlayer& startPlayer(float fadeSeconds); // Fades out the current one, returns the other
         // Accumulates the voice into out (frames ≤ kBlockFrames) and its echo send into m_send
         void mixVoice(Voice& voice, float* out, std::size_t frames, float busGain);
         void renderBlock(float* out, std::size_t frames);
@@ -250,6 +262,9 @@ namespace mge {
         std::atomic<std::size_t> m_sampleCount{0};
         std::unique_ptr<CompiledSong[]> m_songs; // Same as samples: fixed size, id published last
         std::atomic<std::size_t> m_songCount{0};
+        std::array<AudioStream*, kMaxStreams> m_streams{};
+        std::atomic<std::size_t> m_streamCount{0};
+        std::array<float, kBlockFrames * 2> m_streamBuffer{};
 
         // Audio thread state
         std::unique_ptr<std::array<Voice, kMaxVoices>> m_voices;
