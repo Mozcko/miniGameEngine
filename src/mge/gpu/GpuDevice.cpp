@@ -330,6 +330,15 @@ namespace mge {
             return GpuMesh{};
         result.vertexCount = static_cast<std::uint32_t>(vertices.size());
         result.indexCount = static_cast<std::uint32_t>(mesh.indices.size());
+        if (!mesh.positions.empty()) {
+            glm::vec3 lo = mesh.positions.front(), hi = lo;
+            for (const glm::vec3& p : mesh.positions) {
+                lo = glm::min(lo, p);
+                hi = glm::max(hi, p);
+            }
+            result.boundsCenter = (lo + hi) * 0.5f;
+            result.boundsRadius = glm::length(hi - lo) * 0.5f;
+        }
         return result;
     }
 

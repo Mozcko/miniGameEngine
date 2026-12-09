@@ -4,6 +4,7 @@
 // Texture × vertex color, lit (Lighting). Texture: set 2, binding 0 (1×1 white if none).
 layout(set = 2, binding = 0) uniform sampler2D albedo;
 
+#define MGE_LOCAL_LIGHTS
 #include "mge/lighting.glsl"
 
 layout(location = 0) in vec4 inColor;

@@ -10,6 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 First M11 (game-ready features, #199) work and the end of the English-everywhere cleanup (#236).
 
 ### Added
+- **Point and spot lights** (#212): `PointLight`/`SpotLight` components, `gatherLocalLights`, and per-draw selection
+  of the 8 lights that reach each mesh's bounding sphere (`MeshRenderer::setLocalLights`), lit in the mesh, cutout
+  and skinned shaders with a smooth range falloff and soft spot cones. `GpuMesh` now carries a bounding sphere.
 - **Localization** (#221, part 1): `Localization` string tables from CSV (`key,en,es…`, RFC 4180 quoting, UTF-8),
   `tr` with `{placeholders}`, CLDR plural categories (`trPlural`, Germanic/Romance/Slavic/Arabic/CJK rules),
   fallback and regional-variant languages, runtime language switch with a revision counter. TTF fonts can bake extra

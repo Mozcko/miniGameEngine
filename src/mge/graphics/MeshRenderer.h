@@ -1,5 +1,6 @@
 #pragma once
 
+#include <mge/core/LocalLights.h>
 #include <mge/gpu/CommandBuffer.h>
 #include <mge/gpu/GpuDevice.h>
 #include <mge/gpu/GpuMesh.h>
@@ -20,6 +21,7 @@ namespace mge {
     struct RenderStats {
         std::array<std::uint32_t, kMeshPassCount> drawCalls{};
         std::array<std::uint64_t, kMeshPassCount> triangles{};
+        std::uint32_t localLightUploads = 0; // Per-draw light lists sent (only when the selection changes)
         std::uint32_t totalDrawCalls() const { return drawCalls[0] + drawCalls[1] + drawCalls[2]; }
         std::uint64_t totalTriangles() const { return triangles[0] + triangles[1] + triangles[2]; }
     };
@@ -56,6 +58,13 @@ namespace mge {
             m_lightingDirty = true;
         }
         const Lighting& lighting() const { return m_lighting; }
+        // Point/spot lights for this frame (#212; e.g. gatherLocalLights(world.registry(), lights)). Each
+        // draw uses the up to 8 that reach its bounding sphere. Kept until changed; empty = none.
+        void setLocalLights(const std::vector<LocalLight>& lights) {
+            m_localLights = lights;
+            m_localLightsDirty = true;
+        }
+        const std::vector<LocalLight>& localLights() const { return m_localLights; }
         // texture == nullptr → white (vertex color only)
         void draw(const GpuMesh& mesh, const glm::mat4& model, const Texture2D* texture = nullptr,
                   MeshPass pass = MeshPass::Opaque, const MeshMaterial& material = {});
@@ -83,6 +92,7 @@ namespace mge {
         void resetBoundPipeline() {
             m_boundPipeline = nullptr;
             m_lightingDirty = true;
+            m_localLightsDirty = true;
         }
 
         // From the current / last frame
@@ -112,11 +122,17 @@ namespace mge {
         glm::vec3 m_cameraPosition = glm::vec3(0.0f);
         Lighting m_lighting = Lighting::unlit();
         bool m_lightingDirty = true;
+        std::vector<LocalLight> m_localLights;
+        std::array<std::uint32_t, kMaxLightsPerDraw> m_pushedLights{};
+        std::size_t m_pushedLightCount = 0;
+        bool m_localLightsDirty = true;
         RenderStats m_stats;
 
         SDL_GPUGraphicsPipeline* pipelineFor(MeshPass pass, bool skinned) const;
         // Binds the pipeline, pushes the lighting if needed and binds the albedo texture
         void prepareDraw(SDL_GPUGraphicsPipeline* pipeline, const Texture2D* texture);
         void countDraw(MeshPass pass, std::uint32_t indexCount);
+        // Picks the local lights reaching the mesh's bounds and pushes them when they changed
+        void pushLocalLights(const GpuMesh& mesh, const glm::mat4& model);
     };
 }
