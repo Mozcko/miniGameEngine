@@ -27,6 +27,7 @@ add_executable(mge_core_tests
     core/test_ecs.cpp
     core/test_geometry.cpp
     core/test_grid_path.cpp
+    core/test_flow_field.cpp
     core/test_input.cpp
     core/test_input_math.cpp
     core/test_jobs.cpp

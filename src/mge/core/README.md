@@ -17,6 +17,8 @@ by the CI `core-only` job, which builds this target on a machine without SDL/GL 
 | `Clock.h/.cpp` | `mge` | Time source: `SteadyClock` (real time), `ManualClock` (tests / deterministic headless runs, optional auto‑step) |
 | `Time.h` | `mge` | App‑owned time state (`app.time()`): scaled/unscaled delta, fixed delta, interpolation alpha, totals, time scale |
 | `Profiler.h/.cpp` | `mge` | Per-frame CPU profiling instrumentation: `Profiler`, `ScopedTimer`, `MGE_PROFILE_SCOPE` |
+| `nav/GridPath.h/.cpp` | `mge` | Grid A* (`findGridPath`: costs, diagonal and corner-cutting rules, expansion limit, deterministic) (#231) |
+| `nav/FlowField.h/.cpp` | `mge` | `FlowField` (Dijkstra from one or more goals → per-cell distance, next cell, direction; smooth `sample(position)`; `trace`) and `steering::` (`seek`, `arrive`, `separation`, `steer`) for many agents to one goal (#209) |
 | `Tween.h/.cpp` | `mge` | `Tween<T>` (from/to, `ease::Ease`, delay, loops, yoyo, `onComplete`), `Tweens` (`app.tweens()`: scaled or unscaled `TimeChannel`, applied through callbacks, updated before the Update phase), `HitStop` (freeze/slow time for a few frames) (#220) |
 | `Sequence.h/.cpp` | `mge` | Scripted sequences as step lists: `wait`, `call`, `waitUntil`, `during(seconds, fn(t))`, custom `step`, loop; leftover time carries over (#220) |
 | `EventBus.h/.cpp` | `mge` | Typed events (`app.events()`): `subscribe<E>`, `emit` (queued, delivered once per frame after `onUpdate` and before Render, emission + subscription order), `publish` (immediate), chained events capped at 8 rounds (#220) |
