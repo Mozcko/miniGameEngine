@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <vector>
 
 namespace mge {
 
@@ -29,6 +30,22 @@ namespace mge {
             s.min.y = b.max.y;
             return s;
         }
+
+        bool solidAt(const Collision2DScene& scene, const Rect2& b) {
+            if (scene.tiles && overlapsSolidTiles(b, *scene.tiles)) return true;
+            if (!scene.colliders) return false;
+            std::vector<CollisionWorld2D::SolidBox> solids;
+            scene.colliders->solidBoxes(b, scene.mask, scene.ignore, solids);
+            for (const auto& s : solids)
+                if (!s.oneWay && b.min.x < s.box.max.x && s.box.min.x < b.max.x && b.min.y < s.box.max.y &&
+                    s.box.min.y < b.max.y)
+                    return true;
+            return false;
+        }
+
+        bool ladderAt(const Collision2DScene& scene, const Rect2& b) {
+            return scene.tiles && overlapsTileKind(b, *scene.tiles, TileCollision::Ladder);
+        }
     } // namespace
 
     KinematicController2D::KinematicController2D(const KinematicSettings2D& s, const glm::vec2& position)
@@ -45,7 +62,22 @@ namespace mge {
 
     KinematicEvents2D KinematicController2D::step(const KinematicInput2D& input, const TileCollisionMap& map,
                                                   float dt) {
+        Collision2DScene scene;
+        scene.tiles = &map;
+        return step(input, scene, dt);
+    }
+
+    KinematicEvents2D KinematicController2D::step(const KinematicInput2D& input,
+                                                  const Collision2DScene& scene, float dt) {
         const KinematicSettings2D& s = settings;
+        const glm::vec2 tileSize =
+            scene.tiles ? glm::max(scene.tiles->tileSize, glm::vec2(1e-6f)) : glm::vec2(1.0f);
+
+        // Carried by the platform stood on
+        if (!m_groundEntity.isNull() && scene.colliders) {
+            const glm::vec2 carry = scene.colliders->displacement(m_groundEntity);
+            if (carry != glm::vec2(0.0f)) m_position = moveBox2D(box(), carry, scene).box.min;
+        }
         KinematicEvents2D events;
         dt = std::max(dt, 0.0f);
         const bool jumpPressed = input.jump && !m_jumpHeld;
@@ -60,13 +92,12 @@ namespace mge {
         m_controlLock = std::max(m_controlLock - dt, 0.0f);
         const bool wantJump = jumpPressed || m_jumpBuffer > 0.0f;
         bool jumpConsumed = false;
-        const float tileY = std::max(map.tileSize.y, 1e-6f);
+        const float tileY = tileSize.y;
 
         // --- Ladders ---
         const Rect2 current = box();
-        const bool ladderInBox = overlapsTileKind(centreStrip(current, 0.0f), map, TileCollision::Ladder);
-        const bool ladderBelow =
-            overlapsTileKind(feetStrip(current, 0.05f * tileY), map, TileCollision::Ladder);
+        const bool ladderInBox = ladderAt(scene, centreStrip(current, 0.0f));
+        const bool ladderBelow = ladderAt(scene, feetStrip(current, 0.05f * tileY));
         if (m_state == KinematicState2D::Climbing) {
             if (!(ladderInBox || ladderBelow) || jumpPressed ||
                 (m_grounded && input.climb > 0.0f && !ladderBelow))
@@ -83,10 +114,10 @@ namespace mge {
             m_velocity = glm::vec2(0.0f);
             m_jumpRising = false;
             // Centre on the ladder column
-            const float tileX = std::max(map.tileSize.x, 1e-6f);
+            const float tileX = tileSize.x;
             const float column = std::floor((current.min.x + current.max.x) * 0.5f / tileX);
             const glm::vec2 centred((column + 0.5f) * tileX - s.size.x * 0.5f, m_position.y);
-            if (!overlapsSolidTiles(Rect2{centred, centred + s.size}, map)) m_position = centred;
+            if (!solidAt(scene, Rect2{centred, centred + s.size})) m_position = centred;
         }
 
         // --- Dash ---
@@ -154,7 +185,7 @@ namespace mge {
         options.snapDistance = s.snapDistance >= 0.0f ? s.snapDistance : std::abs(delta.x) + 0.05f * s.size.y;
         options.dropThrough =
             input.dropDown || (m_state == KinematicState2D::Climbing && m_velocity.y > 0.0f);
-        const MoveResult2D res = moveBox2D(box(), delta, map, options);
+        const MoveResult2D res = moveBox2D(box(), delta, scene, options);
         m_position = res.box.min;
 
         if ((res.hitLeft && m_velocity.x < 0.0f) || (res.hitRight && m_velocity.x > 0.0f))
@@ -167,6 +198,7 @@ namespace mge {
         const bool wasGrounded = m_grounded;
         m_grounded = res.grounded;
         m_onSlope = m_grounded && res.onSlope;
+        m_groundEntity = m_grounded ? res.groundEntity : kNullEntity;
         if (m_grounded) {
             if (m_velocity.y > 0.0f) m_velocity.y = 0.0f;
             m_dashesLeft = s.airDashes;
@@ -176,10 +208,10 @@ namespace mge {
         // Walls touched while airborne (for slides and wall jumps)
         m_wallSide = 0;
         if (!m_grounded && m_state != KinematicState2D::Climbing) {
-            const float probe = 0.02f * std::max(map.tileSize.x, 1e-6f);
-            if (overlapsSolidTiles(translated(box(), {probe, 0.0f}), map))
+            const float probe = 0.02f * tileSize.x;
+            if (solidAt(scene, translated(box(), {probe, 0.0f})))
                 m_wallSide = 1;
-            else if (overlapsSolidTiles(translated(box(), {-probe, 0.0f}), map))
+            else if (solidAt(scene, translated(box(), {-probe, 0.0f})))
                 m_wallSide = -1;
         }
         m_coyote = m_grounded ? s.coyoteTime : std::max(m_coyote - dt, 0.0f);

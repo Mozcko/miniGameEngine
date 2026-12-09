@@ -1,6 +1,7 @@
 #pragma once
 
 #include <mge/core/Camera2D.h> // Rect2
+#include <mge/core/ecs/Entity.h>
 
 #include <glm/glm.hpp>
 
@@ -86,6 +87,7 @@ namespace mge {
         glm::vec2 groundNormal{0.0f, -1.0f}; // y down: up is -y
         bool stepped = false;                // Lifted onto a ledge or a slope while moving sideways
         bool snapped = false;                // Pulled down onto the ground (snapDistance)
+        Entity groundEntity = kNullEntity;   // Collider stood on (Collision2D movers; null on tiles)
     };
 
     // Moves the box by `delta` (x first, then y) and stops at walls, ceilings and floors without tunnelling,
