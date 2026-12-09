@@ -111,6 +111,7 @@ add_executable(mge_physics_tests
     physics/test_character.cpp
     physics/test_mesh_collider.cpp
     physics/test_capsule_character.cpp
+    physics/test_capsule_fuzz.cpp
     physics/test_spatial_hash.cpp
     physics/test_rigid_body.cpp
 )
