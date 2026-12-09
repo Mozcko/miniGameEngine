@@ -8,6 +8,12 @@
 
 namespace mge {
 
+    // UV rectangle in Texture2D convention (v up, (0, 0) = image bottom-left): atlas tiles, sprite frames
+    struct UvRect {
+        glm::vec2 min{0.0f};
+        glm::vec2 max{1.0f};
+    };
+
     // Axis-aligned bounding box. Empty by default (min > max): merge/expand populate it.
     struct Aabb {
         glm::vec3 min{1e30f};

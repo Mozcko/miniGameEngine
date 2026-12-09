@@ -9,6 +9,7 @@ add_library(mge_graphics STATIC
     TtfFont.h TtfFont.cpp
     Batch2D.h Batch2D.cpp
     Renderer2D.h Renderer2D.cpp
+    TilemapDraw.h TilemapDraw.cpp
     DebugOverlay.h DebugOverlay.cpp
     DayNight.h DayNight.cpp
     Sky.h Sky.cpp
@@ -42,6 +43,7 @@ mge_install_headers(graphics
     RenderQueue.h
     SdfRenderer.h
     Sky.h
+    TilemapDraw.h
     Texture2D.h
     TtfFont.h
 )

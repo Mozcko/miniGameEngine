@@ -35,6 +35,10 @@ First M11 (game-ready features, #199) work and the end of the English-everywhere
 - **Grid A\*** (#231): `findGridPath` (4/8-neighbour, corner cutting, expansion limit, deterministic).
 - **2D camera** (#232): `Camera2D` with follow deadzone, damping, bounds, trauma-style shake and pixel-perfect snapping.
 - **Sprites** (#233): `SpriteDraw` + `Batch2D::sprite()` (sub-rect, tint, flip, rotation around a pivot).
+- **2D toolkit** (#216): sprite sheets and frame animation (`SpriteSheet`, `SpriteAnimator`, Aseprite JSON import),
+  tilemaps (`Tilemap`: layers, dirty chunks for runtime edits, animated tiles, isometric and hexagonal projections,
+  object layers, autotile masks, Tiled `.tmj` import) drawn with `drawTilemap` through a `Camera2D`, and a small JSON
+  reader/writer (`mge::json`). `UvRect` moved from `mge_voxel` to core `math/Geometry.h`.
 - **OGG Vorbis** (#235): `AudioModule::loadOgg` and `loadSound` (by extension) via vendored stb_vorbis; `decodeOgg`
   resamples to the mixer rate.
 - **Breakout example** (#234): `examples/breakout`, a zero-asset game with headless, tested rules.
