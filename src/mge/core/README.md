@@ -20,6 +20,7 @@ by the CI `core-only` job, which builds this target on a machine without SDL/GL 
 | `Json.h/.cpp` | `mge::json` | Minimal JSON reader/writer (`parse` → `Value` with typed fallbacks and line/column errors, `write` compact or indented) for data files (#216) |
 | `2d/SpriteSheet.h/.cpp` | `mge` | `SpriteSheet` (grid or named frames, pivots, durations, `uv()`), `SpriteAnimation` (loop / once / ping-pong), `SpriteAnimator`, `parseAsepriteJson` (frame tags → animations) (#216) |
 | `2d/Tilemap.h/.cpp` | `mge` | `Tilemap`: layers of Tiled-style tile ids (flip bits), runtime edits with dirty chunks, orthogonal / isometric / hexagonal projections, tilesets with animated tiles and properties, object layers, `autotileMask4`, `parseTiledJson` (.tmj) (#216) |
+| `Particles.h/.cpp` | `mge` | Particle emitters (shapes, curves, fixed pools, deterministic), `addParticleSystem`, presets (#213) |
 | `ai/StateMachine.h` | `mge` | Hierarchical FSM template (enter/update/exit, parent transitions, initial children, `path()`) (#210) |
 | `ai/BehaviorTree.h/.cpp` | `mge` | Behaviour trees (`bt::` composites, decorators, leaves), `Blackboard`, tracing (#210) |
 | `ai/Perception.h/.cpp` | `mge` | Sight cones + line-of-sight hook, hearing (`NoiseEvent`), memory; utility scoring (#210) |

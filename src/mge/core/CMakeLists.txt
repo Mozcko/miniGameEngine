@@ -12,6 +12,7 @@ add_library(mge_core STATIC
     Input.h Input.cpp
     InputMath.h
     Jobs.h Jobs.cpp
+    Particles.h Particles.cpp
     LocalLights.h LocalLights.cpp
     ai/BehaviorTree.h ai/BehaviorTree.cpp
     ai/Perception.h ai/Perception.cpp
@@ -113,6 +114,7 @@ mge_install_headers(core
     ecs/Registry.h
     ecs/Transform.h
     ecs/World.h
+    Particles.h
     LocalLights.h
     ai/BehaviorTree.h
     ai/Perception.h

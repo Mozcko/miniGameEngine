@@ -115,6 +115,12 @@ Sandbox: `buildProceduralAtlas()` (same tiles as the PNG) is the **default**; th
 PNG → stays procedural with one warning).
 Colour‑only meshes: `MeshMaterial{detailScale, detailStrength}` per draw (world‑space noise in the shader).
 
+## Particles (#213, core, headless)
+`<mge/core/Particles.h>`: `ParticleEmitterDesc` (capacity, rate/burst/interval/duration/loop, shape Point/Sphere/Cone/Box, life/speed/
+size/spin ranges, gravity, drag, `ParticleGradient`/`ParticleCurve` over life, frames, blend, seed) → `ParticleEmitter` (fixed pool, no
+per-frame allocation, deterministic; `update(dt, origin, rotation)`, `burst`, `finished()`); ECS: `addParticleSystem(world)` (Fixed,
+`destroyWhenFinished` one-shots); presets `particles::sparks/fire/smoke/explosion/rain`. 2D: `drawParticles2D(batch, emitter, options)`.
+
 ## Text, 2D UI and overlay (#41–#43)
 `mge::Font` (procgen, headless): glyph atlas (`Image`) + metrics. `Font::builtin()` = embedded 8×8 font (no files, nearest, integer
 scales); `loadTtfFont/loadTtfFontFile(path, px, {kLatin1Supplement, kCyrillic, …})` (mge_graphics, stb_truetype, optional; extra

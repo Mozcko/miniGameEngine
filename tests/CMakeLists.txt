@@ -35,6 +35,7 @@ add_executable(mge_core_tests
     core/test_flow_field.cpp
     core/test_hex_nav.cpp
     core/test_nav_mesh.cpp
+    core/test_particles.cpp
     core/test_local_lights.cpp
     core/test_localization.cpp
     core/test_ai.cpp
@@ -197,6 +198,7 @@ if(MGE_BUILD_MODULES)
         render/test_tilemap_draw.cpp
         render/test_daynight.cpp
         render/test_skinning.cpp
+        render/test_particles2d.cpp
         render/test_local_lights.cpp
         render/test_instancing.cpp
     )

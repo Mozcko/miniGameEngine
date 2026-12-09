@@ -1,5 +1,6 @@
 #include "Bench.h"
 
+#include <mge/core/Particles.h>
 #include <mge/core/LocalLights.h>
 #include <mge/core/Random.h>
 #include <mge/core/Jobs.h>
@@ -665,6 +666,21 @@ namespace {
         });
     }
 
+    // 50k particles (#213): one emitter at steady state (rate 25k/s, life 2 s), one fixed step
+    void registerParticleBenchmarks(BenchRunner& runner) {
+        mge::ParticleEmitterDesc d;
+        d.capacity = 60000;
+        d.rate = 25000.0f;
+        d.lifeMin = d.lifeMax = 2.0f;
+        d.shape = mge::EmitterShape::Sphere;
+        d.radius = 1.0f;
+        d.drag = 0.5f;
+        auto emitter = std::make_shared<mge::ParticleEmitter>(d);
+        for (int i = 0; i < 130; i++) emitter->update(1.0f / 60.0f); // Fill to ~50k
+        runner.add("particles: 50k update (fixed step)", "ns/particle", 50000,
+                   [emitter] { emitter->update(1.0f / 60.0f); });
+    }
+
     // 10k cubes: one draw per cube vs one instanced draw (#214); a whole frame each (record + submit + wait)
     void registerInstancingBenchmarks(BenchRunner& runner) {
 #if defined(MGE_BENCH_HAS_GPU)
@@ -832,6 +848,7 @@ int main(int argc, char** argv) {
     registerNavBenchmarks(runner);
     register2dBenchmarks(runner);
     registerAnimationBenchmarks(runner);
+    registerParticleBenchmarks(runner);
     registerInstancingBenchmarks(runner);
     registerLightBenchmarks(runner);
 
