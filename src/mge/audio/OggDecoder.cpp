@@ -9,9 +9,9 @@
 #include <cstring>
 #include <limits>
 
-// From the vendored stb_vorbis (third_party/stb_vorbis), compiled in its own C unit
-extern "C" int stb_vorbis_decode_memory(const unsigned char* mem, int len, int* channels, int* sample_rate,
-                                        short** output);
+// From the vendored stb_vorbis (third_party/stb_vorbis/stb_vorbis_impl.c), compiled in its own C unit
+extern "C" int mgeDecodeVorbisMemory(const unsigned char* mem, int len, int* channels, int* sampleRate,
+                                     short** output);
 
 namespace mge {
 
@@ -24,8 +24,7 @@ namespace mge {
         int channels = 0;
         int sampleRate = 0;
         short* pcm = nullptr;
-        const int frames =
-            stb_vorbis_decode_memory(data, static_cast<int>(size), &channels, &sampleRate, &pcm);
+        const int frames = mgeDecodeVorbisMemory(data, static_cast<int>(size), &channels, &sampleRate, &pcm);
         if (frames <= 0 || !pcm || channels <= 0 || sampleRate <= 0) {
             std::free(pcm);
             MGE_LOG_ERROR("Audio", "decodeOgg: not a valid Ogg Vorbis stream");
