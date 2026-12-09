@@ -8,6 +8,7 @@ and `<mge/mge.h>` exposes it automatically.
 | File | Contents |
 |------|----------|
 | `GridQuery.h` | `SolidQuery = function<bool(ivec3)>`, `solidQuery(world)` |
+| `VoxelNav.h` | `voxelWalkableCost(isSolid, origin, clearance)`: one floor level of a voxel world as a `GridCost` for `findGridPath` / `FlowField` (#209) |
 | `VoxelRaycast.h` | Forwarding header for voxel raycasting (`mge::raycastVoxels`) |
 | `VoxelCollision.h/.cpp` | `MoveOptions`, `MoveResult`, `moveAabb(box, delta, isSolid/world, options)` |
 | `CharacterController.h/.cpp` | `CharacterMode`, `CharacterInput`, `CharacterController`, `CharacterCamera`, `stepCharacter`, ECS systems |

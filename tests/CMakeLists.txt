@@ -28,6 +28,7 @@ add_executable(mge_core_tests
     core/test_geometry.cpp
     core/test_grid_path.cpp
     core/test_flow_field.cpp
+    core/test_hex_nav.cpp
     core/test_input.cpp
     core/test_input_math.cpp
     core/test_jobs.cpp
@@ -114,6 +115,7 @@ add_executable(mge_physics_tests
     physics/test_collision.cpp
     physics/test_character.cpp
     physics/test_mesh_collider.cpp
+    physics/test_voxel_nav.cpp
     physics/test_collision_world.cpp
     physics/test_capsule_character.cpp
     physics/test_capsule_fuzz.cpp

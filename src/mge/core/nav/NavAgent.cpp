@@ -1,0 +1,102 @@
+#include <mge/core/nav/NavAgent.h>
+
+#include <mge/core/ecs/Transform.h>
+
+#include <cmath>
+#include <cstdint>
+#include <unordered_map>
+#include <vector>
+
+namespace mge {
+    namespace {
+        std::int64_t bucketKey(glm::ivec2 b) {
+            return (static_cast<std::int64_t>(b.x) << 32) ^
+                   static_cast<std::int64_t>(static_cast<std::uint32_t>(b.y));
+        }
+        glm::ivec2 cellOf(glm::vec2 grid) {
+            return {static_cast<int>(std::floor(grid.x)), static_cast<int>(std::floor(grid.y))};
+        }
+    }
+
+    void stepNavAgents(Registry& registry, const FlowField& field, const NavGridMapping& mapping, float dt) {
+        struct Item {
+            NavAgent* agent;
+            Transform* transform;
+            glm::vec2 position; // World x/z
+        };
+        std::vector<Item> items;
+        registry.each<NavAgent, Transform>([&](Entity, NavAgent& agent, Transform& transform) {
+            if (agent.active)
+                items.push_back({&agent, &transform, {transform.position.x, transform.position.z}});
+        });
+        if (items.empty() || dt <= 0.0f) return;
+
+        // Buckets for separation: size = the largest separation distance
+        float bucketSize = 0.0f;
+        for (const Item& item : items) bucketSize = std::max(bucketSize, item.agent->radius * 2.0f);
+        bucketSize = std::max(bucketSize, 1e-3f);
+        std::unordered_map<std::int64_t, std::vector<std::size_t>> buckets;
+        const auto bucketOf = [&](glm::vec2 p) { return cellOf(p / bucketSize); };
+        for (std::size_t i = 0; i < items.size(); i++)
+            buckets[bucketKey(bucketOf(items[i].position))].push_back(i);
+
+        std::vector<glm::vec2> neighbours;
+        std::vector<glm::vec2> newVelocity(items.size());
+        for (std::size_t i = 0; i < items.size(); i++) {
+            const Item& item = items[i];
+            NavAgent& agent = *item.agent;
+            const glm::vec2 grid = mapping.toGrid(item.transform->position);
+            const glm::ivec2 cell = cellOf(grid);
+            agent.arrived = !field.reachable(cell) || field.distance(cell) == 0.0f;
+            const glm::vec2 desired = agent.arrived ? glm::vec2(0.0f) : field.sample(grid) * agent.maxSpeed;
+
+            neighbours.clear();
+            const glm::ivec2 b = bucketOf(item.position);
+            for (int dy = -1; dy <= 1; dy++) {
+                for (int dx = -1; dx <= 1; dx++) {
+                    const auto it = buckets.find(bucketKey(b + glm::ivec2(dx, dy)));
+                    if (it == buckets.end()) continue;
+                    for (std::size_t j : it->second)
+                        if (j != i) neighbours.push_back(items[j].position);
+                }
+            }
+            const glm::vec2 push = steering::separation(item.position, neighbours, agent.radius * 2.0f,
+                                                        agent.separationStrength);
+            newVelocity[i] =
+                steering::steer(agent.velocity, desired + push, agent.maxAccel, agent.maxSpeed, dt);
+        }
+
+        // Apply after all agents decided (order-independent within a step)
+        for (std::size_t i = 0; i < items.size(); i++) {
+            Item& item = items[i];
+            item.agent->velocity = newVelocity[i];
+            glm::vec2 next = item.position + newVelocity[i] * dt;
+            // Never enter a blocked or unreachable cell: slide along the free axis, else stay
+            const auto free = [&](glm::vec2 p) {
+                return field.reachable(cellOf(mapping.toGrid({p.x, 0.0f, p.y})));
+            };
+            if (!free(next)) {
+                const glm::vec2 alongX(next.x, item.position.y);
+                const glm::vec2 alongZ(item.position.x, next.y);
+                if (free(alongX)) {
+                    next = alongX;
+                    item.agent->velocity.y = 0.0f;
+                } else if (free(alongZ)) {
+                    next = alongZ;
+                    item.agent->velocity.x = 0.0f;
+                } else {
+                    next = item.position;
+                    item.agent->velocity = glm::vec2(0.0f);
+                }
+            }
+            item.transform->position.x = next.x;
+            item.transform->position.z = next.y;
+        }
+    }
+
+    void addNavAgentSystem(World& world, const FlowField& field, NavGridMapping mapping) {
+        world.addSystem(SystemPhase::Fixed, "NavAgentSystem", [&field, mapping](World& w, float dt) {
+            stepNavAgents(w.registry(), field, mapping, dt);
+        });
+    }
+} // namespace mge
