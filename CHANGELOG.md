@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Asset manager** (#219, part 1): `AssetManager` (core, `app.assets()`) with typed `Handle<T>`s de-duplicated by
+  type and path and freed with their last handle; asynchronous loading (`AssetLoader` read on the JobSystem, create
+  on the main thread in request order within a per-frame budget), `loadNow`/`finishAll`, progress for loading
+  screens, and hot reload (`setHotReload`, `reloadChanged`: same handle, new `version()`, failed reloads keep the
+  old value). Loaders: `registerGraphicsAssetLoaders` (Texture2D via the new `decodeImageFile`, GpuModel) and
+  `registerTextAssetLoader` (`TextAsset`).
 - **Post-processing** (#215): `PostProcess` renders the scene into an RGBA16F target (optionally at a lower
   `renderScale`, upscaled with nearest filtering) and runs a chain of fullscreen passes into the swapchain:
   bloom (13-tap downsample with a soft-knee threshold, tent upsample), exposure + ACES or AgX tonemapping, colour

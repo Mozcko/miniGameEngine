@@ -48,6 +48,22 @@ namespace mge {
         return texture;
     }
 
+    std::optional<DecodedImage> decodeImageFile(const std::filesystem::path& path) {
+        const std::filesystem::path full = path.is_absolute() ? path : assetPath(path.generic_string());
+        int width = 0, height = 0, channels = 0;
+        stbi_uc* pixels = stbi_load(full.string().c_str(), &width, &height, &channels, 4); // Always RGBA
+        if (!pixels) {
+            MGE_LOG_ERROR("Texture", "Failed to read ", full.string(), ": ", stbi_failure_reason());
+            return std::nullopt;
+        }
+        DecodedImage image;
+        image.width = static_cast<std::uint32_t>(width);
+        image.height = static_cast<std::uint32_t>(height);
+        image.rgba.assign(pixels, pixels + std::size_t(width) * std::size_t(height) * 4);
+        stbi_image_free(pixels);
+        return image;
+    }
+
     Texture2D Texture2D::fromFile(GpuDevice& device, const std::filesystem::path& path, bool keepCpuCopy) {
         const std::filesystem::path full = path.is_absolute() ? path : assetPath(path.generic_string());
         int width = 0, height = 0, channels = 0;

@@ -4,9 +4,19 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <optional>
 #include <vector>
 
 namespace mge {
+
+    // RGBA8 pixels decoded from an image file (row 0 at top): the thread-safe half of Texture2D::fromFile,
+    // for asynchronous loading (AssetManager, #219). Relative paths go through mge::assetPath.
+    struct DecodedImage {
+        std::uint32_t width = 0;
+        std::uint32_t height = 0;
+        std::vector<std::uint8_t> rgba;
+    };
+    std::optional<DecodedImage> decodeImageFile(const std::filesystem::path& path);
 
     // 2D RGBA8 texture on the GPU. Two paths (ADR 0004): from a file (PNG, JPG... via stb_image) or
     // from procedurally generated pixels.

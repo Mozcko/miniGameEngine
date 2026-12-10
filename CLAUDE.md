@@ -327,6 +327,11 @@ Loaders (`Texture2D::fromFile`, `AudioModule::loadWav`, `loadTtfFontFile`, `plat
 root** (or absolute) and resolve them with `mge::assetPath` themselves – don't wrap them in `assetPath(...)`, never `"../assets/..."`.
 The root is resolved lazily and silently (override: `MGE_ASSET_DIR`; `MGE_SOURCE_ASSET_FALLBACK=OFF` disables the source‑tree
 fallback, as the zero‑asset CI job does). Loaders live in modules, never in `mge_core`; failures are logged and return an invalid value.
+`AssetManager` (#219, core, `app.assets()` on `jobs()`, `update()`d by `run()` before Update): `registerLoader(AssetLoader<T, Staged>{read
+(worker: IO+decode), create (main thread: upload)})`; `load<T>(path)` → `Handle<T>` at once (ready later, in request order, per-frame
+budget `setFrameBudget(ms)`), `loadNow`, `finishAll`, `progress()`; de-duplicated by type+path, freed with the last handle; hot reload
+(`setHotReload(true)` / `reloadChanged()`: same handle, `version()` bumps, failed reload keeps the old value). Loaders:
+`registerGraphicsAssetLoaders(assets, device)` (Texture2D, GpuModel), `registerTextAssetLoader` (`TextAsset`).
 
 ## Randomness
 `<mge/core/Random.h>`: `Pcg32 rng(hash2i(x, z, seed), stream)`; never `rand()`. The sandbox world seed
