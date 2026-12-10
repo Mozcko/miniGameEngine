@@ -7,6 +7,7 @@
 #include <mge/core/anim/Animator.h>
 #include <mge/core/anim/Skeleton.h>
 #include <mge/graphics/GpuModel.h>
+#include <mge/graphics/InstanceBuffer.h>
 #include <mge/graphics/JointPalette.h>
 #include <mge/graphics/MeshRenderer.h>
 #include <mge/graphics/ShadowMap.h>
@@ -412,4 +413,83 @@ TEST_CASE("Render: a skinned glTF model casts a sun shadow (#211)") {
     const glm::vec3 inSun(2.0f, 0.0f, 1.0f);
     CHECK(std::abs(brightness(shadowed, inSun) - brightness(lit, inSun)) < 4);
     renderer.setShadows(nullptr);
+}
+
+TEST_CASE("Render: skinned instancing draws each instance with its own pose, like single draws (#214)") {
+    GpuTestContext gpu;
+    if (!gpu.available()) return;
+    GpuDevice& device = gpu.device();
+    MeshRenderer renderer(device, SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM);
+    JointPalette palette(device);
+    InstanceBuffer instances(device);
+    REQUIRE(renderer.valid());
+
+    const SkinnedTube tube = makeTube();
+    const GpuSkinnedMesh gpuMesh = device.uploadSkinnedMesh(tube.mesh, tube.joints, tube.weights);
+    const Skeleton skeleton = tubeSkeleton();
+    // Three tubes side by side, bent by different angles
+    std::vector<std::vector<glm::mat4>> poses;
+    std::vector<glm::mat4> models;
+    for (int i = 0; i < 3; ++i) {
+        Pose pose = skeleton.restPose();
+        pose.local[1].rotation = glm::angleAxis(glm::radians(-40.0f + 40.0f * float(i)), glm::vec3(0, 0, 1));
+        std::vector<glm::mat4> skin;
+        computeSkinMatrices(skeleton, pose, skin);
+        poses.push_back(skin);
+        models.push_back(glm::translate(glm::mat4(1.0f), glm::vec3(-1.4f + 1.4f * float(i), 0.0f, 0.0f)));
+    }
+    const auto jointCount = std::uint32_t(poses[0].size());
+
+    palette.clear();
+    palette.add(std::vector<glm::mat4>(2, glm::mat4(1.0f))); // Decoy: instance 0's joints don't start at 0
+    std::uint32_t first = 0;
+    for (std::size_t i = 0; i < poses.size(); ++i) {
+        const std::uint32_t at = palette.add(poses[i]);
+        if (i == 0) first = at;
+    }
+    REQUIRE(palette.upload());
+    instances.clear();
+    instances.add(MeshInstance{glm::mat4(1.0f), glm::vec4(1.0f), glm::vec4(0.0f)}); // Decoy instance
+    for (const glm::mat4& m : models) instances.add(MeshInstance{m, glm::vec4(1.0f), glm::vec4(0.0f)});
+    REQUIRE(instances.upload());
+
+    const mge_test::Image instanced = render(device, renderer, [&] {
+        renderer.drawSkinnedInstanced(gpuMesh, palette, first, jointCount, instances, 1, 3);
+    });
+    CHECK(renderer.drawCalls() == 1);
+    CHECK(renderer.stats().instances == 3);
+    const mge_test::Image single = render(device, renderer, [&] {
+        for (std::size_t i = 0; i < poses.size(); ++i)
+            renderer.drawSkinned(gpuMesh, palette, first + std::uint32_t(i) * jointCount, jointCount,
+                                 models[i]);
+    });
+    CHECK(renderer.drawCalls() == 3);
+    CHECK(differingPixels(instanced, single, 2) == 0);
+
+    // The crowd casts shadows in one draw per cascade
+    ShadowSettings settings;
+    settings.enabled = true;
+    settings.resolution = 256;
+    settings.cascadeCount = 2;
+    ShadowMap shadows(device, settings);
+    REQUIRE(shadows.valid());
+    {
+        CommandBuffer cmd = device.acquireCommandBuffer();
+        const glm::mat4 view = glm::lookAt(glm::vec3(0, 1.2f, 5), glm::vec3(0, 1.2f, 0), glm::vec3(0, 1, 0));
+        const ShadowCascades cascades = computeShadowCascades(
+            view, glm::radians(45.0f), 1.0f, 0.1f, glm::normalize(glm::vec3(-0.5f, -1, -0.3f)), settings);
+        shadows.render(cmd, cascades, [&](ShadowPass& pass) {
+            pass.drawSkinnedInstanced(gpuMesh.mesh, gpuMesh.skin, palette, first, jointCount, instances, 1,
+                                      3);
+        });
+        cmd.submitAndWait();
+        CHECK(shadows.lastDrawCalls() == 2);
+    }
+
+    // Joints past the palette: logged and skipped
+    (void)render(device, renderer, [&] {
+        renderer.drawSkinnedInstanced(gpuMesh, palette, palette.capacity() - jointCount, jointCount,
+                                      instances, 1, 3);
+    });
+    CHECK(renderer.drawCalls() == 0);
 }

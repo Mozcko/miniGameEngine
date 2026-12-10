@@ -34,6 +34,7 @@
 #include <mge/gpu/GpuDevice.h>
 #include <mge/gpu/GpuNoiseField.h>
 #include <mge/graphics/InstanceBuffer.h>
+#include <mge/graphics/JointPalette.h>
 #include <mge/graphics/MeshRenderer.h>
 #include <mge/graphics/TilemapDraw.h>
 #include <mge/procgen/Primitives.h>
@@ -694,13 +695,19 @@ namespace {
             std::unique_ptr<GpuDevice> device;
             std::unique_ptr<MeshRenderer> renderer;
             std::unique_ptr<InstanceBuffer> instances;
+            std::unique_ptr<InstanceBuffer> crowd;
+            std::unique_ptr<JointPalette> palette;
             GpuMesh cube;
+            GpuSkinnedMesh figure;
             GpuTexture target;
             std::vector<glm::mat4> models;
             ~State() {
                 cube = {};
+                figure = {};
                 target = {};
                 instances.reset();
+                crowd.reset();
+                palette.reset();
                 renderer.reset();
             }
         };
@@ -737,6 +744,46 @@ namespace {
                    [frame] { frame(false); });
         runner.add("instancing: 10k cubes as 1 instanced draw (frame)", "ns/cube", kCount,
                    [frame] { frame(true); });
+
+        // Skinned crowd: 1000 two-joint figures, each with its own pose, as 1000 drawSkinned vs 1 instanced
+        // draw
+        constexpr int kCrowd = 1000;
+        MeshData body = primitives::box(glm::vec3(0.4f, 1.6f, 0.3f), glm::vec4(0.6f, 0.7f, 0.9f, 1.0f));
+        std::vector<glm::u16vec4> joints;
+        std::vector<glm::vec4> weights;
+        for (const glm::vec3& p : body.positions) {
+            joints.emplace_back(p.y > 0.0f ? 1 : 0, 0, 0, 0);
+            weights.emplace_back(1.0f, 0.0f, 0.0f, 0.0f);
+        }
+        st->figure = st->device->uploadSkinnedMesh(body, joints, weights);
+        st->palette = std::make_unique<JointPalette>(*st->device);
+        st->crowd = std::make_unique<InstanceBuffer>(*st->device);
+        for (int i = 0; i < kCrowd; i++) {
+            const glm::mat4 lean =
+                glm::rotate(glm::mat4(1.0f), 0.3f * std::sin(float(i)), glm::vec3(0, 0, 1));
+            st->palette->add(std::vector<glm::mat4>{glm::mat4(1.0f), lean});
+            st->crowd->add({st->models[std::size_t(i) * 10], glm::vec4(1.0f), glm::vec4(0.0f)});
+        }
+        st->palette->upload();
+        st->crowd->upload();
+        auto crowdFrame = [st, viewProj](bool instanced) {
+            CommandBuffer cmd = st->device->acquireCommandBuffer();
+            if (st->renderer->begin(cmd, st->target.get(), 256, 256, glm::vec4(0.0f))) {
+                st->renderer->setCamera(viewProj);
+                if (instanced)
+                    st->renderer->drawSkinnedInstanced(st->figure, *st->palette, 0, 2, *st->crowd, 0, kCrowd);
+                else
+                    for (std::uint32_t i = 0; i < std::uint32_t(kCrowd); i++)
+                        st->renderer->drawSkinned(st->figure, *st->palette, i * 2, 2,
+                                                  st->crowd->instances()[i].model);
+                st->renderer->end();
+            }
+            cmd.submitAndWait();
+        };
+        runner.add("instancing: 1k skinned figures as 1k draws (frame)", "ns/figure", kCrowd,
+                   [crowdFrame] { crowdFrame(false); });
+        runner.add("instancing: 1k skinned figures as 1 instanced draw (frame)", "ns/figure", kCrowd,
+                   [crowdFrame] { crowdFrame(true); });
 #else
         (void)runner;
 #endif

@@ -10,7 +10,7 @@ by default (`MODULES platform gpu graphics audio`).
 | `Texture2D.h/.cpp` | `Texture2D`: RGBA8 texture from a file (stb_image) or from pixels, region updates, tile copies from the original image |
 | `ParticleDraw.h/.cpp` | `drawParticles2D` (Batch2D quads/sprites) and `ParticleRenderer` (3D billboards, alpha/additive pipelines, `particle.vert/.frag`) (#213) |
 | `MeshRenderer.h/.cpp` | `MeshRenderer`, `RenderStats`: draws `GpuMesh`es with texture × vertex colour, camera, depth, in three passes; `drawSkinned` for `GpuSkinnedMesh` (#201); `setLocalLights` (≤ 8 point/spot lights per draw, #212) |
-| `InstanceBuffer.h/.cpp` | `MeshInstance`, `InstanceBuffer` (per-frame instances, frustum culling), `batchQueue` (RenderQueue → instanced batches) (#214) |
+| `InstanceBuffer.h/.cpp` | `MeshInstance`, `InstanceBuffer` (per-frame instances, frustum culling), `batchQueue` (RenderQueue → instanced batches) (#214); skinned crowds with `MeshRenderer::drawSkinnedInstanced` (one pose per instance in the `JointPalette`) |
 | `AssetLoaders.h/.cpp` | `registerGraphicsAssetLoaders(assets, device)`: AssetManager loaders for `Texture2D` (`decodeImageFile` on a worker) and `GpuModel` (glTF parse on a worker) (#219) |
 | `PostProcess.h/.cpp` | `PostProcess`: HDR scene target + bloom, tonemap (ACES/AgX), grading LUT, vignette, palette quantize/dither, low-res render scale, FXAA and game passes (`mge/post.glsl`); `PostSettings::modern()/ps1()` (#215) |
 | `ShadowMap.h/.cpp` | `ShadowMap`, `ShadowPass`: cascaded sun shadow maps (depth array, casters per cascade), sampled by MeshRenderer; `drawSkinnedModels(registry, pass, palette)` for skinned glTF casters (#211); one shadowed spot light (flashlight) in the last layer: `render(cmd, cascades, casters, &spot)` (#212) |

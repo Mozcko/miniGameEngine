@@ -7,6 +7,7 @@
 #include <shaders/mesh_cutout_frag.h>
 #include <shaders/mesh_frag.h>
 #include <shaders/mesh_instanced_vert.h>
+#include <shaders/mesh_skinned_instanced_vert.h>
 #include <shaders/mesh_skinned_vert.h>
 #include <shaders/mesh_vert.h>
 
@@ -46,6 +47,14 @@ namespace mge {
             glm::mat4 viewProjection;
             glm::vec4 material;
             glm::uvec4 range; // x: first instance
+        };
+
+        // mesh_skinned_instanced.vert's Transforms block
+        struct SkinnedInstancedTransforms {
+            glm::mat4 viewProjection;
+            glm::vec4 material;
+            glm::uvec4 range; // x: first instance
+            glm::uvec4 skin;  // x: first joint of instance 0, y: joints per instance
         };
 
         // Matches the Shadows block in lighting.glsl (MGE_SHADOWS)
@@ -142,6 +151,24 @@ namespace mge {
         instanced.blend = BlendMode::Alpha;
         instanced.depthWrite = false;
         m_instancedTransparent = device.createGraphicsPipeline(instanced);
+
+        // Skinned instancing (#214): joint palette + instance buffer
+        ShaderResources skinnedInstancedResources;
+        skinnedInstancedResources.storageBuffers = 2; // JointPalette, InstanceBuffer
+        skinnedInstancedResources.uniformBuffers = 1;
+        const GpuShader skinnedInstancedVertex =
+            device.createShader(shaders::kMeshSkinnedInstancedVert, skinnedInstancedResources);
+        skinned.vertexShader = &skinnedInstancedVertex;
+        skinned.fragmentShader = &fragment;
+        skinned.blend = BlendMode::None;
+        skinned.depthWrite = true;
+        m_skinnedInstancedOpaque = device.createGraphicsPipeline(skinned);
+        skinned.fragmentShader = &cutoutFragment;
+        m_skinnedInstancedCutout = device.createGraphicsPipeline(skinned);
+        skinned.fragmentShader = &fragment;
+        skinned.blend = BlendMode::Alpha;
+        skinned.depthWrite = false;
+        m_skinnedInstancedTransparent = device.createGraphicsPipeline(skinned);
 
         // Debug lines: line list, no culling, depth-tested without depth writes
         ShaderResources lineVertexResources;
@@ -385,6 +412,22 @@ namespace mge {
             draw(*item.mesh, item.model, item.texture, item.pass, item.material);
     }
 
+    // Local lights for the bounding sphere of all the instances
+    void MeshRenderer::pushInstanceLights(const GpuMesh& mesh, const InstanceBuffer& instances,
+                                          std::uint32_t first, std::uint32_t count) {
+        if (m_localLights.empty()) {
+            pushLocalLights(glm::vec3(0.0f), 0.0f);
+            return;
+        }
+        glm::vec3 lo(1e30f), hi(-1e30f);
+        for (std::uint32_t i = first; i < first + count; ++i) {
+            const Sphere s = worldBounds(mesh, instances.instances()[i].model);
+            lo = glm::min(lo, s.center - glm::vec3(s.radius));
+            hi = glm::max(hi, s.center + glm::vec3(s.radius));
+        }
+        pushLocalLights((lo + hi) * 0.5f, glm::length(hi - lo) * 0.5f);
+    }
+
     void MeshRenderer::drawInstanced(const GpuMesh& mesh, const InstanceBuffer& instances,
                                      std::uint32_t first, std::uint32_t count, const Texture2D* texture,
                                      MeshPass pass, const MeshMaterial& material) {
@@ -399,18 +442,7 @@ namespace mge {
                                             : pass == MeshPass::Cutout ? m_instancedCutout.get()
                                                                        : m_instancedTransparent.get();
         prepareDraw(pipeline, texture);
-        // Local lights for the bounding sphere of all the instances
-        if (!m_localLights.empty()) {
-            glm::vec3 lo(1e30f), hi(-1e30f);
-            for (std::uint32_t i = first; i < first + count; ++i) {
-                const Sphere s = worldBounds(mesh, instances.instances()[i].model);
-                lo = glm::min(lo, s.center - glm::vec3(s.radius));
-                hi = glm::max(hi, s.center + glm::vec3(s.radius));
-            }
-            pushLocalLights((lo + hi) * 0.5f, glm::length(hi - lo) * 0.5f);
-        } else {
-            pushLocalLights(glm::vec3(0.0f), 0.0f);
-        }
+        pushInstanceLights(mesh, instances, first, count);
         const InstancedTransforms transforms{
             m_viewProjection, glm::vec4(material.detailScale, material.detailStrength, 0.0f, 0.0f),
             glm::uvec4(first, count, 0u, 0u)};
@@ -420,6 +452,56 @@ namespace mge {
         SDL_GPUBufferBinding vertices{mesh.vertices.get(), 0};
         SDL_GPUBufferBinding indices{mesh.indices.get(), 0};
         SDL_BindGPUVertexBuffers(m_pass.get(), 0, &vertices, 1);
+        SDL_BindGPUIndexBuffer(m_pass.get(), &indices, SDL_GPU_INDEXELEMENTSIZE_32BIT);
+        SDL_DrawGPUIndexedPrimitives(m_pass.get(), mesh.indexCount, count, 0, 0, 0);
+        countDraw(pass, mesh.indexCount * count);
+        m_stats.instances += count;
+    }
+
+    void MeshRenderer::drawSkinnedInstanced(const GpuSkinnedMesh& mesh, const JointPalette& palette,
+                                            std::uint32_t firstJoint, std::uint32_t jointCount,
+                                            const InstanceBuffer& instances, std::uint32_t first,
+                                            std::uint32_t count, const Texture2D* texture, MeshPass pass,
+                                            const MeshMaterial& material) {
+        drawSkinnedInstanced(mesh.mesh, mesh.skin, palette, firstJoint, jointCount, instances, first, count,
+                             texture, pass, material);
+    }
+
+    void MeshRenderer::drawSkinnedInstanced(const GpuMesh& mesh, const GpuBuffer& skin,
+                                            const JointPalette& palette, std::uint32_t firstJoint,
+                                            std::uint32_t jointCount, const InstanceBuffer& instances,
+                                            std::uint32_t first, std::uint32_t count,
+                                            const Texture2D* texture, MeshPass pass,
+                                            const MeshMaterial& material) {
+        if (!m_pass || mesh.empty() || !skin || !palette.valid() || jointCount == 0 || count == 0 ||
+            !instances.valid())
+            return;
+        if (std::uint64_t(first) + count > instances.capacity() ||
+            std::uint64_t(first) + count > instances.size()) {
+            MGE_LOG_ERROR("Graphics", "drawSkinnedInstanced: instances [", first, ", ", first + count,
+                          ") outside the buffer (", instances.size(), ")");
+            return;
+        }
+        if (std::uint64_t(firstJoint) + std::uint64_t(jointCount) * count > palette.capacity()) {
+            MGE_LOG_ERROR("Graphics", "drawSkinnedInstanced: joints [", firstJoint, ", ",
+                          std::uint64_t(firstJoint) + std::uint64_t(jointCount) * count,
+                          ") outside the palette (", palette.capacity(), ")");
+            return;
+        }
+        SDL_GPUGraphicsPipeline* pipeline = pass == MeshPass::Opaque   ? m_skinnedInstancedOpaque.get()
+                                            : pass == MeshPass::Cutout ? m_skinnedInstancedCutout.get()
+                                                                       : m_skinnedInstancedTransparent.get();
+        prepareDraw(pipeline, texture);
+        pushInstanceLights(mesh, instances, first, count);
+        const SkinnedInstancedTransforms transforms{
+            m_viewProjection, glm::vec4(material.detailScale, material.detailStrength, 0.0f, 0.0f),
+            glm::uvec4(first, count, 0u, 0u), glm::uvec4(firstJoint, jointCount, 0u, 0u)};
+        SDL_PushGPUVertexUniformData(m_cmd->get(), 0, &transforms, sizeof(transforms));
+        SDL_GPUBuffer* storage[2] = {palette.buffer().get(), instances.buffer().get()};
+        SDL_BindGPUVertexStorageBuffers(m_pass.get(), 0, storage, 2);
+        const SDL_GPUBufferBinding vertices[2] = {{mesh.vertices.get(), 0}, {skin.get(), 0}};
+        SDL_GPUBufferBinding indices{mesh.indices.get(), 0};
+        SDL_BindGPUVertexBuffers(m_pass.get(), 0, vertices, 2);
         SDL_BindGPUIndexBuffer(m_pass.get(), &indices, SDL_GPU_INDEXELEMENTSIZE_32BIT);
         SDL_DrawGPUIndexedPrimitives(m_pass.get(), mesh.indexCount, count, 0, 0, 0);
         countDraw(pass, mesh.indexCount * count);

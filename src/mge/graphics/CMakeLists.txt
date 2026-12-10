@@ -38,7 +38,7 @@ target_link_libraries(mge_graphics PUBLIC mge_gpu mge_procgen mge_gltf mge_ui)
 mge_set_warnings(mge_graphics)
 mge_add_shaders(mge_graphics SHADERS shaders/mesh.vert shaders/mesh_skinned.vert shaders/mesh.frag shaders/mesh_cutout.frag
     shaders/debug_lines.vert shaders/debug_lines.frag shaders/ui.vert shaders/ui.frag
-    shaders/sky.vert shaders/sky.frag shaders/mesh_instanced.vert shaders/particle.vert shaders/particle.frag
+    shaders/sky.vert shaders/sky.frag shaders/mesh_instanced.vert shaders/mesh_skinned_instanced.vert shaders/particle.vert shaders/particle.frag
     shaders/shadow.frag shaders/shadow_cutout.frag
     shaders/post.vert shaders/post_bloom_down.frag shaders/post_bloom_up.frag shaders/post_composite.frag
     shaders/post_fxaa.frag)

@@ -41,6 +41,10 @@ namespace mge {
                          std::uint32_t firstJoint, std::uint32_t jointCount, const glm::mat4& model);
         void drawInstanced(const GpuMesh& mesh, const InstanceBuffer& instances, std::uint32_t first,
                            std::uint32_t count);
+        // Skinned instancing (#214): instance i is posed by palette joints [firstJoint + i * jointCount, …)
+        void drawSkinnedInstanced(const GpuMesh& mesh, const GpuBuffer& skin, const JointPalette& palette,
+                                  std::uint32_t firstJoint, std::uint32_t jointCount,
+                                  const InstanceBuffer& instances, std::uint32_t first, std::uint32_t count);
         // Opaque and cutout queue items (transparent ones don't cast)
         void submit(const RenderQueue& queue);
         std::uint32_t drawCalls() const { return m_drawCalls; }
@@ -94,7 +98,7 @@ namespace mge {
         GpuSampler m_compare;
         GpuSampler m_albedoSampler;
         Texture2D m_white;
-        GpuGraphicsPipeline m_opaque, m_cutout, m_skinned, m_instanced;
+        GpuGraphicsPipeline m_opaque, m_cutout, m_skinned, m_instanced, m_skinnedInstanced;
         ShadowCascades m_cascades;
         std::uint32_t m_lastDrawCalls = 0;
         std::optional<LocalLight> m_spot;

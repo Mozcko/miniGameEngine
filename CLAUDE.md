@@ -88,6 +88,8 @@ No globbing: every target lists its sources explicitly – add new files to that
    Instancing (#214): `InstanceBuffer` (`add`/`addCulled(frustum, mesh, model)` → `upload()` before `begin`) +
    `renderer.drawInstanced(mesh, instances, first, count, texture, pass)` (`mesh_instanced.vert`, 96-byte `MeshInstance` in a
    vertex storage buffer); `batchQueue(queue, instances.instances())` + `renderer.submit(batches, instances)` instances a RenderQueue.
+   Crowds: `drawSkinnedInstanced(mesh, palette, firstJoint, jointCount, instances, first, count)` – instance i posed by joints
+   `firstJoint + i * jointCount` (add one pose per instance to the palette, in order); also on `ShadowPass`.
    Shadows (#211): `ShadowSettings` (off by default) → `computeShadowCascades(view, fovY, aspect, near, sunDir, settings)` (core,
    sphere-fitted, texel-snapped) → `ShadowMap::render(cmd, cascades, [&](ShadowPass& p){ p.draw/drawSkinned/drawInstanced/submit })`
    before `renderer.begin` (glTF: `pass.submit(queue)` + `drawSkinnedModels(registry, pass, palette)`), then
