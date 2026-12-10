@@ -247,7 +247,7 @@ written by the game each frame; `enabled = false` while the chunk under the feet
 `SpatialHash` (broadphase, sorted pairs), `RigidBody` (box/sphere, mass 0 = static, restitution, friction) + `PhysicsWorld::step`
 (sorted by entity id → deterministic; corrections go through `moveAabb` so bodies never enter voxels) + `addPhysicsSystem`.
 Sandbox controls: WASD, **Space** jump (fly: up/Shift down), **F** walk/fly, Ctrl sprint, **G** throw a box, **LMB** break / **RMB**
-place (hotbar **1–9**, 6‑block reach, outline always shown), **T** fast time, **F2** LOD, F3/F4 debug, **F5** shadows, P pause, Esc quit.
+place (hotbar **1–9**, 6‑block reach, outline always shown), **T** fast time, **F2** LOD, F3/F4 debug, **F5** shadows, **F6/F9** quick save/load, P pause, Esc quit.
 Gamepad: sticks move/look, RT/LT fly, A jump, Y fly, X throw, RB/LB break/place, D-pad hotbar, Start pause (game/README.md).
 2D (#217, y down): `TileCollisionMap{shape(ivec2) → TileShape, tileSize}` (`tileCollisionFromTilemap(map, layer, shapeOf)`);
 `TileShape` solid / one-way / slope(leftHeight, rightHeight) (45° and 1:2 presets) / ladder (top rung = one-way). `moveBox2D(box, delta,
@@ -341,7 +341,10 @@ bool/numbers/enums/string/glm/quat/`Entity`/vector, specialize for more); `regis
 `Scene.h`: `saveScene(registry, reflection[, {entities}])` → JSON `{"format":"mge-scene","entities":[{id, components}]}`,
 `loadScene` (entity refs remapped, unknown data → warnings), `instantiatePrefab(…, prefab, overrides)`. `SaveFile.h`:
 `writeSaveFile(path, value, version)` (binary JSON + CRC-32, temp + rename), `readSaveFile(path, current, {SaveMigration…})`
-→ `SaveReadResult` (errors as values), `encodeBinary/decodeBinary`, `crc32`.
+→ `SaveReadResult` (errors as values), `encodeBinary/decodeBinary`, `crc32`. `saveComponents`/`loadComponents` (one entity in place).
+Modules: `registerPhysicsComponents`, `BlockEdits` (voxel; edits per chunk by block name, `apply` in `onChunkInserted`,
+`regenerateLoaded` after a load), `userDataPath(org, app)` (platform: `SDL_GetPrefPath`, env `MGE_USER_DATA_DIR`).
+Sandbox: **F6/F9** quick save/load (`game/SandboxSave`), `SANDBOX_SAVE_SMOKE=1` smoke test.
 
 ## Randomness
 `<mge/core/Random.h>`: `Pcg32 rng(hash2i(x, z, seed), stream)`; never `rand()`. The sandbox world seed

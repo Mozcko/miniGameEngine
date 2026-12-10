@@ -14,6 +14,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`saveScene` / `loadScene`), prefabs with per-instance overrides (`instantiatePrefab`), and save files: a compact
   binary encoding of the same values with a CRC-32, written atomically, versioned with migrations
   (`writeSaveFile` / `readSaveFile`; corrupt or newer files are errors, never crashes).
+- **Sandbox save games** (#208, part 2): F6 / F9 quick save and load of the player, thrown bodies, block edits, time
+  of day and hotbar slot (`game/SandboxSave`, smoke test). Engine pieces: `BlockEdits` (mge_voxel: player edits per
+  chunk re-applied on regeneration, saved as chunk deltas by block name, `regenerateLoaded` reverts newer edits),
+  `registerPhysicsComponents` (RigidBody, CharacterController), `userDataPath` (mge_platform, `SDL_GetPrefPath`,
+  `MGE_USER_DATA_DIR`), and `saveComponents` / `loadComponents` for restoring an existing entity.
 - **Asset manager** (#219, part 1): `AssetManager` (core, `app.assets()`) with typed `Handle<T>`s de-duplicated by
   type and path and freed with their last handle; asynchronous loading (`AssetLoader` read on the JobSystem, create
   on the main thread in request order within a per-frame budget), `loadNow`/`finishAll`, progress for loading

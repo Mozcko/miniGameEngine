@@ -34,6 +34,16 @@ namespace mge {
     };
     SceneLoadResult loadScene(Registry& registry, const Reflection& reflection, const json::Value& scene);
 
+    // One entity's components as {"Name": {fields…}} (the "components" object of a scene entry), for saving
+    // an existing entity (e.g. the player) and restoring it in place. Entity fields use ctx (none: written as
+    // -1 / loaded as null).
+    json::Value saveComponents(Registry& registry, const Reflection& reflection, Entity entity,
+                               const SerialContext& ctx = {});
+    // Adds or updates the listed components on `entity`; returns warnings (unknown components, wrong-typed
+    // fields)
+    std::vector<std::string> loadComponents(Registry& registry, const Reflection& reflection, Entity entity,
+                                            const json::Value& components, const SerialContext& ctx = {});
+
     // Prefab = a scene used as a template. overrides: {"<id>": {"Component": {"field": value}}} merged over
     // the prefab before spawning (components can be added this way too). Returns the created entities (the
     // first is the prefab's first entity, usually its root).
