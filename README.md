@@ -130,6 +130,7 @@ Every folder under `src/`, `game/` and `assets/` has its own `README.md` describ
 | [docs/USING_THE_ENGINE.md](docs/USING_THE_ENGINE.md) | **Using the engine as a dependency**: CMake package (`find_package`), `FetchContent`, and target list |
 | [docs/GUIDE.md](docs/GUIDE.md) | **Comprehensive user guide**: subsystems, modules, physics, audio, procgen, step-by-step game |
 | [docs/GUIDE_3D_ACTION.md](docs/GUIDE_3D_ACTION.md) | How the 3D action slice (`examples/action3d`) is built: rules, skinned characters, camera, lighting, UI |
+| [docs/RUST.md](docs/RUST.md) | Rust bindings (`bindings/rust`: `mge-sys` + the safe `mge` crate) |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | Goals, key decisions, milestones and GitHub issues |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Workflow, branch/commit/PR rules, conventions, labels |
 | [docs/adr/](docs/adr/README.md) | Architecture decision records (SDL3 GPU, headless core, procedural‑first/assets optional) |

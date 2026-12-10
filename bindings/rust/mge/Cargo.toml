@@ -1,0 +1,12 @@
+[package]
+name = "mge"
+description = "Safe Rust API for miniGameEngine (on its stable C API)"
+build = "build.rs"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+mge-sys = { path = "../mge-sys" }

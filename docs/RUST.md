@@ -1,0 +1,63 @@
+# Rust
+
+`bindings/rust` holds two crates, both on the engine's stable C API (`mge_c`, ADR 0006):
+
+| Crate | What |
+|---|---|
+| `mge-sys` | Raw FFI. `bindgen` generates it from `src/mge/c/mge_c.h` at build time, and it links the shared `mge_c` library. |
+| `mge` | The safe API, so user code needs no `unsafe`:<br>• `run(&Config, impl Game)`, with trait callbacks `init`, `fixed_update`, `update`, `render` and `shutdown`.<br>• `App` methods for input, entities, `Transform`, typed runtime components, scenes, rendering, text and audio.<br>• RAII `Mesh` / `Sound`, `Result` errors, and small matrix helpers in `math`. |
+
+## Build and run
+
+You need:
+- a Rust toolchain;
+- libclang, for bindgen. Set `LIBCLANG_PATH` if it isn't found, e.g. `/usr/lib/llvm-18/lib`.
+
+`libmge_c` can come from two places:
+
+- **Built by cargo.** `mge-sys/build.rs` configures and builds the engine with CMake from this repository. This needs a C++17 compiler, CMake, and the engine's dependencies (SDL3 development packages, see `docs/BUILDING.md`).
+- **Prebuilt.** Point `MGE_C_LIB_DIR` at a directory containing `libmge_c`:
+
+  ```bash
+  cmake --preset release -DMGE_BUILD_C_SHARED=ON -DMGE_PIC=ON
+  ```
+
+  ```bash
+  cmake --build --preset release --target mge_c_shared
+  ```
+
+  ```bash
+  export MGE_C_LIB_DIR=$PWD/build-release/src/mge/c
+  ```
+
+Then:
+
+```bash
+cd bindings/rust
+```
+
+```bash
+cargo run --example hello
+```
+
+```bash
+cargo test
+```
+
+`hello` opens a window with a spinning cube and text. Space plays a coin sound and Esc quits; `MGE_MAX_FRAMES=n` stops it after n frames. The tests run headless.
+
+## Rules
+
+- **Main thread only.** `App` and every handle are `!Send`, and the app must run on the thread that calls `mge::run`. The engine keeps per-process state, so run one app at a time; the tests share a mutex for this.
+- **Callbacks must not unwind into C.** A panic inside a callback stops the app; `mge::run` re-panics once the engine has shut down cleanly.
+- **Drop GPU and audio resources in `Game::shutdown`.** After the app ends they are inert, so dropping them is still safe, but the engine warns.
+- **Components are plain data.** Use `#[derive(Clone, Copy)] #[repr(C)]` structs. `component` returns a copy; `update_component` gives a temporary `&mut`.
+
+## CI
+
+The `rust` job builds `mge_c` as a shared library and runs:
+- `cargo build`;
+- `cargo test`;
+- `cargo clippy -D warnings`;
+- `cargo fmt --check`;
+- the `hello` example for 60 frames offscreen.
