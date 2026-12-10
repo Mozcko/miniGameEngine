@@ -14,6 +14,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   screens, and hot reload (`setHotReload`, `reloadChanged`: same handle, new `version()`, failed reloads keep the
   old value). Loaders: `registerGraphicsAssetLoaders` (Texture2D via the new `decodeImageFile`, GpuModel) and
   `registerTextAssetLoader` (`TextAsset`).
+- **Asset packs** (#219, part 2): `mge pack [<assets-dir>] [-o file]` (and `--list`) writes one uncompressed archive
+  (`writeAssetPack`/`AssetPack`); the engine mounts `MGE_ASSET_PACK` or `<exe dir>/assets.pak` automatically
+  (`mountAssetPack` for more), and every loader – textures, glTF with external buffers, WAV/OGG and music streams,
+  fonts, localization, text assets, the platformer levels – now reads through `readAssetFile` (packs first, then
+  disk). Smoke test: platformer2d running from a pack with an empty asset folder.
 - **Post-processing** (#215): `PostProcess` renders the scene into an RGBA16F target (optionally at a lower
   `renderScale`, upscaled with nearest filtering) and runs a chain of fullscreen passes into the swapchain:
   bloom (13-tap downsample with a soft-knee threshold, tent upsample), exposure + ACES or AgX tonemapping, colour

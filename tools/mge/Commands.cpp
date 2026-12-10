@@ -6,10 +6,12 @@
 #include "wizard/TerminalView.h"
 #include "wizard/WizardModel.h"
 #include <mge/Version.h>
+#include <mge/core/AssetPack.h>
 
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -678,6 +680,63 @@ namespace mge::cli {
         return 0;
     }
 
+    int cmdPack(int argc, char* argv[]) {
+        std::filesystem::path source;
+        std::filesystem::path output = "assets.pak";
+        std::filesystem::path listFile;
+        for (int i = 0; i < argc; ++i) {
+            const std::string_view arg = argv[i];
+            if (arg == "--help" || arg == "-h") {
+                std::cout
+                    << "Usage: mge pack [<assets-dir>] [-o <file>]\n"
+                    << "       mge pack --list <file>\n\n"
+                    << "Packs every file under <assets-dir> (default: the project's assets/ folder) into "
+                       "one\n"
+                    << "archive (default: assets.pak in the current directory). Hidden files are skipped.\n"
+                    << "A game mounts <executable directory>/assets.pak (or MGE_ASSET_PACK) automatically "
+                       "and\n"
+                    << "reads its assets from it, with the same paths as the loose files.\n";
+                return 0;
+            }
+            if ((arg == "-o" || arg == "--output") && i + 1 < argc) {
+                output = argv[++i];
+            } else if (arg == "--list" && i + 1 < argc) {
+                listFile = argv[++i];
+            } else if (!arg.empty() && arg[0] == '-') {
+                std::cerr << "Error: unknown option '" << arg << "'.\n";
+                return 1;
+            } else if (source.empty()) {
+                source = std::filesystem::path(std::string(arg));
+            } else {
+                std::cerr << "Error: unexpected argument '" << arg << "'.\n";
+                return 1;
+            }
+        }
+        if (!listFile.empty()) {
+            const std::unique_ptr<AssetPack> pack = AssetPack::open(listFile);
+            if (!pack) {
+                std::cerr << "Error: " << listFile.string() << " is not an asset pack.\n";
+                return 1;
+            }
+            for (const std::string& path : pack->paths()) std::cout << path << "\n";
+            return 0;
+        }
+        if (source.empty()) {
+            const ProjectInfo proj = detectProject(std::filesystem::current_path());
+            source =
+                (proj.type == ProjectType::None ? std::filesystem::current_path() : proj.rootDir) / "assets";
+        }
+        std::string error;
+        AssetPackStats stats;
+        if (!writeAssetPack(source, output, &error, &stats)) {
+            std::cerr << "Error: " << error << "\n";
+            return 1;
+        }
+        std::cout << "Packed " << stats.files << " files (" << stats.bytes << " bytes) from "
+                  << source.string() << " into " << output.string() << "\n";
+        return 0;
+    }
+
     void printGeneralHelp() {
         std::cout << "mge - miniGameEngine command-line tool\n\n"
                   << "Usage: mge <command> [options]\n\n"
@@ -688,6 +747,7 @@ namespace mge::cli {
                   << "  test      Run project tests with CTest\n"
                   << "  check     Check code formatting (use --fix to auto-format)\n"
                   << "  clean     Remove generated build directories (build*)\n"
+                  << "  pack      Pack the assets folder into one archive (assets.pak)\n"
                   << "  doctor    Check status and versions of system tools\n\n"
                   << "Global options:\n"
                   << "  -h, --help       Show this help message\n"

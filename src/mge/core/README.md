@@ -14,7 +14,8 @@ by the CI `core-only` job, which builds this target on a machine without SDL/GL 
 | `ecs/` | `mge` | Lightweight ECS: `Entity`, `Registry` (sparse sets, views), `Transform`/`Parent`/`WorldTransform` + `TransformSystem`, `World` (systems per phase) |
 | `Log.h/.cpp` | `mge` | Logging (`MGE_LOG_*` macros, levels, categories, sinks) and assertions (`MGE_ASSERT`, `MGE_VERIFY`) |
 | `AssetManager.h/.cpp` | `mge` | `AssetManager`, `Handle<T>`, `AssetLoader<T, Staged>`, `AssetProgress`, `TextAsset`: typed, de-duplicated, reference-counted assets loaded on the JobSystem (main-thread finish within a frame budget), progress, hot reload (#219) |
-| `Assets.h/.cpp` | `mge` | `assetPath(rel)` / `assetRoot()` / `setAssetRoot()` / `executableDir()`: cwd‑independent asset paths (env `MGE_ASSET_DIR` → exe dir → exe/../assets → source tree) |
+| `AssetPack.h/.cpp` | `mge` | `AssetPack` (open/contains/read/paths), `writeAssetPack(sourceDir, output)`: the `mge pack` archive format (#219) |
+| `Assets.h/.cpp` | `mge` | `assetPath(rel)` / `assetRoot()` / `setAssetRoot()` / `executableDir()`: cwd‑independent asset paths (env `MGE_ASSET_DIR` → exe dir → exe/../assets → source tree); `readAssetFile` / `assetExists` / `mountAssetPack` / `unmountAssetPacks` (packs first, #219) |
 | `Clock.h/.cpp` | `mge` | Time source: `SteadyClock` (real time), `ManualClock` (tests / deterministic headless runs, optional auto‑step) |
 | `Time.h` | `mge` | App‑owned time state (`app.time()`): scaled/unscaled delta, fixed delta, interpolation alpha, totals, time scale |
 | `Profiler.h/.cpp` | `mge` | Per-frame CPU profiling instrumentation: `Profiler`, `ScopedTimer`, `MGE_PROFILE_SCOPE` |

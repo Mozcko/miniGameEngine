@@ -4,7 +4,6 @@
 #include <mge/core/Log.h>
 
 #include <cmath>
-#include <fstream>
 #include <iterator>
 #include <set>
 
@@ -99,14 +98,12 @@ namespace mge {
     Font loadTtfFontFile(const std::filesystem::path& path, float pixelHeight,
                          const std::vector<GlyphRange>& extraRanges) {
         const std::filesystem::path full = path.is_absolute() ? path : assetPath(path.generic_string());
-        std::ifstream file(full, std::ios::binary);
-        if (!file) {
+        const std::optional<std::vector<std::uint8_t>> bytes = readAssetFile(path);
+        if (!bytes) {
             MGE_LOG_ERROR("Font", "Failed to open ", full.string());
             return {};
         }
-        const std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(file)),
-                                              std::istreambuf_iterator<char>());
-        Font font = loadTtfFont(bytes, pixelHeight, extraRanges);
+        Font font = loadTtfFont(*bytes, pixelHeight, extraRanges);
         if (font.valid()) MGE_LOG_INFO("Font", "Font ", full.filename().string(), " (", pixelHeight, " px)");
         return font;
     }

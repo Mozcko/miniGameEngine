@@ -164,6 +164,21 @@ Removes generated build directories (`build`, `build-*`) in the detected project
 mge clean
 ```
 
+### `mge pack`
+Packs a game's assets into one archive (#219), so a shipped game doesn't need a loose `assets/` folder.
+
+```bash
+mge pack                          # <project>/assets → ./assets.pak
+mge pack path/to/assets -o dist/assets.pak
+mge pack --list dist/assets.pak   # Lists the packed paths
+```
+
+Every regular file is packed (uncompressed), with paths relative to the folder; hidden files and folders (`.git`,
+`.DS_Store`) are skipped. At run time the engine mounts `<executable directory>/assets.pak` (or the file named by
+`MGE_ASSET_PACK`) automatically, and every loader reads through it with the same paths as before (see
+[ASSETS.md](ASSETS.md#asset-packs)). Don't put the pack next to a development build: it takes priority over the loose
+files (and hot reload).
+
 ### `mge doctor`
 
 Audits your system environment and dependencies required to build and run games with `miniGameEngine`:
