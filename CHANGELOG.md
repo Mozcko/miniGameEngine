@@ -8,6 +8,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Networking, part 1** (#223, ADR 0011): a new headless module, `mge_net`.
+  - `UdpTransport` (POSIX / Winsock).
+  - `NetSimulator`: a deterministic in-process network with latency, jitter, loss, duplication and partitions,
+    for tests.
+  - `Connection`: reliable, ordered messages and unreliable messages over datagrams, with RTT and loss
+    estimates.
+  - `NetServer` / `NetClient` sessions: handshake, session keys, keep-alives, timeouts, kicks and server-full
+    rejection.
 - **Runtime components in scenes and saves** (#208, last part): `Reflection::reflectRuntime(name).field(name,
   RuntimeFieldType, offset)` describes components registered at runtime (C and other languages through the C API) by
   their raw layout. Scenes find them by name in each registry, remap `Entity` fields, and skip components that are

@@ -376,6 +376,11 @@ Sandbox: **F6/F9** quick save/load (`game/SandboxSave`), `SANDBOX_SAVE_SMOKE=1` 
 `Step::Line/Options/Command/End`, `line()/options()/command()`, `choose(i)`, `set/get` variables, `visited()`, `setLocalization(&loc)`
 (`#line:id` keys), `save()/load(json)`. UI: `ui::DialogueBox` (typewriter, options). Built-in font has Latin-1 letters. Example `examples/dialogue`.
 
+## Networking (#223, ADR 0011)
+`mge_net` (headless): `Transport` (`UdpTransport::open(port)`, or `NetSimulator::createEndpoint(port)` for deterministic tests with
+`setConditions({latencyMs, jitterMs, loss, duplicate})` + `advance(dt)`), `Connection` (reliable ordered / unreliable messages over
+datagrams), `NetServer`/`NetClient` (`update(now)`, `events()`, `send`/`broadcast`). Everything is polled with explicit time.
+
 ## Large worlds (#224)
 `FloatingOrigin origin(threshold, granularity)`: world = `origin.origin()` (dvec3) + local (float). Each frame
 `origin.update(registry, focus)` rebases root Transforms past the threshold and calls listeners (`rebasePhysics(registry, shift)`,
