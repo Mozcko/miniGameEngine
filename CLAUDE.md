@@ -391,6 +391,11 @@ sides (prediction + reconciliation); `sendEvent(name, json)`. Rollback: `Rollbac
 `emitter.shiftOrigin(shift)`, game state). `CellStreamer(registry, reflection, origin, PartitionSettings, loader, &jobs())`:
 `update(focus)` loads cell scenes (`partitionScene` output, cell-relative roots) on workers and destroys unloaded cells.
 
+## Lua (#188, ADR 0012, optional)
+`-DMGE_LUA=ON` builds `mge_lua` (Lua 5.4.7 from the `lua/lua` GitHub mirror; local: `-DFETCHCONTENT_SOURCE_DIR_LUA=…`).
+`LuaScripting lua(registry[, &reflection])`, `loadString/loadFile(module, …)` (files hot-reload), `LuaScript{module}` component +
+`addLuaSystem(world, lua)`; scripts use `mge.get/set(entity, "Component")` (reflection). Sandboxed; errors logged, never fatal.
+
 ## Randomness
 `<mge/core/Random.h>`: `Pcg32 rng(hash2i(x, z, seed), stream)`; never `rand()`. The sandbox world seed
 defaults to `SandboxTerrain::kDefaultSeed` (1337).

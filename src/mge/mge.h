@@ -165,6 +165,11 @@
 #include <mge/jolt/Ragdoll.h>
 #endif
 
+// --- Lua (optional, MGE_LUA): gameplay scripting ---
+#ifdef MGE_HAS_LUA
+#include <mge/lua/LuaScripting.h>
+#endif
+
 // --- Graphics: renderer on SDL3 GPU ---
 #ifdef MGE_HAS_GRAPHICS
 #include <mge/graphics/AssetLoaders.h>
