@@ -383,6 +383,7 @@ datagrams), `NetServer`/`NetClient` (`update(now)`, `events()`, `send`/`broadcas
 Replication: `ReplicationServer(registry, reflection, server)` (`replicate(entity, owner)`, `update(now, dt)` returns session
 events) / `ReplicationClient(...)` (`update(now, dt, inputBytes)`, `interpolate(now)` before drawing); same `InputFunction` on both
 sides (prediction + reconciliation); `sendEvent(name, json)`.
+
 ## Large worlds (#224)
 `FloatingOrigin origin(threshold, granularity)`: world = `origin.origin()` (dvec3) + local (float). Each frame
 `origin.update(registry, focus)` rebases root Transforms past the threshold and calls listeners (`rebasePhysics(registry, shift)`,
