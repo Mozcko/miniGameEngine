@@ -3,6 +3,7 @@ add_library(mge_platform STATIC
     Window.h Window.cpp
     SdlInput.h SdlInput.cpp
     PlatformModule.h PlatformModule.cpp
+    Paths.h Paths.cpp
 )
 add_library(mge::platform ALIAS mge_platform)
 set_target_properties(mge_platform PROPERTIES EXPORT_NAME platform)
@@ -17,6 +18,7 @@ mge_set_warnings(mge_platform)
 target_compile_definitions(mge_platform INTERFACE MGE_HAS_PLATFORM=1)
 
 mge_install_headers(platform
+    Paths.h
     PlatformModule.h
     SdlInput.h
     Window.h

@@ -2,6 +2,7 @@
 
 #include <game/SandboxBlocks.h>
 #include <game/SandboxMaterials.h>
+#include <game/SandboxSave.h>
 #include <game/SandboxSounds.h>
 #include <game/SandboxTerrain.h>
 #include <SDL3/SDL.h>
@@ -96,6 +97,10 @@ public:
             m_frustumFrozen = true;
             m_overlay.setVisible(true);
         }
+        if (const char* saveEnv = std::getenv("SANDBOX_SAVE_SMOKE");
+            saveEnv && std::string_view(saveEnv) == "1") {
+            m_saveSmoke = true;
+        }
         if (const char* lodEnv = std::getenv("MGE_LOD"); lodEnv && std::string_view(lodEnv) == "0") {
             m_lodEnabled = false;
         }
@@ -140,27 +145,20 @@ public:
 
         // 4. World streaming on the engine's thread pool
         m_streamer = std::make_unique<ChunkStreamer>(m_world, streamingSettings(), &jobs());
-        m_streamer->onChunkInserted([this](const ChunkCoord& coord, ChunkData& data) {
-            const auto it = m_edits.find(coord);
-            if (it != m_edits.end()) {
-                for (const auto& [localIndex, blockId] : it->second) {
-                    const int x = localIndex % kChunkSize;
-                    const int z = (localIndex / kChunkSize) % kChunkSize;
-                    const int y = localIndex / (kChunkSize * kChunkSize);
-                    data.set(x, y, z, blockId);
-                }
-            }
-        });
+        // Player edits survive unloading: re-applied to every (re)generated chunk (#208)
+        m_streamer->onChunkInserted(
+            [this](const ChunkCoord& coord, ChunkData& data) { m_edits.apply(coord, data); });
 
         // Initial mouse setup
         m_platform->setCursorLocked(true);
 
         // F1 displays FPS, timings, and counters on screen (embedded font, #43); also logged every 5 s
-        MGE_LOG_INFO("Sandbox", "WASD: move, Space: jump, F: walk/fly, Left click: break, Right click: "
-                                "place, 1-9: hotbar, "
-                                "F11: HUD, M: PNG/procedural atlas, N: music, T: advance time, P: pause, "
-                                "F1: performance, F2: LOD, "
-                                "F3/F4: debug, F5: shadows, G: throw cube, Esc: quit");
+        MGE_LOG_INFO("Sandbox",
+                     "WASD: move, Space: jump, F: walk/fly, Left click: break, Right click: "
+                     "place, 1-9: hotbar, "
+                     "F11: HUD, M: PNG/procedural atlas, N: music, T: advance time, P: pause, "
+                     "F1: performance, F2: LOD, "
+                     "F3/F4: debug, F5: shadows, F6/F9: quick save/load, G: throw cube, Esc: quit");
         return true;
     }
 
@@ -204,6 +202,8 @@ public:
         actions.bind("DebugDraw", Key::F3);
         actions.bind("FreezeFrustum", Key::F4);
         actions.bind("ToggleShadows", Key::F5);
+        actions.bind("QuickSave", Key::F6);
+        actions.bind("QuickLoad", Key::F9);
         actions.bind("ToggleHud", Key::F11);
         actions.bind("FastTime", Key::T);
         actions.bind("Quit", Key::Escape);
@@ -267,6 +267,8 @@ public:
         }
         if (m_platform->wasActionPressed("SlotNext")) m_selectedSlot = (m_selectedSlot + 1) % 9;
         if (m_platform->wasActionPressed("SlotPrev")) m_selectedSlot = (m_selectedSlot + 8) % 9;
+        if (m_platform->wasActionPressed("QuickSave")) quickSave();
+        if (m_platform->wasActionPressed("QuickLoad")) quickLoad();
         if (m_platform->wasActionPressed("ToggleShadows")) {
             m_shadowsEnabled = !m_shadowsEnabled;
             MGE_LOG_INFO("Sandbox", "Shadows: ", m_shadowsEnabled ? "on" : "off");
@@ -433,18 +435,59 @@ public:
         m_audio->play(m_soundIds.throwSound, 0.4f, pan);
     }
 
-    void recordEdit(const glm::ivec3& block, BlockId blockId) {
-        const ChunkCoord coord = chunkOf(block);
-        const glm::ivec3 local = localOf(block);
-        const auto localIdx = static_cast<std::uint16_t>(ChunkData::index(local.x, local.y, local.z));
-        auto& edits = m_edits[coord];
-        for (auto& entry : edits) {
-            if (entry.first == localIdx) {
-                entry.second = blockId;
-                return;
-            }
+    void recordEdit(const glm::ivec3& block, BlockId blockId) { m_edits.record(block, blockId); }
+
+    // Quick save / load (#208): F6 / F9, one slot in the per-user data folder (MGE_USER_DATA_DIR overrides
+    // it)
+    std::filesystem::path savePath() const {
+        const std::filesystem::path dir = mge::userDataPath("miniGameEngine", "sandbox");
+        return dir.empty() ? std::filesystem::path() : dir / "quicksave.sav";
+    }
+
+    void quickSave() {
+        const std::filesystem::path path = savePath();
+        std::vector<Entity> bodies(m_thrownBodies.begin(), m_thrownBodies.end());
+        sandbox::SandboxSnapshot snapshot{m_terrain->settings().seed, m_dayNight.hour, m_selectedSlot};
+        const json::Value save = sandbox::saveSandbox(world().registry(), m_reflection, m_registry, m_edits,
+                                                      m_playerEntity, bodies, snapshot);
+        std::string error;
+        if (path.empty() || !writeSaveFile(path, save, sandbox::kSaveVersion, &error)) {
+            MGE_LOG_ERROR("Sandbox", "Quick save failed: ", error);
+            return;
         }
-        edits.emplace_back(localIdx, blockId);
+        MGE_LOG_INFO("Sandbox", "Saved ", m_edits.size(), " block edits and ", bodies.size(), " bodies to ",
+                     path.generic_string());
+    }
+
+    void quickLoad() {
+        const std::filesystem::path path = savePath();
+        const SaveReadResult read = readSaveFile(path, sandbox::kSaveVersion);
+        if (!read) {
+            MGE_LOG_WARN("Sandbox", "Quick load: ", read.error);
+            return;
+        }
+        Registry& registry = world().registry();
+        for (const Entity e : m_thrownBodies)
+            if (registry.valid(e)) registry.destroy(e);
+        m_thrownBodies.clear();
+        const sandbox::SandboxLoadResult loaded =
+            sandbox::loadSandbox(registry, m_reflection, m_registry, m_edits, m_playerEntity, *read.data,
+                                 m_terrain->settings().seed);
+        for (const std::string& warning : loaded.warnings) MGE_LOG_WARN("Sandbox", "Quick load: ", warning);
+        if (!loaded.ok) {
+            MGE_LOG_ERROR("Sandbox", "Quick load failed: ", loaded.error);
+            return;
+        }
+        m_thrownBodies.assign(loaded.bodies.begin(), loaded.bodies.end());
+        m_dayNight.hour = loaded.snapshot.hour;
+        m_selectedSlot = loaded.snapshot.selectedSlot % 9;
+        // No camera interpolation from the old position
+        auto& controller = registry.get<CharacterController>(m_playerEntity);
+        controller.previousPosition = registry.get<Transform>(m_playerEntity).position;
+        const std::size_t chunks = m_edits.regenerateLoaded(m_world);
+        updateFog();
+        MGE_LOG_INFO("Sandbox", "Loaded ", m_edits.size(), " block edits (", chunks, " chunks changed) and ",
+                     m_thrownBodies.size(), " bodies");
     }
 
     static bool overlapsHalfOpen(const Aabb& a, const Aabb& b) {
@@ -524,6 +567,13 @@ public:
     }
 
     void onUpdate(float /*dt*/) override {
+        // SANDBOX_SAVE_SMOKE=1 (smoke test): throw, save, throw again, load – the second body must disappear
+        if (m_saveSmoke) {
+            const std::uint64_t frame = time().frameCount();
+            if (frame == 20 || frame == 50) spawnThrownBody();
+            if (frame == 40) quickSave();
+            if (frame == 80) quickLoad();
+        }
         updateSelection();
         handleActions();
 
@@ -1155,9 +1205,9 @@ private:
     bool m_showHud = true; // F11
     bool m_pngMissingLogged = false;
 
-    using VoxelEdits =
-        std::unordered_map<ChunkCoord, std::vector<std::pair<std::uint16_t, BlockId>>, ChunkCoordHash>;
-    VoxelEdits m_edits;
+    BlockEdits m_edits;
+    bool m_saveSmoke = false;
+    Reflection m_reflection = sandbox::sandboxReflection();
     std::optional<VoxelRaycastHit> m_selectionHit;
     float m_breakTimer = 0.0f;
     float m_placeTimer = 0.0f;

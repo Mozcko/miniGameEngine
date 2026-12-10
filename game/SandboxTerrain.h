@@ -36,6 +36,7 @@ namespace sandbox {
         static constexpr int kTreeRadius = 2;                      // Canopy: up to 2 blocks from trunk
 
         explicit SandboxTerrain(const SandboxBlocks& blocks, TerrainSettings settings = {});
+        const TerrainSettings& settings() const { return m_settings; }
 
         void generate(const mge::ChunkCoord& coord, mge::ChunkData& chunk) const override;
 

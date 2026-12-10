@@ -91,6 +91,7 @@ CMake modules: `platform gpu graphics audio`.
 | `ToggleLod` | F2: toggle chunk LOD (double render distance, 17×17 chunks) |
 | `DebugDraw` | F3: chunk bounds (green = meshed, yellow = data but no mesh yet, red = dirty) and the player's collision box |
 | `FreezeFrustum` | F4: freeze the culling frustum and draw it; fly out of it to see what gets culled |
+| `QuickSave` / `QuickLoad` | F6 / F9: save the player, thrown bodies, block edits, hour and hotbar slot to `<user data>/quicksave.sav` (`game/SandboxSave`, #208; `MGE_USER_DATA_DIR` overrides the folder) and load it back (edits made since are reverted) |
 | `ToggleShadows` | F5: sun shadows on/off (on by default; `SANDBOX_SHADOWS=0` starts without them) |
 | `ToggleHud` | F11: toggle HUD visibility (crosshair, 9-slot hotbar, mode indicator, hour) |
 

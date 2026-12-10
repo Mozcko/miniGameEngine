@@ -112,6 +112,7 @@ endif()
 add_executable(mge_voxel_tests
     test_main.cpp
     voxel/test_block_registry.cpp
+    voxel/test_block_edits.cpp
     voxel/test_chunk_coords.cpp
     voxel/test_chunk_lod.cpp
     voxel/test_chunk_mesher.cpp
@@ -148,6 +149,7 @@ if(MGE_BUILD_MODULES)
     add_executable(mge_platform_tests
         test_main.cpp
         platform/test_sdl_input.cpp
+        platform/test_paths.cpp
         platform/test_umbrella_platform.cpp
     )
     target_link_libraries(mge_platform_tests PRIVATE mge_platform doctest_header)
@@ -237,6 +239,7 @@ if(MGE_BUILD_MODULES)
         game/test_sandbox_blocks.cpp
         game/test_sandbox_terrain.cpp
         game/test_sandbox_audio.cpp
+        game/test_sandbox_save.cpp
     )
     target_link_libraries(game_tests PRIVATE sandbox_world doctest_header)
     mge_set_warnings(game_tests)

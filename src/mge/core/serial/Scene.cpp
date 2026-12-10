@@ -102,6 +102,33 @@ namespace mge {
         return result;
     }
 
+    json::Value saveComponents(Registry& registry, const Reflection& reflection, Entity entity,
+                               const SerialContext& ctx) {
+        json::Value::Object components;
+        for (const auto& type : reflection.types())
+            if (const void* c = type->find(registry, entity)) components[type->name] = type->save(c, ctx);
+        return components;
+    }
+
+    std::vector<std::string> loadComponents(Registry& registry, const Reflection& reflection, Entity entity,
+                                            const json::Value& components, const SerialContext& ctx) {
+        std::vector<std::string> warnings;
+        if (!components.isObject()) {
+            warnings.push_back("components: expected an object");
+            return warnings;
+        }
+        for (const auto& [name, value] : components.asObject()) {
+            const ReflectedType* type = reflection.find(name);
+            if (!type) {
+                warnings.push_back("unknown component \"" + name + "\" skipped");
+                continue;
+            }
+            if (const int wrong = type->load(type->getOrAdd(registry, entity), value, ctx); wrong > 0)
+                warnings.push_back(name + ": " + std::to_string(wrong) + " field(s) with the wrong type");
+        }
+        return warnings;
+    }
+
     SceneLoadResult instantiatePrefab(Registry& registry, const Reflection& reflection,
                                       const json::Value& prefab, const json::Value& overrides) {
         if (!overrides.isObject() || overrides.size() == 0) return loadScene(registry, reflection, prefab);

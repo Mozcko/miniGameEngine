@@ -14,6 +14,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`saveScene` / `loadScene`), prefabs with per-instance overrides (`instantiatePrefab`), and save files: a compact
   binary encoding of the same values with a CRC-32, written atomically, versioned with migrations
   (`writeSaveFile` / `readSaveFile`; corrupt or newer files are errors, never crashes).
+- **Sandbox save games** (#208, part 2): F6 / F9 quick save and load of the player, thrown bodies, block edits, time
+  of day and hotbar slot (`game/SandboxSave`, smoke test). Engine pieces: `BlockEdits` (mge_voxel: player edits per
+  chunk re-applied on regeneration, saved as chunk deltas by block name, `regenerateLoaded` reverts newer edits),
+  `registerPhysicsComponents` (RigidBody, CharacterController), `userDataPath` (mge_platform, `SDL_GetPrefPath`,
+  `MGE_USER_DATA_DIR`), and `saveComponents` / `loadComponents` for restoring an existing entity.
 - **Post-processing** (#215): `PostProcess` renders the scene into an RGBA16F target (optionally at a lower
   `renderScale`, upscaled with nearest filtering) and runs a chain of fullscreen passes into the swapchain:
   bloom (13-tap downsample with a soft-knee threshold, tent upsample), exposure + ACES or AgX tonemapping, colour

@@ -49,6 +49,7 @@
 // --- Voxel worlds (headless) ---
 #ifdef MGE_HAS_VOXEL
 #include <mge/voxel/Block.h>
+#include <mge/voxel/BlockEdits.h>
 #include <mge/voxel/Chunk.h>
 #include <mge/voxel/ChunkMesher.h>
 #include <mge/voxel/ChunkStreamer.h>
@@ -77,6 +78,7 @@
 #include <mge/physics/CollisionWorld.h>
 #include <mge/physics/GridQuery.h>
 #include <mge/physics/MeshCollider.h>
+#include <mge/physics/PhysicsReflection.h>
 #include <mge/physics/PhysicsWorld.h>
 #include <mge/physics/RigidBody.h>
 #include <mge/physics/SpatialHash.h>
@@ -86,6 +88,7 @@
 
 // --- Platform: SDL window and input ---
 #ifdef MGE_HAS_PLATFORM
+#include <mge/platform/Paths.h>
 #include <mge/platform/PlatformModule.h>
 #include <mge/platform/Window.h>
 #endif
