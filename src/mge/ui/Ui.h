@@ -109,10 +109,10 @@ namespace mge::ui {
         float value = 0.0f;
         static Size autoSize() { return {}; }
         static Size fixed(float pixels) { return {Mode::Fixed, pixels}; }
-        static Size percent(float fraction) {
-            return {Mode::Percent, fraction};
-        }                                                 // Of the parent's inner size
-        static Size fill() { return {Mode::Fill, 0.0f}; } // Remaining space
+        // Of the parent's inner size
+        static Size percent(float fraction) { return {Mode::Percent, fraction}; }
+        // The remaining space
+        static Size fill() { return {Mode::Fill, 0.0f}; }
     };
 
     enum class Axis : std::uint8_t {
