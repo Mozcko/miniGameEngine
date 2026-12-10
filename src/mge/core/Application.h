@@ -153,7 +153,11 @@ namespace mge {
         Tweens m_tweens;
         EventBus m_events;
         std::unique_ptr<JobSystem> m_jobs;
-        std::unique_ptr<AssetManager> m_assets; // After m_jobs: destroyed first (waits for its reads)
+        // After m_jobs: destroyed first (waits for its reads). The deleter and the per-frame update are set
+        // by assets(), so games that never call it don't link the asset manager (size budgets,
+        // --gc-sections).
+        std::unique_ptr<AssetManager, void (*)(AssetManager*)> m_assets{nullptr, nullptr};
+        void (*m_updateAssets)(AssetManager&) = nullptr;
         glm::uvec2 m_viewport{0, 0};
         double m_fixedDeltaSeconds = 1.0 / 60.0; // Full precision for the accumulator
         std::unique_ptr<Clock> m_clock;
