@@ -65,7 +65,11 @@ namespace mge {
     }
 
     AssetManager& Application::assets() {
-        if (!m_assets) m_assets = std::make_unique<AssetManager>(&jobs());
+        if (!m_assets) {
+            m_assets = std::unique_ptr<AssetManager, void (*)(AssetManager*)>(
+                new AssetManager(&jobs()), [](AssetManager* assets) { delete assets; });
+            m_updateAssets = [](AssetManager& assets) { assets.update(); };
+        }
         return *m_assets;
     }
 
@@ -166,9 +170,9 @@ namespace mge {
                     advanceTime(now - lastTime); // onFixedUpdate 0..N times
                     lastTime = now;
 
-                    if (m_assets) {
+                    if (m_updateAssets) {
                         MGE_PROFILE_SCOPE(m_profiler, "assets");
-                        m_assets->update();
+                        m_updateAssets(*m_assets);
                     }
                     {
                         MGE_PROFILE_SCOPE(m_profiler, "update");
