@@ -14,6 +14,7 @@ old one as *Superseded*.
 | [0006](0006-language-bindings.md) | Language bindings strategy: C API as stable ABI, Python via nanobind | Accepted |
 | [0007](0007-scene-and-save-formats.md) | Scene and save formats: reflected components, JSON text, binary saves | Proposed |
 | [0008](0008-immediate-mode-ui.md) | Immediate-mode UI with per-ID state, headless, drawn through a draw list | Proposed |
+| [0009](0009-dialogue-yarn-subset.md) | Dialogue: an engine-native runtime for a subset of the Yarn Spinner script language | Accepted |
 
 ## Template
 

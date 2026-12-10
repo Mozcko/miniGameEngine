@@ -8,6 +8,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Dialogue** (#221, part 2, ADR 0009): `DialogueProgram` / `DialogueRunner` (core) run a subset of the Yarn Spinner
+  script language parsed at runtime – speakers, options with conditions and indented bodies, `if/elseif/else`,
+  variables shared with the game, expressions, `{interpolation}`, `<<jump>>`, `<<stop>>`, custom commands for the game,
+  `visited()`, `#line:id` lines translated through `Localization`, save/restore mid-conversation, and syntax errors
+  with line numbers. `ui::DialogueBox` draws it with a typewriter effect and option buttons. The built-in 8×8 font
+  gains Latin-1 letters (accents, ñ, ç, ¡, ¿). Example `examples/dialogue` (English / Spanish). The umbrella header
+  now includes every public core header.
 - **UI toolkit** (#207, part 1, ADR 0008): new headless `mge_ui` module – an immediate-mode `ui::Context` with
   panels, rows and columns (auto, fixed, percent and fill sizes, padding, spacing, anchors in the safe area, UI
   scale), labels with word wrap and alignment, buttons, toggles, sliders, progress bars, images and image buttons,

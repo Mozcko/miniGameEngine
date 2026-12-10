@@ -6,6 +6,7 @@ Headless (core + procgen): layout, widgets and focus navigation produce a `ui::D
 | File | Contents |
 |---|---|
 | `Ui.h/.cpp` | `ui::Context` (begin/end, panels, rows/columns, `Size`, anchors, widgets, focus, IDs), `Style`, `NineSlice`, `UiInput` + `uiInputFrom(InputState)`, `DrawList` |
+| `DialogueBox.h/.cpp` | `ui::DialogueBox`: draws a `DialogueRunner` – speaker, typewriter text, options as buttons; confirm completes then advances (#221) |
 | `TextLayout.h/.cpp` | `wrapText`, `lineWidth`, `measureText`, `Align` |
 
 ```cpp

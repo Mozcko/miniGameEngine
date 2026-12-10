@@ -275,6 +275,7 @@ namespace mge::ui {
         void setFocus(WidgetId id) { m_focus = id; }
         bool isFocused(std::string_view label) const { return m_focus == idOf(label); }
         bool backPressed() const { return m_input.back; }
+        const UiInput& input() const { return m_input; }
         // The mouse is over a panel: the game should ignore this click
         bool wantsMouse() const { return m_mouseOverPanel; }
         // Focusable widgets of the current frame, in layout order
