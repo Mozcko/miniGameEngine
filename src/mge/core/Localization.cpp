@@ -4,8 +4,6 @@
 #include <mge/core/Log.h>
 
 #include <algorithm>
-#include <fstream>
-#include <sstream>
 
 namespace mge {
 
@@ -150,16 +148,14 @@ namespace mge {
 
     bool Localization::loadCsvFile(const std::filesystem::path& path, std::string* error) {
         const std::filesystem::path full = path.is_absolute() ? path : assetPath(path.generic_string());
-        std::ifstream file(full, std::ios::binary);
-        if (!file) {
+        const std::optional<std::vector<std::uint8_t>> bytes = readAssetFile(path);
+        if (!bytes) {
             if (error) *error = "Could not open " + full.string();
             MGE_LOG_ERROR("Localization", "Could not open ", full.string());
             return false;
         }
-        std::ostringstream content;
-        content << file.rdbuf();
         std::string localError;
-        if (!loadCsv(content.str(), &localError)) {
+        if (!loadCsv(std::string(bytes->begin(), bytes->end()), &localError)) {
             MGE_LOG_ERROR("Localization", full.string(), ": ", localError);
             if (error) *error = localError;
             return false;

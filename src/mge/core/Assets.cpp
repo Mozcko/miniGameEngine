@@ -1,7 +1,12 @@
 #include <mge/core/Assets.h>
+
+#include <mge/core/AssetPack.h>
 #include <mge/core/Log.h>
 
 #include <cstdlib>
+#include <fstream>
+#include <memory>
+#include <vector>
 #include <mutex>
 #include <system_error>
 
@@ -105,5 +110,103 @@ namespace mge {
 
     fs::path assetPath(std::string_view relative) {
         return assetRoot() / fs::path(relative);
+    }
+
+    namespace {
+        struct PackState {
+            std::mutex mutex;
+            std::vector<std::shared_ptr<const AssetPack>> packs; // Last = highest priority
+            std::once_flag defaults;
+        };
+        PackState& packState() {
+            static PackState s;
+            return s;
+        }
+
+        bool mountPack(const fs::path& file) {
+            std::unique_ptr<AssetPack> pack = AssetPack::open(file);
+            if (!pack) return false;
+            MGE_LOG_INFO("Assets", "Mounted asset pack ", file.generic_string(), " (", pack->size(),
+                         " files)");
+            PackState& s = packState();
+            std::lock_guard<std::mutex> lock(s.mutex);
+            s.packs.push_back(std::move(pack));
+            return true;
+        }
+
+        void mountDefaultPack() {
+            if (const char* env = std::getenv("MGE_ASSET_PACK"); env && *env) {
+                if (!mountPack(env))
+                    MGE_LOG_WARN("Assets", "MGE_ASSET_PACK='", env, "' could not be mounted");
+                return;
+            }
+            const fs::path exeDir = executableDir();
+            std::error_code error;
+            if (!exeDir.empty() && fs::is_regular_file(exeDir / "assets.pak", error))
+                mountPack(exeDir / "assets.pak");
+        }
+
+        std::vector<std::shared_ptr<const AssetPack>> mountedPacks() {
+            PackState& s = packState();
+            std::call_once(s.defaults, mountDefaultPack);
+            std::lock_guard<std::mutex> lock(s.mutex);
+            return s.packs;
+        }
+
+        // Key of a path inside the packs: the path relative to the asset root ('/' separators), or empty
+        std::string packKey(const fs::path& path) {
+            fs::path relative = path;
+            if (path.is_absolute()) {
+                relative = path.lexically_normal().lexically_relative(assetRoot().lexically_normal());
+                if (relative.empty()) return {};
+            }
+            relative = relative.lexically_normal();
+            const std::string key = relative.generic_string();
+            if (key.empty() || key == "." || key.rfind("..", 0) == 0) return {};
+            return key;
+        }
+    } // namespace
+
+    bool mountAssetPack(const fs::path& file) {
+        std::call_once(packState().defaults, mountDefaultPack); // Defaults first: packs mounted later win
+        return mountPack(file);
+    }
+
+    void unmountAssetPacks() {
+        PackState& s = packState();
+        {
+            std::lock_guard<std::mutex> lock(s.mutex);
+            s.packs.clear();
+        }
+        std::call_once(s.defaults, [] {}); // Don't mount the defaults afterwards
+    }
+
+    std::optional<std::vector<std::uint8_t>> readAssetFile(const fs::path& path) {
+        const auto packs = mountedPacks();
+        if (!packs.empty()) {
+            if (const std::string key = packKey(path); !key.empty()) {
+                for (auto it = packs.rbegin(); it != packs.rend(); ++it)
+                    if (auto bytes = (*it)->read(key)) return bytes;
+            }
+        }
+        const fs::path full = path.is_absolute() ? path : assetPath(path.generic_string());
+        std::ifstream file(full, std::ios::binary | std::ios::ate);
+        if (!file) return std::nullopt;
+        const std::streamoff size = file.tellg();
+        if (size < 0) return std::nullopt;
+        std::vector<std::uint8_t> bytes(static_cast<std::size_t>(size));
+        file.seekg(0);
+        if (size > 0 && !file.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(size)))
+            return std::nullopt;
+        return bytes;
+    }
+
+    bool assetExists(const fs::path& path) {
+        const auto packs = mountedPacks();
+        if (const std::string key = packKey(path); !key.empty())
+            for (const auto& pack : packs)
+                if (pack->contains(key)) return true;
+        std::error_code error;
+        return fs::is_regular_file(path.is_absolute() ? path : assetPath(path.generic_string()), error);
     }
 }

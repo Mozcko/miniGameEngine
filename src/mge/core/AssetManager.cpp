@@ -4,8 +4,6 @@
 #include <mge/core/Log.h>
 
 #include <exception>
-#include <fstream>
-#include <iterator>
 #include <system_error>
 
 namespace mge {
@@ -169,10 +167,9 @@ namespace mge {
     void registerTextAssetLoader(AssetManager& assets) {
         AssetLoader<TextAsset> loader;
         loader.read = [](const std::filesystem::path& path) -> std::optional<TextAsset> {
-            std::ifstream file(path, std::ios::binary);
-            if (!file) return std::nullopt;
-            return TextAsset{
-                std::string(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>())};
+            std::optional<std::vector<std::uint8_t>> bytes = readAssetFile(path);
+            if (!bytes) return std::nullopt;
+            return TextAsset{std::string(bytes->begin(), bytes->end())};
         };
         assets.registerLoader(std::move(loader));
     }

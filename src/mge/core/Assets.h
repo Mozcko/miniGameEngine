@@ -1,7 +1,10 @@
 #pragma once
 
+#include <cstdint>
 #include <filesystem>
+#include <optional>
 #include <string_view>
+#include <vector>
 
 namespace mge {
 
@@ -26,4 +29,16 @@ namespace mge {
 
     // Directory of the current executable (empty if it could not be determined)
     std::filesystem::path executableDir();
+
+    // --- Asset packs (#219) ---
+    // Reads a whole asset: relative paths (and absolute ones under the asset root) are looked up in the
+    // mounted packs first (last mounted wins), then on disk through assetPath. Thread-safe. Every engine
+    // loader reads through this, so a shipped game can replace its assets/ folder with one pack. On first
+    // use, MGE_ASSET_PACK (a file) or <executable directory>/assets.pak is mounted if it exists.
+    std::optional<std::vector<std::uint8_t>> readAssetFile(const std::filesystem::path& path);
+    // True if readAssetFile would find it
+    bool assetExists(const std::filesystem::path& path);
+    // Mounts a pack built with `mge pack` / writeAssetPack; false if it can't be opened
+    bool mountAssetPack(const std::filesystem::path& file);
+    void unmountAssetPacks();
 }

@@ -44,6 +44,7 @@ All loaders adhere to the following principles:
 1. **Module placement**: Loaders live in their respective modules (`mge_graphics`, `mge_audio`, or game logic), never in `mge_core` (ADR 0003). `mge_core` provides only path resolution in `Assets.h`.
 2. **Clean error reporting**: Loaders report failures via `MGE_LOG_ERROR` (or structured error output) and return an invalid or empty object (`{}` for `Texture2D`/`Font`, `kInvalidSample` for audio, `std::nullopt` for `Level`). Loaders never throw exceptions, call `std::exit`, or crash.
 3. **Path convention (relative to asset root)**: High-level loaders (`Texture2D::fromFile`, `AudioModule::loadWav`, `loadTtfFontFile`, `platformer::loadLevel`) accept a path **relative to the asset root** (e.g. `"textures/Minecraft-like_3d_tileset.png"`, `"sounds/jump.wav"`) or an **absolute path**. Loaders automatically resolve relative paths through `mge::assetPath(path)` internally. Callers must pass the relative path directly rather than wrapping it in `assetPath(...)`, avoiding double-prefixing when the asset root itself is relative (e.g. via `setAssetRoot("relative_root")`).
+4. **One read path**: loaders read bytes with `mge::readAssetFile(path)` (never `std::ifstream`/`fopen` on asset paths), so mounted [asset packs](#asset-packs) work everywhere.
 
 ---
 
@@ -111,7 +112,22 @@ void onShutdown() override { m_crate = {}; m_knight = {}; } // GPU assets go bef
 - **Your own types**: `assets().registerLoader(mge::AssetLoader<MyLevel, std::string>{read, create})`. `read` must be
   thread-safe; leave `create` empty when `read` already returns the final type.
 
-Release packaging (`mge pack`, one archive read through `assetPath`) is planned as the next part of #219.
+## Asset Packs
+
+A shipped game can carry one archive instead of a loose `assets/` folder (#219):
+
+```bash
+mge pack                      # <project>/assets → ./assets.pak; copy it next to the executable
+```
+
+- On the first asset read, the engine mounts `MGE_ASSET_PACK` (a file) or `<executable directory>/assets.pak` if it
+  exists. `mountAssetPack(file)` mounts more (the last mounted wins); `unmountAssetPacks()` removes them.
+- `mge::readAssetFile(path)` is the one read path: relative paths (and absolute ones under the asset root) are looked
+  up in the mounted packs first, then on disk through `assetPath`. Every engine loader uses it – textures, glTF
+  (including external `.bin` buffers and images), WAV/OGG sounds and music streams, TTF fonts, localization CSVs,
+  `TextAsset` – so game code keeps the same paths. Use it in your own loaders too (`assetExists(path)` checks).
+- Format: uncompressed, a sorted table of `{path, offset, size}` and the data (`AssetPack`, `writeAssetPack` in
+  `<mge/core/AssetPack.h>`). Hot reload only watches loose files.
 
 ## Zero-Asset Verification in CI
 
