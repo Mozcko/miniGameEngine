@@ -21,6 +21,7 @@
 namespace mge {
 
     class MeshRenderer;
+    class ShadowPass;
 
     // One uploaded draw primitive inside a GpuModelMesh.
     struct GpuModelPrimitive {
@@ -134,5 +135,8 @@ namespace mge {
     void updateSkinnedModels(Registry& registry, float dt);
     bool prepareSkinnedModels(Registry& registry, JointPalette& palette);
     void drawSkinnedModels(Registry& registry, MeshRenderer& renderer, const JointPalette& palette);
+    // The same models as shadow casters (#211), inside ShadowMap::render's callback; static model meshes cast
+    // with pass.submit(queue) from enqueueModelEntities. Transparent primitives don't cast.
+    void drawSkinnedModels(Registry& registry, ShadowPass& pass, const JointPalette& palette);
 
 } // namespace mge

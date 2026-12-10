@@ -4,6 +4,7 @@
 #include <mge/core/anim/Animator.h>
 #include <mge/gltf/GltfAnimation.h>
 #include <mge/graphics/MeshRenderer.h>
+#include <mge/graphics/ShadowMap.h>
 
 #include <algorithm>
 #include <cstddef>
@@ -307,6 +308,31 @@ namespace mge {
                                          prim.pass, comp.material);
                 } else {
                     renderer.draw(prim.mesh, world.matrix, tex, prim.pass, comp.material);
+                }
+            }
+        });
+    }
+
+    void drawSkinnedModels(Registry& registry, ShadowPass& pass, const JointPalette& palette) {
+        registry.each<WorldTransform, SkinnedModelComponent>([&](Entity, const WorldTransform& world,
+                                                                 const SkinnedModelComponent& comp) {
+            if (!comp.model || comp.meshIndex < 0 ||
+                static_cast<std::size_t>(comp.meshIndex) >= comp.model->meshes.size() || comp.skin.empty())
+                return;
+            const glm::mat4 placement = world.matrix * comp.inverseNodeMatrix;
+            for (const GpuModelPrimitive& prim :
+                 comp.model->meshes[static_cast<std::size_t>(comp.meshIndex)].primitives) {
+                if (prim.pass == MeshPass::Transparent) continue;
+                if (prim.skin) {
+                    pass.drawSkinned(prim.mesh, prim.skin, palette, comp.firstJoint,
+                                     static_cast<std::uint32_t>(comp.skin.size()), placement);
+                } else {
+                    const bool cutout = prim.pass == MeshPass::Cutout;
+                    const Texture2D* tex = nullptr;
+                    if (cutout && prim.textureIndex >= 0 &&
+                        static_cast<std::size_t>(prim.textureIndex) < comp.model->textures.size())
+                        tex = &comp.model->textures[static_cast<std::size_t>(prim.textureIndex)];
+                    pass.draw(prim.mesh, world.matrix, tex, cutout);
                 }
             }
         });

@@ -7,14 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Shadows in the sandbox** (#211, part 2): the voxel sandbox renders cascaded sun shadows from its chunks (opaque
+  and cutout layers cast, water doesn't; off at night), F5 toggles them, `SANDBOX_SHADOWS=0` starts without them;
+  profiler scope `shadows`. `drawSkinnedModels(registry, shadowPass, palette)` makes skinned glTF models cast.
+  New render tests: voxel chunks and a skinned glTF model casting. `<mge/mge.h>` includes
+  `ShadowMap.h`.
+
 ## [1.1.0] - 2026-12-10
 
 First M11 release (#199): most of the game-ready engine features – glTF models, skeletal animation and an animator,
 collision for mesh worlds, a capsule controller and a third-person camera, gamepads, navigation, gameplay AI, point/spot
 lights, particles, positional audio and OGG streaming, GPU instancing, the 2D toolkit and 2D collision, gameplay utilities,
-localization and the first part of cascaded sun shadows – plus the `mge` CLI on Windows, macOS CI and Zig/Odin examples.
-
-First M11 (game-ready features, #199) work and the end of the English-everywhere cleanup (#236).
+localization and the first part of cascaded sun shadows – plus the `mge` CLI on Windows, macOS CI and Zig/Odin examples. The
+English-everywhere cleanup (#236) is complete.
 
 ### Added
 - **Sun shadows** (#211, part 1): cascaded shadow maps. `computeShadowCascades` (practical splits, sphere-fitted and

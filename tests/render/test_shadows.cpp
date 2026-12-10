@@ -6,6 +6,8 @@
 #include <mge/graphics/MeshRenderer.h>
 #include <mge/graphics/ShadowMap.h>
 #include <mge/procgen/Primitives.h>
+#include <mge/voxel/ChunkMesher.h>
+#include <mge/voxel/VoxelWorld.h>
 
 #include <glm/gtc/matrix_transform.hpp>
 
@@ -159,5 +161,62 @@ TEST_CASE("Render: shadows continue across a cascade transition (#211)") {
     }
     CHECK(shadowedPosts >= 5);
     const mge_test::GoldenResult golden = mge_test::compareWithGolden("shadow_cascades_posts", shadowed);
+    CHECK_MESSAGE(golden.passed, golden.message);
+}
+
+TEST_CASE("Render: voxel chunks cast and receive sun shadows (#211)") {
+    GpuTestContext gpu;
+    if (!gpu.available()) return;
+    GpuDevice& device = gpu.device();
+    MeshRenderer renderer(device, SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM);
+    ShadowSettings settings;
+    settings.enabled = true;
+    settings.resolution = 1024;
+    settings.cascadeCount = 2;
+    settings.maxDistance = 40.0f;
+    ShadowMap shadows(device, settings);
+    REQUIRE(shadows.valid());
+
+    // A grass floor with a 4-block pillar carrying a 3×3 roof, in one chunk (greedy-meshed, colour-only)
+    BlockRegistry registry;
+    BlockDesc grass;
+    grass.name = "grass";
+    grass.color = {0.45f, 0.75f, 0.35f, 1.0f};
+    BlockDesc stone;
+    stone.name = "stone";
+    stone.color = {0.6f, 0.6f, 0.62f, 1.0f};
+    const BlockId grassId = registry.add(grass);
+    const BlockId stoneId = registry.add(stone);
+    VoxelWorld world(registry);
+    world.loadChunk({0, 0, 0});
+    for (int x = 0; x < kChunkSize; ++x)
+        for (int z = 0; z < kChunkSize; ++z) world.setBlock({x, 0, z}, grassId);
+    for (int y = 1; y <= 4; ++y) world.setBlock({8, y, 8}, stoneId);
+    for (int x = 7; x <= 9; ++x)
+        for (int z = 7; z <= 9; ++z) world.setBlock({x, 5, z}, stoneId);
+    const ChunkMesh mesh = buildChunkMesh(world, {0, 0, 0});
+    const GpuMesh chunk = device.uploadMesh(mesh.opaque);
+    REQUIRE_FALSE(chunk.empty());
+
+    const Scene scene{{2.0f, 9.0f, 18.0f}, {7.0f, 1.0f, 6.0f}};
+    auto draw = [&](ShadowPass* pass) {
+        if (pass)
+            pass->draw(chunk, glm::mat4(1.0f));
+        else
+            renderer.draw(chunk, glm::mat4(1.0f));
+    };
+    const mge_test::Image lit = render(device, renderer, nullptr, scene, settings, draw);
+    const mge_test::Image shadowed = render(device, renderer, &shadows, scene, settings, draw);
+    // The roof's shadow on the floor: from the roof centre (8.5, 6, 8.5) along the sun, down to y = 1
+    const glm::vec3 sun = sunLight().sunDirection;
+    const glm::vec3 roofShadow = glm::vec3(8.5f, 6.0f, 8.5f) + sun * (5.0f / -sun.y);
+    CHECK(brightness(shadowed, scene, roofShadow) < brightness(lit, scene, roofShadow) - 30);
+    // Open floor in the sun is unchanged (no acne on the greedy-merged top face)
+    const glm::vec3 open(12.0f, 1.0f, 13.0f);
+    CHECK(std::abs(brightness(shadowed, scene, open) - brightness(lit, scene, open)) < 4);
+    // The roof top is lit
+    CHECK(std::abs(brightness(shadowed, scene, {8.5f, 6.0f, 9.5f}) -
+                   brightness(lit, scene, {8.5f, 6.0f, 9.5f})) < 6);
+    const mge_test::GoldenResult golden = mge_test::compareWithGolden("shadow_voxel_chunk", shadowed);
     CHECK_MESSAGE(golden.passed, golden.message);
 }
