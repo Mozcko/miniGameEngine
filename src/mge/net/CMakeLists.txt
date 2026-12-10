@@ -6,6 +6,8 @@ add_library(mge_net STATIC
     Connection.h Connection.cpp
     Session.h Session.cpp
     Replication.h Replication.cpp
+    Rollback.h Rollback.cpp
+    Lobby.h Lobby.cpp
 )
 add_library(mge::net ALIAS mge_net)
 set_target_properties(mge_net PROPERTIES EXPORT_NAME net)
@@ -28,4 +30,6 @@ mge_install_headers(net
     Connection.h
     Session.h
     Replication.h
+    Rollback.h
+    Lobby.h
 )

@@ -387,13 +387,19 @@ Sandbox: **F6/F9** quick save/load (`game/SandboxSave`), `SANDBOX_SAVE_SMOKE=1` 
 datagrams), `NetServer`/`NetClient` (`update(now)`, `events()`, `send`/`broadcast`). Everything is polled with explicit time.
 Replication: `ReplicationServer(registry, reflection, server)` (`replicate(entity, owner)`, `update(now, dt)` returns session
 events) / `ReplicationClient(...)` (`update(now, dt, inputBytes)`, `interpolate(now)` before drawing); same `InputFunction` on both
-sides (prediction + reconciliation); `sendEvent(name, json)`.
+sides (prediction + reconciliation); `sendEvent(name, json)`. Rollback: `RollbackSession(config, {save, load, advance})` →
+`advance(localInput)` each fixed step, `messages()`/`receive()`. Lobby: `LobbyHost(server, name)` / `LobbyClient(client, name)`.
 
 ## Large worlds (#224)
 `FloatingOrigin origin(threshold, granularity)`: world = `origin.origin()` (dvec3) + local (float). Each frame
 `origin.update(registry, focus)` rebases root Transforms past the threshold and calls listeners (`rebasePhysics(registry, shift)`,
 `emitter.shiftOrigin(shift)`, game state). `CellStreamer(registry, reflection, origin, PartitionSettings, loader, &jobs())`:
 `update(focus)` loads cell scenes (`partitionScene` output, cell-relative roots) on workers and destroys unloaded cells.
+
+## Lua (#188, ADR 0012, optional)
+`-DMGE_LUA=ON` builds `mge_lua` (Lua 5.4.7 from the `lua/lua` GitHub mirror; local: `-DFETCHCONTENT_SOURCE_DIR_LUA=…`).
+`LuaScripting lua(registry[, &reflection])`, `loadString/loadFile(module, …)` (files hot-reload), `LuaScript{module}` component +
+`addLuaSystem(world, lua)`; scripts use `mge.get/set(entity, "Component")` (reflection). Sandboxed; errors logged, never fatal.
 
 ## Randomness
 `<mge/core/Random.h>`: `Pcg32 rng(hash2i(x, z, seed), stream)`; never `rand()`. The sandbox world seed

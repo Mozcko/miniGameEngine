@@ -16,6 +16,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     app cleanly.
   - `cargo run --example hello` shows a spinning cube with text and sound. The headless tests run in a new
     `rust` CI job, which also runs clippy and fmt. Guide: `docs/RUST.md`.
+- **Lua scripting** (#188, ADR 0012): a new optional module, `mge_lua` (`-DMGE_LUA=ON`), running Lua 5.4.7.
+  - Scripts are modules with `on_start` / `on_update`, attached to entities through the `LuaScript` component.
+    They are loaded from strings (zero-asset) or from files, and files are hot reloaded.
+  - `mge.get` / `mge.set` read and write any reflected component as a Lua table. Scripts can also query input
+    actions, play sounds, read the time and create entities.
+  - Errors are logged with a traceback, and the game keeps running.
+  - Scripts run in a sandbox: no io, os, package, debug or bytecode.
+  - Example: `examples/lua_spin`.
+- **Networking, part 3: rollback and lobby** (#223).
+  - `RollbackSession` (GGPO-style) handles input delay, predicts remote inputs, and resimulates from saved states
+    when a prediction was wrong. Two peers at 100 ms and 5 % loss stay bit-identical to a reference run.
+  - `LobbyHost` / `LobbyClient` let players join by address with a name and set ready flags; the host then starts
+    the match with settings.
 - **Networking, part 2: replication** (#223): `ReplicationServer` / `ReplicationClient` on top of the sessions.
   - Entities with a `NetworkId` replicate their reflected components in snapshots. Snapshots are delta-compressed
     against each client's last ack and split to fit in messages.
