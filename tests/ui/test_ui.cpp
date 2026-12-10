@@ -324,3 +324,269 @@ TEST_CASE("UI input from the engine's InputState") {
     CHECK(ui.confirm);
     CHECK_FALSE(ui.back);
 }
+
+// --- Part 2 (#207): rich text, text fields, scrolling, grids, drag & drop, modals, tooltips, world-space ---
+
+TEST_CASE("UI rich text: colour and bold spans, wrapping across spans") {
+    const std::vector<RichSpan> spans =
+        parseRichText("Take the {#ff3030}red key{/} to the {b}north{/b} door {{ok}");
+    REQUIRE(spans.size() == 5);
+    CHECK(spans[0].text == "Take the ");
+    CHECK(spans[1].text == "red key");
+    CHECK(spans[1].color == glm::vec4(1.0f, 48.0f / 255.0f, 48.0f / 255.0f, 1.0f));
+    CHECK(spans[3].text == "north");
+    CHECK(spans[3].bold);
+    CHECK(spans[4].text == " door {ok}");
+    CHECK(parseRichText("{nope} {#12}")[0].text == "{nope} {#12}"); // Not tags: kept
+
+    const Font font = Font::builtin();
+    glm::vec2 size{0.0f};
+    const std::vector<RichRun> runs = layoutRichText(font, spans, 13 * 8.0f, 1.0f, &size);
+    // "Take the red" fits 13 glyphs ("Take the " + "red" = 12): the coloured span continues on line 1
+    CHECK(runs[0].text == "Take the");
+    CHECK(runs[1].text == "red");
+    CHECK(runs[1].pos == glm::vec2(9 * 8.0f, 0.0f));
+    CHECK(runs[2].text == "key");
+    CHECK(runs[2].pos.y == 10.0f); // Wrapped to the second line
+    for (const RichRun& run : runs) CHECK(run.pos.x + lineWidth(font, run.text) <= 13 * 8.0f);
+    CHECK(size.x <= 13 * 8.0f);
+}
+
+TEST_CASE("UI text field: typing, backspace (UTF-8), length limit, focus and text-input requests") {
+    Context ui;
+    std::string name = "Ash";
+    bool changed = false;
+    Rect field;
+    auto build = [&] {
+        changed = ui.textField("Name", name, 6);
+        field = ui.lastRect();
+    };
+    frame(ui, {}, build);
+    CHECK_FALSE(ui.wantsTextInput());
+    UiInput typing = mouseAt(field.center(), true, true);
+    frame(ui, typing, build); // Click focuses it
+    UiInput text;
+    text.text = "é!";
+    frame(ui, text, build);
+    CHECK(changed);
+    CHECK(name == "Ashé!");
+    CHECK(ui.wantsTextInput());
+    UiInput more;
+    more.text = "xyz";
+    frame(ui, more, build);
+    CHECK(name == "Ashé!x"); // 6 characters max
+    UiInput erase;
+    erase.backspace = true;
+    frame(ui, erase, build);
+    frame(ui, erase, build);
+    CHECK(name == "Ashé");
+    frame(ui, erase, build);
+    CHECK(name == "Ash"); // The two-byte é removed at once
+    // Left/right don't move focus away from a text field; space typed is not "confirm"
+    UiInput space;
+    space.text = " ";
+    space.confirm = true;
+    space.navRight = true;
+    frame(ui, space, build);
+    CHECK(name == "Ash ");
+    CHECK(ui.wantsTextInput());
+}
+
+TEST_CASE("UI scroll lists: clipped, wheel-scrolled, and focus is kept visible") {
+    Context ui;
+    ui.style().padding = 0.0f;
+    std::vector<Rect> rects(20);
+    Rect view;
+    bool hovered9 = false;
+    auto build = [&] {
+        ui.beginPanel("p", Rect{{0, 0}, {200, 300}});
+        ui.beginScroll("list", 100);
+        for (int i = 0; i < 20; ++i) {
+            if (ui.button("Item " + std::to_string(i))) hovered9 = true;
+            rects[std::size_t(i)] = ui.lastRect();
+        }
+        ui.endScroll();
+        view = ui.lastRect();
+        ui.endPanel();
+    };
+    frame(ui, {}, build);
+    CHECK(view.size.y == 100.0f);
+    CHECK(rects[0].pos.y == 0.0f);
+    int clips = 0;
+    for (const DrawCommand& cmd : ui.drawList())
+        if (cmd.kind == DrawCommand::Kind::PushClip) {
+            ++clips;
+            CHECK(cmd.rect == view);
+        }
+    CHECK(clips == 1);
+    // Items below the view can't be clicked through the clip
+    frame(ui, mouseAt({50, 150}, true, true), build);
+    frame(ui, mouseAt({50, 150}, false, false, true), build);
+    CHECK_FALSE(hovered9);
+    // Navigating down scrolls so the focused item is visible
+    UiInput down;
+    down.navDown = true;
+    for (int i = 0; i < 9; ++i) frame(ui, down, build);
+    frame(ui, {}, build);
+    ui.pushId("p");
+    ui.pushId("list");
+    const WidgetId item8 = ui.idOf("Item 8");
+    ui.popId();
+    ui.popId();
+    CHECK(ui.focused() == item8);
+    CHECK(rects[8].max().y <= view.max().y + 0.01f);
+    CHECK(rects[0].pos.y < 0.0f);
+    // Wheel up scrolls back (clamped at the top)
+    UiInput wheel = mouseAt(view.center());
+    wheel.wheel = 50.0f;
+    frame(ui, wheel, build);
+    frame(ui, {}, build);
+    CHECK(rects[0].pos.y == 0.0f);
+}
+
+TEST_CASE("UI grids and drag & drop with the mouse and with the gamepad") {
+    Context ui;
+    ui.style().padding = 0.0f;
+    ui.style().spacing = 4.0f;
+    std::vector<int> slots = {7, -1, -1, 3, -1, -1}; // Item ids, -1 = empty
+    std::vector<Rect> cells(6);
+    auto build = [&] {
+        ui.beginGrid("bag", 3, {40, 40});
+        for (int i = 0; i < 6; ++i) {
+            ui.imageButton("slot" + std::to_string(i), nullptr, {28, 28});
+            cells[std::size_t(i)] = ui.lastRect();
+            if (slots[std::size_t(i)] >= 0) ui.dragSource("item", i);
+            int from = -1;
+            if (ui.dropTarget("item", from) && from != i)
+                std::swap(slots[std::size_t(from)], slots[std::size_t(i)]);
+        }
+        ui.endGrid();
+    };
+    frame(ui, {}, build);
+    CHECK(cells[0] == Rect{{0, 0}, {40, 40}});
+    CHECK(cells[2] == Rect{{88, 0}, {40, 40}});
+    CHECK(cells[3] == Rect{{0, 44}, {40, 40}});
+
+    // Mouse: press on slot 0, move, release on slot 5
+    frame(ui, mouseAt(cells[0].center(), true, true), build);
+    CHECK_FALSE(ui.isDragging());
+    frame(ui, mouseAt(cells[0].center() + glm::vec2(30, 30), true), build);
+    CHECK(ui.isDragging("item"));
+    CHECK(ui.dragValue() == 0);
+    frame(ui, mouseAt(cells[5].center(), false, false, true), build);
+    CHECK(slots == std::vector<int>{-1, -1, -1, 3, -1, 7});
+    CHECK_FALSE(ui.isDragging());
+    // Released outside every slot: cancelled
+    frame(ui, mouseAt(cells[3].center(), true, true), build);
+    frame(ui, mouseAt({300, 300}, true), build);
+    frame(ui, mouseAt({300, 300}, false, false, true), build);
+    CHECK_FALSE(ui.isDragging());
+    CHECK(slots[3] == 3);
+
+    // Gamepad: focus slot 3, confirm picks it up, move right, confirm drops
+    ui.pushId("bag");
+    ui.setFocus(ui.idOf("slot3"));
+    ui.popId();
+    UiInput confirm, right;
+    confirm.confirm = true;
+    right.navRight = true;
+    frame(ui, {}, build);
+    frame(ui, confirm, build);
+    CHECK(ui.isDragging("item"));
+    frame(ui, right, build);
+    frame(ui, confirm, build);
+    CHECK(slots == std::vector<int>{-1, -1, -1, -1, 3, 7});
+    // Back cancels a gamepad drag
+    frame(ui, confirm, build);
+    CHECK(ui.isDragging());
+    UiInput back;
+    back.back = true;
+    frame(ui, back, build);
+    CHECK_FALSE(ui.isDragging());
+}
+
+TEST_CASE("UI modals take input and focus; tooltips follow hover and focus") {
+    Context ui;
+    bool showModal = false;
+    bool behind = false, yes = false;
+    Rect behindRect;
+    auto build = [&] {
+        ui.beginPanel("main", Rect{{0, 0}, {300, 0}});
+        behind = ui.button("Delete save");
+        behindRect = ui.lastRect();
+        ui.tooltip("Removes the save permanently");
+        ui.endPanel();
+        if (showModal) {
+            ui.beginModal("confirm", "Are you sure?");
+            yes = ui.button("Yes");
+            ui.button("No");
+            ui.endModal();
+        }
+    };
+    frame(ui, mouseAt(behindRect.center()), build);
+    frame(ui, mouseAt(behindRect.center()), build);
+    bool tooltip = false;
+    for (const DrawCommand& cmd : ui.drawList())
+        tooltip = tooltip || cmd.text.rfind("Removes the", 0) == 0; // Wrapped at 320 px
+    CHECK(tooltip);
+    CHECK(ui.drawList().back().kind == DrawCommand::Kind::Text); // Drawn last, on top
+
+    showModal = true;
+    frame(ui, {}, build);
+    CHECK(ui.modalOpen() == false); // From the next frame
+    frame(ui, mouseAt(behindRect.center(), true, true), build);
+    CHECK(ui.modalOpen());
+    frame(ui, mouseAt(behindRect.center(), false, false, true), build);
+    CHECK_FALSE(behind); // Blocked by the modal
+    UiInput down, confirm;
+    down.navDown = true;
+    confirm.confirm = true;
+    frame(ui, down, build);
+    ui.pushId("confirm");
+    CHECK(ui.focused() == ui.idOf("Yes")); // Only the modal's widgets take focus
+    ui.popId();
+    frame(ui, confirm, build);
+    CHECK(yes);
+    showModal = false;
+    frame(ui, {}, build);
+    frame(ui, mouseAt(behindRect.center(), true, true), build);
+    frame(ui, mouseAt(behindRect.center(), false, false, true), build);
+    CHECK(behind);
+}
+
+TEST_CASE("UI world space: projection, health bars and floating damage numbers") {
+    const glm::mat4 viewProj = glm::mat4(1.0f); // NDC = world
+    const std::optional<glm::vec2> centre = worldToScreen(viewProj, {0, 0, 0.5f}, {800, 600});
+    REQUIRE(centre);
+    CHECK(*centre == glm::vec2(400, 300));
+    CHECK(*worldToScreen(viewProj, {-1, 1, 0}, {800, 600}) == glm::vec2(0, 0)); // Top-left, y down
+    glm::mat4 behind(1.0f);
+    behind[3][3] = -1.0f;
+    CHECK_FALSE(worldToScreen(behind, {0, 0, 0}, {800, 600}));
+
+    Context ui;
+    DamageNumbers numbers;
+    numbers.add({0, 0, 0.5f}, "-12");
+    numbers.add({0.5f, 0, 0.5f}, "+5", {0.3f, 1, 0.3f, 1}, 0.5f);
+    numbers.update(0.25f);
+    CHECK(numbers.size() == 2);
+    ui.begin({800, 600}, {});
+    ui.healthBar({400, 280}, 0.5f, {60, 6});
+    numbers.draw(ui, viewProj, {800, 600});
+    ui.end();
+    int texts = 0;
+    float y12 = 0.0f;
+    for (const DrawCommand& cmd : ui.drawList())
+        if (cmd.kind == DrawCommand::Kind::Text && cmd.text == "-12" && cmd.color.r > 0.5f) {
+            ++texts;
+            y12 = cmd.rect.pos.y;
+        }
+    CHECK(texts == 1);
+    CHECK(y12 < 300.0f - ui.lineHeight()); // Risen above its anchor
+    bool half = false;
+    for (const DrawCommand& cmd : ui.drawList())
+        half = half || (cmd.kind == DrawCommand::Kind::Rect && cmd.rect.size == glm::vec2(30, 6));
+    CHECK(half);
+    numbers.update(0.3f); // "+5" expired
+    CHECK(numbers.size() == 1);
+}
