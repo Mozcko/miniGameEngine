@@ -58,6 +58,8 @@
 #include <mge/core/serial/Reflection.h>
 #include <mge/core/serial/SaveFile.h>
 #include <mge/core/serial/Scene.h>
+#include <mge/core/world/FloatingOrigin.h>
+#include <mge/core/world/WorldPartition.h>
 
 // --- Procedural generation (headless) ---
 #ifdef MGE_HAS_PROCGEN
@@ -111,6 +113,7 @@
 #include <mge/physics/MeshCollider.h>
 #include <mge/physics/PhysicsReflection.h>
 #include <mge/physics/PhysicsWorld.h>
+#include <mge/physics/Rebase.h>
 #include <mge/physics/RigidBody.h>
 #include <mge/physics/SpatialHash.h>
 #include <mge/physics/VoxelCollision.h>
