@@ -267,6 +267,11 @@ if(MGE_BUILD_MODULES)
     target_link_libraries(action3d_tests PRIVATE action3d_logic action3d_humanoid doctest_header)
     mge_set_warnings(action3d_tests)
     doctest_discover_tests(action3d_tests TEST_PREFIX "action3d: ")
+    # 2D action vertical slice (#226): rooms, abilities, combat, saves – headless
+    add_executable(action2d_tests test_main.cpp examples/test_action2d.cpp)
+    target_link_libraries(action2d_tests PRIVATE action2d_logic doctest_header)
+    mge_set_warnings(action2d_tests)
+    doctest_discover_tests(action2d_tests TEST_PREFIX "action2d: ")
 
     # SDF Glide demo (#66): SDF canyon, collisions, motes, logic and synth audio, headless
     add_executable(sdf_glide_tests test_main.cpp examples/test_sdf_glide.cpp)
