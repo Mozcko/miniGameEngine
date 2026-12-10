@@ -8,6 +8,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Lua scripting** (#188, ADR 0012): a new optional module, `mge_lua` (`-DMGE_LUA=ON`), running Lua 5.4.7.
+  - Scripts are modules with `on_start` / `on_update`, attached to entities through the `LuaScript` component.
+    They are loaded from strings (zero-asset) or from files, and files are hot reloaded.
+  - `mge.get` / `mge.set` read and write any reflected component as a Lua table. Scripts can also query input
+    actions, play sounds, read the time and create entities.
+  - Errors are logged with a traceback, and the game keeps running.
+  - Scripts run in a sandbox: no io, os, package, debug or bytecode.
+  - Example: `examples/lua_spin`.
 - **Large worlds** (#224): `FloatingOrigin` keeps everything in float coordinates near the focus and the true
   position in doubles (`origin() + local`); past a threshold it rebases root Transforms and notifies listeners
   (`rebasePhysics`, `ParticleEmitter::shiftOrigin`, game data). `WorldPartition` / `partitionScene` /

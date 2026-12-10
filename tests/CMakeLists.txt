@@ -253,6 +253,14 @@ if(MGE_BUILD_MODULES)
 endif()
 
 # UI (#207): headless layout, widgets and focus navigation
+# Optional Lua scripting (#188): -DMGE_LUA=ON
+if(MGE_LUA)
+    add_executable(mge_lua_tests test_main.cpp lua/test_lua.cpp)
+    target_link_libraries(mge_lua_tests PRIVATE mge_lua doctest_header)
+    mge_set_warnings(mge_lua_tests)
+    doctest_discover_tests(mge_lua_tests TEST_PREFIX "lua: ")
+endif()
+
 add_executable(mge_ui_tests test_main.cpp ui/test_ui.cpp)
 target_link_libraries(mge_ui_tests PRIVATE mge_ui doctest_header)
 mge_set_warnings(mge_ui_tests)

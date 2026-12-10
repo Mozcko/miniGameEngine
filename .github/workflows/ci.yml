@@ -198,9 +198,9 @@ jobs:
       - name: Test
         run: ctest --test-dir build-core --output-on-failure
 
-  # Optional Jolt Physics module (#222, ADR 0010): rigid-body dynamics tests and the catapult example
+  # Optional modules: Jolt Physics (#222, ADR 0010) with the catapult example, Lua scripting (#188, ADR 0012)
   jolt:
-    name: jolt (mge_jolt + catapult)
+    name: optional modules (jolt, lua)
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -213,20 +213,20 @@ jobs:
         with:
           key: jolt
 
-      - name: Configure (ci preset + MGE_WITH_JOLT)
+      - name: Configure (ci preset + MGE_WITH_JOLT + MGE_LUA)
         run: >
-          cmake --preset ci -G Ninja -DMGE_WITH_JOLT=ON
+          cmake --preset ci -G Ninja -DMGE_WITH_JOLT=ON -DMGE_LUA=ON
           -DCMAKE_C_COMPILER_LAUNCHER=ccache
           -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
 
       - name: Build
-        run: cmake --build --preset ci --target mge_jolt_tests catapult_tests catapult
+        run: cmake --build --preset ci --target mge_jolt_tests catapult_tests catapult mge_lua_tests lua_spin
 
       - name: Test
         env:
           MGE_REQUIRE_GPU: "1"
           MGE_REQUIRE_VALIDATION: "1"
-        run: ctest --preset ci -R "jolt|catapult"
+        run: ctest --preset ci -R "jolt|catapult|lua"
 
   # Formato (clang-format) y convención de nombres (clang-tidy), mismas versiones que en desarrollo
   lint:
@@ -240,8 +240,8 @@ jobs:
           scripts/ci-install-deps.sh
           pip install --user clang-format==22.1.8 clang-tidy==22.1.8
 
-      - name: Configure (compile_commands.json, with the optional Jolt module)
-        run: cmake --preset ci -G Ninja -DMGE_WITH_JOLT=ON
+      - name: Configure (compile_commands.json, with the optional Jolt and Lua modules)
+        run: cmake --preset ci -G Ninja -DMGE_WITH_JOLT=ON -DMGE_LUA=ON
 
       - name: clang-format + clang-tidy naming
         run: scripts/lint.sh
