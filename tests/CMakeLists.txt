@@ -262,6 +262,11 @@ if(MGE_BUILD_MODULES)
     mge_set_warnings(platformer_tests)
     doctest_discover_tests(platformer_tests TEST_PREFIX "platformer: ")
 
+    # 3D action vertical slice (#225): combat rules, AI, bonfire, corpse run – headless
+    add_executable(action3d_tests test_main.cpp examples/test_action3d.cpp)
+    target_link_libraries(action3d_tests PRIVATE action3d_logic action3d_humanoid doctest_header)
+    mge_set_warnings(action3d_tests)
+    doctest_discover_tests(action3d_tests TEST_PREFIX "action3d: ")
     # 2D action vertical slice (#226): rooms, abilities, combat, saves – headless
     add_executable(action2d_tests test_main.cpp examples/test_action2d.cpp)
     target_link_libraries(action2d_tests PRIVATE action2d_logic doctest_header)

@@ -152,8 +152,11 @@
 #include <mge/graphics/DebugDraw.h>
 #include <mge/graphics/DebugOverlay.h>
 #include <mge/graphics/GpuModel.h>
+#include <mge/graphics/InstanceBuffer.h>
+#include <mge/graphics/JointPalette.h>
 #include <mge/graphics/Lighting.h>
 #include <mge/graphics/MeshRenderer.h>
+#include <mge/graphics/ParticleDraw.h>
 #include <mge/graphics/PostProcess.h>
 #include <mge/graphics/Renderer2D.h>
 #include <mge/graphics/RenderQueue.h>
@@ -161,6 +164,7 @@
 #include <mge/graphics/ShadowMap.h>
 #include <mge/graphics/Sky.h>
 #include <mge/graphics/Texture2D.h>
+#include <mge/graphics/TilemapDraw.h>
 #include <mge/graphics/TtfFont.h>
 #include <mge/graphics/UiDraw.h>
 #endif
