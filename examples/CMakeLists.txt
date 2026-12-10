@@ -20,4 +20,5 @@ add_subdirectory(guide_game)
 add_subdirectory(c_hello)
 add_subdirectory(particles)
 add_subdirectory(postfx)
+add_subdirectory(ui_demo)
 # scripts/new-game.sh appends lines below

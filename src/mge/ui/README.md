@@ -32,5 +32,13 @@ void onRender() {
   that direction (sliders keep left/right), Enter / Space / gamepad South activate, Escape / East set `backPressed()`.
   `wantsMouse()` tells the game the click was on the UI.
 - **IDs**: label hash + ID stack (`pushId`/`popId`, panels push their id). `"Play##main"` displays "Play".
+- **More widgets**: `textField` (typed text + backspace; start the platform's text input while `wantsTextInput()`),
+  `beginScroll(id, height)` / `endScroll` (clipped, mouse wheel, keeps the focused widget visible),
+  `beginGrid(id, columns, cell)` / `endGrid`, `dragSource` / `dropTarget` (mouse drag, or confirm to pick up and
+  confirm to drop; back cancels), `tooltip` (hover or focus, drawn on top), `beginModal` / `endModal` (dims the
+  screen, takes input and focus), `richLabel` (`{#rrggbb}` colour, `{b}` bold, `{/}` / `{/b}` end, `{{`).
+- **World space**: `worldToScreen(viewProj, pos, screen)`, `healthBar(center, fraction, size)`, `DamageNumbers`
+  (`add`, `update(dt)`, `draw`).
+- **Example**: `examples/ui_demo` – HUD, pause menu, settings (volumes, name, key rebinding), inventory.
 - **Style**: colours, padding, spacing, font scale, focus outline, optional nine-slice images; `setScale` for UI
   scaling. No asset files needed.

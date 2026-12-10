@@ -14,6 +14,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   mouse hit testing, keyboard / D-pad spatial focus navigation with confirm and back (`uiInputFrom(InputState)`), a
   `Style` with nine-slice panel and button images, and a `DrawList` drawn by `drawUi` (mge_graphics) through
   Renderer2D. Render golden of a pause menu.
+- **UI toolkit, part 2** (#207): text fields (text input, UTF-8 backspace, length limit), scroll lists (clipping,
+  wheel, focus kept visible, scrollbar), grids, drag & drop with the mouse or by confirm-pick / confirm-drop on a
+  gamepad, tooltips, modal dialogs that take input and focus, rich text (`{#rrggbb}`, `{b}`), and world-space
+  helpers (`worldToScreen`, `healthBar`, `DamageNumbers`). Example `examples/ui_demo` (pause menu, settings with
+  volume sliders and key rebinding, inventory) with smoke tests per screen; second render golden.
 - **Scenes, prefabs and save files** (#208, part 1, ADR 0007): opt-in component reflection (`Reflection`,
   `MGE_REFLECT`, `FieldCodec<T>` for numbers, enums, strings, glm types, quaternions, entity references and vectors;
   `registerCoreComponents`), JSON scenes with entity references remapped on load and tolerant of unknown data

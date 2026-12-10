@@ -1,0 +1,399 @@
+// UI toolkit demo (#207): a tiny 2D arena with a HUD (health bar, floating damage numbers) and menus built
+// with mge::ui – pause menu, settings (volume sliders, player name, key rebinding in a scroll list) and an
+// inventory grid with drag & drop and tooltips. Everything works with mouse, keyboard or gamepad (D-pad / A /
+// B / Start). UI_DEMO_SCREEN=pause|settings|inventory|capture|quit starts on that screen (smoke tests). Zero
+// assets.
+#include <mge/mge.h>
+
+#include <glm/gtc/matrix_transform.hpp>
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdlib>
+#include <memory>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace {
+
+    enum class Screen {
+        Game,
+        Pause,
+        Settings,
+        Inventory,
+        Capture,
+        ConfirmQuit
+    };
+
+    struct Item {
+        const char* name;
+        const char* description;
+        glm::vec4 color;
+    };
+    const std::array<Item, 6> kItems = {{
+        {"Ruby", "A {#ff5050}red{/} gem. Sells for {b}40{/b} gold.", {0.9f, 0.2f, 0.25f, 1}},
+        {"Emerald", "A {#50ff70}green{/} gem that hums quietly.", {0.2f, 0.85f, 0.4f, 1}},
+        {"Sapphire", "A {#6090ff}blue{/} gem, cold to the touch.", {0.25f, 0.45f, 0.95f, 1}},
+        {"Gold coin", "{#ffd24a}Gold{/}. Everyone wants it.", {0.95f, 0.8f, 0.25f, 1}},
+        {"Potion", "Restores {b}50 HP{/b}. Drag it onto your face.", {0.8f, 0.3f, 0.9f, 1}},
+        {"Bone", "Probably not yours.", {0.9f, 0.88f, 0.8f, 1}},
+    }};
+    constexpr int kSlots = 20; // 5 × 4
+    const std::array<const char*, 3> kActions = {"Jump", "Attack", "Menu"};
+
+    // A 16×16 diamond icon in the item's colour (no files)
+    mge::Texture2D makeIcon(mge::GpuDevice& device, const glm::vec4& color) {
+        mge::Image image(16, 16);
+        for (int y = 0; y < 16; ++y)
+            for (int x = 0; x < 16; ++x) {
+                const float d = std::abs(float(x) - 7.5f) + std::abs(float(y) - 7.5f);
+                if (d < 7.0f) image.set(x, y, glm::vec4(glm::vec3(color) * (1.1f - d / 14.0f), 1.0f));
+            }
+        return mge::Texture2D::fromPixels(device, 16, 16, image.data());
+    }
+
+    class UiDemoApp : public mge::Application {
+    public:
+        UiDemoApp() : mge::Application(makeConfig()) {
+            addModule<mge::PlatformModule>();
+            addModule<mge::GpuModule>();
+            addModule<mge::AudioModule>();
+        }
+
+    protected:
+        bool onInit() override {
+            m_platform = getModule<mge::PlatformModule>();
+            m_gpu = getModule<mge::GpuModule>();
+            m_audio = getModule<mge::AudioModule>();
+            if (!m_platform || !m_gpu || !m_audio) return false;
+            mge::ActionMap& actions = m_platform->actions();
+            actions.bind("Jump", mge::Key::Space);
+            actions.bind("Attack", mge::Key::J);
+            actions.bind("Menu", mge::Key::Escape);
+            actions.bind("Menu", mge::GamepadButton::Start);
+            actions.bindAxis("MoveX", mge::Key::D, mge::Key::A);
+            actions.bindAxis("MoveY", mge::Key::S, mge::Key::W);
+            actions.bindAxis("MoveX", mge::GamepadAxis::LeftX);
+            actions.bindAxis("MoveY", mge::GamepadAxis::LeftY);
+
+            m_ui2d = std::make_unique<mge::Renderer2D>(m_gpu->device(), m_gpu->swapchainFormat());
+            if (!m_ui2d->valid()) return false;
+            for (const Item& item : kItems) m_icons.push_back(makeIcon(m_gpu->device(), item.color));
+            m_slots.fill(-1);
+            for (int i = 0; i < 9; ++i) m_slots[std::size_t((i * 7) % kSlots)] = i % int(kItems.size());
+
+            m_music = m_audio->addSong(mge::songs::platformerTheme());
+            m_audio->playSong(m_music, 1.0f);
+            m_click = m_audio->addSfx(mge::sfx::click());
+            m_hurt = m_audio->addSfx(mge::sfx::hurt());
+            applyVolumes();
+
+            if (const char* env = std::getenv("UI_DEMO_SCREEN")) {
+                const std::string_view s(env);
+                if (s == "pause") m_screen = Screen::Pause;
+                if (s == "settings") m_screen = Screen::Settings;
+                if (s == "inventory") m_screen = Screen::Inventory;
+                if (s == "capture") {
+                    m_screen = Screen::Capture;
+                    m_capturing = 0;
+                }
+                if (s == "quit") m_screen = Screen::ConfirmQuit;
+            }
+            return true;
+        }
+
+        void onUpdate(float dt) override {
+            m_numbers.update(dt);
+            if (m_screen == Screen::Game) {
+                const glm::vec2 move{m_platform->axis("MoveX"), m_platform->axis("MoveY")};
+                m_player += move * 220.0f * dt;
+                m_player = glm::clamp(m_player, glm::vec2(40.0f), m_arena - glm::vec2(40.0f));
+                m_hp = std::min(100.0f, m_hp + 4.0f * dt);
+                m_hitTimer -= dt;
+                if (m_hitTimer <= 0.0f) {
+                    m_hitTimer = 1.5f;
+                    const int damage = 5 + int(m_rng.range(0, 11));
+                    m_hp = std::max(0.0f, m_hp - float(damage));
+                    m_numbers.add({m_player, 0.0f}, "-" + std::to_string(damage), {1.0f, 0.4f, 0.3f, 1.0f});
+                    m_audio->play(m_hurt, 0.3f);
+                }
+                if (m_platform->wasActionPressed("Menu")) m_screen = Screen::Pause;
+            }
+            if (m_screen == Screen::Capture) captureKey();
+            // Text fields need the platform's text input (IME, on-screen keyboards)
+            if (m_ui.wantsTextInput() != m_platform->isTextInputActive()) {
+                if (m_ui.wantsTextInput())
+                    m_platform->startTextInput();
+                else
+                    m_platform->stopTextInput();
+            }
+        }
+
+        void onRender() override {
+            const mge::GpuFrame* frame = m_gpu->frame();
+            if (!frame) return;
+            const glm::vec2 screen{float(frame->width), float(frame->height)};
+            m_arena = screen;
+            {
+                mge::ColorTarget clear;
+                clear.texture = frame->swapchain;
+                clear.clearColor = {0.10f, 0.13f, 0.12f, 1.0f};
+                mge::RenderPass pass = frame->cmd->beginRenderPass(clear);
+            }
+            mge::ui::UiInput input = mge::ui::uiInputFrom(m_platform->input());
+            if (m_screen == Screen::Capture) input = {}; // The capture reads raw keys
+            m_ui.begin(screen, input);
+            buildUi(screen);
+            m_ui.end();
+
+            m_ui2d->begin(frame->width, frame->height, 1);
+            drawArena();
+            mge::drawUi(*m_ui2d, m_ui.drawList());
+            m_ui2d->flush(*frame->cmd, frame->swapchain);
+        }
+
+        void onShutdown() override {
+            m_icons.clear();
+            m_ui2d.reset();
+        }
+
+    private:
+        void drawArena() {
+            for (int i = 0; i < 12; ++i) {
+                const float x = std::fmod(float(i) * 173.0f, m_arena.x);
+                m_ui2d->rect({x, std::fmod(float(i) * 97.0f, m_arena.y)}, {60, 60},
+                             {0.14f, 0.18f, 0.16f, 1.0f});
+            }
+            m_ui2d->rect(m_player - glm::vec2(16.0f), glm::vec2(32.0f), {0.35f, 0.7f, 0.95f, 1.0f});
+        }
+
+        void buildUi(const glm::vec2& screen) {
+            // HUD: always drawn; world-space helpers project from a 2D camera (world = pixels)
+            const glm::mat4 camera = glm::orthoRH_ZO(0.0f, screen.x, screen.y, 0.0f, -1.0f, 1.0f);
+            if (const auto above =
+                    mge::ui::worldToScreen(camera, {m_player - glm::vec2(0, 30), 0.0f}, screen))
+                m_ui.healthBar(*above, m_hp / 100.0f, {48, 6});
+            m_numbers.draw(m_ui, camera, screen);
+            m_ui.beginPanel("hud", mge::ui::Rect{{12, 12}, {260, 0}});
+            m_ui.label(m_name.empty() ? "Player" : m_name);
+            m_ui.progressBar(m_hp / 100.0f, "HP " + std::to_string(int(m_hp)), {0.85f, 0.25f, 0.2f, 1.0f});
+            mge::ui::TextOptions muted;
+            muted.muted = true;
+            muted.wrap = true;
+            m_ui.label(m_screen == Screen::Game ? "WASD / stick: move. Esc / Start: menu" : "Back: Esc / B",
+                       muted);
+            m_ui.endPanel();
+
+            switch (m_screen) {
+            case Screen::Game: break;
+            case Screen::Pause: pauseMenu(); break;
+            case Screen::Settings: settings(); break;
+            case Screen::Inventory: inventory(); break;
+            case Screen::Capture:
+                settings();
+                captureModal();
+                break;
+            case Screen::ConfirmQuit:
+                pauseMenu();
+                quitModal();
+                break;
+            }
+        }
+
+        void click() { m_audio->play(m_click, 0.5f); }
+
+        void pauseMenu() {
+            m_ui.beginPanel("pause", mge::ui::Anchor::Center, {300, 0});
+            mge::ui::TextOptions title;
+            title.align = mge::ui::Align::Center;
+            m_ui.label("PAUSED", title);
+            if (m_ui.button("Resume")) go(Screen::Game);
+            if (m_ui.button("Settings")) go(Screen::Settings);
+            if (m_ui.button("Inventory")) go(Screen::Inventory);
+            if (m_ui.button("Quit")) go(Screen::ConfirmQuit);
+            m_ui.endPanel();
+            if (m_screen == Screen::Pause && m_ui.backPressed()) go(Screen::Game);
+        }
+
+        void settings() {
+            m_ui.beginPanel("settings", mge::ui::Anchor::Center, {460, 0});
+            mge::ui::TextOptions title;
+            title.align = mge::ui::Align::Center;
+            m_ui.label("SETTINGS", title);
+            bool changed = m_ui.slider("Master", m_master, 0.0f, 1.0f, 0.05f);
+            changed |= m_ui.slider("Music ", m_musicVolume, 0.0f, 1.0f, 0.05f);
+            changed |= m_ui.slider("Effects", m_effects, 0.0f, 1.0f, 0.05f);
+            if (changed) applyVolumes();
+            m_ui.textField("Name", m_name, 16);
+            m_ui.label("Controls (keyboard)");
+            m_ui.beginScroll("bindings", 110);
+            for (std::size_t i = 0; i < kActions.size(); ++i) {
+                m_ui.beginRow();
+                m_ui.nextSize(mge::ui::Size::fixed(140), mge::ui::Size::autoSize());
+                m_ui.label(kActions[i]);
+                if (m_ui.button(keyLabel(kActions[i]) + "##" + kActions[i])) {
+                    m_capturing = int(i);
+                    m_screen = Screen::Capture;
+                    click();
+                }
+                m_ui.tooltip("Press to choose a new key");
+                m_ui.endLayout();
+            }
+            m_ui.endScroll();
+            if (m_ui.button("Back")) go(Screen::Pause);
+            m_ui.endPanel();
+            if (m_screen == Screen::Settings && m_ui.backPressed()) go(Screen::Pause);
+        }
+
+        void inventory() {
+            m_ui.beginPanel("inventory", mge::ui::Anchor::Center, {0, 0}, mge::ui::Axis::Row);
+            m_ui.beginColumn(mge::ui::Size::autoSize());
+            m_ui.label("INVENTORY");
+            m_ui.beginGrid("bag", 5, {48, 48});
+            int shown = -1;
+            for (int i = 0; i < kSlots; ++i) {
+                const int item = m_slots[std::size_t(i)];
+                const void* icon =
+                    item >= 0 ? static_cast<const void*>(&m_icons[std::size_t(item)]) : nullptr;
+                m_ui.imageButton("slot" + std::to_string(i), icon, {32, 32});
+                if (item >= 0) {
+                    m_ui.dragSource("item", i);
+                    m_ui.tooltip(kItems[std::size_t(item)].name);
+                    if (m_ui.lastHovered() || m_ui.lastFocused()) shown = item;
+                }
+                int from = -1;
+                if (m_ui.dropTarget("item", from) && from != i) {
+                    std::swap(m_slots[std::size_t(from)], m_slots[std::size_t(i)]);
+                    click();
+                }
+            }
+            m_ui.endGrid();
+            m_ui.endLayout();
+            m_ui.nextSize(mge::ui::Size::fixed(220), mge::ui::Size::autoSize());
+            m_ui.beginColumn(mge::ui::Size::fixed(220));
+            mge::ui::TextOptions wrap;
+            wrap.wrap = true;
+            if (shown >= 0) {
+                m_ui.label(kItems[std::size_t(shown)].name);
+                m_ui.richLabel(kItems[std::size_t(shown)].description, wrap);
+            } else {
+                wrap.muted = true;
+                m_ui.label("Drag items, or press A on one and A again on another slot.", wrap);
+            }
+            if (m_ui.isDragging()) m_ui.label("Moving...");
+            m_ui.endLayout();
+            m_ui.endPanel();
+            // Dragged icon follows the mouse
+            if (m_ui.isDragging("item") && !m_platform->input().isGamepadConnected()) {
+                const int item = m_slots[std::size_t(m_ui.dragValue())];
+                const glm::vec2 mouse{m_platform->input().mousePosition().x,
+                                      m_platform->input().mousePosition().y};
+                if (item >= 0)
+                    m_ui.drawImage({mouse - glm::vec2(16), {32, 32}}, &m_icons[std::size_t(item)], {0, 0},
+                                   {1, 1});
+            }
+            if (m_ui.backPressed() && !m_ui.isDragging()) go(Screen::Pause);
+        }
+
+        void captureModal() {
+            m_ui.beginModal("capture", "Press a key", 360);
+            mge::ui::TextOptions centre;
+            centre.align = mge::ui::Align::Center;
+            m_ui.label(std::string("for ") + kActions[std::size_t(std::max(m_capturing, 0))], centre);
+            centre.muted = true;
+            m_ui.label("Esc cancels", centre);
+            m_ui.endModal();
+        }
+
+        void quitModal() {
+            m_ui.beginModal("quit", "Quit the game?", 320);
+            m_ui.beginRow();
+            if (m_ui.button("Quit##confirm")) requestStop();
+            if (m_ui.button("Stay")) go(Screen::Pause);
+            m_ui.endLayout();
+            m_ui.endModal();
+            if (m_ui.backPressed()) go(Screen::Pause);
+        }
+
+        // Key rebinding: the first key pressed replaces the action's keyboard binding
+        void captureKey() {
+            const mge::InputState& input = m_platform->input();
+            if (input.wasPressed(mge::Key::Escape)) {
+                m_screen = Screen::Settings;
+                return;
+            }
+            for (int k = 1; k < int(mge::Key::Count); ++k) {
+                const auto key = static_cast<mge::Key>(k);
+                if (!input.wasPressed(key)) continue;
+                const std::string action = kActions[std::size_t(m_capturing)];
+                mge::ActionMap& actions = m_platform->actions();
+                std::vector<mge::InputBinding> keep;
+                for (const mge::InputBinding& b : actions.bindingsFor(action))
+                    if (b.type != mge::InputBindingType::Key) keep.push_back(b);
+                actions.clearAction(action);
+                actions.bind(action, key);
+                for (const mge::InputBinding& b : keep) actions.bind(action, b);
+                MGE_LOG_INFO("UiDemo", action, " → ", mge::keyName(key));
+                m_screen = Screen::Settings;
+                click();
+                return;
+            }
+        }
+
+        std::string keyLabel(const char* action) const {
+            for (const mge::InputBinding& b : m_platform->actions().bindingsFor(action))
+                if (b.type == mge::InputBindingType::Key) return mge::keyName(b.key);
+            return "-";
+        }
+
+        void go(Screen screen) {
+            m_screen = screen;
+            click();
+        }
+
+        void applyVolumes() {
+            m_audio->setMasterVolume(m_master);
+            m_audio->setBusVolume(mge::AudioBus::Music, m_musicVolume);
+            m_audio->setBusVolume(mge::AudioBus::Effects, m_effects);
+            m_audio->setBusVolume(mge::AudioBus::Ui, m_effects);
+        }
+
+        static mge::ApplicationConfig makeConfig() {
+            mge::ApplicationConfig config;
+            config.title = "miniGameEngine - UI toolkit";
+            config.width = 1280;
+            config.height = 720;
+            return config;
+        }
+
+        mge::PlatformModule* m_platform = nullptr;
+        mge::GpuModule* m_gpu = nullptr;
+        mge::AudioModule* m_audio = nullptr;
+        std::unique_ptr<mge::Renderer2D> m_ui2d;
+        mge::ui::Context m_ui;
+        mge::ui::DamageNumbers m_numbers;
+        std::vector<mge::Texture2D> m_icons;
+        std::array<int, kSlots> m_slots{};
+        Screen m_screen = Screen::Game;
+        int m_capturing = -1;
+        glm::vec2 m_arena{1280, 720};
+        glm::vec2 m_player{640, 360};
+        float m_hp = 100.0f;
+        float m_hitTimer = 1.0f;
+        float m_master = 0.8f;
+        float m_musicVolume = 0.5f;
+        float m_effects = 0.8f;
+        std::string m_name = "Ash";
+        mge::Pcg32 m_rng{42};
+        mge::SongId m_music{};
+        mge::SampleId m_click{};
+        mge::SampleId m_hurt{};
+    };
+
+} // namespace
+
+mge::Application* mge::createApplication() {
+    return new UiDemoApp();
+}

@@ -185,6 +185,9 @@ loadMusicStream("music/x.ogg")` (`VorbisStreamDecoder`: stb_vorbis block decode 
 `spacer`. Widgets: `label` (wrap/align), `button`, `toggle`, `slider`, `progressBar`, `image`, `imageButton`. Arrows/D-pad move focus
 spatially, Enter/Space/South confirm, `backPressed()`; `wantsMouse()`; IDs = label hash + ID stack (`"Play##x"`). `Style`
 (colours, padding, `NineSlice` panel/button images), `setScale`. Text: `wrapText`, `measureText`, `lineWidth` (TextLayout.h).
+More: `textField` (+ `wantsTextInput()` → `platform->startTextInput()`), `beginScroll(id, h)`/`endScroll`, `beginGrid(id, cols, cell)`/`endGrid`,
+`dragSource(type, v)`/`dropTarget(type, v&)` (mouse drag or confirm-pick/confirm-drop), `tooltip`, `beginModal`/`endModal` (blocks the rest),
+`richLabel` (`{#rrggbb}`, `{b}`, `{/}`), `healthBar`, `worldToScreen`, `DamageNumbers`. Example: `examples/ui_demo`.
 
 ## Debug draw (#38)
 `DebugDraw debug(device)`: `aabb/sphere/axes/line/frustum` then `debug.flush(renderer)` inside the render pass (after the queue).

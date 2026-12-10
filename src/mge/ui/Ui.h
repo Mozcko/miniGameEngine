@@ -9,6 +9,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
+#include <unordered_map>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -65,6 +67,8 @@ namespace mge::ui {
         bool navUp = false, navDown = false, navLeft = false, navRight = false;
         bool confirm = false; // Activates the focused widget
         bool back = false;    // Closes menus (the game reads backPressed())
+        std::string text;     // Typed text this frame (UTF-8), for text fields
+        bool backspace = false;
     };
     // Arrows / D-pad navigate, Enter / Space / gamepad South confirm, Escape / gamepad East go back
     UiInput uiInputFrom(const InputState& input, std::size_t gamepad = 0);
@@ -165,7 +169,13 @@ namespace mge::ui {
         WidgetId id = 0;
         Rect rect;
         bool horizontal = false; // Uses left/right itself (sliders)
+        bool text = false;       // A text field
+        int layer = 0;           // 1 = inside a modal (only those navigate while it is open)
     };
+
+    // Screen position (logical pixels, y down) of a world point; nullopt behind the camera
+    std::optional<glm::vec2> worldToScreen(const glm::mat4& viewProjection, const glm::vec3& world,
+                                           const glm::vec2& screenSize);
 
     class Context {
     public:
@@ -223,6 +233,40 @@ namespace mge::ui {
         bool imageButton(std::string_view id, const void* texture, const glm::vec2& size,
                          const glm::vec2& uvMin = glm::vec2(0.0f), const glm::vec2& uvMax = glm::vec2(1.0f));
 
+        // Rich text with {#rrggbb} / {#rrggbbaa} colour, {b} bold, {/} or {/b} to end, {{ for a literal brace
+        void richLabel(std::string_view markup, const TextOptions& options = {});
+        // Single-line text input: typed text and backspace while focused (the game starts the platform's text
+        // input when wantsTextInput()). Returns true when the text changed.
+        bool textField(std::string_view label, std::string& text, std::size_t maxCharacters = 64);
+        bool wantsTextInput() const { return m_textFocused; }
+
+        // Scrolling list of `height` pixels: mouse wheel, and the focused widget is kept visible
+        void beginScroll(std::string_view id, float height);
+        void endScroll();
+        // Grid of fixed-size cells, `columns` wide (inventories); widgets inside take one cell each
+        void beginGrid(std::string_view id, int columns, const glm::vec2& cellSize);
+        void endGrid();
+
+        // Drag & drop on the last widget: drag with the mouse, or confirm to pick up and confirm on a target
+        // to drop (gamepad / keyboard). Back or releasing elsewhere cancels.
+        void dragSource(std::string_view type, int value);
+        bool dropTarget(std::string_view type, int& value);
+        bool isDragging(std::string_view type = {}) const;
+        int dragValue() const { return m_drag.value; }
+        void cancelDrag() { m_drag = {}; }
+
+        // Tooltip for the last widget, shown while it is hovered or focused (drawn on top at end())
+        void tooltip(std::string_view text);
+        // Modal dialog: dims the screen and takes all input until it is no longer drawn; call it after the
+        // rest
+        void beginModal(std::string_view id, std::string_view title, float width = 360.0f);
+        void endModal();
+        bool modalOpen() const { return m_modalLastFrame; }
+
+        // World-space helper: a bar centred at a screen point (see worldToScreen); no layout
+        void healthBar(const glm::vec2& center, float fraction, const glm::vec2& size,
+                       const glm::vec4& color = glm::vec4(0.85f, 0.2f, 0.2f, 1.0f));
+
         // --- IDs, focus, state ---
         void pushId(std::string_view id);
         void popId();
@@ -237,6 +281,11 @@ namespace mge::ui {
         const std::vector<FocusTarget>& focusTargets() const { return m_targets; }
         // Rect of the last widget (for tests and custom decoration)
         Rect lastRect() const { return m_last; }
+        // The last interactive widget is under the mouse / has the focus
+        bool lastHovered() const {
+            return m_lastId != 0 && m_last.contains(m_input.mouse) && clip().contains(m_input.mouse);
+        }
+        bool lastFocused() const { return m_lastId != 0 && m_focus == m_lastId; }
 
         // --- Drawing helpers (also for custom widgets) ---
         void drawRect(const Rect& rect, const glm::vec4& color);
@@ -264,6 +313,21 @@ namespace mge::ui {
             Rect outer;
             std::size_t backgroundAt = 0; // Draw-list index for the panel background (inserted by endPanel)
             Size width, height;           // Nested layouts: requested size in the parent
+            int gridColumns = 0;          // > 0: a grid of cells
+            glm::vec2 cell{0.0f};
+            int cellIndex = 0;
+            bool scroll = false;
+            Rect view;                   // Scroll: the visible area
+            std::size_t firstTarget = 0; // Scroll: focus targets registered inside
+        };
+        struct Drag {
+            std::string type;
+            int value = -1;
+            bool active = false;
+            bool byNavigation = false;
+            bool pending = false; // Mouse pressed on a source, not moved far enough yet
+            WidgetId source = 0;
+            glm::vec2 pressPos{0.0f};
         };
         struct PanelMemory {
             WidgetId id = 0;
@@ -278,8 +342,11 @@ namespace mge::ui {
         WidgetId makeId(std::string_view label) const;
         static std::string_view visible(std::string_view label);
         // Mouse + keyboard behaviour of a clickable rect; returns true when activated
-        bool interact(WidgetId id, const Rect& rect, bool horizontal, bool& hovered, bool& held);
-        void addTarget(WidgetId id, const Rect& rect, bool horizontal);
+        bool interact(WidgetId id, const Rect& rect, bool horizontal, bool& hovered, bool& held,
+                      bool text = false);
+        void addTarget(WidgetId id, const Rect& rect, bool horizontal, bool text = false);
+        Rect clip() const { return m_clips.empty() ? m_screen : m_clips.back(); }
+        bool blocked() const { return m_modalLastFrame && m_layer == 0; }
         void navigate();
         glm::vec2* panelSize(WidgetId id);
 
@@ -304,6 +371,37 @@ namespace mge::ui {
         Size m_nextHeight = Size::autoSize();
         bool m_hasNextSize = false;
         Rect m_last;
+        WidgetId m_lastId = 0;
+        std::vector<Rect> m_clips;
+        std::unordered_map<WidgetId, float> m_scroll;
+        Drag m_drag;
+        bool m_textFocused = false;
+        int m_layer = 0;
+        bool m_modalThisFrame = false;
+        bool m_modalLastFrame = false;
+        std::string m_tooltip;
+        Rect m_tooltipAnchor;
+    };
+
+    // Floating numbers above world positions (damage, pickups): rise and fade, then disappear
+    class DamageNumbers {
+    public:
+        void add(const glm::vec3& world, std::string text,
+                 const glm::vec4& color = glm::vec4(1.0f, 0.9f, 0.3f, 1.0f), float lifetime = 1.0f);
+        void update(float dt);
+        void draw(Context& ui, const glm::mat4& viewProjection, const glm::vec2& screenSize) const;
+        std::size_t size() const { return m_entries.size(); }
+        float riseSpeed = 30.0f; // Pixels per second on screen
+
+    private:
+        struct Entry {
+            glm::vec3 world;
+            std::string text;
+            glm::vec4 color;
+            float age = 0.0f;
+            float lifetime = 1.0f;
+        };
+        std::vector<Entry> m_entries;
     };
 
 } // namespace mge::ui
