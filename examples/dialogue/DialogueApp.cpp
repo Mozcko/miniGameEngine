@@ -1,0 +1,213 @@
+// Dialogue demo (#221): a short branching conversation with a gate guard in English and Spanish, driven by
+// mge::DialogueRunner (Yarn-style script) and drawn with ui::DialogueBox (typewriter, options with mouse,
+// keyboard or gamepad). L switches the language mid-conversation, F6 / F9 save and restore the conversation,
+// Enter restarts it at the end. DIALOGUE_LANG=es starts in Spanish. Zero assets: script and strings are
+// below.
+#include <mge/mge.h>
+
+#include <cstdlib>
+#include <memory>
+#include <string>
+#include <string_view>
+
+namespace {
+
+    const char* kScript = R"(
+title: Gate
+---
+<<declare $gold = 12>>
+<<declare $friendly = false>>
+Guard: Halt! Who goes there? #line:gate_halt
+-> A traveller from the south. #line:gate_traveller
+    <<set $friendly to true>>
+    <<mood happy>>
+    Guard: Welcome, traveller. The roads are dangerous lately. #line:gate_welcome
+-> Someone with gold to spare. <<if $gold >= 10>> #line:gate_gold
+    <<give_gold -10>>
+    Guard: Ten coins. Pleasure doing business. #line:gate_bribe
+    <<jump Inside>>
+-> None of your business. #line:gate_rude
+    <<mood angry>>
+    Guard: Then turn around. #line:gate_leave
+    <<stop>>
+Guard: What brings you to the city? #line:gate_why
+-> Trade. #line:gate_trade
+    Guard: The market opens at dawn. #line:gate_market
+-> I'm looking for my brother. #line:gate_brother
+    Guard: Ask at the tavern. Everyone ends up there. #line:gate_tavern
+<<jump Inside>>
+===
+title: Inside
+---
+<<if $friendly>>
+    Guard: Stay safe, and mind the dogs. #line:inside_safe
+<<else>>
+    Guard: Move along. #line:inside_move
+<<endif>>
+You walk through the gate with {$gold} gold in your purse. #line:inside_gold
+===
+)";
+
+    const char* kStrings = R"(key,en,es
+gate_halt,Halt! Who goes there?,¡Alto! ¿Quién va?
+gate_traveller,A traveller from the south.,Un viajero del sur.
+gate_welcome,"Welcome, traveller. The roads are dangerous lately.","Bienvenido, viajero. Los caminos están peligrosos últimamente."
+gate_gold,Someone with gold to spare.,Alguien con oro de sobra.
+gate_bribe,Ten coins. Pleasure doing business.,Diez monedas. Un placer hacer negocios.
+gate_rude,None of your business.,No es asunto tuyo.
+gate_leave,Then turn around.,Entonces date la vuelta.
+gate_why,What brings you to the city?,¿Qué te trae a la ciudad?
+gate_trade,Trade.,Comercio.
+gate_market,The market opens at dawn.,El mercado abre al amanecer.
+gate_brother,I'm looking for my brother.,Busco a mi hermano.
+gate_tavern,Ask at the tavern. Everyone ends up there.,Pregunta en la taberna. Todos acaban allí.
+inside_safe,"Stay safe, and mind the dogs.","Cuídate, y ojo con los perros."
+inside_move,Move along.,Circula.
+inside_gold,You walk through the gate with {$gold} gold in your purse.,Cruzas la puerta con {$gold} de oro en la bolsa.
+hud_language,Language: English (L),Idioma: español (L)
+hud_gold,Gold: {gold},Oro: {gold}
+hud_end,"The end. Enter: again, Esc: quit","Fin. Intro: otra vez, Esc: salir"
+)";
+
+    class DialogueApp : public mge::Application {
+    public:
+        DialogueApp() : mge::Application(makeConfig()) {
+            addModule<mge::PlatformModule>();
+            addModule<mge::GpuModule>();
+        }
+
+    protected:
+        bool onInit() override {
+            m_platform = getModule<mge::PlatformModule>();
+            m_gpu = getModule<mge::GpuModule>();
+            if (!m_platform || !m_gpu) return false;
+            mge::ActionMap& actions = m_platform->actions();
+            actions.bind("Quit", mge::Key::Escape);
+            actions.bind("Language", mge::Key::L);
+            actions.bind("Language", mge::GamepadButton::Back);
+            actions.bind("Save", mge::Key::F6);
+            actions.bind("Load", mge::Key::F9);
+            actions.bind("Restart", mge::Key::Enter);
+            actions.bind("Restart", mge::GamepadButton::Start);
+
+            std::string error;
+            if (!m_program.parse(kScript, &error) || !m_strings.loadCsv(kStrings, &error)) {
+                MGE_LOG_ERROR("Dialogue", error);
+                return false;
+            }
+            m_strings.setFallbackLanguage("en");
+            const char* lang = std::getenv("DIALOGUE_LANG");
+            m_strings.setLanguage(lang && std::string_view(lang) == "es" ? "es" : "en");
+            m_ui2d = std::make_unique<mge::Renderer2D>(m_gpu->device(), m_gpu->swapchainFormat());
+            if (!m_ui2d->valid()) return false;
+            m_box.width = 760.0f;
+            restart();
+            return true;
+        }
+
+        void onUpdate(float dt) override {
+            if (m_platform->wasActionPressed("Language"))
+                m_strings.setLanguage(m_strings.language() == "en" ? "es" : "en");
+            if (m_platform->wasActionPressed("Save")) {
+                m_saved = m_runner->save();
+                MGE_LOG_INFO("Dialogue", "Conversation saved");
+            }
+            if (m_platform->wasActionPressed("Load") && m_saved.isObject()) {
+                if (m_runner->load(m_saved)) MGE_LOG_INFO("Dialogue", "Conversation restored");
+            }
+            if (!m_runner->running()) {
+                if (m_platform->wasActionPressed("Restart")) restart();
+                if (m_platform->wasActionPressed("Quit")) requestStop();
+            }
+            m_box.update(dt);
+            // Commands are the game's
+            while (m_runner->step() == mge::DialogueRunner::Step::Command) {
+                const mge::DialogueCommand& cmd = m_runner->command();
+                if (cmd.name == "give_gold" && !cmd.args.empty())
+                    m_runner->set("gold", m_runner->get("gold").asNumber() + std::atof(cmd.args[0].c_str()));
+                if (cmd.name == "mood" && !cmd.args.empty()) m_mood = cmd.args[0];
+                m_runner->advance();
+            }
+        }
+
+        void onRender() override {
+            const mge::GpuFrame* frame = m_gpu->frame();
+            if (!frame) return;
+            const glm::vec2 screen{float(frame->width), float(frame->height)};
+            {
+                mge::ColorTarget clear;
+                clear.texture = frame->swapchain;
+                clear.clearColor = {0.16f, 0.14f, 0.2f, 1.0f};
+                mge::RenderPass pass = frame->cmd->beginRenderPass(clear);
+            }
+            m_ui.begin(screen, mge::ui::uiInputFrom(m_platform->input()));
+            m_ui.beginPanel("hud", mge::ui::Rect{{16, 16}, {360, 0}});
+            m_ui.label(m_strings.tr("hud_language"));
+            m_ui.label(m_strings.tr("hud_gold", {{"gold", m_runner->get("gold").toString()}}));
+            mge::ui::TextOptions muted;
+            muted.muted = true;
+            m_ui.label("F6 / F9: save / load", muted);
+            m_ui.endPanel();
+            if (!m_box.draw(m_ui, *m_runner)) {
+                mge::ui::TextOptions centre;
+                centre.align = mge::ui::Align::Center;
+                m_ui.beginPanel("end", mge::ui::Anchor::Bottom, {520, 0}, mge::ui::Axis::Column, {0, -24});
+                m_ui.label(m_strings.tr("hud_end"), centre);
+                m_ui.endPanel();
+            }
+            m_ui.end();
+
+            m_ui2d->begin(frame->width, frame->height, 1);
+            // The gate and the guard (colour = mood)
+            const glm::vec2 ground{0.0f, screen.y * 0.62f};
+            m_ui2d->rect(ground, {screen.x, screen.y - ground.y}, {0.2f, 0.26f, 0.18f, 1.0f});
+            m_ui2d->rect({screen.x * 0.5f - 160.0f, ground.y - 260.0f}, {320.0f, 260.0f},
+                         {0.35f, 0.33f, 0.36f, 1.0f});
+            m_ui2d->rect({screen.x * 0.5f - 60.0f, ground.y - 170.0f}, {120.0f, 170.0f},
+                         {0.12f, 0.1f, 0.1f, 1.0f});
+            const glm::vec4 guard = m_mood == "happy"   ? glm::vec4(0.4f, 0.8f, 0.45f, 1.0f)
+                                    : m_mood == "angry" ? glm::vec4(0.9f, 0.3f, 0.25f, 1.0f)
+                                                        : glm::vec4(0.7f, 0.7f, 0.75f, 1.0f);
+            m_ui2d->rect({screen.x * 0.5f + 90.0f, ground.y - 110.0f}, {40.0f, 110.0f}, guard);
+            m_ui2d->rect({screen.x * 0.5f - 200.0f, ground.y - 90.0f}, {36.0f, 90.0f},
+                         {0.35f, 0.6f, 0.9f, 1.0f});
+            mge::drawUi(*m_ui2d, m_ui.drawList());
+            m_ui2d->flush(*frame->cmd, frame->swapchain);
+        }
+
+        void onShutdown() override { m_ui2d.reset(); }
+
+    private:
+        void restart() {
+            m_runner = std::make_unique<mge::DialogueRunner>(m_program);
+            m_runner->setLocalization(&m_strings);
+            m_runner->start("Gate");
+            m_runner->advance();
+            m_mood.clear();
+        }
+
+        static mge::ApplicationConfig makeConfig() {
+            mge::ApplicationConfig config;
+            config.title = "miniGameEngine - Dialogue";
+            config.width = 1280;
+            config.height = 720;
+            return config;
+        }
+
+        mge::PlatformModule* m_platform = nullptr;
+        mge::GpuModule* m_gpu = nullptr;
+        std::unique_ptr<mge::Renderer2D> m_ui2d;
+        mge::ui::Context m_ui;
+        mge::ui::DialogueBox m_box;
+        mge::DialogueProgram m_program;
+        mge::Localization m_strings;
+        std::unique_ptr<mge::DialogueRunner> m_runner;
+        mge::json::Value m_saved;
+        std::string m_mood;
+    };
+
+} // namespace
+
+mge::Application* mge::createApplication() {
+    return new DialogueApp();
+}
