@@ -382,7 +382,8 @@ Sandbox: **F6/F9** quick save/load (`game/SandboxSave`), `SANDBOX_SAVE_SMOKE=1` 
 datagrams), `NetServer`/`NetClient` (`update(now)`, `events()`, `send`/`broadcast`). Everything is polled with explicit time.
 Replication: `ReplicationServer(registry, reflection, server)` (`replicate(entity, owner)`, `update(now, dt)` returns session
 events) / `ReplicationClient(...)` (`update(now, dt, inputBytes)`, `interpolate(now)` before drawing); same `InputFunction` on both
-sides (prediction + reconciliation); `sendEvent(name, json)`.
+sides (prediction + reconciliation); `sendEvent(name, json)`. Rollback: `RollbackSession(config, {save, load, advance})` →
+`advance(localInput)` each fixed step, `messages()`/`receive()`. Lobby: `LobbyHost(server, name)` / `LobbyClient(client, name)`.
 
 ## Large worlds (#224)
 `FloatingOrigin origin(threshold, granularity)`: world = `origin.origin()` (dvec3) + local (float). Each frame

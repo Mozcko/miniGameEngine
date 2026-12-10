@@ -461,3 +461,138 @@ TEST_CASE("net replication: two clients move at 150 ms and 5 % loss without visi
     for (int i = 0; i < 60; ++i) game.tick({0, 0}, {});
     CHECK(game.repA->entityCount() == 1);
 }
+
+// ---- Rollback (#223 part 3) ----
+#include <mge/net/Rollback.h>
+
+#include <cstring>
+
+namespace {
+    // A tiny deterministic fighting game: two positions and a running hash of everything that happened
+    struct Duel {
+        std::int32_t position[2] = {0, 100};
+        std::uint32_t hash = 2166136261u;
+        void step(const std::vector<RollbackInput>& inputs) {
+            for (std::size_t p = 0; p < 2; ++p) {
+                const int move = inputs[p].empty() ? 0 : int(std::int8_t(inputs[p][0]));
+                position[p] += move;
+                hash = (hash ^ std::uint32_t(position[p] + 7 * int(p))) * 16777619u;
+            }
+        }
+    };
+
+    RollbackInput duelInput(int player, int frame) {
+        // Changes every 7–11 frames, differently per player
+        const int phase = frame / (7 + 4 * player);
+        return {std::uint8_t(std::int8_t(((phase * 37 + player * 11) % 5) - 2))};
+    }
+
+    RollbackCallbacks callbacksFor(Duel& duel) {
+        RollbackCallbacks c;
+        c.save = [&duel] {
+            std::vector<std::uint8_t> bytes(sizeof(Duel));
+            std::memcpy(bytes.data(), &duel, sizeof(Duel));
+            return bytes;
+        };
+        c.load = [&duel](const std::vector<std::uint8_t>& bytes) {
+            std::memcpy(&duel, bytes.data(), sizeof(Duel));
+        };
+        c.advance = [&duel](const std::vector<RollbackInput>& inputs) { duel.step(inputs); };
+        return c;
+    }
+} // namespace
+
+TEST_CASE("net rollback: two peers at 100 ms and 5 % loss stay in sync with a reference run") {
+    constexpr int kFrames = 600;
+    Pair link({100.0f, 15.0f, 0.05f, 0.0f}, 5);
+    Duel duelA, duelB;
+    RollbackConfig config;
+    config.inputDelay = 2;
+    config.maxRollback = 12;
+    config.localPlayer = 0;
+    RollbackSession a(config, callbacksFor(duelA));
+    config.localPlayer = 1;
+    RollbackSession b(config, callbacksFor(duelB));
+
+    for (int tick = 0; tick < kFrames * 3 &&
+                       (a.frame() < kFrames || b.frame() < kFrames || !a.synchronize() || !b.synchronize());
+         ++tick) {
+        for (const Message& m : link.a.receive()) a.receive(m.data);
+        for (const Message& m : link.b.receive()) b.receive(m.data);
+        if (a.frame() < kFrames) a.advance(duelInput(0, a.frame()));
+        if (b.frame() < kFrames) b.advance(duelInput(1, b.frame()));
+        for (auto& m : a.messages()) link.a.send(Channel::Unreliable, m);
+        for (auto& m : b.messages()) link.b.send(Channel::Unreliable, m);
+        link.tick();
+    }
+    REQUIRE(a.frame() == kFrames);
+    REQUIRE(b.frame() == kFrames);
+    CHECK(a.confirmedFrame() >= kFrames - 1);
+    CHECK(b.confirmedFrame() >= kFrames - 1);
+
+    // Reference: the same inputs, all known, delayed by inputDelay
+    Duel reference;
+    for (int f = 0; f < kFrames; ++f) {
+        std::vector<RollbackInput> inputs(2);
+        for (int p = 0; p < 2; ++p)
+            if (f >= config.inputDelay) inputs[std::size_t(p)] = duelInput(p, f - config.inputDelay);
+        reference.step(inputs);
+    }
+    CHECK(duelA.hash == reference.hash);
+    CHECK(duelB.hash == reference.hash);
+    CHECK(duelA.position[0] == reference.position[0]);
+    CHECK(duelB.position[1] == reference.position[1]);
+    MESSAGE("rollbacks ", a.stats().rollbacks, " / ", b.stats().rollbacks, ", resimulated ",
+            a.stats().framesResimulated, ", stalls ", a.stats().stalls, ", deepest ",
+            a.stats().maxRollbackSeen);
+    CHECK(a.stats().rollbacks > 10);                        // Predictions were corrected…
+    CHECK(a.stats().maxRollbackSeen <= config.maxRollback); // …within the window
+}
+
+// ---- Lobby ----
+#include <mge/net/Lobby.h>
+
+TEST_CASE("net lobby: players join by address, get ready and receive the match settings") {
+    Session3 s({80.0f, 10.0f, 0.05f, 0.0f});
+    LobbyHost host(s.server, "Host");
+    LobbyClient alice(s.a, "Alice"), bob(s.b, "Bob");
+    s.a.connect(Address::loopback(4000), s.net.now());
+    s.b.connect(Address::loopback(4000), s.net.now());
+    auto pump = [&](int ticks) {
+        for (int i = 0; i < ticks; ++i) {
+            s.tick();
+            host.update();
+            alice.update();
+            bob.update();
+        }
+    };
+    pump(90);
+    REQUIRE(host.players().size() == 3);
+    CHECK(alice.players().size() == 3);
+    CHECK(bob.players().size() == 3);
+    CHECK_FALSE(host.allReady());
+
+    alice.setReady(true);
+    bob.setReady(true);
+    host.setReady(true);
+    pump(60);
+    CHECK(host.allReady());
+    CHECK(std::all_of(alice.players().begin(), alice.players().end(),
+                      [](const LobbyPlayer& p) { return p.ready; }));
+
+    mge::json::Value settings;
+    settings.object()["map"] = "arena";
+    settings.object()["seed"] = 42;
+    host.start(settings);
+    pump(60);
+    CHECK(alice.started());
+    CHECK(bob.started());
+    CHECK(bob.settings().string("map") == "arena");
+    CHECK(bob.settings().integer("seed") == 42);
+
+    // Leaving removes the player everywhere
+    s.b.disconnect();
+    pump(60);
+    CHECK(host.players().size() == 2);
+    CHECK(alice.players().size() == 2);
+}
