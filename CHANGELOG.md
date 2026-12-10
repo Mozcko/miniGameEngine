@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Post-processing** (#215): `PostProcess` renders the scene into an RGBA16F target (optionally at a lower
+  `renderScale`, upscaled with nearest filtering) and runs a chain of fullscreen passes into the swapchain:
+  bloom (13-tap downsample with a soft-knee threshold, tent upsample), exposure + ACES or AgX tonemapping, colour
+  grading through a LUT generated in code (`ColorGrade`: contrast, saturation, temperature, tint, lift/gamma/gain),
+  vignette, palette quantization with 4×4 Bayer dithering, FXAA, and game passes (`addPass` with a fragment
+  shader including `mge/post.glsl`). Presets `PostSettings::modern()` and `ps1()`. Example `examples/postfx`
+  (presets + a custom CRT pass, profiler scope `postfx`); render goldens for every pass.
+
 ## [1.1.0] - 2026-12-10
 
 First M11 release (#199): most of the game-ready engine features – glTF models, skeletal animation and an animator,

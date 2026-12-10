@@ -55,6 +55,7 @@ if(MGE_INSTALL)
             "${CMAKE_CURRENT_SOURCE_DIR}/graphics/shaders/include/mge/raymarch.glsl"
             "${CMAKE_CURRENT_SOURCE_DIR}/graphics/shaders/include/mge/sdf.glsl"
             "${CMAKE_CURRENT_SOURCE_DIR}/graphics/shaders/include/mge/sdf_pass.glsl"
+            "${CMAKE_CURRENT_SOURCE_DIR}/graphics/shaders/include/mge/post.glsl"
             DESTINATION include/mge/shaders/include/mge
         )
     endif()

@@ -204,6 +204,7 @@ if(MGE_BUILD_MODULES)
         render/test_instancing.cpp
         render/test_particles3d.cpp
         render/test_shadows.cpp
+        render/test_postfx.cpp
     )
     target_link_libraries(render_tests PRIVATE mge_graphics sandbox_world platformer2d_view doctest_header)
     if(MGE_STB_INCLUDE_DIR AND NOT MGE_STB_INCLUDE_DIR STREQUAL "/usr/include")
@@ -217,7 +218,8 @@ if(MGE_BUILD_MODULES)
     mge_add_shaders(render_tests SHADERS
         render/shaders/vertex_colors.vert render/shaders/vertex_colors.frag
         render/shaders/lit_mesh.vert render/shaders/lit_mesh.frag
-        render/shaders/sdf_clipped_sphere.frag)
+        render/shaders/sdf_clipped_sphere.frag
+        render/shaders/post_invert.frag)
     doctest_discover_tests(render_tests TEST_PREFIX "render: "
         PROPERTIES LABELS gpu ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0:abort_on_error=1"
                    FAIL_REGULAR_EXPRESSION "Validation Error")

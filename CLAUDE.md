@@ -91,6 +91,10 @@ No globbing: every target lists its sources explicitly – add new files to that
    Shadows (#211): `ShadowSettings` (off by default) → `computeShadowCascades(view, fovY, aspect, near, sunDir, settings)` (core,
    sphere-fitted, texel-snapped) → `ShadowMap::render(cmd, cascades, [&](ShadowPass& p){ p.draw/drawSkinned/drawInstanced/submit })`
    before `renderer.begin`, then `renderer.setShadows(&shadowMap)`; mesh shaders do 3×3 PCF (`MGE_SHADOWS` in `lighting.glsl`; SDF unshadowed).
+   Post-processing (#215): `PostProcess post(device, swapchainFormat)`; scene renderers use `PostProcess::kSceneFormat` (RGBA16F);
+   per frame `post.beginScene(w, h)` → render into it at `sceneWidth/Height` (render scale) → `post.apply(cmd, swapchain, time)` → UI.
+   `PostSettings` (bloom, `Tonemap::Aces/AgX` + exposure, `ColorGrade` → generated LUT, vignette, FXAA, `renderScale` nearest
+   upscale, `quantizeLevels` + Bayer dither; presets `modern()`/`ps1()`); game passes: `addPass(fragment)` including `mge/post.glsl`.
 
 ## Conventions
 - **One engine namespace `mge`** (game code: `sandbox`). Naming, enforced by
