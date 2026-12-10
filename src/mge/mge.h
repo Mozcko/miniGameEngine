@@ -137,6 +137,14 @@
 #include <mge/gpu/Swapchain.h>
 #endif
 
+// --- Networking (headless): transports, connections, sessions ---
+#ifdef MGE_HAS_NET
+#include <mge/net/Connection.h>
+#include <mge/net/NetSimulator.h>
+#include <mge/net/Session.h>
+#include <mge/net/Transport.h>
+#endif
+
 // --- UI (headless): immediate-mode widgets ---
 #ifdef MGE_HAS_UI
 #include <mge/ui/DialogueBox.h>

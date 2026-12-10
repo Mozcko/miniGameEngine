@@ -238,6 +238,11 @@ if(MGE_BUILD_MODULES)
 endif()
 
 # UI (#207): headless layout, widgets and focus navigation
+add_executable(mge_net_tests test_main.cpp net/test_net.cpp)
+target_link_libraries(mge_net_tests PRIVATE mge_net doctest_header)
+mge_set_warnings(mge_net_tests)
+doctest_discover_tests(mge_net_tests TEST_PREFIX "net: ")
+
 add_executable(mge_ui_tests test_main.cpp ui/test_ui.cpp)
 target_link_libraries(mge_ui_tests PRIVATE mge_ui doctest_header)
 mge_set_warnings(mge_ui_tests)

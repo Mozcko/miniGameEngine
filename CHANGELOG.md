@@ -8,6 +8,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Networking, part 1** (#223, ADR 0011): a new headless module, `mge_net`.
+  - `UdpTransport` (POSIX / Winsock).
+  - `NetSimulator`: a deterministic in-process network with latency, jitter, loss, duplication and partitions,
+    for tests.
+  - `Connection`: reliable, ordered messages and unreliable messages over datagrams, with RTT and loss
+    estimates.
+  - `NetServer` / `NetClient` sessions: handshake, session keys, keep-alives, timeouts, kicks and server-full
+    rejection.
 - **Shadowed spot light** (#212): `ShadowMap::render(cmd, cascades, casters, &spot)` also renders one spot light
   (a flashlight, a lamp) into the shadow map's last layer (`kSpotShadowLayer`; the sun keeps up to 3 cascades, or
   none). MeshRenderer shadows the light in `setLocalLights` equal to it, with 3×3 PCF
