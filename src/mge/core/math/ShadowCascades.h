@@ -22,6 +22,10 @@ namespace mge {
         float depthBias = 0.0008f;       // Light-space depth bias (against acne)
         float normalOffset = 1.5f;       // Receiver offset along the normal, in shadow texels (against acne)
         float casterPadding = 40.0f;     // Extra depth toward the sun, so casters outside the view still cast
+        // Shadowed spot light (#212): depth bias (perspective depth) and receiver offset along the normal
+        // (world units)
+        float spotDepthBias = 0.00015f;
+        float spotNormalOffset = 0.03f;
     };
 
     struct ShadowCascade {

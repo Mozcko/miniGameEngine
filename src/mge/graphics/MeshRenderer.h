@@ -76,6 +76,7 @@ namespace mge {
         void setShadows(const ShadowMap* shadows) {
             m_shadows = shadows;
             m_shadowsDirty = true;
+            m_localLightsDirty = true; // Which local light has the spot shadow (#212)
         }
         // texture == nullptr → white (vertex color only)
         void draw(const GpuMesh& mesh, const glm::mat4& model, const Texture2D* texture = nullptr,

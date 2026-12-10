@@ -13,7 +13,7 @@ by default (`MODULES platform gpu graphics audio`).
 | `InstanceBuffer.h/.cpp` | `MeshInstance`, `InstanceBuffer` (per-frame instances, frustum culling), `batchQueue` (RenderQueue → instanced batches) (#214); skinned crowds with `MeshRenderer::drawSkinnedInstanced` (one pose per instance in the `JointPalette`) |
 | `AssetLoaders.h/.cpp` | `registerGraphicsAssetLoaders(assets, device)`: AssetManager loaders for `Texture2D` (`decodeImageFile` on a worker) and `GpuModel` (glTF parse on a worker) (#219) |
 | `PostProcess.h/.cpp` | `PostProcess`: HDR scene target + bloom, tonemap (ACES/AgX), grading LUT, vignette, palette quantize/dither, low-res render scale, FXAA and game passes (`mge/post.glsl`); `PostSettings::modern()/ps1()` (#215) |
-| `ShadowMap.h/.cpp` | `ShadowMap`, `ShadowPass`: cascaded sun shadow maps (depth array, casters per cascade), sampled by MeshRenderer; `drawSkinnedModels(registry, pass, palette)` for skinned glTF casters (#211) |
+| `ShadowMap.h/.cpp` | `ShadowMap`, `ShadowPass`: cascaded sun shadow maps (depth array, casters per cascade), sampled by MeshRenderer; `drawSkinnedModels(registry, pass, palette)` for skinned glTF casters (#211); one shadowed spot light (flashlight) in the last layer: `render(cmd, cascades, casters, &spot)` (#212) |
 | `JointPalette.h/.cpp` | `JointPalette`: joint matrices of all skinned instances of a frame in one storage buffer (`clear`, `add`, `upload` before the render pass) (#201) |
 | `DebugDraw.h/.cpp` | `DebugLines` (CPU line builder: line, aabb, sphere, axes, frustum) and `DebugDraw` (+ GPU buffer, `flush(renderer)`) |
 | `TtfFont.h/.cpp` | `loadTtfFont(bytes, px)`, `loadTtfFontFile(path, px)`: optional TTF → `mge::Font` with stb_truetype (no SDL_ttf) |
