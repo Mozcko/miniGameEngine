@@ -41,12 +41,17 @@ jobs:
           CIBW_ARCHS_LINUX: ${{ matrix.arch }}
           CIBW_MANYLINUX_X86_64_IMAGE: manylinux_2_28
           CIBW_MANYLINUX_AARCH64_IMAGE: manylinux_2_28
-          # SDL3 (built from source by the engine's CMake) needs the window-system headers; the libraries
-          # themselves are loaded at run time, so auditwheel doesn't bundle them
+          # SDL3 (built from source by the engine's CMake) needs the window-system headers – the libraries
+          # themselves are loaded at run time, so auditwheel doesn't bundle them – and the engine needs the
+          # header-only GLM and stb (not packaged for manylinux)
           CIBW_BEFORE_ALL_LINUX: >
             dnf install -y libX11-devel libXext-devel libXrandr-devel libXcursor-devel libXi-devel
             libXfixes-devel libXScrnSaver-devel libXtst-devel libXinerama-devel libxkbcommon-devel wayland-devel wayland-protocols-devel
-            mesa-libEGL-devel mesa-libGL-devel alsa-lib-devel pulseaudio-libs-devel vulkan-headers
+            mesa-libEGL-devel mesa-libGL-devel alsa-lib-devel pulseaudio-libs-devel vulkan-headers &&
+            git clone -q --depth 1 --branch 1.0.1 https://github.com/g-truc/glm /tmp/glm &&
+            cp -r /tmp/glm/glm /usr/local/include/ &&
+            git clone -q --depth 1 https://github.com/nothings/stb /tmp/stb &&
+            mkdir -p /usr/local/include/stb && cp /tmp/stb/*.h /usr/local/include/stb/
           CIBW_ENVIRONMENT_LINUX: CMAKE_BUILD_PARALLEL_LEVEL=4
           CIBW_TEST_REQUIRES: pytest numpy
           CIBW_TEST_COMMAND: >
