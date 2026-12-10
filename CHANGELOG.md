@@ -16,6 +16,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Errors are logged with a traceback, and the game keeps running.
   - Scripts run in a sandbox: no io, os, package, debug or bytecode.
   - Example: `examples/lua_spin`.
+- **Networking, part 3: rollback and lobby** (#223).
+  - `RollbackSession` (GGPO-style) handles input delay, predicts remote inputs, and resimulates from saved states
+    when a prediction was wrong. Two peers at 100 ms and 5 % loss stay bit-identical to a reference run.
+  - `LobbyHost` / `LobbyClient` let players join by address with a name and set ready flags; the host then starts
+    the match with settings.
 - **Networking, part 2: replication** (#223): `ReplicationServer` / `ReplicationClient` on top of the sessions.
   - Entities with a `NetworkId` replicate their reflected components in snapshots. Snapshots are delta-compressed
     against each client's last ack and split to fit in messages.
