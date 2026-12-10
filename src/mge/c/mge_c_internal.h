@@ -11,6 +11,7 @@
 #include <mge/core/ecs/Registry.h>
 #include <mge/core/ecs/Transform.h>
 #include <mge/core/ecs/World.h>
+#include <mge/core/serial/Reflection.h>
 #include <mge/gpu/GpuDevice.h>
 #include <mge/gpu/GpuMesh.h>
 #include <mge/gpu/GpuModule.h>
@@ -85,6 +86,8 @@ struct mge_voxel_world {
 struct mge_app {
     mge::c_impl::CApplication* app = nullptr;
     mge::World* world = nullptr;
+    // Scenes (#208): built-in components + runtime components described with mge_component_add_field
+    std::unique_ptr<mge::Reflection> reflection;
 
     mge::PlatformModule* platform = nullptr;
     mge::GpuModule* gpu = nullptr;
