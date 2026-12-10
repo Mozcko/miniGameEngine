@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Prebuilt Python wheels** (#184): `.github/workflows/wheels.yml` builds the wheels with cibuildwheel.
+  - Targets: manylinux_2_28, x86_64 and aarch64; CPython 3.10 and 3.11, plus one abi3 wheel for 3.12 and newer.
+  - SDL3 is linked into the extension, and every wheel is tested with pytest inside the build container.
+  - On a `v*` tag the sdist and wheels are published to PyPI through trusted publishing.
+  - The distribution name is `minigameengine`, because `mge` is taken on PyPI; `import mge` is unchanged.
 - **C# bindings** (#187): `bindings/csharp` (.NET 8), using source-generated `[LibraryImport]` on the shared `mge_c`.
   - A safe API: `App.Run(Config, Game)`, `App` methods, typed runtime components, scenes, rendering, text and
     audio, plus `SafeHandle` resources and `MgeException` errors.
