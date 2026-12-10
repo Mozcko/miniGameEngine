@@ -32,6 +32,7 @@ option(MGE_BUILD_CLI "Build the mge CLI tool (tools/mge)" ${PROJECT_IS_TOP_LEVEL
 option(MGE_PIC "Build libraries with position-independent code (fPIC)" OFF)
 option(MGE_BUILD_C_SHARED "Build mge_c as a shared library" OFF)
 option(MGE_BUILD_PYTHON "Build Python bindings" OFF)
+option(MGE_WITH_JOLT "Build mge_jolt: rigid-body dynamics and joints on Jolt Physics (fetched; not installed)" OFF)
 if(MGE_BUILD_C_SHARED OR MGE_BUILD_PYTHON)
     set(MGE_PIC ON CACHE BOOL "Build libraries with position-independent code (fPIC)" FORCE)
 endif()

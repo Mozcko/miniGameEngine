@@ -16,6 +16,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     estimates.
   - `NetServer` / `NetClient` sessions: handshake, session keys, keep-alives, timeouts, kicks and server-full
     rejection.
+- **Rotational rigid bodies and joints** (#222, ADR 0010): optional module `mge_jolt` (`-DMGE_WITH_JOLT=ON`) on Jolt
+  Physics v5.7.0, deterministic by default and headless:
+  - Bodies: `JoltWorld` (box, sphere, capsule, cylinder, convex hull and mesh shapes; static, kinematic and dynamic
+    bodies; forces, impulses, raycasts, overlaps, contact events).
+  - Joints: fixed, hinge and slider (with motors), ball, cone and distance (spring); any joint can break at a force
+    threshold.
+  - ECS: the `JoltBody` component and `addJoltSystem`.
+  - Ragdolls: `createRagdoll` / `ragdollPose` from a `Skeleton`.
+  - Example: `examples/catapult` throws a stone at a crate tower.
+  - CI: a new `jolt` job builds and tests the module.
 - **Shadowed spot light** (#212): `ShadowMap::render(cmd, cascades, casters, &spot)` also renders one spot light
   (a flashlight, a lamp) into the shadow map's last layer (`kSpotShadowLayer`; the sun keeps up to 3 cascades, or
   none). MeshRenderer shadows the light in `setLocalLights` equal to it, with 3×3 PCF

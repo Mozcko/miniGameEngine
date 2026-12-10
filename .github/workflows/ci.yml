@@ -198,6 +198,36 @@ jobs:
       - name: Test
         run: ctest --test-dir build-core --output-on-failure
 
+  # Optional Jolt Physics module (#222, ADR 0010): rigid-body dynamics tests and the catapult example
+  jolt:
+    name: jolt (mge_jolt + catapult)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies (SDL3 is built from source)
+        run: scripts/ci-install-deps.sh
+
+      - name: ccache
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: jolt
+
+      - name: Configure (ci preset + MGE_WITH_JOLT)
+        run: >
+          cmake --preset ci -G Ninja -DMGE_WITH_JOLT=ON
+          -DCMAKE_C_COMPILER_LAUNCHER=ccache
+          -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+
+      - name: Build
+        run: cmake --build --preset ci --target mge_jolt_tests catapult_tests catapult
+
+      - name: Test
+        env:
+          MGE_REQUIRE_GPU: "1"
+          MGE_REQUIRE_VALIDATION: "1"
+        run: ctest --preset ci -R "jolt|catapult"
+
   # Formato (clang-format) y convención de nombres (clang-tidy), mismas versiones que en desarrollo
   lint:
     name: lint (format + naming)
@@ -210,8 +240,8 @@ jobs:
           scripts/ci-install-deps.sh
           pip install --user clang-format==22.1.8 clang-tidy==22.1.8
 
-      - name: Configure (compile_commands.json)
-        run: cmake --preset ci -G Ninja
+      - name: Configure (compile_commands.json, with the optional Jolt module)
+        run: cmake --preset ci -G Ninja -DMGE_WITH_JOLT=ON
 
       - name: clang-format + clang-tidy naming
         run: scripts/lint.sh

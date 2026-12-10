@@ -303,6 +303,12 @@ selector/reactiveSelector/parallel`, `inverter/succeeder/repeat/cooldown/timeout
 children; `Blackboard` typed values; `setTracing`/`runningPath`); `Perception` (`inSightCone`, `LineOfSight` hook, `NoiseEvent`s, memory
 with `lastKnownPosition`; `sightConeOutline` for DebugDraw); `chooseUtility`/`utilityScore`. Demo: the guard in `examples/nav_dungeon`.
 
+## Jolt (#222, ADR 0010, optional)
+`-DMGE_WITH_JOLT=ON` builds `mge_jolt` (Jolt Physics v5.7.0 via FetchContent; local: `-DFETCHCONTENT_SOURCE_DIR_JOLTPHYSICS=…`).
+`JoltWorld` (pimpl, no Jolt types in headers): `addBody(BodyDesc, pos, rot)`, joints (`addHingeJoint(a, b|{}, desc)` etc., world-space
+anchors, `breakForce`), `step(dt)`; ECS `JoltBody` + `addJoltSystem`; `createRagdoll`/`ragdollPose`. Deterministic single-threaded by
+default. `JoltWorld.cpp` is compiled with `-fno-rtti` (Jolt's interfaces). Example `examples/catapult`; CI job `jolt`.
+
 ## Profiling & performance (M7)
 `app.profiler()` (`<mge/core/Profiler.h>`, main thread only): `MGE_PROFILE_SCOPE(profiler(), "name")`; phases (`frame`, `fixed`,
 `update`, `render`, `modules.*`) and every World system are timed automatically; `DebugOverlay::setProfile(profiler)`. Off at runtime
