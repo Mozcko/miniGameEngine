@@ -40,6 +40,8 @@ add_executable(mge_core_tests
     core/test_local_lights.cpp
     core/test_localization.cpp
     core/test_serialization.cpp
+    core/test_asset_manager.cpp
+    core/test_asset_pack.cpp
     core/test_ai.cpp
     core/test_input.cpp
     core/test_input_math.cpp
@@ -205,6 +207,7 @@ if(MGE_BUILD_MODULES)
         render/test_instancing.cpp
         render/test_particles3d.cpp
         render/test_shadows.cpp
+        render/test_asset_loaders.cpp
         render/test_postfx.cpp
     )
     target_link_libraries(render_tests PRIVATE mge_graphics sandbox_world platformer2d_view doctest_header)

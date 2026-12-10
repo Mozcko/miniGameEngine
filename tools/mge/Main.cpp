@@ -49,6 +49,9 @@ int main(int argc, char* argv[]) {
     if (cmd == "clean") {
         return mge::cli::cmdClean(argc - 2, argv + 2);
     }
+    if (cmd == "pack") {
+        return mge::cli::cmdPack(argc - 2, argv + 2);
+    }
     if (cmd == "doctor") {
         return mge::cli::cmdDoctor(argc - 2, argv + 2);
     }

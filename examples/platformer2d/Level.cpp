@@ -3,8 +3,6 @@
 #include <mge/core/Assets.h>
 
 #include <algorithm>
-#include <fstream>
-#include <sstream>
 
 namespace platformer {
 
@@ -97,13 +95,11 @@ namespace platformer {
 
     std::optional<Level> loadLevel(const std::filesystem::path& path, std::string* error) {
         const std::filesystem::path full = path.is_absolute() ? path : mge::assetPath(path.generic_string());
-        std::ifstream file(full);
-        if (!file) {
+        const std::optional<std::vector<std::uint8_t>> bytes = mge::readAssetFile(path);
+        if (!bytes) {
             fail(error, "failed to open " + full.string());
             return std::nullopt;
         }
-        std::stringstream text;
-        text << file.rdbuf();
-        return parseLevel(text.str(), error);
+        return parseLevel(std::string(bytes->begin(), bytes->end()), error);
     }
 }

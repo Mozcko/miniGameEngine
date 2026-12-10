@@ -48,12 +48,38 @@ namespace mge {
         return texture;
     }
 
+    std::optional<DecodedImage> decodeImageFile(const std::filesystem::path& path) {
+        const std::filesystem::path full = path.is_absolute() ? path : assetPath(path.generic_string());
+        int width = 0, height = 0, channels = 0;
+        const std::optional<std::vector<std::uint8_t>> bytes = readAssetFile(path);
+        stbi_uc* pixels = bytes && bytes->size() <= static_cast<std::size_t>(std::numeric_limits<int>::max())
+                              ? stbi_load_from_memory(bytes->data(), static_cast<int>(bytes->size()), &width,
+                                                      &height, &channels, 4) // Always RGBA
+                              : nullptr;
+        if (!pixels) {
+            MGE_LOG_ERROR("Texture", "Failed to read ", full.string(), ": ",
+                          bytes ? stbi_failure_reason() : "can't open");
+            return std::nullopt;
+        }
+        DecodedImage image;
+        image.width = static_cast<std::uint32_t>(width);
+        image.height = static_cast<std::uint32_t>(height);
+        image.rgba.assign(pixels, pixels + std::size_t(width) * std::size_t(height) * 4);
+        stbi_image_free(pixels);
+        return image;
+    }
+
     Texture2D Texture2D::fromFile(GpuDevice& device, const std::filesystem::path& path, bool keepCpuCopy) {
         const std::filesystem::path full = path.is_absolute() ? path : assetPath(path.generic_string());
         int width = 0, height = 0, channels = 0;
-        stbi_uc* pixels = stbi_load(full.string().c_str(), &width, &height, &channels, 4); // Always RGBA
+        const std::optional<std::vector<std::uint8_t>> bytes = readAssetFile(path);
+        stbi_uc* pixels = bytes && bytes->size() <= static_cast<std::size_t>(std::numeric_limits<int>::max())
+                              ? stbi_load_from_memory(bytes->data(), static_cast<int>(bytes->size()), &width,
+                                                      &height, &channels, 4) // Always RGBA
+                              : nullptr;
         if (!pixels) {
-            MGE_LOG_ERROR("Texture", "Failed to read ", full.string(), ": ", stbi_failure_reason());
+            MGE_LOG_ERROR("Texture", "Failed to read ", full.string(), ": ",
+                          bytes ? stbi_failure_reason() : "can't open");
             return {};
         }
         Texture2D texture = fromPixels(device, static_cast<std::uint32_t>(width),

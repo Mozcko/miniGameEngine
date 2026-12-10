@@ -16,7 +16,9 @@ by the CI `core-only` job, which builds this target on a machine without SDL/GL 
 | `serial/Reflection.h/.cpp` | `mge` | `Reflection`, `MGE_REFLECT`, `FieldCodec<T>`, `SerialContext`, `registerCoreComponents`: opt-in component reflection (#208, ADR 0007) |
 | `serial/Scene.h/.cpp` | `mge` | `saveScene` / `loadScene` / `instantiatePrefab`: JSON scenes and prefabs with entity remapping (#208) |
 | `serial/SaveFile.h/.cpp` | `mge` | `writeSaveFile` / `readSaveFile` (versioned, CRC-32, atomic, migrations), `encodeBinary` / `decodeBinary`, `crc32` (#208) |
-| `Assets.h/.cpp` | `mge` | `assetPath(rel)` / `assetRoot()` / `setAssetRoot()` / `executableDir()`: cwd‑independent asset paths (env `MGE_ASSET_DIR` → exe dir → exe/../assets → source tree) |
+| `AssetManager.h/.cpp` | `mge` | `AssetManager`, `Handle<T>`, `AssetLoader<T, Staged>`, `AssetProgress`, `TextAsset`: typed, de-duplicated, reference-counted assets loaded on the JobSystem (main-thread finish within a frame budget), progress, hot reload (#219) |
+| `AssetPack.h/.cpp` | `mge` | `AssetPack` (open/contains/read/paths), `writeAssetPack(sourceDir, output)`: the `mge pack` archive format (#219) |
+| `Assets.h/.cpp` | `mge` | `assetPath(rel)` / `assetRoot()` / `setAssetRoot()` / `executableDir()`: cwd‑independent asset paths (env `MGE_ASSET_DIR` → exe dir → exe/../assets → source tree); `readAssetFile` / `assetExists` / `mountAssetPack` / `unmountAssetPacks` (packs first, #219) |
 | `Clock.h/.cpp` | `mge` | Time source: `SteadyClock` (real time), `ManualClock` (tests / deterministic headless runs, optional auto‑step) |
 | `Time.h` | `mge` | App‑owned time state (`app.time()`): scaled/unscaled delta, fixed delta, interpolation alpha, totals, time scale |
 | `Profiler.h/.cpp` | `mge` | Per-frame CPU profiling instrumentation: `Profiler`, `ScopedTimer`, `MGE_PROFILE_SCOPE` |

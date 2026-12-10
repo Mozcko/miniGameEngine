@@ -1,11 +1,13 @@
 #include <doctest/doctest.h>
 
 #include "Colors.h"
+#include "Commands.h"
 #include "Doctor.h"
 #include "Process.h"
 #include "Project.h"
 
 #include <filesystem>
+#include <mge/core/AssetPack.h>
 #include <fstream>
 #include <string>
 
@@ -270,4 +272,38 @@ TEST_CASE("cli: minimum version validation by language") {
     CHECK(createNewProject(opts, "", msg) == 1);
     CHECK(msg.find("1.0.0") != std::string::npos);
     CHECK_FALSE(std::filesystem::exists(opts.targetDir));
+}
+
+TEST_CASE("cli: mge pack writes an archive and lists it (#219)") {
+    const std::filesystem::path dir = std::filesystem::temp_directory_path() / "mge_test_pack";
+    std::filesystem::remove_all(dir);
+    std::filesystem::create_directories(dir / "assets" / "sounds");
+    std::ofstream(dir / "assets" / "sounds" / "jump.wav", std::ios::binary) << "RIFF";
+    std::ofstream(dir / "assets" / "level.txt", std::ios::binary) << "####";
+    const std::string source = (dir / "assets").string();
+    const std::string output = (dir / "game.pak").string();
+    {
+        std::string a0 = source, a1 = "-o", a2 = output;
+        char* argv[] = {a0.data(), a1.data(), a2.data()};
+        CHECK(mge::cli::cmdPack(3, argv) == 0);
+    }
+    const std::unique_ptr<mge::AssetPack> pack = mge::AssetPack::open(dir / "game.pak");
+    REQUIRE(pack);
+    CHECK(pack->paths() == std::vector<std::string>{"level.txt", "sounds/jump.wav"});
+    {
+        std::string a0 = "--list", a1 = output;
+        char* argv[] = {a0.data(), a1.data()};
+        CHECK(mge::cli::cmdPack(2, argv) == 0);
+    }
+    {
+        std::string a0 = (dir / "missing").string(), a1 = "-o", a2 = output;
+        char* argv[] = {a0.data(), a1.data(), a2.data()};
+        CHECK(mge::cli::cmdPack(3, argv) == 1);
+    }
+    {
+        std::string a0 = "--bogus";
+        char* argv[] = {a0.data()};
+        CHECK(mge::cli::cmdPack(1, argv) == 1);
+    }
+    std::filesystem::remove_all(dir);
 }

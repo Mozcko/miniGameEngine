@@ -2,6 +2,8 @@
 add_library(mge_core STATIC
     Application.h Application.cpp
     Assets.h Assets.cpp
+    AssetManager.h AssetManager.cpp
+    AssetPack.h AssetPack.cpp
     Camera2D.h Camera2D.cpp
     2d/SpriteSheet.h 2d/SpriteSheet.cpp
     anim/AnimationClip.h anim/AnimationClip.cpp
@@ -90,6 +92,8 @@ mge_install_headers(core
     serial/SaveFile.h
     Application.h
     Assets.h
+    AssetManager.h
+    AssetPack.h
     Camera2D.h
     2d/SpriteSheet.h
     2d/Tilemap.h

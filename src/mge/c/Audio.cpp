@@ -18,7 +18,9 @@ namespace {
         SDL_AudioSpec source{};
         Uint8* data = nullptr;
         Uint32 length = 0;
-        if (!SDL_LoadWAV(full.string().c_str(), &source, &data, &length)) {
+        const std::optional<std::vector<std::uint8_t>> bytes = mge::readAssetFile(full);
+        SDL_IOStream* io = bytes ? SDL_IOFromConstMem(bytes->data(), bytes->size()) : nullptr;
+        if (!io || !SDL_LoadWAV_IO(io, true, &source, &data, &length)) {
             return mge::Sample{};
         }
         const int channels = std::min(static_cast<int>(source.channels), mge::kAudioChannels);
