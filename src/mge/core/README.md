@@ -13,7 +13,7 @@ by the CI `core-only` job, which builds this target on a machine without SDL/GL 
 | `math/Geometry.h/.cpp` | `mge` | `Aabb`, `Sphere`, `Plane`, `Ray`, `Frustum` (from view‑projection), ray tests (`intersectRayAabb/Sphere/Plane/Triangle`) |
 | `ecs/` | `mge` | Lightweight ECS: `Entity`, `Registry` (sparse sets, views), `Transform`/`Parent`/`WorldTransform` + `TransformSystem`, `World` (systems per phase) |
 | `Log.h/.cpp` | `mge` | Logging (`MGE_LOG_*` macros, levels, categories, sinks) and assertions (`MGE_ASSERT`, `MGE_VERIFY`) |
-| `serial/Reflection.h/.cpp` | `mge` | `Reflection`, `MGE_REFLECT`, `FieldCodec<T>`, `SerialContext`, `registerCoreComponents`: opt-in component reflection (#208, ADR 0007) |
+| `serial/Reflection.h/.cpp` | `mge` | `Reflection`, `MGE_REFLECT`, `FieldCodec<T>`, `SerialContext`, `registerCoreComponents`: opt-in component reflection (#208, ADR 0007); `reflectRuntime(name).field(name, RuntimeFieldType, offset)` for runtime (C API) components by raw layout |
 | `serial/Scene.h/.cpp` | `mge` | `saveScene` / `loadScene` / `instantiatePrefab`: JSON scenes and prefabs with entity remapping (#208) |
 | `serial/SaveFile.h/.cpp` | `mge` | `writeSaveFile` / `readSaveFile` (versioned, CRC-32, atomic, migrations), `encodeBinary` / `decodeBinary`, `crc32` (#208) |
 | `AssetManager.h/.cpp` | `mge` | `AssetManager`, `Handle<T>`, `AssetLoader<T, Staged>`, `AssetProgress`, `TextAsset`: typed, de-duplicated, reference-counted assets loaded on the JobSystem (main-thread finish within a frame budget), progress, hot reload (#219) |
@@ -42,6 +42,8 @@ by the CI `core-only` job, which builds this target on a machine without SDL/GL 
 | `Tween.h/.cpp` | `mge` | `Tween<T>` (from/to, `ease::Ease`, delay, loops, yoyo, `onComplete`), `Tweens` (`app.tweens()`: scaled or unscaled `TimeChannel`, applied through callbacks, updated before the Update phase), `HitStop` (freeze/slow time for a few frames) (#220) |
 | `Sequence.h/.cpp` | `mge` | Scripted sequences as step lists: `wait`, `call`, `waitUntil`, `during(seconds, fn(t))`, custom `step`, loop; leftover time carries over (#220) |
 | `EventBus.h/.cpp` | `mge` | Typed events (`app.events()`): `subscribe<E>`, `emit` (queued, delivered once per frame after `onUpdate` and before Render, emission + subscription order), `publish` (immediate), chained events capped at 8 rounds (#220) |
+| `world/FloatingOrigin.h/.cpp` | `mge` | Large worlds (#224): `FloatingOrigin` (double world origin + float local coordinates; `update(registry, focus)` rebases root Transforms and calls listeners past a threshold, snapped shifts; `toWorld`/`toLocal`/`recenter`), `rebaseTransforms` |
+| `world/WorldPartition.h/.cpp` | `mge` | Large worlds (#224): `WorldPartition` (cells to load/unload around a focus, nearest first, hysteresis), `partitionScene` (scene → cell scenes with cell-relative roots), `CellStreamer` (loads cell scenes on `app.jobs()`, instantiates them at the current floating origin, destroys unloaded cells) |
 
 
 Tests: `tests/core/` → `mge_core_tests` (links only `mge_core`).

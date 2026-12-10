@@ -10,6 +10,7 @@ add_library(mge_physics STATIC
     CapsuleCharacterController.h CapsuleCharacterController.cpp
     SpatialHash.h SpatialHash.cpp
     RigidBody.h RigidBody.cpp
+    Rebase.h Rebase.cpp
     PhysicsReflection.h PhysicsReflection.cpp
     PhysicsWorld.h PhysicsWorld.cpp
     TileCollision2D.h TileCollision2D.cpp
@@ -30,6 +31,7 @@ mge_set_warnings(mge_physics)
 target_compile_definitions(mge_physics INTERFACE MGE_HAS_PHYSICS=1)
 
 mge_install_headers(physics
+    Rebase.h
     PhysicsReflection.h
     CapsuleCharacterController.h
     CharacterController.h

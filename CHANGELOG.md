@@ -23,6 +23,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     estimates.
   - `NetServer` / `NetClient` sessions: handshake, session keys, keep-alives, timeouts, kicks and server-full
     rejection.
+- **Runtime components in scenes and saves** (#208, last part): `Reflection::reflectRuntime(name).field(name,
+  RuntimeFieldType, offset)` describes components registered at runtime (C and other languages through the C API) by
+  their raw layout. Scenes find them by name in each registry, remap `Entity` fields, and skip components that are
+  too small or missing, with a warning. C API: `mge_component_add_field`, `mge_scene_save` (atomic) and
+  `mge_scene_load`.
+- **Large worlds** (#224): `FloatingOrigin` keeps everything in float coordinates near the focus and the true
+  position in doubles (`origin() + local`); past a threshold it rebases root Transforms and notifies listeners
+  (`rebasePhysics`, `ParticleEmitter::shiftOrigin`, game data). `WorldPartition` / `partitionScene` /
+  `CellStreamer` split a scene into cells that load on `app.jobs()` and unload with hysteresis. Tests: steps stay
+  exact to < 1 mm 100 km from the origin (plain floats: 1.6 mm), and a 50 km walk streams cells with bounded memory.
 - **Rotational rigid bodies and joints** (#222, ADR 0010): optional module `mge_jolt` (`-DMGE_WITH_JOLT=ON`) on Jolt
   Physics v5.7.0, deterministic by default and headless:
   - Bodies: `JoltWorld` (box, sphere, capsule, cylinder, convex hull and mesh shapes; static, kinematic and dynamic
