@@ -5,11 +5,11 @@ and a `README.md` inside every folder of `src/` and `assets/`.
 
 ## Direction (read before changing anything)
 - Goal: **headless C++ core** + optional modules; games built from **pure math/code** *or* with regular asset files
-  (both supported; ADR 0004). Full plan: `docs/ROADMAP.md` (milestones M0–M12 and the release plan; epics #68–#76, #101, #107,
-  #164, #189, #199, #190 on Mozcko/miniGameEngine). **M0–M10 + 1.0.x polish are done = release 1.0.x (engine MVP, package,
+  (both supported; ADR 0004). Full plan: `docs/ROADMAP.md` (milestones M0–M14 and the release plan; epics #68–#76, #101, #107,
+  #164, #189, #199, #190, #340, #341 on Mozcko/miniGameEngine). **M0–M10 + 1.0.x polish are done = release 1.0.x (engine MVP, package,
   templates, `mge` CLI and wizard, C API and Python bindings). Current release 1.2.0 = all of M11 (#199: glTF, animation, collision, UI, saves,
   navigation, lighting/shadows, post-processing, assets, dialogue, Jolt, large worlds, networking, the 3D and 2D vertical slices)
-  plus M12 languages (Rust, C#, Lua) and Python wheels. Next: the rest of M12 (#190: more platforms, first PyPI upload).** Version lives in `project(... VERSION)`; every release
+  plus M12 languages (Rust, C#, Lua) and Python wheels. Next: M13 (#340: AI-first workflow – capture, snapshot, validate, inspect – and PBR/IBL rendering) and M14 (#341: C API/bindings parity, CLI asset pipeline, WebAssembly and mobile); M12 leftovers (#190: first PyPI upload). No visual editors.** Version lives in `project(... VERSION)`; every release
   needs a pushed tag `vX.Y.Z` (templates and FetchContent fetch it) and a CHANGELOG entry.
 - **GPU API: SDL3 GPU API (Vulkan/Metal/D3D12). Never add OpenGL** – the GL renderer was deleted in #40. Platform is SDL3.
 - Workflow & conventions: `CONTRIBUTING.md` (branch `type/<issue>-slug`, conventional commits, one issue

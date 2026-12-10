@@ -3,8 +3,9 @@
 Goal: a **heavily optimizable C++ engine** whose **core runs headless** (no window/GPU), with rendering, input and audio as optional modules. Games can be built from **pure math and code** (procedural meshes and shaders, SDF raymarching, synthesized audio, embedded font; even a single executable with no files) **or** use regular assets. Both paths are supported and can be mixed.
 
 **Current release: 1.2.0.** M0–M11 are done, with M12 languages (Rust, C#, Lua) and Python wheels. The engine is great today for voxel, procedural/SDF and
-simple 2D games written in C++, C or Python. **Next:** make it able to ship full asset-based 2D and 3D games (M11), with the
-codebase in one language, and then bring it to more platforms and languages (M12).
+simple 2D games written in C++, C or Python, and for asset-based 2D and 3D games. **Next:** an AI-first workflow (capture,
+visual regression, validation and inspection from the CLI) and production-quality 3D rendering (M13), then API parity across
+languages, a CLI asset pipeline and new platforms (M14).
 
 ## Key decisions
 
@@ -20,6 +21,7 @@ Recorded as ADRs in [docs/adr/](adr/README.md). Contribution rules are in [CONTR
 | Languages ([ADR 0006](adr/0006-language-bindings.md)) | The C API is the stable ABI for other languages; Python binds the C++ API through nanobind |
 | Project language ([#236](https://github.com/Mozcko/miniGameEngine/issues/236)) | **English** for code comments, log messages, test names and docs |
 | Priorities | **Game-ready features (M11) before new platforms and languages (M12)**, so new targets ship an engine that can make full games |
+| Workflow (M13) | **AI-first and code-first, no visual editors**: games are written, tested and inspected from code, text files with schemas and the `mge` CLI (JSON output) |
 
 ## Labels
 
@@ -38,7 +40,8 @@ Recorded as ADRs in [docs/adr/](adr/README.md). Contribution rules are in [CONTR
 | 1.0.2 | 1.0.x polish epic [#189](https://github.com/Mozcko/miniGameEngine/issues/189) | ✅ |
 | 1.1.0 | M11 engine features so far: glTF, skinning, animator, mesh collision, capsule controller, camera rig, gamepad, navigation, AI, point/spot lights, particles, positional audio + OGG streaming, instancing, 2D toolkit and collision, gameplay utilities, localization, first shadow cascades; Windows CLI and macOS CI | ✅ |
 | 1.2.0 | Rest of M11: UI toolkit, scenes and saves, post-processing, asset manager and packs, dialogue, sandbox shadows, spot shadow, skinned instancing, the 3D and 2D vertical slices, Jolt rigid bodies, large worlds, networking (replication, rollback, lobby); M12: Rust and C# bindings, Lua scripting, prebuilt Python wheels | ✅ |
-| 1.3.0+ | M12 continued: more platforms (Windows/macOS wheels and builds), first PyPI upload, follow-ups from the vertical slices | planned |
+| 1.3.0 | M13 first set: frame capture, `mge snapshot`/`validate`/`inspect`, PBR + IBL, good first issues | planned |
+| 1.4.0+ | Rest of M13 (shadows, SSAO, LOD, animation, audio, networking at scale) and M14 (C API/bindings parity, asset pipeline, WebAssembly and mobile); M12 leftovers (first PyPI upload) | planned |
 
 Releases are cut regularly from what is merged, not only when a whole phase is done: a minor release (1.x.0) once a
 useful set of features has landed, a bug-fix release (1.x.y) whenever fixes land after a tag. Every release needs a
@@ -159,6 +162,105 @@ vertical slices.
 | [#187](https://github.com/Mozcko/miniGameEngine/issues/187) | C# bindings on the C API | enhancement, priority:low, size:L |
 | [#188](https://github.com/Mozcko/miniGameEngine/issues/188) | Lua scripting for C++ games | enhancement, priority:low, size:M |
 
+### M13 · AI-first workflow & production rendering — [epic #340](https://github.com/Mozcko/miniGameEngine/issues/340)
+
+_Drive, test and inspect games from code and agents without a window (capture, visual regression, schema validation, JSON
+inspection, hot reload), and raise the 3D ceiling: PBR and image-based lighting, more shadows, SSAO, LOD and occlusion, morph
+targets; advanced animation and spatial audio; networking at scale._ No visual editors: tools are CLI commands with JSON output.
+
+#### AI-first workflow and observability
+
+| # | Issue | Labels |
+|---|---|---|
+| [#357](https://github.com/Mozcko/miniGameEngine/issues/357) | Deterministic frame capture built into the engine (MGE_CAPTURE) | enhancement, priority:high, size:M |
+| [#358](https://github.com/Mozcko/miniGameEngine/issues/358) | Visual regression harness: mge snapshot with goldens and JSON reports | enhancement, testing, priority:high, size:M |
+| [#359](https://github.com/Mozcko/miniGameEngine/issues/359) | mge validate: JSON Schemas and structured errors for engine data files | enhancement, priority:high, size:M |
+| [#360](https://github.com/Mozcko/miniGameEngine/issues/360) | mge inspect: ECS, profiler and render stats as JSON | enhancement, priority:medium, size:M |
+| [#361](https://github.com/Mozcko/miniGameEngine/issues/361) | Runtime shader hot reload in development builds | enhancement, priority:medium, size:M |
+| [#362](https://github.com/Mozcko/miniGameEngine/issues/362) | Hot reload for scenes and dialogue files | enhancement, priority:medium, size:M |
+
+#### Rendering ceiling
+
+| # | Issue | Labels |
+|---|---|---|
+| [#363](https://github.com/Mozcko/miniGameEngine/issues/363) | PBR metallic-roughness materials in MeshRenderer | enhancement, priority:high, size:L |
+| [#364](https://github.com/Mozcko/miniGameEngine/issues/364) | Image-based lighting: environment cubemaps, irradiance and specular | enhancement, priority:high, size:M |
+| [#365](https://github.com/Mozcko/miniGameEngine/issues/365) | Shadows for multiple spot and point lights (shadow atlas) | enhancement, priority:medium, size:L |
+| [#366](https://github.com/Mozcko/miniGameEngine/issues/366) | Screen-space ambient occlusion in PostProcess | enhancement, priority:medium, size:M |
+| [#367](https://github.com/Mozcko/miniGameEngine/issues/367) | Mesh LOD groups and GPU occlusion culling for large scenes | enhancement, performance, priority:medium, size:L |
+| [#368](https://github.com/Mozcko/miniGameEngine/issues/368) | glTF morph targets: GPU blending and weight animation | enhancement, priority:medium, size:M |
+| [#369](https://github.com/Mozcko/miniGameEngine/issues/369) | SMAA antialiasing option | enhancement, priority:low, size:S |
+
+#### Animation and audio
+
+| # | Issue | Labels |
+|---|---|---|
+| [#370](https://github.com/Mozcko/miniGameEngine/issues/370) | 2D blend spaces for directional locomotion | enhancement, priority:medium, size:M |
+| [#371](https://github.com/Mozcko/miniGameEngine/issues/371) | Root motion drives character controllers | enhancement, priority:medium, size:S |
+| [#372](https://github.com/Mozcko/miniGameEngine/issues/372) | Procedural IK: look-at, foot placement and FABRIK chains | enhancement, priority:medium, size:M |
+| [#373](https://github.com/Mozcko/miniGameEngine/issues/373) | Spatial audio: Doppler, mixer bus graph and reverb zones | enhancement, priority:medium, size:M |
+
+#### Multiplayer at scale
+
+| # | Issue | Labels |
+|---|---|---|
+| [#374](https://github.com/Mozcko/miniGameEngine/issues/374) | Networking: interest management and bandwidth budget | enhancement, priority:high, size:M |
+| [#375](https://github.com/Mozcko/miniGameEngine/issues/375) | Networking: compact snapshots with quantization | enhancement, performance, priority:medium, size:M |
+| [#376](https://github.com/Mozcko/miniGameEngine/issues/376) | Networking: lag compensation and a headless dedicated-server example | enhancement, priority:medium, size:M |
+
+#### Good first issues
+
+Small, headless pieces that unblock the issues above; each lists its files and the core-only build commands (no SDL or GPU):
+
+| # | Issue | Labels |
+|---|---|---|
+| [#342](https://github.com/Mozcko/miniGameEngine/issues/342) | Image diff utility for visual regression tests (headless) | enhancement, good first issue, priority:high, size:S |
+| [#343](https://github.com/Mozcko/miniGameEngine/issues/343) | Dump an ECS registry to JSON for inspection (headless) | enhancement, good first issue, priority:high, size:S |
+| [#344](https://github.com/Mozcko/miniGameEngine/issues/344) | JSON log sink (MGE_LOG_FORMAT=json) | enhancement, good first issue, priority:medium, size:S |
+| [#345](https://github.com/Mozcko/miniGameEngine/issues/345) | mge doctor --json | enhancement, good first issue, priority:low, size:S |
+| [#346](https://github.com/Mozcko/miniGameEngine/issues/346) | Tangent generation for MeshData (computeTangents) | enhancement, good first issue, priority:high, size:S |
+| [#347](https://github.com/Mozcko/miniGameEngine/issues/347) | CPU reference BRDF integration LUT (split-sum) | enhancement, good first issue, priority:medium, size:S |
+| [#348](https://github.com/Mozcko/miniGameEngine/issues/348) | Two-bone IK solver (headless math) | enhancement, good first issue, priority:medium, size:S |
+| [#349](https://github.com/Mozcko/miniGameEngine/issues/349) | 1D blend space for Animator states | enhancement, good first issue, priority:medium, size:S |
+| [#350](https://github.com/Mozcko/miniGameEngine/issues/350) | Per-bone masks for Animator layers | enhancement, good first issue, priority:medium, size:S |
+| [#351](https://github.com/Mozcko/miniGameEngine/issues/351) | Doppler pitch helper in SpatialAudio | enhancement, good first issue, priority:medium, size:S |
+| [#352](https://github.com/Mozcko/miniGameEngine/issues/352) | Reverb effect (Freeverb-style) in mge_synth | enhancement, good first issue, priority:medium, size:S |
+| [#353](https://github.com/Mozcko/miniGameEngine/issues/353) | Bit packing and quantization helpers for network snapshots | enhancement, good first issue, priority:medium, size:S |
+
+### M14 · API parity, asset pipeline & platforms — [epic #341](https://github.com/Mozcko/miniGameEngine/issues/341)
+
+_Bring the newer C++ APIs to the C API and every binding, add CLI asset tools for asset-based games (mesh optimization, GPU
+texture compression), and prepare WebAssembly and mobile._ Continues M12 ([#190](https://github.com/Mozcko/miniGameEngine/issues/190)).
+
+#### C API and bindings parity
+
+| # | Issue | Labels |
+|---|---|---|
+| [#377](https://github.com/Mozcko/miniGameEngine/issues/377) | C API: glTF models, skinning and the Animator | enhancement, priority:high, size:M |
+| [#378](https://github.com/Mozcko/miniGameEngine/issues/378) | C API: UI toolkit, dialogue and localization | enhancement, priority:medium, size:M |
+| [#379](https://github.com/Mozcko/miniGameEngine/issues/379) | C API: particles, tweens, sequences, events and camera rigs | enhancement, priority:medium, size:M |
+| [#380](https://github.com/Mozcko/miniGameEngine/issues/380) | C API: navigation | enhancement, priority:medium, size:S |
+| [#381](https://github.com/Mozcko/miniGameEngine/issues/381) | C API: asset manager, post-processing, local lights, shadows and sky | enhancement, priority:medium, size:M |
+| [#382](https://github.com/Mozcko/miniGameEngine/issues/382) | C API: Jolt physics, networking and large worlds | enhancement, priority:low, size:M |
+| [#383](https://github.com/Mozcko/miniGameEngine/issues/383) | Bindings parity: propagate the new C API to Python, Rust and C# | enhancement, priority:medium, size:L |
+
+#### Asset pipeline and platforms
+
+| # | Issue | Labels |
+|---|---|---|
+| [#384](https://github.com/Mozcko/miniGameEngine/issues/384) | mge mesh optimize and mge mesh lod (meshoptimizer) | enhancement, priority:medium, size:M |
+| [#385](https://github.com/Mozcko/miniGameEngine/issues/385) | GPU-compressed textures: mge texture compress and KTX2 loading | enhancement, priority:medium, size:M |
+| [#386](https://github.com/Mozcko/miniGameEngine/issues/386) | ADR and spike: WebAssembly target | enhancement, priority:low, size:M |
+| [#387](https://github.com/Mozcko/miniGameEngine/issues/387) | Android and iOS builds (SDL GPU on Vulkan and Metal) | enhancement, priority:low, size:L |
+
+#### Good first issues
+
+| # | Issue | Labels |
+|---|---|---|
+| [#354](https://github.com/Mozcko/miniGameEngine/issues/354) | Rust and C# wrappers for C API functions not wrapped yet | enhancement, good first issue, priority:low, size:S |
+| [#355](https://github.com/Mozcko/miniGameEngine/issues/355) | Zig and Odin examples: scenes and runtime component fields | enhancement, good first issue, priority:low, size:S |
+| [#356](https://github.com/Mozcko/miniGameEngine/issues/356) | Parity report: C API symbols vs Rust, C# and Python bindings | testing, good first issue, priority:medium, size:S |
+
 ## Suggested order
 
 1. **M11.0 step 1** (the English convention change, [#236](https://github.com/Mozcko/miniGameEngine/issues/236)); the translation sub-issues can then run in parallel with everything else.
@@ -169,6 +271,10 @@ vertical slices.
 4. **M11 phase 3.** Released in **1.2.0**.
 5. **M12** ([#190](https://github.com/Mozcko/miniGameEngine/issues/190)): Windows CLI and macOS first (they unlock wheels for those platforms), then PyPI wheels, then Zig/Odin,
    Rust, C# and Lua.
+6. **M13** ([#340](https://github.com/Mozcko/miniGameEngine/issues/340)): the AI-first tools first ([#357](https://github.com/Mozcko/miniGameEngine/issues/357) → [#358](https://github.com/Mozcko/miniGameEngine/issues/358) → [#359](https://github.com/Mozcko/miniGameEngine/issues/359)), so later rendering PRs come with
+   screenshot tests; then PBR ([#363](https://github.com/Mozcko/miniGameEngine/issues/363)) → IBL ([#364](https://github.com/Mozcko/miniGameEngine/issues/364)); the other groups in any order. Good first issues at any time.
+7. **M14** ([#341](https://github.com/Mozcko/miniGameEngine/issues/341)): the parity report ([#356](https://github.com/Mozcko/miniGameEngine/issues/356)) first, then glTF/Animator in the C API ([#377](https://github.com/Mozcko/miniGameEngine/issues/377)) with [#383](https://github.com/Mozcko/miniGameEngine/issues/383) alongside
+   each E issue; the asset pipeline before large asset-based samples; WebAssembly and mobile last.
 
 Each issue's **Depends on** section on GitHub lists its prerequisites.
 
