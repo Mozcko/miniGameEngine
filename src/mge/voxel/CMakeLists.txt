@@ -1,5 +1,6 @@
 # Voxel worlds (headless: core + procgen). Always built, even without modules.
 add_library(mge_voxel STATIC
+    BlockEdits.h BlockEdits.cpp
     Block.h Block.cpp
     Chunk.h Chunk.cpp
     VoxelWorld.h VoxelWorld.cpp
@@ -22,6 +23,7 @@ mge_set_warnings(mge_voxel)
 target_compile_definitions(mge_voxel INTERFACE MGE_HAS_VOXEL=1)
 
 mge_install_headers(voxel
+    BlockEdits.h
     Block.h
     Chunk.h
     ChunkLod.h

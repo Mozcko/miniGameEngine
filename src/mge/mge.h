@@ -24,6 +24,9 @@
 #include <mge/core/ecs/Registry.h>
 #include <mge/core/ecs/Transform.h>
 #include <mge/core/ecs/World.h>
+#include <mge/core/serial/Reflection.h>
+#include <mge/core/serial/SaveFile.h>
+#include <mge/core/serial/Scene.h>
 #include <mge/core/math/Geometry.h>
 
 // --- Procedural generation (headless) ---
@@ -47,6 +50,7 @@
 // --- Voxel worlds (headless) ---
 #ifdef MGE_HAS_VOXEL
 #include <mge/voxel/Block.h>
+#include <mge/voxel/BlockEdits.h>
 #include <mge/voxel/Chunk.h>
 #include <mge/voxel/ChunkMesher.h>
 #include <mge/voxel/ChunkStreamer.h>
@@ -75,6 +79,7 @@
 #include <mge/physics/CollisionWorld.h>
 #include <mge/physics/GridQuery.h>
 #include <mge/physics/MeshCollider.h>
+#include <mge/physics/PhysicsReflection.h>
 #include <mge/physics/PhysicsWorld.h>
 #include <mge/physics/RigidBody.h>
 #include <mge/physics/SpatialHash.h>
@@ -84,6 +89,7 @@
 
 // --- Platform: SDL window and input ---
 #ifdef MGE_HAS_PLATFORM
+#include <mge/platform/Paths.h>
 #include <mge/platform/PlatformModule.h>
 #include <mge/platform/Window.h>
 #endif

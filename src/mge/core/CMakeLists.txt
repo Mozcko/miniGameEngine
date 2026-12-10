@@ -11,6 +11,9 @@ add_library(mge_core STATIC
     anim/Skeleton.h anim/Skeleton.cpp
     2d/Tilemap.h 2d/Tilemap.cpp
     Json.h Json.cpp
+    serial/Reflection.h serial/Reflection.cpp
+    serial/Scene.h serial/Scene.cpp
+    serial/SaveFile.h serial/SaveFile.cpp
     Input.h Input.cpp
     InputMath.h
     Jobs.h Jobs.cpp
@@ -84,6 +87,9 @@ endif()
 mge_set_warnings(mge_core)
 
 mge_install_headers(core
+    serial/Reflection.h
+    serial/Scene.h
+    serial/SaveFile.h
     Application.h
     Assets.h
     AssetManager.h

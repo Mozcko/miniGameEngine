@@ -46,6 +46,12 @@ Nothing to do:
 
 ---
 
+## User data folder – `Paths.h/.cpp`
+
+`mge::userDataPath(organization, application)`: the per-user writable folder for saves and settings
+(`SDL_GetPrefPath`, created if missing; `MGE_USER_DATA_DIR` overrides it for tests and portable installs). Used by
+the sandbox's quick save (#208).
+
 ## Input translation – `SdlInput.h/.cpp`
 
 Pure functions, unit‑tested without a window (`tests/platform/test_sdl_input.cpp`):
