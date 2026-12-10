@@ -66,6 +66,7 @@ See **[docs/CLI.md](docs/CLI.md)** for complete documentation on all subcommands
 | `F1`                 | Performance overlay (FPS, frame times, counters)    |
 | `F3` / `F4`          | Chunk bounds / freeze the culling frustum           |
 | `F5`                 | Sun shadows on / off                                |
+| `F6` / `F9`          | Quick save / quick load                             |
 | Mouse click          | Re‑capture the cursor (when not paused)             |
 | `Esc`                | Quit                                                |
 

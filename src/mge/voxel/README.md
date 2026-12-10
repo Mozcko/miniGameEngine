@@ -11,6 +11,7 @@ them. The sandbox (`game/`) is the reference user.
 | File | Contents |
 |------|----------|
 | `Block.h/.cpp` | `BlockId` (`kAir = 0`), `BlockFace`, `BlockShape`, `BlockDesc`, `BlockRegistry`, `TextureAtlas`/`UvRect` |
+| `BlockEdits.h/.cpp` | `BlockEdits`: player edits per chunk (`record`, `apply` on generated data, `applyToWorld`, `regenerateLoaded`), saved as chunk deltas with a block-name palette (`toJson`/`fromJson`, #208) |
 | `Chunk.h/.cpp` | `kChunkSize = 16`, `ChunkCoord` (+ hash), coordinate helpers, `ChunkData` |
 | `VoxelWorld.h/.cpp` | `TerrainGenerator` interface, `VoxelWorld` (loaded chunks, world get/set, dirty flags) |
 | `ChunkStreamer.h/.cpp` | `ChunkStreamer`, `StreamingSettings`, `StreamingStats`, `StreamUpdate`: loads, meshes and unloads chunks around a moving centre, on a `JobSystem` |

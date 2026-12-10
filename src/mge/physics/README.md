@@ -7,6 +7,7 @@ and `<mge/mge.h>` exposes it automatically.
 
 | File | Contents |
 |------|----------|
+| `PhysicsReflection.h/.cpp` | `registerPhysicsComponents(reflection)`: `RigidBody` and `CharacterController` for scenes and saves (#208) |
 | `GridQuery.h` | `SolidQuery = function<bool(ivec3)>`, `solidQuery(world)` |
 | `VoxelNav.h` | `voxelWalkableCost(isSolid, origin, clearance)`: one floor level of a voxel world as a `GridCost` for `findGridPath` / `FlowField` (#209) |
 | `VoxelRaycast.h` | Forwarding header for voxel raycasting (`mge::raycastVoxels`) |
