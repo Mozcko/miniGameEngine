@@ -45,7 +45,7 @@ jobs:
           # themselves are loaded at run time, so auditwheel doesn't bundle them
           CIBW_BEFORE_ALL_LINUX: >
             dnf install -y libX11-devel libXext-devel libXrandr-devel libXcursor-devel libXi-devel
-            libXfixes-devel libXScrnSaver-devel libxkbcommon-devel wayland-devel wayland-protocols-devel
+            libXfixes-devel libXScrnSaver-devel libXtst-devel libXinerama-devel libxkbcommon-devel wayland-devel wayland-protocols-devel
             mesa-libEGL-devel mesa-libGL-devel alsa-lib-devel pulseaudio-libs-devel vulkan-headers
           CIBW_ENVIRONMENT_LINUX: CMAKE_BUILD_PARALLEL_LEVEL=4
           CIBW_TEST_REQUIRES: pytest numpy
