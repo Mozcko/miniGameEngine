@@ -91,6 +91,7 @@ CMake modules: `platform gpu graphics audio`.
 | `ToggleLod` | F2: toggle chunk LOD (double render distance, 17×17 chunks) |
 | `DebugDraw` | F3: chunk bounds (green = meshed, yellow = data but no mesh yet, red = dirty) and the player's collision box |
 | `FreezeFrustum` | F4: freeze the culling frustum and draw it; fly out of it to see what gets culled |
+| `ToggleShadows` | F5: sun shadows on/off (on by default; `SANDBOX_SHADOWS=0` starts without them) |
 | `ToggleHud` | F11: toggle HUD visibility (crosshair, 9-slot hotbar, mode indicator, hour) |
 
 `handleActions()` (start of `onUpdate`) handles Quit, CaptureMouse, Pause and ToggleFly with `wasActionPressed`.
@@ -131,6 +132,9 @@ Releases the GPU meshes, the atlas and the renderer while the GPU device still e
 
 ### `onRender`
 Skips the frame if `GpuModule::frame()` is null (minimised window). Otherwise:
+0. `renderShadows()` (before the main pass, #211): `computeShadowCascades` around the camera, then one depth pass per
+   cascade with every chunk whose bounds touch that cascade's light frustum (opaque and cutout; water doesn't cast),
+   then `setShadows`. Skipped at night (sun below the horizon) and with F5; profiler scope `shadows`.
 1. `m_renderer->begin` clears to sky blue.
 2. Camera = `cameraMatrices(transform, camera, viewport()).viewProjection`.
 3. Every chunk whose bounds pass `camera.frustum.intersects` (frustum culling) adds its opaque,

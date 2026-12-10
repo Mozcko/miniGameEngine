@@ -90,7 +90,8 @@ No globbing: every target lists its sources explicitly – add new files to that
    vertex storage buffer); `batchQueue(queue, instances.instances())` + `renderer.submit(batches, instances)` instances a RenderQueue.
    Shadows (#211): `ShadowSettings` (off by default) → `computeShadowCascades(view, fovY, aspect, near, sunDir, settings)` (core,
    sphere-fitted, texel-snapped) → `ShadowMap::render(cmd, cascades, [&](ShadowPass& p){ p.draw/drawSkinned/drawInstanced/submit })`
-   before `renderer.begin`, then `renderer.setShadows(&shadowMap)`; mesh shaders do 3×3 PCF (`MGE_SHADOWS` in `lighting.glsl`; SDF unshadowed).
+   before `renderer.begin` (glTF: `pass.submit(queue)` + `drawSkinnedModels(registry, pass, palette)`), then
+   `renderer.setShadows(&shadowMap)`; mesh shaders do 3×3 PCF (`MGE_SHADOWS` in `lighting.glsl`; SDF unshadowed). Sandbox: F5.
    Post-processing (#215): `PostProcess post(device, swapchainFormat)`; scene renderers use `PostProcess::kSceneFormat` (RGBA16F);
    per frame `post.beginScene(w, h)` → render into it at `sceneWidth/Height` (render scale) → `post.apply(cmd, swapchain, time)` → UI.
    `PostSettings` (bloom, `Tonemap::Aces/AgX` + exposure, `ColorGrade` → generated LUT, vignette, FXAA, `renderScale` nearest
@@ -246,7 +247,7 @@ written by the game each frame; `enabled = false` while the chunk under the feet
 `SpatialHash` (broadphase, sorted pairs), `RigidBody` (box/sphere, mass 0 = static, restitution, friction) + `PhysicsWorld::step`
 (sorted by entity id → deterministic; corrections go through `moveAabb` so bodies never enter voxels) + `addPhysicsSystem`.
 Sandbox controls: WASD, **Space** jump (fly: up/Shift down), **F** walk/fly, Ctrl sprint, **G** throw a box, **LMB** break / **RMB**
-place (hotbar **1–9**, 6‑block reach, outline always shown), **T** fast time, **F2** LOD, F3/F4 debug, P pause, Esc quit.
+place (hotbar **1–9**, 6‑block reach, outline always shown), **T** fast time, **F2** LOD, F3/F4 debug, **F5** shadows, P pause, Esc quit.
 Gamepad: sticks move/look, RT/LT fly, A jump, Y fly, X throw, RB/LB break/place, D-pad hotbar, Start pause (game/README.md).
 2D (#217, y down): `TileCollisionMap{shape(ivec2) → TileShape, tileSize}` (`tileCollisionFromTilemap(map, layer, shapeOf)`);
 `TileShape` solid / one-way / slope(leftHeight, rightHeight) (45° and 1:2 presets) / ladder (top rung = one-way). `moveBox2D(box, delta,

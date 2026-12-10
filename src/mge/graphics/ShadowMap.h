@@ -12,11 +12,12 @@
 #include <functional>
 
 // Sun shadows (#211), the GPU part: a depth texture array with one layer per cascade, filled by a depth-only
-// pass per cascade before the main pass. Per frame:
-//   const ShadowCascades cascades = computeShadowCascades(view, fovY, aspect, near, lighting.sunDirection,
-//   settings); shadows.render(cmd, cascades, [&](ShadowPass& pass) { pass.draw(mesh, model); … });  // before
-//   renderer.begin renderer.setShadows(&shadows);                                                       //
-//   MeshRenderer samples it
+// pass per cascade before the main pass. Per frame, before renderer.begin():
+//
+//     const ShadowCascades cascades =
+//         computeShadowCascades(view, fovY, aspect, near, lighting.sunDirection, settings);
+//     shadows.render(cmd, cascades, [&](ShadowPass& pass) { pass.draw(mesh, model); });
+//     renderer.setShadows(&shadows); // MeshRenderer samples it
 namespace mge {
 
     class ShadowMap;

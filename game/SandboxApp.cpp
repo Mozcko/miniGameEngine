@@ -76,6 +76,13 @@ public:
         m_skyRenderer = std::make_unique<SkyRenderer>(m_gpu->device(), m_gpu->swapchainFormat(),
                                                       m_gpu->device().depthFormat());
         if (!m_skyRenderer->valid()) return false;
+        // Sun shadows (#211): F5 toggles them, SANDBOX_SHADOWS=0 starts without
+        m_shadows = std::make_unique<ShadowMap>(m_gpu->device(), shadowSettings());
+        if (!m_shadows->valid()) m_shadows.reset(); // Not fatal: the sandbox renders without shadows
+        if (const char* shadowEnv = std::getenv("SANDBOX_SHADOWS");
+            shadowEnv && std::string_view(shadowEnv) == "0") {
+            m_shadowsEnabled = false;
+        }
         m_debug = std::make_unique<DebugDraw>(m_gpu->device());
         // 2D UI (#42) and performance overlay (F1, #43): visible by default in Debug
         m_ui = std::make_unique<Renderer2D>(m_gpu->device(), m_gpu->swapchainFormat());
@@ -153,7 +160,7 @@ public:
                                 "place, 1-9: hotbar, "
                                 "F11: HUD, M: PNG/procedural atlas, N: music, T: advance time, P: pause, "
                                 "F1: performance, F2: LOD, "
-                                "F3/F4: debug, G: throw cube, Esc: quit");
+                                "F3/F4: debug, F5: shadows, G: throw cube, Esc: quit");
         return true;
     }
 
@@ -176,6 +183,7 @@ public:
         m_debug.reset();
         m_ui.reset();
         m_skyRenderer.reset();
+        m_shadows.reset();
         m_renderer.reset();
     }
 
@@ -195,6 +203,7 @@ public:
         actions.bind("ToggleMusic", Key::N);
         actions.bind("DebugDraw", Key::F3);
         actions.bind("FreezeFrustum", Key::F4);
+        actions.bind("ToggleShadows", Key::F5);
         actions.bind("ToggleHud", Key::F11);
         actions.bind("FastTime", Key::T);
         actions.bind("Quit", Key::Escape);
@@ -258,6 +267,10 @@ public:
         }
         if (m_platform->wasActionPressed("SlotNext")) m_selectedSlot = (m_selectedSlot + 1) % 9;
         if (m_platform->wasActionPressed("SlotPrev")) m_selectedSlot = (m_selectedSlot + 8) % 9;
+        if (m_platform->wasActionPressed("ToggleShadows")) {
+            m_shadowsEnabled = !m_shadowsEnabled;
+            MGE_LOG_INFO("Sandbox", "Shadows: ", m_shadowsEnabled ? "on" : "off");
+        }
         if (m_platform->wasActionPressed("ToggleLod")) {
             m_lodEnabled = !m_lodEnabled;
             m_streamer->setSettings(streamingSettings());
@@ -643,6 +656,8 @@ public:
         // Sort transparent faces of nearby chunks before opening the render pass (#180)
         updateTransparentSort(camera.position, cameraForward);
 
+        renderShadows(*frame->cmd, camera.view, registry.get<Camera>(m_cameraEntity));
+
         const glm::vec3 horizon = m_dayNight.sky().horizonColor;
         if (!m_renderer->begin(*frame->cmd, frame->swapchain, frame->width, frame->height,
                                glm::vec4(horizon, 1.0f)))
@@ -759,6 +774,43 @@ private:
                                                                               input->centroids, cameraLocal);
                                               })});
         }
+    }
+
+    // Shadows reach a bit past the fog start; the cascades cover the full draw distance with LOD off
+    ShadowSettings shadowSettings() const {
+        ShadowSettings settings;
+        settings.enabled = true;
+        settings.maxDistance = static_cast<float>(kBaseRenderDistance * kChunkSize);
+        return settings;
+    }
+
+    // Sun shadows (#211): one depth pass per cascade before the main pass. Chunks inside a cascade's light
+    // frustum cast (opaque and cutout layers; water doesn't). Off at night (sun below the horizon) and with
+    // F5.
+    void renderShadows(CommandBuffer& cmd, const glm::mat4& view, const Camera& camera) {
+        const glm::vec3 sunDirection = m_dayNight.sky().sunDirection; // Direction sunlight travels
+        if (!m_shadows || !m_shadowsEnabled || sunDirection.y > -0.05f) {
+            m_overlay.setCounter("shadows", "off");
+            m_renderer->setShadows(nullptr);
+            return;
+        }
+        MGE_PROFILE_SCOPE(profiler(), "shadows");
+        const glm::uvec2 size = viewport();
+        const float aspect = size.y > 0 ? static_cast<float>(size.x) / static_cast<float>(size.y) : 1.0f;
+        const ShadowCascades cascades = computeShadowCascades(view, camera.fovY, aspect, camera.nearPlane,
+                                                              sunDirection, m_shadows->settings());
+        std::uint32_t drawCalls = 0;
+        m_shadows->render(cmd, cascades, [&](ShadowPass& pass) {
+            for (auto& [coord, gpu] : m_gpuChunks) {
+                if (!pass.frustum().intersects(chunkBounds(coord))) continue;
+                const glm::mat4 model = glm::translate(glm::mat4(1.0f), glm::vec3(chunkOrigin(coord)));
+                pass.draw(gpu.opaque, model);
+                pass.draw(gpu.cutout, model, m_atlas, true);
+            }
+            drawCalls += pass.drawCalls();
+        });
+        m_overlay.setCounter("shadows", std::to_string(drawCalls) + " draws");
+        m_renderer->setShadows(m_shadows.get());
     }
 
     void updateFog() {
@@ -1095,6 +1147,8 @@ private:
 
     std::unique_ptr<MeshRenderer> m_renderer;
     std::unique_ptr<SkyRenderer> m_skyRenderer;
+    std::unique_ptr<ShadowMap> m_shadows;
+    bool m_shadowsEnabled = true;
     DayNight m_dayNight{9.0f, 600.0f}; // Starts at 9:00, 10-minute day (600 s)
     std::array<BlockId, 9> m_hotbarBlocks{};
     int m_selectedSlot = 0;
