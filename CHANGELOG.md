@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Large worlds** (#224): `FloatingOrigin` keeps everything in float coordinates near the focus and the true
+  position in doubles (`origin() + local`); past a threshold it rebases root Transforms and notifies listeners
+  (`rebasePhysics`, `ParticleEmitter::shiftOrigin`, game data). `WorldPartition` / `partitionScene` /
+  `CellStreamer` split a scene into cells that load on `app.jobs()` and unload with hysteresis. Tests: steps stay
+  exact to < 1 mm 100 km from the origin (plain floats: 1.6 mm), and a 50 km walk streams cells with bounded memory.
 - **3D vertical slice, playable** (#225, part 2): the `action3d` game – procedural skinned characters built in code as
   glTF models (`Humanoid`: one box per bone, idle / run / roll / light / heavy / hit / death clips timed to the rules),
   a third-person camera with lock-on and a spring arm against the collision mesh, sun shadows from the characters, a

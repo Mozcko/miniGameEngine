@@ -4,6 +4,8 @@
 #include <mge/core/ecs/World.h>
 #include <mge/core/ecs/Camera.h>
 #include <mge/physics/CharacterController.h>
+#include <mge/physics/Rebase.h>
+#include <mge/physics/RigidBody.h>
 #include <mge/physics/GridQuery.h>
 
 #include <algorithm>
@@ -331,4 +333,15 @@ TEST_CASE("character: disabled controller updates previousPosition when Transfor
 
     CHECK(steppedFeet == newFeet);
     CHECK(directCtrl.previousPosition == newFeet);
+}
+
+TEST_CASE("rebasePhysics: interpolation starts move with a floating-origin shift (#224)") {
+    Registry registry;
+    const Entity walker = registry.create();
+    registry.add<CharacterController>(walker).previousPosition = {600.0f, 1.0f, 0.0f};
+    const Entity box = registry.create();
+    registry.add<RigidBody>(box).previousPosition = {510.0f, 2.0f, 3.0f};
+    rebasePhysics(registry, {512.0f, 0.0f, 0.0f});
+    CHECK(registry.get<CharacterController>(walker).previousPosition == glm::vec3(88.0f, 1.0f, 0.0f));
+    CHECK(registry.get<RigidBody>(box).previousPosition == glm::vec3(-2.0f, 2.0f, 3.0f));
 }
