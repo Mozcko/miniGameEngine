@@ -42,7 +42,8 @@ namespace mge {
         bool valid() const {
             return m_opaque && m_cutout && m_transparent && m_lines && m_sampler && m_white && m_noShadows &&
                    m_shadowSampler && m_skinnedOpaque && m_skinnedCutout && m_skinnedTransparent &&
-                   m_instancedOpaque && m_instancedCutout && m_instancedTransparent;
+                   m_instancedOpaque && m_instancedCutout && m_instancedTransparent &&
+                   m_skinnedInstancedOpaque && m_skinnedInstancedCutout && m_skinnedInstancedTransparent;
         }
 
         // Begins the render pass on target (clears color and depth). The depth buffer is
@@ -97,6 +98,20 @@ namespace mge {
         void drawInstanced(const GpuMesh& mesh, const InstanceBuffer& instances, std::uint32_t first,
                            std::uint32_t count, const Texture2D* texture = nullptr,
                            MeshPass pass = MeshPass::Opaque, const MeshMaterial& material = {});
+        // Skinned instancing (#214, crowds): `count` copies of a skinned mesh in one draw. Instance i takes
+        // its model and tint from instances[first + i] and its pose from palette joints [firstJoint + i *
+        // jointCount, …): JointPalette::add one pose per instance, in instance order, and pass the first
+        // add()'s index
+        void drawSkinnedInstanced(const GpuSkinnedMesh& mesh, const JointPalette& palette,
+                                  std::uint32_t firstJoint, std::uint32_t jointCount,
+                                  const InstanceBuffer& instances, std::uint32_t first, std::uint32_t count,
+                                  const Texture2D* texture = nullptr, MeshPass pass = MeshPass::Opaque,
+                                  const MeshMaterial& material = {});
+        void drawSkinnedInstanced(const GpuMesh& mesh, const GpuBuffer& skin, const JointPalette& palette,
+                                  std::uint32_t firstJoint, std::uint32_t jointCount,
+                                  const InstanceBuffer& instances, std::uint32_t first, std::uint32_t count,
+                                  const Texture2D* texture = nullptr, MeshPass pass = MeshPass::Opaque,
+                                  const MeshMaterial& material = {});
         // Draws batchQueue() output: instanced batches from `instances`, single transparent items with draw()
         void submit(const std::vector<InstanceBatch>& batches, const InstanceBuffer& instances);
         // Line list (pairs of GpuVertex, position + color) with depth testing and no depth write.
@@ -132,6 +147,9 @@ namespace mge {
         GpuGraphicsPipeline m_instancedOpaque;
         GpuGraphicsPipeline m_instancedCutout;
         GpuGraphicsPipeline m_instancedTransparent;
+        GpuGraphicsPipeline m_skinnedInstancedOpaque;
+        GpuGraphicsPipeline m_skinnedInstancedCutout;
+        GpuGraphicsPipeline m_skinnedInstancedTransparent;
         GpuSampler m_sampler;
         Texture2D m_white;
         GpuTexture m_depth;
@@ -162,6 +180,8 @@ namespace mge {
         // Picks the local lights reaching the mesh's bounds and pushes them when they changed
         void pushLocalLights(const GpuMesh& mesh, const glm::mat4& model);
         void pushLocalLights(const glm::vec3& center, float radius);
+        void pushInstanceLights(const GpuMesh& mesh, const InstanceBuffer& instances, std::uint32_t first,
+                                std::uint32_t count);
         void pushShadows();
     };
 }

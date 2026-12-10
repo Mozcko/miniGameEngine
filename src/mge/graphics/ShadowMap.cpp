@@ -3,6 +3,7 @@
 #include <mge/core/Log.h>
 
 #include <shaders/mesh_instanced_vert.h>
+#include <shaders/mesh_skinned_instanced_vert.h>
 #include <shaders/mesh_skinned_vert.h>
 #include <shaders/mesh_vert.h>
 #include <shaders/shadow_cutout_frag.h>
@@ -29,6 +30,12 @@ namespace mge {
             glm::mat4 viewProjection;
             glm::vec4 material;
             glm::uvec4 range;
+        };
+        struct SkinnedInstancedTransforms {
+            glm::mat4 viewProjection;
+            glm::vec4 material;
+            glm::uvec4 range;
+            glm::uvec4 skin;
         };
 
         SDL_GPUTextureFormat pickShadowFormat(GpuDevice& device) {
@@ -110,6 +117,35 @@ namespace mge {
         ++m_drawCalls;
     }
 
+    void ShadowPass::drawSkinnedInstanced(const GpuMesh& mesh, const GpuBuffer& skin,
+                                          const JointPalette& palette, std::uint32_t firstJoint,
+                                          std::uint32_t jointCount, const InstanceBuffer& instances,
+                                          std::uint32_t first, std::uint32_t count) {
+        if (!m_pass || mesh.empty() || !skin || !palette.valid() || jointCount == 0 || count == 0 ||
+            !instances.valid())
+            return;
+        if (std::uint64_t(first) + count > instances.size() ||
+            std::uint64_t(firstJoint) + std::uint64_t(jointCount) * count > palette.capacity())
+            return;
+        SDL_GPUGraphicsPipeline* pipeline = m_owner->m_skinnedInstanced.get();
+        if (pipeline != m_bound) {
+            SDL_BindGPUGraphicsPipeline(m_pass, pipeline);
+            m_bound = pipeline;
+        }
+        const SkinnedInstancedTransforms transforms{m_viewProjection, glm::vec4(0.0f),
+                                                    glm::uvec4(first, count, 0u, 0u),
+                                                    glm::uvec4(firstJoint, jointCount, 0u, 0u)};
+        SDL_PushGPUVertexUniformData(m_cmd->get(), 0, &transforms, sizeof(transforms));
+        SDL_GPUBuffer* storage[2] = {palette.buffer().get(), instances.buffer().get()};
+        SDL_BindGPUVertexStorageBuffers(m_pass, 0, storage, 2);
+        const SDL_GPUBufferBinding vertices[2] = {{mesh.vertices.get(), 0}, {skin.get(), 0}};
+        SDL_GPUBufferBinding indices{mesh.indices.get(), 0};
+        SDL_BindGPUVertexBuffers(m_pass, 0, vertices, 2);
+        SDL_BindGPUIndexBuffer(m_pass, &indices, SDL_GPU_INDEXELEMENTSIZE_32BIT);
+        SDL_DrawGPUIndexedPrimitives(m_pass, mesh.indexCount, count, 0, 0, 0);
+        ++m_drawCalls;
+    }
+
     void ShadowPass::submit(const RenderQueue& queue) {
         for (const DrawItem& item : queue.items()) {
             if (!item.mesh || item.pass == MeshPass::Transparent) continue;
@@ -158,6 +194,10 @@ namespace mge {
         const GpuShader meshVertex = device.createShader(shaders::kMeshVert, vertexResources);
         const GpuShader skinnedVertex = device.createShader(shaders::kMeshSkinnedVert, storageResources);
         const GpuShader instancedVertex = device.createShader(shaders::kMeshInstancedVert, storageResources);
+        ShaderResources twoStorageResources = storageResources;
+        twoStorageResources.storageBuffers = 2;
+        const GpuShader skinnedInstancedVertex =
+            device.createShader(shaders::kMeshSkinnedInstancedVert, twoStorageResources);
         const GpuShader depthOnly = device.createShader(shaders::kShadowFrag, ShaderResources{});
         const GpuShader cutoutFragment = device.createShader(shaders::kShadowCutoutFrag, cutoutResources);
 
@@ -178,12 +218,14 @@ namespace mge {
         desc.vertexShader = &skinnedVertex;
         desc.skinnedVertexInput = true;
         m_skinned = device.createGraphicsPipeline(desc);
+        desc.vertexShader = &skinnedInstancedVertex;
+        m_skinnedInstanced = device.createGraphicsPipeline(desc);
         if (!valid()) MGE_LOG_ERROR("Graphics", "Failed to create the shadow map");
     }
 
     bool ShadowMap::valid() const {
         return m_texture && m_compare && m_albedoSampler && m_white && m_opaque && m_cutout && m_skinned &&
-               m_instanced;
+               m_instanced && m_skinnedInstanced;
     }
 
     void ShadowMap::createTexture() {
