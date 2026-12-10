@@ -11,6 +11,7 @@ by default (`MODULES platform gpu graphics audio`).
 | `ParticleDraw.h/.cpp` | `drawParticles2D` (Batch2D quads/sprites) and `ParticleRenderer` (3D billboards, alpha/additive pipelines, `particle.vert/.frag`) (#213) |
 | `MeshRenderer.h/.cpp` | `MeshRenderer`, `RenderStats`: draws `GpuMesh`es with texture × vertex colour, camera, depth, in three passes; `drawSkinned` for `GpuSkinnedMesh` (#201); `setLocalLights` (≤ 8 point/spot lights per draw, #212) |
 | `InstanceBuffer.h/.cpp` | `MeshInstance`, `InstanceBuffer` (per-frame instances, frustum culling), `batchQueue` (RenderQueue → instanced batches) (#214) |
+| `AssetLoaders.h/.cpp` | `registerGraphicsAssetLoaders(assets, device)`: AssetManager loaders for `Texture2D` (`decodeImageFile` on a worker) and `GpuModel` (glTF parse on a worker) (#219) |
 | `ShadowMap.h/.cpp` | `ShadowMap`, `ShadowPass`: cascaded sun shadow maps (depth array, casters per cascade), sampled by MeshRenderer; `drawSkinnedModels(registry, pass, palette)` for skinned glTF casters (#211) |
 | `JointPalette.h/.cpp` | `JointPalette`: joint matrices of all skinned instances of a frame in one storage buffer (`clear`, `add`, `upload` before the render pass) (#201) |
 | `DebugDraw.h/.cpp` | `DebugLines` (CPU line builder: line, aabb, sphere, axes, frustum) and `DebugDraw` (+ GPU buffer, `flush(renderer)`) |

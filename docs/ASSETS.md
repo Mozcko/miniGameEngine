@@ -76,6 +76,43 @@ mge::instantiateModel(world, m_model);                 // One entity per node (T
 
 ---
 
+## Asset Manager (`AssetManager`, #219)
+
+Direct loaders (`Texture2D::fromFile`, `loadGltfFile`, …) load synchronously every time. Games with many assets use
+`app.assets()` instead: typed handles, one copy per path and type, loading on the job pool, and hot reload.
+
+```cpp
+bool onInit() override {
+    mge::registerGraphicsAssetLoaders(assets(), m_gpu->device()); // Texture2D, GpuModel
+    mge::registerTextAssetLoader(assets());                        // TextAsset (JSON, CSV, level data…)
+    m_crate = assets().load<mge::Texture2D>("textures/crate.png"); // Returns at once
+    m_knight = assets().load<mge::GpuModel>("models/knight.glb");
+#ifndef NDEBUG
+    assets().setHotReload(true); // Edit a file on disk: the running game picks it up
+#endif
+    return true;
+}
+void onRender() override {
+    if (!assets().progress().done()) { drawLoadingBar(assets().progress().fraction()); return; }
+    if (m_crate) renderer.draw(mesh, model, &*m_crate);
+}
+void onShutdown() override { m_crate = {}; m_knight = {}; } // GPU assets go before the device
+```
+
+- **Handles** (`Handle<T>`) are cheap to copy; the asset is freed when the last one goes away. `ready()` / `failed()` /
+  `state()`, `*handle`, `version()` (bumped by every reload).
+- **Loading**: a loader's `read` (file IO + decode) runs on a worker; its `create` (e.g. the GPU upload) runs in
+  `assets().update()`, which `Application::run` calls every frame before the update phase. Results are applied **in
+  request order** within a per-frame budget (`setFrameBudget(ms)`, default 2 ms, at least one per frame), so a level
+  with hundreds of assets streams in without hitches. `loadNow` and `finishAll` block.
+- **Hot reload**: with `setHotReload(true, interval)` the manager polls file modification times; a changed file is read
+  again and swapped in behind the same handle (pointers to the asset stay valid). A reload that fails keeps the
+  previous version and logs a warning.
+- **Your own types**: `assets().registerLoader(mge::AssetLoader<MyLevel, std::string>{read, create})`. `read` must be
+  thread-safe; leave `create` empty when `read` already returns the final type.
+
+Release packaging (`mge pack`, one archive read through `assetPath`) is planned as the next part of #219.
+
 ## Zero-Asset Verification in CI
 
 The CI pipeline includes a dedicated **`zero-asset`** job (`.github/workflows/ci.yml`) to enforce that the engine's procedural promise is never broken by regressions:

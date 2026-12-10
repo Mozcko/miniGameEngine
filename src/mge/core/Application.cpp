@@ -64,6 +64,11 @@ namespace mge {
         return *m_jobs;
     }
 
+    AssetManager& Application::assets() {
+        if (!m_assets) m_assets = std::make_unique<AssetManager>(&jobs());
+        return *m_assets;
+    }
+
     bool Application::initModules() {
         for (const auto& module : m_modules) {
             MGE_LOG_DEBUG("App", "Initializing module ", module->name());
@@ -161,6 +166,10 @@ namespace mge {
                     advanceTime(now - lastTime); // onFixedUpdate 0..N times
                     lastTime = now;
 
+                    if (m_assets) {
+                        MGE_PROFILE_SCOPE(m_profiler, "assets");
+                        m_assets->update();
+                    }
                     {
                         MGE_PROFILE_SCOPE(m_profiler, "update");
                         m_tweens.update(m_time.m_delta, m_time.m_unscaledDelta);

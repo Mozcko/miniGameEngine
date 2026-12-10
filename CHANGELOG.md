@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Asset manager** (#219, part 1): `AssetManager` (core, `app.assets()`) with typed `Handle<T>`s de-duplicated by
+  type and path and freed with their last handle; asynchronous loading (`AssetLoader` read on the JobSystem, create
+  on the main thread in request order within a per-frame budget), `loadNow`/`finishAll`, progress for loading
+  screens, and hot reload (`setHotReload`, `reloadChanged`: same handle, new `version()`, failed reloads keep the
+  old value). Loaders: `registerGraphicsAssetLoaders` (Texture2D via the new `decodeImageFile`, GpuModel) and
+  `registerTextAssetLoader` (`TextAsset`).
 - **Shadows in the sandbox** (#211, part 2): the voxel sandbox renders cascaded sun shadows from its chunks (opaque
   and cutout layers cast, water doesn't; off at night), F5 toggles them, `SANDBOX_SHADOWS=0` starts without them;
   profiler scope `shadows`. `drawSkinnedModels(registry, shadowPass, palette)` makes skinned glTF models cast.
