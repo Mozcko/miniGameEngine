@@ -1,0 +1,87 @@
+#pragma once
+
+#include <mge/core/math/Geometry.h>
+#include <mge/core/math/ShadowCascades.h>
+#include <mge/gpu/CommandBuffer.h>
+#include <mge/gpu/GpuDevice.h>
+#include <mge/graphics/InstanceBuffer.h>
+#include <mge/graphics/JointPalette.h>
+#include <mge/graphics/RenderQueue.h>
+#include <mge/graphics/Texture2D.h>
+
+#include <functional>
+
+// Sun shadows (#211), the GPU part: a depth texture array with one layer per cascade, filled by a depth-only
+// pass per cascade before the main pass. Per frame:
+//   const ShadowCascades cascades = computeShadowCascades(view, fovY, aspect, near, lighting.sunDirection,
+//   settings); shadows.render(cmd, cascades, [&](ShadowPass& pass) { pass.draw(mesh, model); … });  // before
+//   renderer.begin renderer.setShadows(&shadows);                                                       //
+//   MeshRenderer samples it
+namespace mge {
+
+    class ShadowMap;
+
+    // The casters of one cascade (valid inside ShadowMap::render's callback)
+    class ShadowPass {
+    public:
+        int cascade() const { return m_cascade; }
+        // Culls casters that can't reach this cascade (e.g. instance lists)
+        const Frustum& frustum() const { return m_frustum; }
+
+        void draw(const GpuMesh& mesh, const glm::mat4& model, const Texture2D* cutoutTexture = nullptr,
+                  bool cutout = false);
+        void drawSkinned(const GpuMesh& mesh, const GpuBuffer& skin, const JointPalette& palette,
+                         std::uint32_t firstJoint, std::uint32_t jointCount, const glm::mat4& model);
+        void drawInstanced(const GpuMesh& mesh, const InstanceBuffer& instances, std::uint32_t first,
+                           std::uint32_t count);
+        // Opaque and cutout queue items (transparent ones don't cast)
+        void submit(const RenderQueue& queue);
+        std::uint32_t drawCalls() const { return m_drawCalls; }
+
+    private:
+        friend class ShadowMap;
+        ShadowMap* m_owner = nullptr;
+        CommandBuffer* m_cmd = nullptr;
+        SDL_GPURenderPass* m_pass = nullptr;
+        int m_cascade = 0;
+        glm::mat4 m_viewProjection{1.0f};
+        Frustum m_frustum;
+        SDL_GPUGraphicsPipeline* m_bound = nullptr;
+        std::uint32_t m_drawCalls = 0;
+    };
+
+    class ShadowMap {
+    public:
+        ShadowMap(GpuDevice& device, const ShadowSettings& settings);
+        bool valid() const;
+
+        // Changes resolution/cascade count (recreates the texture when needed)
+        void setSettings(const ShadowSettings& settings);
+        const ShadowSettings& settings() const { return m_settings; }
+
+        // Records one depth pass per cascade; drawCasters runs once per cascade. Call before the main pass
+        void render(CommandBuffer& cmd, const ShadowCascades& cascades,
+                    const std::function<void(ShadowPass&)>& drawCasters);
+
+        const ShadowCascades& cascades() const { return m_cascades; } // Of the last render()
+        const GpuTexture& texture() const { return m_texture; }
+        SDL_GPUSampler* compareSampler() const { return m_compare.get(); }
+        std::uint32_t lastDrawCalls() const { return m_lastDrawCalls; }
+
+    private:
+        friend class ShadowPass;
+        void createTexture();
+
+        GpuDevice& m_device;
+        ShadowSettings m_settings;
+        SDL_GPUTextureFormat m_format = SDL_GPU_TEXTUREFORMAT_INVALID;
+        GpuTexture m_texture;
+        GpuSampler m_compare;
+        GpuSampler m_albedoSampler;
+        Texture2D m_white;
+        GpuGraphicsPipeline m_opaque, m_cutout, m_skinned, m_instanced;
+        ShadowCascades m_cascades;
+        std::uint32_t m_lastDrawCalls = 0;
+    };
+
+} // namespace mge

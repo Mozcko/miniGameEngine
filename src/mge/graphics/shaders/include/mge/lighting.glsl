@@ -43,11 +43,57 @@ vec3 calculateLocalLights(vec3 n, vec3 worldPosition) {
 }
 #endif
 
+#ifdef MGE_SHADOWS
+// Sun shadows (#211): cascaded shadow map (depth array, compare sampler) at fragment set 2 binding 1, and the
+// cascades at set 3 binding 2. count = 0: no shadows (MeshRenderer binds a dummy map).
+layout(set = 2, binding = 1) uniform sampler2DArrayShadow shadowMap;
+layout(set = 3, binding = 2) uniform Shadows {
+    mat4 shadowViewProjection[4];
+    vec4 shadowSplits;    // View depth where each cascade ends
+    vec4 shadowTexel;     // World size of one texel per cascade
+    vec4 shadowParams;    // x: cascade count, y: depth bias, z: normal offset (texels), w: max distance
+    vec4 shadowCamera;    // xyz: camera forward (for the view depth), w: 1 / resolution
+};
+
+float sampleCascade(int c, vec3 worldPosition, vec3 n) {
+    vec3 offsetPosition = worldPosition + n * (shadowParams.z * shadowTexel[c]);
+    vec4 p = shadowViewProjection[c] * vec4(offsetPosition, 1.0);
+    p.xyz /= p.w;
+    vec2 uv = vec2(p.x * 0.5 + 0.5, 0.5 - p.y * 0.5); // Y-up NDC, texture rows from the top
+    if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0))) || p.z > 1.0) return 1.0;
+    float depth = p.z - shadowParams.y;
+    // 3×3 PCF
+    float lit = 0.0;
+    for (int y = -1; y <= 1; ++y)
+        for (int x = -1; x <= 1; ++x)
+            lit += texture(shadowMap, vec4(uv + vec2(x, y) * shadowCamera.w, float(c), depth));
+    return lit / 9.0;
+}
+
+// 1 = fully lit by the sun, 0 = in shadow
+float calculateShadow(vec3 worldPosition, vec3 n) {
+    int count = int(shadowParams.x);
+    if (count <= 0) return 1.0;
+    float viewDepth = dot(worldPosition - cameraPosition.xyz, shadowCamera.xyz);
+    if (viewDepth > shadowParams.w) return 1.0;
+    int c = 0;
+    while (c < count - 1 && viewDepth > shadowSplits[c]) c++;
+    float shadow = sampleCascade(c, worldPosition, n);
+    // Fade out over the last 10 % of the distance
+    float fade = clamp((shadowParams.w - viewDepth) / (0.1 * shadowParams.w), 0.0, 1.0);
+    return mix(1.0, shadow, fade);
+}
+#endif
+
 // Computes hemispheric ambient + diffuse sunlight (Lambert) [+ local lights]
 vec3 calculateLighting(vec3 albedo, vec3 normal, vec3 worldPosition) {
     vec3 n = normalize(normal);
     vec3 ambient = mix(groundAmbient.rgb, skyAmbient.rgb, n.y * 0.5 + 0.5);
-    vec3 light = ambient + sunColor.rgb * max(dot(n, toSun.xyz), 0.0);
+    float sunAmount = max(dot(n, toSun.xyz), 0.0);
+#ifdef MGE_SHADOWS
+    if (sunAmount > 0.0) sunAmount *= calculateShadow(worldPosition, n);
+#endif
+    vec3 light = ambient + sunColor.rgb * sunAmount;
 #ifdef MGE_LOCAL_LIGHTS
     light += calculateLocalLights(n, worldPosition);
 #endif

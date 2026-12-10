@@ -10,6 +10,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 First M11 (game-ready features, #199) work and the end of the English-everywhere cleanup (#236).
 
 ### Added
+- **Sun shadows** (#211, part 1): cascaded shadow maps. `computeShadowCascades` (practical splits, sphere-fitted and
+  texel-snapped cascades that don't shimmer), `ShadowMap` (depth array, depth-only passes for plain, cutout, skinned
+  and instanced casters, depth bias) and 3×3 PCF in the mesh shaders with normal offset and a distance fade.
+  `ShadowSettings` are off by default. Pipelines can now be depth-only with depth bias.
 - **Particles** (#213, part 1): headless `ParticleEmitter` (rate and bursts; point, sphere, cone and box shapes; life,
   speed, size and spin ranges; gravity and drag; colour/size curves over life; sprite-sheet frames; fixed pools with no
   per-frame allocation; deterministic per seed), `addParticleSystem` with self-removing one-shots, presets (sparks,
