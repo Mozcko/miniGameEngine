@@ -107,6 +107,12 @@
 #include <mge/gpu/Swapchain.h>
 #endif
 
+// --- UI (headless): immediate-mode widgets ---
+#ifdef MGE_HAS_UI
+#include <mge/ui/TextLayout.h>
+#include <mge/ui/Ui.h>
+#endif
+
 // --- Graphics: renderer on SDL3 GPU ---
 #ifdef MGE_HAS_GRAPHICS
 #include <mge/graphics/AssetLoaders.h>
@@ -125,6 +131,7 @@
 #include <mge/graphics/Sky.h>
 #include <mge/graphics/Texture2D.h>
 #include <mge/graphics/TtfFont.h>
+#include <mge/graphics/UiDraw.h>
 #endif
 
 // --- Audio ---

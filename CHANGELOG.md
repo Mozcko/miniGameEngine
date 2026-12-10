@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **UI toolkit** (#207, part 1, ADR 0008): new headless `mge_ui` module – an immediate-mode `ui::Context` with
+  panels, rows and columns (auto, fixed, percent and fill sizes, padding, spacing, anchors in the safe area, UI
+  scale), labels with word wrap and alignment, buttons, toggles, sliders, progress bars, images and image buttons,
+  mouse hit testing, keyboard / D-pad spatial focus navigation with confirm and back (`uiInputFrom(InputState)`), a
+  `Style` with nine-slice panel and button images, and a `DrawList` drawn by `drawUi` (mge_graphics) through
+  Renderer2D. Render golden of a pause menu.
 - **Scenes, prefabs and save files** (#208, part 1, ADR 0007): opt-in component reflection (`Reflection`,
   `MGE_REFLECT`, `FieldCodec<T>` for numbers, enums, strings, glm types, quaternions, entity references and vectors;
   `registerCoreComponents`), JSON scenes with entity references remapped on load and tolerant of unknown data

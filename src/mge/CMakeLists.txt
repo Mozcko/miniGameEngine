@@ -4,6 +4,7 @@
 #   mge_voxel     -> voxel worlds (headless): blocks, chunks, VoxelWorld, meshing
 #   mge_synth     -> procedural audio (headless): mixer, synthesis, effects, music
 #   mge_physics   -> physics (headless): swept collisions, spatial queries
+#   mge_ui        -> immediate-mode UI (headless): layout, widgets, focus navigation, draw list
 #   mge_main      -> the engine's main() (calls the game's createApplication); core only
 #   mge_platform  -> PlatformModule: window and input (SDL3)
 #   mge_gpu       -> GpuModule + RAII wrappers over SDL3 GPU (Vulkan/Metal/D3D12), ADR 0001
@@ -35,6 +36,7 @@ add_subdirectory(gltf)
 add_subdirectory(voxel)
 add_subdirectory(synth)
 add_subdirectory(physics)
+add_subdirectory(ui)
 
 if(MGE_BUILD_MODULES)
     add_subdirectory(platform)
@@ -68,6 +70,7 @@ if(MGE_INSTALL)
         mge_voxel
         mge_synth
         mge_physics
+        mge_ui
     )
     if(MGE_BUILD_MODULES)
         list(APPEND MGE_EXPORT_TARGETS
