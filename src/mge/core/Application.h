@@ -1,5 +1,6 @@
 #pragma once
 
+#include <mge/core/AssetManager.h>
 #include <mge/core/Clock.h>
 #include <mge/core/EventBus.h>
 #include <mge/core/Jobs.h>
@@ -97,6 +98,10 @@ namespace mge {
         // generating/meshing chunks, etc. Destroyed with the Application, after onShutdown.
         JobSystem& jobs();
 
+        // Asset manager (#219), created on first request on top of jobs(); run() calls its update() every
+        // frame before the update phase. Modules register their loaders (e.g. registerGraphicsAssetLoaders).
+        AssetManager& assets();
+
         // Replaces the clock (before run()). Defaults to SteadyClock (real time).
         // Deterministic tests/headless runs: setClock(std::make_unique<ManualClock>(1.0 / 60.0)).
         void setClock(std::unique_ptr<Clock> clock) { m_clock = std::move(clock); }
@@ -148,6 +153,11 @@ namespace mge {
         Tweens m_tweens;
         EventBus m_events;
         std::unique_ptr<JobSystem> m_jobs;
+        // After m_jobs: destroyed first (waits for its reads). The deleter and the per-frame update are set
+        // by assets(), so games that never call it don't link the asset manager (size budgets,
+        // --gc-sections).
+        std::unique_ptr<AssetManager, void (*)(AssetManager*)> m_assets{nullptr, nullptr};
+        void (*m_updateAssets)(AssetManager&) = nullptr;
         glm::uvec2 m_viewport{0, 0};
         double m_fixedDeltaSeconds = 1.0 / 60.0; // Full precision for the accumulator
         std::unique_ptr<Clock> m_clock;

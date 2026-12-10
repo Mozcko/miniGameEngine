@@ -13,8 +13,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
-#include <fstream>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -305,6 +305,22 @@ namespace mge {
             return true;
         }
 
+        // External buffers (.bin) go through readAssetFile too, so models inside an asset pack load (#219)
+        cgltf_result readBufferFile(const cgltf_memory_options*, const cgltf_file_options*, const char* path,
+                                    cgltf_size* size, void** data) {
+            std::optional<std::vector<std::uint8_t>> bytes = readAssetFile(std::filesystem::u8path(path));
+            if (!bytes) return cgltf_result_file_not_found;
+            void* memory = std::malloc(bytes->empty() ? 1 : bytes->size());
+            if (!memory) return cgltf_result_out_of_memory;
+            if (!bytes->empty()) std::memcpy(memory, bytes->data(), bytes->size());
+            *size = bytes->size();
+            *data = memory;
+            return cgltf_result_success;
+        }
+        void releaseBufferFile(const cgltf_memory_options*, const cgltf_file_options*, void* data) {
+            std::free(data);
+        }
+
     } // namespace
 
     std::optional<GltfModel> loadGltfFromMemory(const std::uint8_t* data, std::size_t size,
@@ -316,6 +332,8 @@ namespace mge {
         }
 
         cgltf_options cgltfOpts{};
+        cgltfOpts.file.read = readBufferFile;
+        cgltfOpts.file.release = releaseBufferFile;
         CgltfGuard guard;
         cgltf_result res = cgltf_parse(&cgltfOpts, data, size, &guard.data);
         if (res != cgltf_result_success || !guard.data) {
@@ -586,23 +604,16 @@ namespace mge {
     std::optional<GltfModel> loadGltfFile(const std::filesystem::path& path, const GltfLoadOptions& options) {
         const std::filesystem::path resolved =
             path.is_absolute() ? path : std::filesystem::path(assetPath(path.string()));
-        std::ifstream file(resolved, std::ios::binary | std::ios::ate);
-        if (!file) {
+        const std::optional<std::vector<std::uint8_t>> bytes = readAssetFile(path);
+        if (!bytes) {
             MGE_LOG_ERROR("Gltf", "Failed to open glTF file: ", resolved.string());
             return std::nullopt;
         }
-        const std::streamsize fileSize = file.tellg();
-        if (fileSize <= 0) {
+        if (bytes->empty()) {
             MGE_LOG_ERROR("Gltf", "glTF file is empty: ", resolved.string());
             return std::nullopt;
         }
-        file.seekg(0, std::ios::beg);
-        std::vector<std::uint8_t> bytes(static_cast<std::size_t>(fileSize));
-        if (!file.read(reinterpret_cast<char*>(bytes.data()), fileSize)) {
-            MGE_LOG_ERROR("Gltf", "Failed to read glTF file: ", resolved.string());
-            return std::nullopt;
-        }
-        return loadGltfFromMemory(bytes.data(), bytes.size(), resolved.parent_path(), options);
+        return loadGltfFromMemory(bytes->data(), bytes->size(), resolved.parent_path(), options);
     }
 
 } // namespace mge

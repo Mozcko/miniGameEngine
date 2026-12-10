@@ -11,7 +11,6 @@
 #include <cstdlib>
 #include <cctype>
 #include <cstring>
-#include <fstream>
 #include <iterator>
 #include <string>
 
@@ -88,14 +87,12 @@ namespace mge {
 
     SampleId AudioModule::loadOgg(const std::filesystem::path& path) {
         const std::filesystem::path full = path.is_absolute() ? path : assetPath(path.generic_string());
-        std::ifstream file(full, std::ios::binary);
-        if (!file) {
+        const std::optional<std::vector<std::uint8_t>> bytes = readAssetFile(path);
+        if (!bytes) {
             MGE_LOG_ERROR("Audio", "Could not open ", full.string());
             return kInvalidSample;
         }
-        const std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(file)),
-                                              std::istreambuf_iterator<char>());
-        std::optional<Sample> sample = decodeOgg(bytes.data(), bytes.size(), m_mixer.sampleRate());
+        std::optional<Sample> sample = decodeOgg(bytes->data(), bytes->size(), m_mixer.sampleRate());
         if (!sample) {
             MGE_LOG_ERROR("Audio", "Could not decode ", full.string());
             return kInvalidSample;
@@ -107,15 +104,13 @@ namespace mge {
 
     StreamId AudioModule::loadMusicStream(const std::filesystem::path& path, bool loop) {
         const std::filesystem::path full = path.is_absolute() ? path : assetPath(path.generic_string());
-        std::ifstream file(full, std::ios::binary);
-        if (!file) {
+        std::optional<std::vector<std::uint8_t>> bytes = readAssetFile(path);
+        if (!bytes) {
             MGE_LOG_ERROR("Audio", "Could not open ", full.string());
             return kInvalidStream;
         }
-        std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(file)),
-                                        std::istreambuf_iterator<char>());
         std::unique_ptr<VorbisStreamDecoder> decoder =
-            VorbisStreamDecoder::open(std::move(bytes), m_mixer.sampleRate());
+            VorbisStreamDecoder::open(std::move(*bytes), m_mixer.sampleRate());
         if (!decoder) {
             MGE_LOG_ERROR("Audio", "Could not decode ", full.string());
             return kInvalidStream;
@@ -179,8 +174,11 @@ namespace mge {
         SDL_AudioSpec source{};
         Uint8* data = nullptr;
         Uint32 length = 0;
-        if (!SDL_LoadWAV(full.string().c_str(), &source, &data, &length)) {
-            MGE_LOG_ERROR("Audio", "Could not load ", full.string(), ": ", SDL_GetError());
+        const std::optional<std::vector<std::uint8_t>> bytes = readAssetFile(path);
+        SDL_IOStream* io = bytes ? SDL_IOFromConstMem(bytes->data(), bytes->size()) : nullptr;
+        if (!io || !SDL_LoadWAV_IO(io, true, &source, &data, &length)) {
+            MGE_LOG_ERROR("Audio", "Could not load ", full.string(), ": ",
+                          bytes ? SDL_GetError() : "not found");
             return kInvalidSample;
         }
         // Convert to float32 at the mixer's rate; mono stays mono (the mixer plays it on both channels)

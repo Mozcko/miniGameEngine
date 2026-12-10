@@ -10,6 +10,8 @@ namespace mge::cli {
     int cmdTest(int argc, char* argv[]);
     int cmdCheck(int argc, char* argv[]);
     int cmdClean(int argc, char* argv[]);
+    // mge pack [<assets-dir>] [-o <file>] | mge pack --list <file> (#219)
+    int cmdPack(int argc, char* argv[]);
 
     void printGeneralHelp();
     void printVersion();

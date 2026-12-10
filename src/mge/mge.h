@@ -8,6 +8,7 @@
 // --- Core (always) ---
 #include <mge/Version.h>
 #include <mge/core/Application.h>
+#include <mge/core/AssetManager.h>
 #include <mge/core/Assets.h>
 #include <mge/core/Clock.h>
 #include <mge/core/FlyController.h>
@@ -108,6 +109,7 @@
 
 // --- Graphics: renderer on SDL3 GPU ---
 #ifdef MGE_HAS_GRAPHICS
+#include <mge/graphics/AssetLoaders.h>
 #include <mge/graphics/Batch2D.h>
 #include <mge/graphics/DayNight.h>
 #include <mge/graphics/DebugDraw.h>

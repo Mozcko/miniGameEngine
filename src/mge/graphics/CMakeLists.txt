@@ -2,6 +2,7 @@
 # Shaders are GLSL compiled to SPIR-V during the build and embedded (mge_add_shaders).
 add_library(mge_graphics STATIC
     Texture2D.h Texture2D.cpp
+    AssetLoaders.h AssetLoaders.cpp
     MeshRenderer.h MeshRenderer.cpp
     JointPalette.h JointPalette.cpp
     InstanceBuffer.h InstanceBuffer.cpp
@@ -45,6 +46,7 @@ mge_add_shaders(mge_graphics SHADERS shaders/mesh.vert shaders/mesh_skinned.vert
 target_compile_definitions(mge_graphics INTERFACE MGE_HAS_GRAPHICS=1)
 
 mge_install_headers(graphics
+    AssetLoaders.h
     Batch2D.h
     JointPalette.h
     DayNight.h

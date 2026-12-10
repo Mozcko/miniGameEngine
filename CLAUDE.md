@@ -203,7 +203,7 @@ Declare every program with `mge_add_game(<name> SOURCES … [LIBRARIES …] [MOD
 synth core) and adds `run-<name>` and a smoke test (runs from `<build>/smoke-cwd`).
 New project: `mge new` (wizard) or `mge new <name> --template 3d|2d|headless [--dir …] [--no-audio] [--license mit|apache|none]
 [--no-git] [--no-vscode] [-y]` → standalone project from `templates/<t>/` (`*.in`; placeholders `@GAME_NAME@ @GAME_CLASS@ @GAME_TITLE@
-@MGE_VERSION@`; `mge.project` marks it). Then `mge build|run|test|check|clean|doctor` (`docs/CLI.md`). `scripts/new-game.sh` wraps
+@MGE_VERSION@`; `mge.project` marks it). Then `mge build|run|test|check|clean|pack|doctor` (`docs/CLI.md`). `scripts/new-game.sh` wraps
 `mge new`. CI jobs `templates` and `cli` generate and build every template outside the repo.
 
 ## Procgen
@@ -327,6 +327,13 @@ Loaders (`Texture2D::fromFile`, `AudioModule::loadWav`, `loadTtfFontFile`, `plat
 root** (or absolute) and resolve them with `mge::assetPath` themselves – don't wrap them in `assetPath(...)`, never `"../assets/..."`.
 The root is resolved lazily and silently (override: `MGE_ASSET_DIR`; `MGE_SOURCE_ASSET_FALLBACK=OFF` disables the source‑tree
 fallback, as the zero‑asset CI job does). Loaders live in modules, never in `mge_core`; failures are logged and return an invalid value.
+`AssetManager` (#219, core, `app.assets()` on `jobs()`, `update()`d by `run()` before Update): `registerLoader(AssetLoader<T, Staged>{read
+(worker: IO+decode), create (main thread: upload)})`; `load<T>(path)` → `Handle<T>` at once (ready later, in request order, per-frame
+budget `setFrameBudget(ms)`), `loadNow`, `finishAll`, `progress()`; de-duplicated by type+path, freed with the last handle; hot reload
+(`setHotReload(true)` / `reloadChanged()`: same handle, `version()` bumps, failed reload keeps the old value). Loaders:
+`registerGraphicsAssetLoaders(assets, device)` (Texture2D, GpuModel), `registerTextAssetLoader` (`TextAsset`).
+Packs (#219): `mge pack` → `assets.pak` (`writeAssetPack`/`AssetPack`); auto-mounted from `MGE_ASSET_PACK` or `<exe dir>/assets.pak`,
+`mountAssetPack(file)`; **every loader reads through `readAssetFile(path)`** (packs first, then disk) – new loaders must too.
 
 ## Serialization (#208, core, headless, ADR 0007)
 `<mge/core/serial/Reflection.h>`: `Reflection` + `MGE_REFLECT(reflection, Type, field…)` (member pointers; `FieldCodec<T>` for

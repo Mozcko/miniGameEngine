@@ -19,6 +19,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   chunk re-applied on regeneration, saved as chunk deltas by block name, `regenerateLoaded` reverts newer edits),
   `registerPhysicsComponents` (RigidBody, CharacterController), `userDataPath` (mge_platform, `SDL_GetPrefPath`,
   `MGE_USER_DATA_DIR`), and `saveComponents` / `loadComponents` for restoring an existing entity.
+- **Asset manager** (#219, part 1): `AssetManager` (core, `app.assets()`) with typed `Handle<T>`s de-duplicated by
+  type and path and freed with their last handle; asynchronous loading (`AssetLoader` read on the JobSystem, create
+  on the main thread in request order within a per-frame budget), `loadNow`/`finishAll`, progress for loading
+  screens, and hot reload (`setHotReload`, `reloadChanged`: same handle, new `version()`, failed reloads keep the
+  old value). Loaders: `registerGraphicsAssetLoaders` (Texture2D via the new `decodeImageFile`, GpuModel) and
+  `registerTextAssetLoader` (`TextAsset`).
+- **Asset packs** (#219, part 2): `mge pack [<assets-dir>] [-o file]` (and `--list`) writes one uncompressed archive
+  (`writeAssetPack`/`AssetPack`); the engine mounts `MGE_ASSET_PACK` or `<exe dir>/assets.pak` automatically
+  (`mountAssetPack` for more), and every loader – textures, glTF with external buffers, WAV/OGG and music streams,
+  fonts, localization, text assets, the platformer levels – now reads through `readAssetFile` (packs first, then
+  disk). Smoke test: platformer2d running from a pack with an empty asset folder.
 - **Post-processing** (#215): `PostProcess` renders the scene into an RGBA16F target (optionally at a lower
   `renderScale`, upscaled with nearest filtering) and runs a chain of fullscreen passes into the swapchain:
   bloom (13-tap downsample with a soft-knee threshold, tent upsample), exposure + ACES or AgX tonemapping, colour
