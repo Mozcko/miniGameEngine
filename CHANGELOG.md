@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-10
+
+The rest of M11 (#199) and most of M12 (#190):
+- **Engine features:** a UI toolkit, scenes/prefabs/save games, post-processing, an asset manager with packs, Yarn-style dialogue, sun shadows in the sandbox, a shadowed spot light and skinned instancing.
+- **Vertical slices:** a 3D third-person action game and a 2D action platformer.
+- **Optional modules:** full rigid-body dynamics on Jolt and Lua scripting.
+- **Large worlds:** a floating origin and world partition streaming.
+- **Networking:** transport, replication with prediction, rollback and a lobby.
+- **Bindings and packaging:** Rust and C# bindings, and prebuilt Python wheels.
+
 ### Added
 - **Prebuilt Python wheels** (#184): `.github/workflows/wheels.yml` builds the wheels with cibuildwheel.
   - Targets: manylinux_2_28, x86_64 and aarch64; CPython 3.10 and 3.11, plus one abi3 wheel for 3.12 and newer.
