@@ -140,8 +140,10 @@
 // --- Networking (headless): transports, connections, sessions ---
 #ifdef MGE_HAS_NET
 #include <mge/net/Connection.h>
+#include <mge/net/Lobby.h>
 #include <mge/net/NetSimulator.h>
 #include <mge/net/Replication.h>
+#include <mge/net/Rollback.h>
 #include <mge/net/Session.h>
 #include <mge/net/Transport.h>
 #endif
