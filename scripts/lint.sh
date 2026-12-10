@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Same checks as the CI "lint" job: formatting (clang-format) and naming (clang-tidy).
 # Usage: scripts/lint.sh [--fix] [build-dir]   (default build-dir: build-ci, must contain compile_commands.json)
+# The CI lint job configures with -DMGE_WITH_JOLT=ON so the optional Jolt module is checked too.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
