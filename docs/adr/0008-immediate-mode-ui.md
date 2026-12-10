@@ -1,6 +1,6 @@
 # 0008. Immediate-mode UI with per-ID state, headless, drawn through a draw list
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-10
 - Issues: #207
 

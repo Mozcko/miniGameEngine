@@ -12,8 +12,8 @@ old one as *Superseded*.
 | [0004](0004-procedural-first-assets-optional.md) | Procedural‑first, assets optional | Accepted |
 | [0005](0005-interactive-project-wizard-tui.md) | Interactive project wizard (TUI) for mge new | Accepted |
 | [0006](0006-language-bindings.md) | Language bindings strategy: C API as stable ABI, Python via nanobind | Accepted |
-| [0007](0007-scene-and-save-formats.md) | Scene and save formats: reflected components, JSON text, binary saves | Proposed |
-| [0008](0008-immediate-mode-ui.md) | Immediate-mode UI with per-ID state, headless, drawn through a draw list | Proposed |
+| [0007](0007-scene-and-save-formats.md) | Scene and save formats: reflected components, JSON text, binary saves | Accepted |
+| [0008](0008-immediate-mode-ui.md) | Immediate-mode UI with per-ID state, headless, drawn through a draw list | Accepted |
 
 ## Template
 

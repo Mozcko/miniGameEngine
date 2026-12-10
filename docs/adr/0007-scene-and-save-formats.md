@@ -1,6 +1,6 @@
 # 0007. Scene and save formats: reflected components, JSON text, binary saves
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-10
 - Issues: #208
 
