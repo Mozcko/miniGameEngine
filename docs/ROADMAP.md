@@ -2,7 +2,7 @@
 
 Goal: a **heavily optimizable C++ engine** whose **core runs headless** (no window/GPU), with rendering, input and audio as optional modules. Games can be built from **pure math and code** (procedural meshes and shaders, SDF raymarching, synthesized audio, embedded font; even a single executable with no files) **or** use regular assets. Both paths are supported and can be mixed.
 
-**Current release: 1.1.0.** M0–M10, the 1.0.x polish and most M11 engine features are done. The engine is great today for voxel, procedural/SDF and
+**Current release: 1.2.0.** M0–M11 are done, with M12 languages (Rust, C#, Lua) and Python wheels. The engine is great today for voxel, procedural/SDF and
 simple 2D games written in C++, C or Python. **Next:** make it able to ship full asset-based 2D and 3D games (M11), with the
 codebase in one language, and then bring it to more platforms and languages (M12).
 
@@ -37,10 +37,8 @@ Recorded as ADRs in [docs/adr/](adr/README.md). Contribution rules are in [CONTR
 | 1.0.1 | M10 review fixes (bindings memory safety) | ✅ |
 | 1.0.2 | 1.0.x polish epic [#189](https://github.com/Mozcko/miniGameEngine/issues/189) | ✅ |
 | 1.1.0 | M11 engine features so far: glTF, skinning, animator, mesh collision, capsule controller, camera rig, gamepad, navigation, AI, point/spot lights, particles, positional audio + OGG streaming, instancing, 2D toolkit and collision, gameplay utilities, localization, first shadow cascades; Windows CLI and macOS CI | ✅ |
-| 1.2.0 | Rest of M11 phase 1: UI toolkit, saves, shadows in the sandbox + the KayKit vertical slice | planned |
-| 1.3.0 | Rest of M11 phase 2: dialogue, asset manager + the 2D vertical slice | planned |
-| 1.4.0 | M11 phase 3: post-processing, full rigid-body physics, large worlds, networking | planned |
-| 1.5.0+ | M12: PyPI wheels, more platforms and languages | planned |
+| 1.2.0 | Rest of M11: UI toolkit, scenes and saves, post-processing, asset manager and packs, dialogue, sandbox shadows, spot shadow, skinned instancing, the 3D and 2D vertical slices, Jolt rigid bodies, large worlds, networking (replication, rollback, lobby); M12: Rust and C# bindings, Lua scripting, prebuilt Python wheels | ✅ |
+| 1.3.0+ | M12 continued: more platforms (Windows/macOS wheels and builds), first PyPI upload, follow-ups from the vertical slices | planned |
 
 Releases are cut regularly from what is merged, not only when a whole phase is done: a minor release (1.x.0) once a
 useful set of features has landed, a bug-fix release (1.x.y) whenever fixes land after a tag. Every release needs a
@@ -88,7 +86,7 @@ upload/draw touches the GPU. Asset formats (glTF, Tiled, OGG) are optional loade
 in the C API and Python bindings. Done when both vertical slices ([#225](https://github.com/Mozcko/miniGameEngine/issues/225), [#226](https://github.com/Mozcko/miniGameEngine/issues/226)) build and run in CI. The epic has a table
 of the 30 genres this unlocks and what each one needs.
 
-#### Phase 1 · 3D third-person action (→ 1.1.0 / 1.2.0)
+#### Phase 1 · 3D third-person action (1.1.0 / 1.2.0 ✅)
 
 | # | Issue | Labels |
 |---|---|---|
@@ -109,7 +107,7 @@ of the 30 genres this unlocks and what each one needs.
 | [#218](https://github.com/Mozcko/miniGameEngine/issues/218) | 3D positional audio and OGG music streaming | enhancement, priority:medium, size:M |
 | [#225](https://github.com/Mozcko/miniGameEngine/issues/225) | **Vertical slice:** third-person action RPG sample with KayKit assets | enhancement, priority:high, size:L |
 
-#### Phase 2 · 2D and management games (→ 1.1.0 / 1.3.0)
+#### Phase 2 · 2D and management games (1.1.0 / 1.2.0 ✅)
 
 | # | Issue | Labels |
 |---|---|---|
@@ -121,7 +119,7 @@ of the 30 genres this unlocks and what each one needs.
 | [#219](https://github.com/Mozcko/miniGameEngine/issues/219) | Asset manager: handles, caching, async loading, hot reload, release packaging | enhancement, priority:medium, size:M |
 | [#226](https://github.com/Mozcko/miniGameEngine/issues/226) | **Vertical slice:** 2D action-platformer sample (metroidvania room set) | enhancement, priority:medium, size:M |
 
-#### Phase 3 · Heavier genres (→ 1.4.0)
+#### Phase 3 · Heavier genres (1.2.0 ✅)
 
 | # | Issue | Labels |
 |---|---|---|
@@ -166,9 +164,9 @@ vertical slices.
 1. **M11.0 step 1** (the English convention change, [#236](https://github.com/Mozcko/miniGameEngine/issues/236)); the translation sub-issues can then run in parallel with everything else.
 2. **M11 phase 1**, roughly in the order of its table: gamepad and glTF first, then animation, collision and the controller,
    then UI, saves, navigation and AI, then the rendering/audio polish, and finally the KayKit vertical slice ([#225](https://github.com/Mozcko/miniGameEngine/issues/225)). The good first
-   issues can be picked up at any time. Release **1.1.0**.
-3. **M11 phase 2**, ending with the 2D vertical slice ([#226](https://github.com/Mozcko/miniGameEngine/issues/226)). Release **1.2.0**.
-4. **M11 phase 3.** Release **1.3.0**.
+   issues can be picked up at any time. Released in **1.1.0** and **1.2.0**.
+3. **M11 phase 2**, ending with the 2D vertical slice ([#226](https://github.com/Mozcko/miniGameEngine/issues/226)). Released in **1.2.0**.
+4. **M11 phase 3.** Released in **1.2.0**.
 5. **M12** ([#190](https://github.com/Mozcko/miniGameEngine/issues/190)): Windows CLI and macOS first (they unlock wheels for those platforms), then PyPI wheels, then Zig/Odin,
    Rust, C# and Lua.
 

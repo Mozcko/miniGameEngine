@@ -7,9 +7,9 @@ and a `README.md` inside every folder of `src/` and `assets/`.
 - Goal: **headless C++ core** + optional modules; games built from **pure math/code** *or* with regular asset files
   (both supported; ADR 0004). Full plan: `docs/ROADMAP.md` (milestones M0–M12 and the release plan; epics #68–#76, #101, #107,
   #164, #189, #199, #190 on Mozcko/miniGameEngine). **M0–M10 + 1.0.x polish are done = release 1.0.x (engine MVP, package,
-  templates, `mge` CLI and wizard, C API and Python bindings). Current release 1.1.0 = most M11 engine features (#199: glTF,
-  skeletal animation, mesh collision, gamepad, navigation, AI, lights, particles, 2D toolkit…). Next: the rest of M11 (UI, saves,
-  shadows in the sandbox, vertical slices), then M12 platforms and languages (#190).** Version lives in `project(... VERSION)`; every release
+  templates, `mge` CLI and wizard, C API and Python bindings). Current release 1.2.0 = all of M11 (#199: glTF, animation, collision, UI, saves,
+  navigation, lighting/shadows, post-processing, assets, dialogue, Jolt, large worlds, networking, the 3D and 2D vertical slices)
+  plus M12 languages (Rust, C#, Lua) and Python wheels. Next: the rest of M12 (#190: more platforms, first PyPI upload).** Version lives in `project(... VERSION)`; every release
   needs a pushed tag `vX.Y.Z` (templates and FetchContent fetch it) and a CHANGELOG entry.
 - **GPU API: SDL3 GPU API (Vulkan/Metal/D3D12). Never add OpenGL** – the GL renderer was deleted in #40. Platform is SDL3.
 - Workflow & conventions: `CONTRIBUTING.md` (branch `type/<issue>-slug`, conventional commits, one issue
@@ -47,7 +47,7 @@ No globbing: every target lists its sources explicitly – add new files to that
   `mge_physics` (headless: swept voxel collision, character controller, rigid bodies), `mge_platform` (PlatformModule),
   `mge_gpu` (GpuModule, SDL3 GPU), `mge_graphics` (Texture2D, MeshRenderer), `mge_synth` (headless audio: Mixer, samples), `mge_audio` (AudioModule: the mixer on the SDL audio device), `mge_main` (main(), core‑only).
 - Each engine library provides an alias `mge::<module>` (e.g. `mge::core`, `mge::platform`, `mge::main`). Out-of-tree consumers use the
-  installed package (`-DMGE_INSTALL=ON`, needs a system SDL3; `find_package(mge 1.0)`) or `FetchContent` (`GIT_TAG v1.1.0`)
+  installed package (`-DMGE_INSTALL=ON`, needs a system SDL3; `find_package(mge 1.0)`) or `FetchContent` (`GIT_TAG v1.2.0`)
   (#103, `docs/USING_THE_ENGINE.md`, sample `samples/consumer`). Install rules: public headers listed per module with
   `mge_install_headers(<module> …)`; new modules must be added to `MGE_EXPORT_TARGETS` (src/mge/CMakeLists.txt) and mgeConfig.
 - `tools/mge/` = the `mge` CLI (`mge_cli_core` lib + exe; Linux, macOS, and Windows; prints with std::cout – the only place
