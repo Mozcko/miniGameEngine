@@ -140,6 +140,17 @@
 #include <mge/gpu/Swapchain.h>
 #endif
 
+// --- Networking (headless): transports, connections, sessions ---
+#ifdef MGE_HAS_NET
+#include <mge/net/Connection.h>
+#include <mge/net/Lobby.h>
+#include <mge/net/NetSimulator.h>
+#include <mge/net/Replication.h>
+#include <mge/net/Rollback.h>
+#include <mge/net/Session.h>
+#include <mge/net/Transport.h>
+#endif
+
 // --- UI (headless): immediate-mode widgets ---
 #ifdef MGE_HAS_UI
 #include <mge/ui/DialogueBox.h>
@@ -152,6 +163,11 @@
 #include <mge/jolt/JoltBody.h>
 #include <mge/jolt/JoltWorld.h>
 #include <mge/jolt/Ragdoll.h>
+#endif
+
+// --- Lua (optional, MGE_LUA): gameplay scripting ---
+#ifdef MGE_HAS_LUA
+#include <mge/lua/LuaScripting.h>
 #endif
 
 // --- Graphics: renderer on SDL3 GPU ---

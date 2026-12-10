@@ -1,0 +1,10 @@
+[workspace]
+members = ["mge-sys", "mge"]
+resolver = "2"
+
+[workspace.package]
+version = "1.1.0"
+edition = "2021"
+license = "MIT"
+repository = "https://github.com/Mozcko/miniGameEngine"
+rust-version = "1.75"

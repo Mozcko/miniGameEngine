@@ -347,6 +347,14 @@ lights like meshes and writes `gl_FragDepth`, so SDFs intersect rasterized geome
 - **Math**: `Vec2`, `Vec3`, `Vec4`, `Quat`, `Mat4` with operators, buffer protocol (`Py_buffer`), and zero-copy NumPy interop.
 - **Tests & Examples**: Pytest suite in `bindings/python/tests/` (math, ECS, input, audio, voxel, GPU safety, lifecycle, GIL). Examples: `examples/python/hello.py` and `examples/python/headless_sim.py`. Guide: `docs/PYTHON.md`.
 
+## C# (#187)
+`bindings/csharp` (.NET 8): `Mge` (`Interop.Native` `[LibraryImport("mge_c")]` + safe `App.Run(Config, Game)`, `SafeHandle` `Mesh`/`Sound`),
+`Mge.Tests` (xunit, headless, not parallel), `Hello`. `MGE_C_LIB_DIR` points the loader at `libmge_c`. `docs/CSHARP.md`; CI job `csharp`.
+## Rust (#185)
+`bindings/rust`: `mge-sys` (bindgen from `mge_c.h`, links shared `mge_c`; `MGE_C_LIB_DIR=<dir with libmge_c>` or built via CMake) +
+`mge` (safe: `mge::run(&Config, impl Game)`, `App` methods, RAII `Mesh`/`Sound`). Main thread only, one app at a time. `docs/RUST.md`;
+CI job `rust` (build, test, clippy -D warnings, fmt, hello offscreen). Locally: `LIBCLANG_PATH=/usr/lib/llvm-18/lib`.
+
 ## Assets (ADR 0004, #65, `docs/ASSETS.md`)
 Loaders (`Texture2D::fromFile`, `AudioModule::loadWav`, `loadTtfFontFile`, `platformer::loadLevel`) take paths **relative to the asset
 root** (or absolute) and resolve them with `mge::assetPath` themselves – don't wrap them in `assetPath(...)`, never `"../assets/..."`.
@@ -378,11 +386,25 @@ Sandbox: **F6/F9** quick save/load (`game/SandboxSave`), `SANDBOX_SAVE_SMOKE=1` 
 `Step::Line/Options/Command/End`, `line()/options()/command()`, `choose(i)`, `set/get` variables, `visited()`, `setLocalization(&loc)`
 (`#line:id` keys), `save()/load(json)`. UI: `ui::DialogueBox` (typewriter, options). Built-in font has Latin-1 letters. Example `examples/dialogue`.
 
+## Networking (#223, ADR 0011)
+`mge_net` (headless): `Transport` (`UdpTransport::open(port)`, or `NetSimulator::createEndpoint(port)` for deterministic tests with
+`setConditions({latencyMs, jitterMs, loss, duplicate})` + `advance(dt)`), `Connection` (reliable ordered / unreliable messages over
+datagrams), `NetServer`/`NetClient` (`update(now)`, `events()`, `send`/`broadcast`). Everything is polled with explicit time.
+Replication: `ReplicationServer(registry, reflection, server)` (`replicate(entity, owner)`, `update(now, dt)` returns session
+events) / `ReplicationClient(...)` (`update(now, dt, inputBytes)`, `interpolate(now)` before drawing); same `InputFunction` on both
+sides (prediction + reconciliation); `sendEvent(name, json)`. Rollback: `RollbackSession(config, {save, load, advance})` →
+`advance(localInput)` each fixed step, `messages()`/`receive()`. Lobby: `LobbyHost(server, name)` / `LobbyClient(client, name)`.
+
 ## Large worlds (#224)
 `FloatingOrigin origin(threshold, granularity)`: world = `origin.origin()` (dvec3) + local (float). Each frame
 `origin.update(registry, focus)` rebases root Transforms past the threshold and calls listeners (`rebasePhysics(registry, shift)`,
 `emitter.shiftOrigin(shift)`, game state). `CellStreamer(registry, reflection, origin, PartitionSettings, loader, &jobs())`:
 `update(focus)` loads cell scenes (`partitionScene` output, cell-relative roots) on workers and destroys unloaded cells.
+
+## Lua (#188, ADR 0012, optional)
+`-DMGE_LUA=ON` builds `mge_lua` (Lua 5.4.7 from the `lua/lua` GitHub mirror; local: `-DFETCHCONTENT_SOURCE_DIR_LUA=…`).
+`LuaScripting lua(registry[, &reflection])`, `loadString/loadFile(module, …)` (files hot-reload), `LuaScript{module}` component +
+`addLuaSystem(world, lua)`; scripts use `mge.get/set(entity, "Component")` (reflection). Sandboxed; errors logged, never fatal.
 
 ## Randomness
 `<mge/core/Random.h>`: `Pcg32 rng(hash2i(x, z, seed), stream)`; never `rand()`. The sandbox world seed
