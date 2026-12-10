@@ -1,7 +1,9 @@
 // action3d (#225): stamina, i-frames, damage, enemy AI, bonfire and the corpse run – headless
 #include <doctest/doctest.h>
 #include <examples/action3d/Action3D.h>
+#include <examples/action3d/Humanoid.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <filesystem>
@@ -263,4 +265,35 @@ TEST_CASE("action3d: lock-on picks the closest enemy in front") {
     g.enemy(0).state = EnemyState::Dead;
     CHECK(g.lockOnCandidate() == 1);
     CHECK(g.lockOnCandidate(2.0f) == -1);
+}
+
+TEST_CASE("Humanoid: a valid skinned model whose clip lengths match the rules") {
+    const mge::GltfModel model = action3d::buildHumanoid({});
+    REQUIRE(model.meshes.size() == 1);
+    REQUIRE(model.skins.size() == 1);
+    const mge::GltfPrimitive& prim = model.meshes[0].primitives[0];
+    CHECK(prim.mesh.validate().empty());
+    REQUIRE(prim.joints.size() == prim.mesh.positions.size());
+    REQUIRE(prim.weights.size() == prim.mesh.positions.size());
+    const mge::GltfSkin& skin = model.skins[0];
+    CHECK(skin.joints.size() == skin.inverseBindMatrices.size());
+    for (const auto& j : prim.joints) CHECK(j.x < skin.joints.size());
+    for (int node : skin.joints) CHECK((node >= 0 && std::size_t(node) < model.nodes.size()));
+
+    // The clips' last keys are the actions' durations (the view plays them with the rules' action time)
+    REQUIRE(model.animations.size() == std::size_t(action3d::kClipCount));
+    const auto length = [&](int clip) {
+        float end = 0.0f;
+        for (const mge::GltfAnimationChannel& c : model.animations[std::size_t(clip)].channels) {
+            CHECK(c.times.size() == c.values.size());
+            end = std::max(end, c.times.back());
+        }
+        return end;
+    };
+    const action3d::Rules rules;
+    CHECK(length(action3d::kRoll) == doctest::Approx(rules.rollTime));
+    CHECK(length(action3d::kLight) == doctest::Approx(rules.lightTime));
+    CHECK(length(action3d::kHeavy) == doctest::Approx(rules.heavyTime));
+    CHECK(length(action3d::kHit) == doctest::Approx(rules.hitStunTime));
+    CHECK(model.animations[action3d::kRun].name == "Run");
 }

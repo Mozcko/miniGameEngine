@@ -8,6 +8,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **3D vertical slice, playable** (#225, part 2): the `action3d` game – procedural skinned characters built in code as
+  glTF models (`Humanoid`: one box per bone, idle / run / roll / light / heavy / hit / death clips timed to the rules),
+  a third-person camera with lock-on and a spring arm against the collision mesh, sun shadows from the characters, a
+  flickering bonfire point light, fire / soul / spark particles, camera shake, synthesized sounds, HUD (health,
+  stamina, souls, enemy bars, lock-on marker, rest prompt), death screen, pause and settings menus (sensitivity,
+  invert Y, shadows, volume), keyboard + mouse and gamepad. Guide: `docs/GUIDE_3D_ACTION.md`. The umbrella header
+  now also includes `InstanceBuffer`, `JointPalette`, `ParticleDraw` and `TilemapDraw`.
 - **3D vertical slice, rules** (#225, part 1): `examples/action3d` game logic, headless and tested – a dungeon room
   (mesh collision for capsule movement, navmesh around the pillars), stamina-gated light / heavy attacks with hit
   windows, a dodge roll with i-frames, hit stun, skeletons that patrol, notice (sight cone), chase along the navmesh
