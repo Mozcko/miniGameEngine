@@ -287,3 +287,177 @@ TEST_CASE("net: UDP sockets on localhost") {
     }
     CHECK(echoed);
 }
+
+// ---- Replication (#223 part 2) ----
+#include <mge/core/ecs/Transform.h>
+#include <mge/core/serial/Reflection.h>
+#include <mge/net/Replication.h>
+
+#include <cmath>
+
+namespace {
+    constexpr float kSpeed = 4.0f;
+    constexpr float kDt = 1.0f / 60.0f;
+
+    // Input: two signed bytes (x, z direction)
+    void move(mge::Registry& registry, mge::Entity e, const std::vector<std::uint8_t>& input, float dt) {
+        if (input.size() < 2) return;
+        mge::Transform& t = registry.get<mge::Transform>(e);
+        t.position +=
+            glm::vec3(float(std::int8_t(input[0])), 0.0f, float(std::int8_t(input[1]))) * kSpeed * dt;
+    }
+
+    struct Peer {
+        mge::Registry registry;
+        mge::Reflection reflection;
+        std::unique_ptr<Transport> transport;
+        Peer() { mge::registerCoreComponents(reflection); }
+    };
+
+    struct Game {
+        NetSimulator net{21};
+        Peer server, a, b;
+        std::unique_ptr<NetServer> netServer;
+        std::unique_ptr<NetClient> netA, netB;
+        std::unique_ptr<ReplicationServer> repServer;
+        std::unique_ptr<ReplicationClient> repA, repB;
+        std::vector<std::string> serverHeard, clientsHeard;
+
+        explicit Game(const LinkConditions& c) {
+            net.setConditions(c);
+            server.transport = net.createEndpoint(4000);
+            a.transport = net.createEndpoint(5000);
+            b.transport = net.createEndpoint(5001);
+            netServer = std::make_unique<NetServer>(*server.transport);
+            netA = std::make_unique<NetClient>(*a.transport);
+            netB = std::make_unique<NetClient>(*b.transport);
+            repServer = std::make_unique<ReplicationServer>(server.registry, server.reflection, *netServer);
+            repA = std::make_unique<ReplicationClient>(a.registry, a.reflection, *netA);
+            repB = std::make_unique<ReplicationClient>(b.registry, b.reflection, *netB);
+            repServer->setInputFunction(move);
+            repA->setInputFunction(move);
+            repB->setInputFunction(move);
+            repServer->setEventFunction(
+                [this](ClientId from, const std::string& name, const mge::json::Value&) {
+                    serverHeard.push_back(name);
+                    repServer->sendEvent(kNoClient, "echo:" + name + ":" + std::to_string(from),
+                                         mge::json::Value());
+                });
+            repA->setEventFunction([this](ClientId, const std::string& name, const mge::json::Value&) {
+                clientsHeard.push_back("a " + name);
+            });
+            repB->setEventFunction([this](ClientId, const std::string& name, const mge::json::Value&) {
+                clientsHeard.push_back("b " + name);
+            });
+            netA->connect(Address::loopback(4000), net.now());
+            netB->connect(Address::loopback(4000), net.now());
+        }
+
+        void tick(const std::vector<std::uint8_t>& inputA, const std::vector<std::uint8_t>& inputB) {
+            net.advance(kDt);
+            const double now = net.now();
+            netServer->update(now);
+            for (const NetEvent& e : repServer->update(now, kDt)) {
+                if (e.type != NetEventType::Connected) continue;
+                const mge::Entity player = server.registry.create();
+                server.registry.add<mge::Transform>(player).position = {float(e.client) * 10.0f, 0.0f, 0.0f};
+                repServer->replicate(player, e.client);
+            }
+            netA->update(now);
+            netB->update(now);
+            repA->update(now, kDt, inputA);
+            repB->update(now, kDt, inputB);
+            repA->interpolate(now);
+            repB->interpolate(now);
+        }
+
+        glm::vec3 serverPosition(ClientId owner) {
+            glm::vec3 p(0.0f);
+            server.registry.each<NetworkId, mge::Transform>(
+                [&](mge::Entity, NetworkId& id, mge::Transform& t) {
+                    if (id.owner == owner) p = t.position;
+                });
+            return p;
+        }
+    };
+
+    std::vector<std::uint8_t> direction(int tick, int phase) {
+        // Walk a square: 2 s per side
+        const int side = ((tick / 120) + phase) % 4;
+        const std::int8_t x = side == 0 ? 1 : side == 2 ? -1 : 0;
+        const std::int8_t z = side == 1 ? 1 : side == 3 ? -1 : 0;
+        return {std::uint8_t(x), std::uint8_t(z)};
+    }
+} // namespace
+
+TEST_CASE("net replication: two clients move at 150 ms and 5 % loss without visible snapping") {
+    Game game({150.0f, 20.0f, 0.05f, 0.0f});
+    for (int i = 0; i < 120; ++i) game.tick({}, {});
+    REQUIRE(game.netA->state() == NetClient::State::Connected);
+    REQUIRE(game.netB->state() == NetClient::State::Connected);
+    REQUIRE(game.repA->entityCount() == 2);
+    REQUIRE(game.repB->entityCount() == 2);
+    REQUIRE_FALSE(game.repA->ownedEntity().isNull());
+
+    // 12 s of walking; record how A sees B (remote, interpolated) and A itself (predicted)
+    // B's player as A sees it
+    mge::Entity bOnA = mge::kNullEntity;
+    game.a.registry.each<NetworkId>([&](mge::Entity e, NetworkId& id) {
+        if (id.owner == game.netB->id()) bOnA = e;
+    });
+    REQUIRE_FALSE(bOnA.isNull());
+    float worstRemoteStep = 0.0f, worstCorrection = 0.0f;
+    int fastFrames = 0, frames = 0;
+    glm::vec3 previousRemote = game.a.registry.get<mge::Transform>(bOnA).position;
+    for (int i = 0; i < 60 * 12; ++i) {
+        game.tick(direction(i, 0), direction(i, 2));
+        const glm::vec3 remote = game.a.registry.get<mge::Transform>(bOnA).position;
+        if (i > 60) {
+            const float step = glm::distance(remote, previousRemote);
+            worstRemoteStep = std::max(worstRemoteStep, step);
+            fastFrames += step > kSpeed * kDt * 1.5f;
+            ++frames;
+        }
+        previousRemote = remote;
+        worstCorrection = std::max(worstCorrection, game.repA->lastCorrection());
+    }
+    MESSAGE("worst remote step ", worstRemoteStep * 1000.0f, " mm/frame (walking: ", kSpeed * kDt * 1000.0f,
+            "), worst prediction correction ", worstCorrection * 1000.0f, " mm");
+    // Remote motion is as smooth as walking: no jump bigger than 3 frames of movement, and only the rare
+    // frame (the server's input buffer catching up after a loss burst) faster than 1.5× walking speed
+    CHECK(worstRemoteStep < kSpeed * kDt * 3.0f);
+    CHECK(fastFrames * 100 < frames);
+    // Prediction matches the server: corrections stay below a centimetre
+    CHECK(worstCorrection < 0.01f);
+
+    // Stop and let everything settle: every view converges on the server
+    for (int i = 0; i < 120; ++i) game.tick({0, 0}, {0, 0});
+    const glm::vec3 serverA = game.serverPosition(game.netA->id());
+    const glm::vec3 serverB = game.serverPosition(game.netB->id());
+    CHECK(glm::distance(game.a.registry.get<mge::Transform>(game.repA->ownedEntity()).position, serverA) <
+          1e-3f);
+    CHECK(glm::distance(game.a.registry.get<mge::Transform>(bOnA).position, serverB) < 1e-3f);
+    game.b.registry.each<NetworkId, mge::Transform>([&](mge::Entity, NetworkId& id, mge::Transform& t) {
+        if (id.owner == game.netA->id()) CHECK(glm::distance(t.position, serverA) < 1e-3f);
+    });
+    CHECK(glm::distance(serverA, glm::vec3(10.0f * float(game.netA->id()), 0.0f, 0.0f)) > 1.0f); // It walked
+
+    // Events both ways
+    game.repA->sendEvent("shoot", mge::json::Value());
+    for (int i = 0; i < 90; ++i) game.tick({0, 0}, {0, 0});
+    REQUIRE(game.serverHeard.size() == 1);
+    CHECK(game.serverHeard[0] == "shoot");
+    CHECK(game.clientsHeard.size() == 2); // The echo reached both clients
+
+    // A player leaving disappears from the other client
+    game.netB->disconnect();
+    for (int i = 0; i < 30; ++i) game.tick({0, 0}, {});
+    mge::Entity leaving = mge::kNullEntity;
+    game.server.registry.each<NetworkId>([&](mge::Entity e, NetworkId& id) {
+        if (id.owner == game.netB->id()) leaving = e;
+    });
+    REQUIRE_FALSE(leaving.isNull());
+    game.server.registry.destroy(leaving);
+    for (int i = 0; i < 60; ++i) game.tick({0, 0}, {});
+    CHECK(game.repA->entityCount() == 1);
+}

@@ -378,6 +378,9 @@ Sandbox: **F6/F9** quick save/load (`game/SandboxSave`), `SANDBOX_SAVE_SMOKE=1` 
 `mge_net` (headless): `Transport` (`UdpTransport::open(port)`, or `NetSimulator::createEndpoint(port)` for deterministic tests with
 `setConditions({latencyMs, jitterMs, loss, duplicate})` + `advance(dt)`), `Connection` (reliable ordered / unreliable messages over
 datagrams), `NetServer`/`NetClient` (`update(now)`, `events()`, `send`/`broadcast`). Everything is polled with explicit time.
+Replication: `ReplicationServer(registry, reflection, server)` (`replicate(entity, owner)`, `update(now, dt)` returns session
+events) / `ReplicationClient(...)` (`update(now, dt, inputBytes)`, `interpolate(now)` before drawing); same `InputFunction` on both
+sides (prediction + reconciliation); `sendEvent(name, json)`.
 
 ## Randomness
 `<mge/core/Random.h>`: `Pcg32 rng(hash2i(x, z, seed), stream)`; never `rand()`. The sandbox world seed
