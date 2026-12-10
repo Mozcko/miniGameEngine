@@ -27,4 +27,7 @@ add_subdirectory(dialogue)
 if(MGE_WITH_JOLT)
     add_subdirectory(catapult)
 endif()
+if(MGE_LUA)
+    add_subdirectory(lua_spin)
+endif()
 # scripts/new-game.sh appends lines below

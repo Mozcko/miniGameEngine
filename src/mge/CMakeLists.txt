@@ -7,6 +7,7 @@
 #   mge_ui        -> immediate-mode UI (headless): layout, widgets, focus navigation, draw list
 #   mge_net       -> networking (headless): UDP / simulated transports, reliable connections, sessions
 #   mge_jolt      -> optional (MGE_WITH_JOLT): full rigid-body dynamics and joints on Jolt Physics (headless)
+#   mge_lua       -> optional (MGE_LUA): Lua 5.4 gameplay scripting with hot reload (headless)
 #   mge_main      -> the engine's main() (calls the game's createApplication); core only
 #   mge_platform  -> PlatformModule: window and input (SDL3)
 #   mge_gpu       -> GpuModule + RAII wrappers over SDL3 GPU (Vulkan/Metal/D3D12), ADR 0001
@@ -42,6 +43,9 @@ add_subdirectory(ui)
 add_subdirectory(net)
 if(MGE_WITH_JOLT)
     add_subdirectory(jolt)
+endif()
+if(MGE_LUA)
+    add_subdirectory(lua)
 endif()
 
 if(MGE_BUILD_MODULES)

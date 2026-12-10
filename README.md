@@ -131,6 +131,7 @@ Every folder under `src/`, `game/` and `assets/` has its own `README.md` describ
 | [docs/GUIDE.md](docs/GUIDE.md) | **Comprehensive user guide**: subsystems, modules, physics, audio, procgen, step-by-step game |
 | [docs/GUIDE_3D_ACTION.md](docs/GUIDE_3D_ACTION.md) | How the 3D action slice (`examples/action3d`) is built: rules, skinned characters, camera, lighting, UI |
 | [docs/CSHARP.md](docs/CSHARP.md) | C# bindings (`bindings/csharp`, .NET 8) |
+| [docs/RUST.md](docs/RUST.md) | Rust bindings (`bindings/rust`: `mge-sys` + the safe `mge` crate) |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | Goals, key decisions, milestones and GitHub issues |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Workflow, branch/commit/PR rules, conventions, labels |
 | [docs/adr/](docs/adr/README.md) | Architecture decision records (SDL3 GPU, headless core, procedural‑first/assets optional) |
