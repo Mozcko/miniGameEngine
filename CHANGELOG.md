@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Skinned instancing** (#214): `MeshRenderer::drawSkinnedInstanced` / `ShadowPass::drawSkinnedInstanced` draw a
+  crowd of skinned meshes in one draw call, each instance with its own pose (palette joints `firstJoint + i ×
+  jointCount`), model matrix and tint (`mesh_skinned_instanced.vert`). Benchmark: 1000 skinned figures in one draw are
+  about 11× faster per frame than 1000 `drawSkinned` calls (lavapipe).
 - **2D vertical slice** (#226): `examples/action2d` – five connected rooms, a dash pickup that opens a previously
   blocked gate, two enemy types and a jumping mini-boss, save points with Continue, procedural animated sprites
   (optional Aseprite sprite pack through the asset path), hit particles, screen shake, hit-stop, room fades, HUD, map
