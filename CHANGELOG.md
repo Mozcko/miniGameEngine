@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-10
+
+First M11 release (#199): most of the game-ready engine features – glTF models, skeletal animation and an animator,
+collision for mesh worlds, a capsule controller and a third-person camera, gamepads, navigation, gameplay AI, point/spot
+lights, particles, positional audio and OGG streaming, GPU instancing, the 2D toolkit and 2D collision, gameplay utilities,
+localization and the first part of cascaded sun shadows – plus the `mge` CLI on Windows, macOS CI and Zig/Odin examples.
+
 First M11 (game-ready features, #199) work and the end of the English-everywhere cleanup (#236).
 
 ### Added
