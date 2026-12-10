@@ -147,6 +147,13 @@
 #include <mge/ui/Ui.h>
 #endif
 
+// --- Jolt (optional, MGE_WITH_JOLT): rigid-body dynamics and joints ---
+#ifdef MGE_HAS_JOLT
+#include <mge/jolt/JoltBody.h>
+#include <mge/jolt/JoltWorld.h>
+#include <mge/jolt/Ragdoll.h>
+#endif
+
 // --- Graphics: renderer on SDL3 GPU ---
 #ifdef MGE_HAS_GRAPHICS
 #include <mge/graphics/AssetLoaders.h>
