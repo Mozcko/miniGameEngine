@@ -9,6 +9,8 @@
 #include <mge/graphics/GpuModel.h>
 #include <mge/graphics/JointPalette.h>
 #include <mge/graphics/MeshRenderer.h>
+#include <mge/graphics/ShadowMap.h>
+#include <mge/procgen/Primitives.h>
 
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/quaternion.hpp>
@@ -339,4 +341,75 @@ TEST_CASE("Render: skinned glTF model through ECS (AnimationPlayer / Animator) m
     CHECK(sameMatrices(registry.get<SkinnedModelComponent>(body).skin, expected));
 
     model.clear(); // Before the device (as in onShutdown)
+}
+
+TEST_CASE("Render: a skinned glTF model casts a sun shadow (#211)") {
+    GpuTestContext gpu;
+    if (!gpu.available()) return;
+    GpuDevice& device = gpu.device();
+    MeshRenderer renderer(device, SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM);
+    JointPalette palette(device);
+    ShadowSettings settings;
+    settings.enabled = true;
+    settings.resolution = 1024;
+    settings.cascadeCount = 2;
+    settings.maxDistance = 20.0f;
+    ShadowMap shadows(device, settings);
+    REQUIRE(shadows.valid());
+
+    GpuModel model = uploadModel(device, tubeModel(makeTube()));
+    Registry registry;
+    const ModelInstance instance = instantiateModel(registry, model);
+    registry.add<AnimationPlayer>(instance.entities[3], AnimationPlayer{0, 0.0f, 1.0f, false});
+    updateSkinnedModels(registry, 0.0f);
+    TransformSystem::update(registry);
+    REQUIRE(prepareSkinnedModels(registry, palette));
+    const GpuMesh ground = device.uploadMesh(primitives::plane(8.0f, 8.0f, 1, 1, {0.8f, 0.8f, 0.8f, 1.0f}));
+
+    Lighting lighting = Lighting::unlit();
+    lighting.sunDirection = glm::normalize(glm::vec3(-0.5f, -1.0f, -0.35f));
+    lighting.sunColor = glm::vec3(0.8f);
+    lighting.skyAmbient = lighting.groundAmbient = glm::vec3(0.2f);
+    const glm::vec3 eye(3.5f, 4.0f, -4.0f); // Beside the shadow, which falls towards -x -z
+    const glm::mat4 view = glm::lookAt(eye, glm::vec3(-0.5f, 0.5f, -0.3f), glm::vec3(0, 1, 0));
+    const glm::mat4 viewProj = glm::perspectiveRH_ZO(glm::radians(45.0f), 1.0f, 0.1f, 20.0f) * view;
+    auto renderScene = [&](ShadowMap* map) {
+        GpuTexture target = device.createRenderTarget(kSize, kSize);
+        CommandBuffer cmd = device.acquireCommandBuffer();
+        if (map) {
+            const ShadowCascades cascades =
+                computeShadowCascades(view, glm::radians(45.0f), 1.0f, 0.1f, lighting.sunDirection, settings);
+            map->render(cmd, cascades, [&](ShadowPass& pass) {
+                pass.draw(ground, glm::mat4(1.0f));
+                drawSkinnedModels(registry, pass, palette);
+            });
+        }
+        renderer.setShadows(map);
+        if (renderer.begin(cmd, target.get(), kSize, kSize, {0.1f, 0.1f, 0.12f, 1.0f})) {
+            renderer.setCamera(viewProj, eye);
+            renderer.setLighting(lighting);
+            renderer.draw(ground, glm::mat4(1.0f));
+            drawSkinnedModels(registry, renderer, palette);
+            renderer.end();
+        }
+        cmd.submitAndWait();
+        return mge_test::Image{kSize, kSize, device.downloadTexture(target, kSize, kSize)};
+    };
+    auto brightness = [&](const mge_test::Image& image, const glm::vec3& world) {
+        const glm::vec4 clip = viewProj * glm::vec4(world, 1.0f);
+        const int x = int((clip.x / clip.w * 0.5f + 0.5f) * kSize);
+        const int y = int((0.5f - clip.y / clip.w * 0.5f) * kSize);
+        const std::uint8_t* px = &image.rgba[(std::size_t(y) * kSize + std::size_t(x)) * 4];
+        return (int(px[0]) + int(px[1]) + int(px[2])) / 3;
+    };
+    const mge_test::Image lit = renderScene(nullptr);
+    const mge_test::Image shadowed = renderScene(&shadows);
+    CHECK(shadows.lastDrawCalls() == 4); // Ground + tube, 2 cascades
+    // The tube's shadow on the ground, halfway along (the tube, at x = 0.6, projects its height 1 here)
+    const glm::vec3 inShadow =
+        glm::vec3(0.6f, 1.0f, 0.0f) + lighting.sunDirection * (1.0f / -lighting.sunDirection.y);
+    CHECK(brightness(shadowed, inShadow) < brightness(lit, inShadow) - 30);
+    const glm::vec3 inSun(2.0f, 0.0f, 1.0f);
+    CHECK(std::abs(brightness(shadowed, inSun) - brightness(lit, inSun)) < 4);
+    renderer.setShadows(nullptr);
 }

@@ -10,6 +10,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 First M11 (game-ready features, #199) work and the end of the English-everywhere cleanup (#236).
 
 ### Added
+- **Shadows in the sandbox** (#211, part 2): the voxel sandbox renders cascaded sun shadows from its chunks (opaque
+  and cutout layers cast, water doesn't; off at night), F5 toggles them, `SANDBOX_SHADOWS=0` starts without them;
+  profiler scope `shadows`. `drawSkinnedModels(registry, shadowPass, palette)` makes skinned glTF models cast.
+  New render tests: voxel chunks and a skinned glTF model casting. `<mge/mge.h>` includes
+  `ShadowMap.h`.
 - **Sun shadows** (#211, part 1): cascaded shadow maps. `computeShadowCascades` (practical splits, sphere-fitted and
   texel-snapped cascades that don't shimmer), `ShadowMap` (depth array, depth-only passes for plain, cutout, skinned
   and instanced casters, depth bias) and 3×3 PCF in the mesh shaders with normal offset and a distance fade.
