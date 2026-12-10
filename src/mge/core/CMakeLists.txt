@@ -23,6 +23,7 @@ add_library(mge_core STATIC
     ai/Perception.h ai/Perception.cpp
     ai/StateMachine.h
     Localization.h Localization.cpp
+    dialogue/Dialogue.h dialogue/Dialogue.cpp
     nav/FlowField.h nav/FlowField.cpp
     nav/GridPath.h nav/GridPath.cpp
     nav/HexGrid.h nav/HexGrid.cpp
@@ -87,6 +88,7 @@ endif()
 mge_set_warnings(mge_core)
 
 mge_install_headers(core
+    dialogue/Dialogue.h
     serial/Reflection.h
     serial/Scene.h
     serial/SaveFile.h

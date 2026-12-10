@@ -1,9 +1,12 @@
 // Immediate-mode UI (#207): text wrap, layout rects, anchors, hit testing, focus navigation, widgets, draw
 // list
 #include <doctest/doctest.h>
+#include <mge/core/dialogue/Dialogue.h>
+#include <mge/ui/DialogueBox.h>
 #include <mge/ui/TextLayout.h>
 #include <mge/ui/Ui.h>
 
+#include <algorithm>
 #include <functional>
 
 using namespace mge;
@@ -589,4 +592,54 @@ TEST_CASE("UI world space: projection, health bars and floating damage numbers")
     CHECK(half);
     numbers.update(0.3f); // "+5" expired
     CHECK(numbers.size() == 1);
+}
+
+TEST_CASE("UI dialogue box: typewriter, confirm completes then advances, options by gamepad") {
+    DialogueProgram program;
+    REQUIRE(program.parse("title: A\n---\nGuard: Hello there.\n-> Yes\n    Guard: Good.\n-> No\n===\n"));
+    DialogueRunner runner(program);
+    runner.start("A");
+    runner.advance();
+    Context ui;
+    DialogueBox box;
+    box.charactersPerSecond = 10.0f;
+    auto texts = [&] {
+        std::vector<std::string> out;
+        for (const DrawCommand& cmd : ui.drawList())
+            if (cmd.kind == DrawCommand::Kind::Text) out.push_back(cmd.text);
+        return out;
+    };
+    auto run = [&](const UiInput& input) {
+        ui.begin(kScreen, input);
+        box.draw(ui, runner);
+        ui.end();
+    };
+    UiInput none, confirm;
+    confirm.confirm = true;
+    run(none); // Starts typing
+    box.update(0.5f);
+    run(none);
+    std::vector<std::string> shown = texts();
+    CHECK(std::find(shown.begin(), shown.end(), "Guard") != shown.end());
+    CHECK(std::find(shown.begin(), shown.end(), "Hello") != shown.end()); // 5 characters after 0.5 s
+    CHECK_FALSE(box.lineComplete());
+    run(confirm); // Completes the line
+    run(none);
+    shown = texts();
+    CHECK(std::find(shown.begin(), shown.end(), "Hello there.") != shown.end());
+    CHECK(box.lineComplete());
+    run(confirm); // Advances to the options
+    CHECK(runner.step() == DialogueRunner::Step::Options);
+    run(none); // Options drawn, the first one focused
+    run(confirm);
+    CHECK(runner.step() == DialogueRunner::Step::Line);
+    CHECK(runner.line().text == "Good.");
+    run(none); // The box sees the new line
+    box.skipTypewriter();
+    run(none);
+    run(confirm);
+    CHECK_FALSE(runner.running());
+    ui.begin(kScreen, none);
+    CHECK_FALSE(box.draw(ui, runner));
+    ui.end();
 }

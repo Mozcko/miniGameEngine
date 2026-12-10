@@ -7,27 +7,57 @@
 
 // --- Core (always) ---
 #include <mge/Version.h>
+#include <mge/core/2d/SpriteSheet.h>
+#include <mge/core/2d/Tilemap.h>
 #include <mge/core/Application.h>
 #include <mge/core/AssetManager.h>
+#include <mge/core/AssetPack.h>
 #include <mge/core/Assets.h>
+#include <mge/core/Camera2D.h>
 #include <mge/core/Clock.h>
+#include <mge/core/EventBus.h>
 #include <mge/core/FlyController.h>
 #include <mge/core/Input.h>
+#include <mge/core/InputMath.h>
+#include <mge/core/Jobs.h>
+#include <mge/core/Json.h>
+#include <mge/core/LocalLights.h>
+#include <mge/core/Localization.h>
 #include <mge/core/Log.h>
 #include <mge/core/Module.h>
+#include <mge/core/Particles.h>
+#include <mge/core/Profiler.h>
 #include <mge/core/Random.h>
+#include <mge/core/Sequence.h>
 #include <mge/core/SpscQueue.h>
 #include <mge/core/ThirdPersonCamera.h>
 #include <mge/core/Time.h>
+#include <mge/core/Timer.h>
+#include <mge/core/Tween.h>
+#include <mge/core/ai/BehaviorTree.h>
+#include <mge/core/ai/Perception.h>
+#include <mge/core/ai/StateMachine.h>
+#include <mge/core/anim/AnimationClip.h>
+#include <mge/core/anim/Animator.h>
+#include <mge/core/anim/Skeleton.h>
+#include <mge/core/dialogue/Dialogue.h>
 #include <mge/core/ecs/Camera.h>
 #include <mge/core/ecs/Entity.h>
 #include <mge/core/ecs/Registry.h>
 #include <mge/core/ecs/Transform.h>
 #include <mge/core/ecs/World.h>
+#include <mge/core/math/Easing.h>
+#include <mge/core/math/Geometry.h>
+#include <mge/core/math/ShadowCascades.h>
+#include <mge/core/math/Smoothing.h>
+#include <mge/core/nav/FlowField.h>
+#include <mge/core/nav/GridPath.h>
+#include <mge/core/nav/HexGrid.h>
+#include <mge/core/nav/NavAgent.h>
+#include <mge/core/nav/NavMesh.h>
 #include <mge/core/serial/Reflection.h>
 #include <mge/core/serial/SaveFile.h>
 #include <mge/core/serial/Scene.h>
-#include <mge/core/math/Geometry.h>
 
 // --- Procedural generation (headless) ---
 #ifdef MGE_HAS_PROCGEN
@@ -109,6 +139,7 @@
 
 // --- UI (headless): immediate-mode widgets ---
 #ifdef MGE_HAS_UI
+#include <mge/ui/DialogueBox.h>
 #include <mge/ui/TextLayout.h>
 #include <mge/ui/Ui.h>
 #endif
