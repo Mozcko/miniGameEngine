@@ -128,3 +128,18 @@ Main shader template for the `SdfRenderer` render pass. It defines `void main()`
   float map(vec3 p);
   vec3 material(vec3 p);
   ```
+
+### 5. `mge/post.glsl`
+Declarations for a custom post-processing pass (`PostProcess::addPass`, #215): `inUv` ((0, 0) = top-left),
+`outColor`, `uInput` (set 2, binding 0: the previous pass, display-encoded) and the `uPost` uniform block (set 3,
+binding 0: `resolution` (xy size, zw 1/size), `time.x`, `params[4]` from `setPassParams`). The game writes `main()`:
+
+```glsl
+#version 450
+#extension GL_GOOGLE_include_directive : require
+#include "mge/post.glsl"
+void main() { outColor = vec4(1.0 - texture(uInput, inUv).rgb, 1.0); }
+```
+
+The built-in passes (`post.vert`, `post_bloom_down/up.frag`, `post_composite.frag`, `post_fxaa.frag`) live next to
+the other engine shaders.

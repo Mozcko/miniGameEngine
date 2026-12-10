@@ -14,6 +14,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   screens, and hot reload (`setHotReload`, `reloadChanged`: same handle, new `version()`, failed reloads keep the
   old value). Loaders: `registerGraphicsAssetLoaders` (Texture2D via the new `decodeImageFile`, GpuModel) and
   `registerTextAssetLoader` (`TextAsset`).
+- **Post-processing** (#215): `PostProcess` renders the scene into an RGBA16F target (optionally at a lower
+  `renderScale`, upscaled with nearest filtering) and runs a chain of fullscreen passes into the swapchain:
+  bloom (13-tap downsample with a soft-knee threshold, tent upsample), exposure + ACES or AgX tonemapping, colour
+  grading through a LUT generated in code (`ColorGrade`: contrast, saturation, temperature, tint, lift/gamma/gain),
+  vignette, palette quantization with 4×4 Bayer dithering, FXAA, and game passes (`addPass` with a fragment
+  shader including `mge/post.glsl`). Presets `PostSettings::modern()` and `ps1()`. Example `examples/postfx`
+  (presets + a custom CRT pass, profiler scope `postfx`); render goldens for every pass.
 - **Shadows in the sandbox** (#211, part 2): the voxel sandbox renders cascaded sun shadows from its chunks (opaque
   and cutout layers cast, water doesn't; off at night), F5 toggles them, `SANDBOX_SHADOWS=0` starts without them;
   profiler scope `shadows`. `drawSkinnedModels(registry, shadowPass, palette)` makes skinned glTF models cast.

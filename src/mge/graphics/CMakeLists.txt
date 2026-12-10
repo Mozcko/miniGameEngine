@@ -7,6 +7,7 @@ add_library(mge_graphics STATIC
     JointPalette.h JointPalette.cpp
     InstanceBuffer.h InstanceBuffer.cpp
     ShadowMap.h ShadowMap.cpp
+    PostProcess.h PostProcess.cpp
     RenderQueue.h RenderQueue.cpp
     Lighting.h
     DebugDraw.h DebugDraw.cpp
@@ -37,7 +38,9 @@ mge_set_warnings(mge_graphics)
 mge_add_shaders(mge_graphics SHADERS shaders/mesh.vert shaders/mesh_skinned.vert shaders/mesh.frag shaders/mesh_cutout.frag
     shaders/debug_lines.vert shaders/debug_lines.frag shaders/ui.vert shaders/ui.frag
     shaders/sky.vert shaders/sky.frag shaders/mesh_instanced.vert shaders/particle.vert shaders/particle.frag
-    shaders/shadow.frag shaders/shadow_cutout.frag)
+    shaders/shadow.frag shaders/shadow_cutout.frag
+    shaders/post.vert shaders/post_bloom_down.frag shaders/post_bloom_up.frag shaders/post_composite.frag
+    shaders/post_fxaa.frag)
 
 # For <mge/mge.h>: anything linking this module sees MGE_HAS_GRAPHICS
 target_compile_definitions(mge_graphics INTERFACE MGE_HAS_GRAPHICS=1)
@@ -62,4 +65,5 @@ mge_install_headers(graphics
     ParticleDraw.h
     InstanceBuffer.h
     ShadowMap.h
+    PostProcess.h
 )

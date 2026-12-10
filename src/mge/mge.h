@@ -111,6 +111,7 @@
 #include <mge/graphics/GpuModel.h>
 #include <mge/graphics/Lighting.h>
 #include <mge/graphics/MeshRenderer.h>
+#include <mge/graphics/PostProcess.h>
 #include <mge/graphics/Renderer2D.h>
 #include <mge/graphics/RenderQueue.h>
 #include <mge/graphics/SdfRenderer.h>
