@@ -24,4 +24,7 @@ add_subdirectory(ui_demo)
 add_subdirectory(action3d)
 add_subdirectory(action2d)
 add_subdirectory(dialogue)
+if(MGE_WITH_JOLT)
+    add_subdirectory(catapult)
+endif()
 # scripts/new-game.sh appends lines below

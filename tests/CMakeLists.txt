@@ -147,6 +147,20 @@ target_link_libraries(mge_physics_tests PRIVATE mge_physics doctest_header)
 mge_set_warnings(mge_physics_tests)
 doctest_discover_tests(mge_physics_tests TEST_PREFIX "physics: ")
 
+# Optional Jolt module (#222): -DMGE_WITH_JOLT=ON
+if(MGE_WITH_JOLT)
+    add_executable(mge_jolt_tests test_main.cpp jolt/test_jolt.cpp)
+    target_link_libraries(mge_jolt_tests PRIVATE mge_jolt doctest_header)
+    mge_set_warnings(mge_jolt_tests)
+    doctest_discover_tests(mge_jolt_tests TEST_PREFIX "jolt: ")
+    if(MGE_BUILD_EXAMPLES)
+        add_executable(catapult_tests test_main.cpp examples/test_catapult.cpp)
+        target_link_libraries(catapult_tests PRIVATE catapult_logic doctest_header)
+        mge_set_warnings(catapult_tests)
+        doctest_discover_tests(catapult_tests TEST_PREFIX "catapult: ")
+    endif()
+endif()
+
 # --- Module tests (require SDL; do not open a window) ---
 if(MGE_BUILD_MODULES)
     add_executable(mge_platform_tests
