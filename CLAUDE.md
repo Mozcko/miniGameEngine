@@ -339,6 +339,8 @@ lights like meshes and writes `gl_FragDepth`, so SDFs intersect rasterized geome
 ## Python bindings (M10)
 `mge` (`import mge`, Python 3.10+) wraps the engine via nanobind and scikit-build-core (ADR 0006, #162).
 - **Build**: Top-level `-DMGE_BUILD_PYTHON=ON`, or `pip install .` / `pip install -e ".[test]"` from the repo root via `pyproject.toml`.
+- **Wheels (#184)**: `.github/workflows/wheels.yml` (cibuildwheel, manylinux x86_64/aarch64, cp310/cp311 + abi3 cp312+); PyPI distribution name
+  `minigameengine` (import `mge`), published on `v*` tags by trusted publishing (one-time PyPI setup in `docs/PYTHON.md`).
 - **Module**: `_mge` nanobind module (`NB_STATIC`, `STABLE_ABI`). Output to `bindings/python/mge/`. Type stubs: `bindings/python/mge/_mge.pyi`.
 - **GIL & Threading**: `Application.run()` releases GIL (`nb::call_guard<nb::gil_scoped_release>()`); callbacks into Python re-acquire it. All engine code runs main-thread only; background Python threads can run concurrently without deadlock.
 - **ECS**: Built-in components (`Transform`, `Camera`, `CharacterController`, `RigidBody`) + arbitrary custom Python classes as components with weakref-safe release on entity destroy. Multi-component queries via `world.each()` and systems via `world.add_system()`.

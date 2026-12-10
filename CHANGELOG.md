@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Prebuilt Python wheels** (#184): `.github/workflows/wheels.yml` builds the wheels with cibuildwheel.
+  - Targets: manylinux_2_28, x86_64 and aarch64; CPython 3.10 and 3.11, plus one abi3 wheel for 3.12 and newer.
+  - SDL3 is linked into the extension, and every wheel is tested with pytest inside the build container.
+  - On a `v*` tag the sdist and wheels are published to PyPI through trusted publishing.
+  - The distribution name is `minigameengine`, because `mge` is taken on PyPI; `import mge` is unchanged.
 - **Runtime components in scenes and saves** (#208, last part): `Reflection::reflectRuntime(name).field(name,
   RuntimeFieldType, offset)` describes components registered at runtime (C and other languages through the C API) by
   their raw layout. Scenes find them by name in each registry, remap `Entity` fields, and skip components that are

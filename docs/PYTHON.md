@@ -12,6 +12,20 @@ The `mge` Python package provides idiomatic, high-performance Python 3.10+ bindi
 - **CMake**: 3.20+ and Ninja build tool
 - **System Libraries**: Standard dependencies for Linux (see `scripts/ci-install-deps.sh`), including SDL3 development libraries (or built from source by CMake).
 
+### Prebuilt wheels (PyPI)
+Once the next tagged release is published, install the prebuilt wheel. It needs no compiler, CMake or SDL3, because SDL3 is linked into the extension. The distribution is called **`minigameengine`** (the name `mge` is taken on PyPI); the import name is still `mge`:
+```bash
+pip install minigameengine
+python -c "import mge"
+```
+Wheels are built by `.github/workflows/wheels.yml` with cibuildwheel:
+- manylinux_2_28, for x86_64 and aarch64;
+- CPython 3.10 and 3.11, plus one **abi3** wheel that covers CPython 3.12 and newer.
+
+Every wheel is tested with pytest inside the build container. Pushing a `vX.Y.Z` tag publishes the sdist and the wheels through PyPI trusted publishing, so there is no token in the repository secrets.
+
+One-time setup on pypi.org before the first release: add a trusted publisher for project `minigameengine` with owner `Mozcko`, repository `miniGameEngine`, workflow `wheels.yml` and environment `pypi`. Also create the `pypi` environment in the repository settings.
+
 ### Local Source Installation
 Install directly in your active virtual environment or user site:
 ```bash

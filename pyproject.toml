@@ -3,7 +3,8 @@ requires = ["scikit-build-core>=0.9", "nanobind>=2.0"]
 build-backend = "scikit_build_core.build"
 
 [project]
-name = "mge"
+# Distribution name on PyPI ("mge" is taken); the import name stays `mge`
+name = "minigameengine"
 dynamic = ["version"]
 description = "miniGameEngine Python bindings"
 readme = "bindings/python/README.md"
@@ -34,6 +35,12 @@ test = [
 cmake.source-dir = "."
 cmake.define = { MGE_BUILD_PYTHON = "ON", MGE_BUILD_TESTS = "OFF", MGE_BUILD_EXAMPLES = "OFF", MGE_BUILD_SANDBOX = "OFF", MGE_BUILD_BENCHMARKS = "OFF", MGE_BUILD_CLI = "OFF", MGE_SOURCE_ASSET_FALLBACK = "OFF" }
 wheel.packages = ["bindings/python/mge"]
+# nanobind STABLE_ABI: one abi3 wheel for CPython 3.12+ (3.10 and 3.11 get version-specific wheels)
+wheel.py-api = "cp312"
+
+[project.urls]
+Homepage = "https://github.com/Mozcko/miniGameEngine"
+Documentation = "https://github.com/Mozcko/miniGameEngine/blob/main/docs/PYTHON.md"
 
 [tool.scikit-build.metadata.version]
 provider = "scikit_build_core.metadata.regex"

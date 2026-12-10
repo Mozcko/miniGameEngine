@@ -1,0 +1,90 @@
+# Prebuilt Python wheels (#184): abi3 wheels (CPython 3.12+) plus 3.10 / 3.11 wheels for manylinux x86_64 and
+# aarch64, with SDL3 built from source and linked statically into the extension. Every wheel is tested with pytest
+# inside the build container. On a pushed tag vX.Y.Z the sdist and wheels are published to PyPI as
+# "minigameengine" (the import name stays `mge`) through trusted publishing – no API token in secrets.
+name: wheels
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - pyproject.toml
+      - bindings/python/**
+      - .github/workflows/wheels.yml
+
+concurrency:
+  group: wheels-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  wheels:
+    name: wheels (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: x86_64
+          - runner: ubuntu-24.04-arm
+            arch: aarch64
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build and test wheels
+        uses: pypa/cibuildwheel@v2.22.0
+        env:
+          CIBW_BUILD: "cp310-* cp311-* cp312-*" # cp312 is abi3: it also covers 3.13+
+          CIBW_SKIP: "*-musllinux_*"
+          CIBW_ARCHS_LINUX: ${{ matrix.arch }}
+          CIBW_MANYLINUX_X86_64_IMAGE: manylinux_2_28
+          CIBW_MANYLINUX_AARCH64_IMAGE: manylinux_2_28
+          # SDL3 (built from source by the engine's CMake) needs the window-system headers; the libraries
+          # themselves are loaded at run time, so auditwheel doesn't bundle them
+          CIBW_BEFORE_ALL_LINUX: >
+            dnf install -y libX11-devel libXext-devel libXrandr-devel libXcursor-devel libXi-devel
+            libXfixes-devel libXScrnSaver-devel libxkbcommon-devel wayland-devel wayland-protocols-devel
+            mesa-libEGL-devel mesa-libGL-devel alsa-lib-devel pulseaudio-libs-devel vulkan-headers
+          CIBW_ENVIRONMENT_LINUX: CMAKE_BUILD_PARALLEL_LEVEL=4
+          CIBW_TEST_REQUIRES: pytest numpy
+          CIBW_TEST_COMMAND: >
+            SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy python -m pytest {project}/bindings/python/tests -q &&
+            MGE_MAX_FRAMES=30 SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy python {project}/examples/python/headless_sim.py
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wheels-${{ matrix.arch }}
+          path: wheelhouse/*.whl
+
+  sdist:
+    name: sdist
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the source distribution
+        run: pipx run build --sdist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sdist
+          path: dist/*.tar.gz
+
+  publish:
+    name: publish to PyPI
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [wheels, sdist]
+    runs-on: ubuntu-24.04
+    # One-time setup on pypi.org: add a trusted publisher for project "minigameengine" – owner Mozcko,
+    # repository miniGameEngine, workflow wheels.yml, environment pypi
+    environment:
+      name: pypi
+      url: https://pypi.org/project/minigameengine/
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - uses: pypa/gh-action-pypi-publish@release/v1
