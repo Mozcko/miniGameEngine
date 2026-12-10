@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Scenes, prefabs and save files** (#208, part 1, ADR 0007): opt-in component reflection (`Reflection`,
+  `MGE_REFLECT`, `FieldCodec<T>` for numbers, enums, strings, glm types, quaternions, entity references and vectors;
+  `registerCoreComponents`), JSON scenes with entity references remapped on load and tolerant of unknown data
+  (`saveScene` / `loadScene`), prefabs with per-instance overrides (`instantiatePrefab`), and save files: a compact
+  binary encoding of the same values with a CRC-32, written atomically, versioned with migrations
+  (`writeSaveFile` / `readSaveFile`; corrupt or newer files are errors, never crashes).
 - **Asset manager** (#219, part 1): `AssetManager` (core, `app.assets()`) with typed `Handle<T>`s de-duplicated by
   type and path and freed with their last handle; asynchronous loading (`AssetLoader` read on the JobSystem, create
   on the main thread in request order within a per-frame budget), `loadNow`/`finishAll`, progress for loading

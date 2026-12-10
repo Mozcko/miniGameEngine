@@ -1,0 +1,43 @@
+#pragma once
+
+#include <mge/core/Json.h>
+#include <mge/core/serial/Reflection.h>
+
+#include <string>
+#include <vector>
+
+// Scenes and prefabs (#208): entities and their reflected components as data. The text form is JSON
+// (ADR 0007):
+//
+//     {"format": "mge-scene", "version": 1, "entities": [
+//         {"id": 0, "components": {"Transform": {"position": [0, 1, 0]}}},
+//         {"id": 1, "components": {"Transform": {}, "Parent": {"entity": 0}}}]}
+//
+// Entity references (Parent::entity, any mge::Entity field) are written as the file's ids and remapped to the
+// new entities on load. Unknown components and fields are skipped with a warning; missing fields keep their
+// defaults.
+namespace mge {
+
+    struct SceneSaveOptions {
+        // Entities to save (empty = every entity with at least one reflected component)
+        std::vector<Entity> entities;
+    };
+
+    json::Value saveScene(Registry& registry, const Reflection& reflection,
+                          const SceneSaveOptions& options = {});
+
+    struct SceneLoadResult {
+        std::vector<Entity> entities; // Created, in file order
+        std::vector<std::string> warnings;
+        std::string error; // Set when nothing was loaded
+        explicit operator bool() const { return error.empty(); }
+    };
+    SceneLoadResult loadScene(Registry& registry, const Reflection& reflection, const json::Value& scene);
+
+    // Prefab = a scene used as a template. overrides: {"<id>": {"Component": {"field": value}}} merged over
+    // the prefab before spawning (components can be added this way too). Returns the created entities (the
+    // first is the prefab's first entity, usually its root).
+    SceneLoadResult instantiatePrefab(Registry& registry, const Reflection& reflection,
+                                      const json::Value& prefab, const json::Value& overrides = {});
+
+} // namespace mge

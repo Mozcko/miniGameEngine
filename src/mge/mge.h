@@ -24,6 +24,9 @@
 #include <mge/core/ecs/Registry.h>
 #include <mge/core/ecs/Transform.h>
 #include <mge/core/ecs/World.h>
+#include <mge/core/serial/Reflection.h>
+#include <mge/core/serial/SaveFile.h>
+#include <mge/core/serial/Scene.h>
 #include <mge/core/math/Geometry.h>
 
 // --- Procedural generation (headless) ---
