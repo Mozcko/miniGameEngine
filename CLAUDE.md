@@ -345,6 +345,11 @@ lights like meshes and writes `gl_FragDepth`, so SDFs intersect rasterized geome
 - **Math**: `Vec2`, `Vec3`, `Vec4`, `Quat`, `Mat4` with operators, buffer protocol (`Py_buffer`), and zero-copy NumPy interop.
 - **Tests & Examples**: Pytest suite in `bindings/python/tests/` (math, ECS, input, audio, voxel, GPU safety, lifecycle, GIL). Examples: `examples/python/hello.py` and `examples/python/headless_sim.py`. Guide: `docs/PYTHON.md`.
 
+## Rust (#185)
+`bindings/rust`: `mge-sys` (bindgen from `mge_c.h`, links shared `mge_c`; `MGE_C_LIB_DIR=<dir with libmge_c>` or built via CMake) +
+`mge` (safe: `mge::run(&Config, impl Game)`, `App` methods, RAII `Mesh`/`Sound`). Main thread only, one app at a time. `docs/RUST.md`;
+CI job `rust` (build, test, clippy -D warnings, fmt, hello offscreen). Locally: `LIBCLANG_PATH=/usr/lib/llvm-18/lib`.
+
 ## Assets (ADR 0004, #65, `docs/ASSETS.md`)
 Loaders (`Texture2D::fromFile`, `AudioModule::loadWav`, `loadTtfFontFile`, `platformer::loadLevel`) take paths **relative to the asset
 root** (or absolute) and resolve them with `mge::assetPath` themselves – don't wrap them in `assetPath(...)`, never `"../assets/..."`.

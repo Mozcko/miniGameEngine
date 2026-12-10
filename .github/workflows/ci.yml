@@ -228,6 +228,49 @@ jobs:
           MGE_REQUIRE_VALIDATION: "1"
         run: ctest --preset ci -R "jolt|catapult"
 
+  # Rust bindings (#185): mge-sys (bindgen) + the safe mge crate on the shared C library
+  rust:
+    name: rust (mge-sys + mge)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies (SDL3 is built from source)
+        run: |
+          scripts/ci-install-deps.sh
+          sudo apt-get install -y --no-install-recommends libclang-dev
+
+      - name: ccache
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: rust
+
+      - name: Build the shared C library
+        run: |
+          cmake --preset release -G Ninja -DMGE_BUILD_C_SHARED=ON -DMGE_PIC=ON -DMGE_BUILD_TESTS=OFF \
+            -DMGE_BUILD_EXAMPLES=OFF -DMGE_BUILD_SANDBOX=OFF -DMGE_BUILD_BENCHMARKS=OFF -DMGE_BUILD_CLI=OFF \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+          cmake --build --preset release --target mge_c_shared
+          echo "MGE_C_LIB_DIR=$PWD/build-release/src/mge/c" >> "$GITHUB_ENV"
+
+      - name: Build, test, lint
+        working-directory: bindings/rust
+        env:
+          SDL_AUDIODRIVER: dummy
+        run: |
+          cargo build --all-targets
+          cargo test
+          cargo clippy --all-targets -- -D warnings
+          cargo fmt --all -- --check
+
+      - name: Run the example offscreen
+        working-directory: bindings/rust
+        env:
+          SDL_VIDEODRIVER: offscreen
+          SDL_AUDIODRIVER: dummy
+          MGE_MAX_FRAMES: "60"
+        run: cargo run --example hello
+
   # Formato (clang-format) y convención de nombres (clang-tidy), mismas versiones que en desarrollo
   lint:
     name: lint (format + naming)
