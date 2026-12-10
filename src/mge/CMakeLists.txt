@@ -5,6 +5,7 @@
 #   mge_synth     -> procedural audio (headless): mixer, synthesis, effects, music
 #   mge_physics   -> physics (headless): swept collisions, spatial queries
 #   mge_ui        -> immediate-mode UI (headless): layout, widgets, focus navigation, draw list
+#   mge_net       -> networking (headless): UDP / simulated transports, reliable connections, sessions
 #   mge_jolt      -> optional (MGE_WITH_JOLT): full rigid-body dynamics and joints on Jolt Physics (headless)
 #   mge_lua       -> optional (MGE_LUA): Lua 5.4 gameplay scripting with hot reload (headless)
 #   mge_main      -> the engine's main() (calls the game's createApplication); core only
@@ -39,6 +40,7 @@ add_subdirectory(voxel)
 add_subdirectory(synth)
 add_subdirectory(physics)
 add_subdirectory(ui)
+add_subdirectory(net)
 if(MGE_WITH_JOLT)
     add_subdirectory(jolt)
 endif()
@@ -79,6 +81,7 @@ if(MGE_INSTALL)
         mge_synth
         mge_physics
         mge_ui
+        mge_net
     )
     if(MGE_BUILD_MODULES)
         list(APPEND MGE_EXPORT_TARGETS

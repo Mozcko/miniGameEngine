@@ -17,6 +17,7 @@ old one as *Superseded*.
 | [0009](0009-dialogue-yarn-subset.md) | Dialogue: an engine-native runtime for a subset of the Yarn Spinner script language | Accepted |
 | [0010](0010-jolt-physics-module.md) | Full rigid-body dynamics: an optional `mge_jolt` module on Jolt Physics | Accepted |
 | [0012](0012-lua-scripting.md) | Gameplay scripting: embedded Lua 5.4 bound to the C++ API | Accepted |
+| [0011](0011-networking.md) | Networking: an in-house UDP transport, client–server sessions, then replication and rollback | Accepted |
 
 ## Template
 
