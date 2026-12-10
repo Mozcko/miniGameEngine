@@ -458,6 +458,7 @@ namespace mge::ui {
 
     void Context::drawImage(const Rect& rect, const void* texture, const glm::vec2& uvMin,
                             const glm::vec2& uvMax, const glm::vec4& tint) {
+        if (!texture) return; // An empty slot
         DrawCommand cmd;
         cmd.kind = DrawCommand::Kind::Image;
         cmd.rect = rect;

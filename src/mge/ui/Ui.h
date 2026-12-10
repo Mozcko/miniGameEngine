@@ -281,6 +281,11 @@ namespace mge::ui {
         const std::vector<FocusTarget>& focusTargets() const { return m_targets; }
         // Rect of the last widget (for tests and custom decoration)
         Rect lastRect() const { return m_last; }
+        // The last interactive widget is under the mouse / has the focus
+        bool lastHovered() const {
+            return m_lastId != 0 && m_last.contains(m_input.mouse) && clip().contains(m_input.mouse);
+        }
+        bool lastFocused() const { return m_lastId != 0 && m_focus == m_lastId; }
 
         // --- Drawing helpers (also for custom widgets) ---
         void drawRect(const Rect& rect, const glm::vec4& color);
