@@ -384,7 +384,7 @@ Replication: `ReplicationServer(registry, reflection, server)` (`replicate(entit
 events) / `ReplicationClient(...)` (`update(now, dt, inputBytes)`, `interpolate(now)` before drawing); same `InputFunction` on both
 sides (prediction + reconciliation); `sendEvent(name, json)`. Rollback: `RollbackSession(config, {save, load, advance})` →
 `advance(localInput)` each fixed step, `messages()`/`receive()`. Lobby: `LobbyHost(server, name)` / `LobbyClient(client, name)`.
-sides (prediction + reconciliation); `sendEvent(name, json)`.
+
 ## Large worlds (#224)
 `FloatingOrigin origin(threshold, granularity)`: world = `origin.origin()` (dvec3) + local (float). Each frame
 `origin.update(registry, focus)` rebases root Transforms past the threshold and calls listeners (`rebasePhysics(registry, shift)`,
