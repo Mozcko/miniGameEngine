@@ -168,7 +168,6 @@ namespace action2d {
         float m_attackTime = 0.0f;
         float m_attackCooldown = 0.0f;
         float m_invulnerable = 0.0f;
-        bool m_wasGrounded = true;
         std::filesystem::path m_saveFile;
     };
 

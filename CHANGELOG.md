@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **2D vertical slice** (#226): `examples/action2d` – five connected rooms, a dash pickup that opens a previously
+  blocked gate, two enemy types and a jumping mini-boss, save points with Continue, procedural animated sprites
+  (optional Aseprite sprite pack through the asset path), hit particles, screen shake, hit-stop, room fades, HUD, map
+  and pause screens, gamepad controls. The game logic is a headless library with tests (room transitions, ability
+  gating, combat, the boss, save/load, determinism).
 - **UI toolkit** (#207, part 1, ADR 0008): new headless `mge_ui` module – an immediate-mode `ui::Context` with
   panels, rows and columns (auto, fixed, percent and fill sizes, padding, spacing, anchors in the safe area, UI
   scale), labels with word wrap and alignment, buttons, toggles, sliders, progress bars, images and image buttons,
