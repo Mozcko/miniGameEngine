@@ -13,7 +13,7 @@ by the CI `core-only` job, which builds this target on a machine without SDL/GL 
 | `math/Geometry.h/.cpp` | `mge` | `Aabb`, `Sphere`, `Plane`, `Ray`, `Frustum` (from view‑projection), ray tests (`intersectRayAabb/Sphere/Plane/Triangle`) |
 | `ecs/` | `mge` | Lightweight ECS: `Entity`, `Registry` (sparse sets, views), `Transform`/`Parent`/`WorldTransform` + `TransformSystem`, `World` (systems per phase) |
 | `Log.h/.cpp` | `mge` | Logging (`MGE_LOG_*` macros, levels, categories, sinks) and assertions (`MGE_ASSERT`, `MGE_VERIFY`) |
-| `serial/Reflection.h/.cpp` | `mge` | `Reflection`, `MGE_REFLECT`, `FieldCodec<T>`, `SerialContext`, `registerCoreComponents`: opt-in component reflection (#208, ADR 0007) |
+| `serial/Reflection.h/.cpp` | `mge` | `Reflection`, `MGE_REFLECT`, `FieldCodec<T>`, `SerialContext`, `registerCoreComponents`: opt-in component reflection (#208, ADR 0007); `reflectRuntime(name).field(name, RuntimeFieldType, offset)` for runtime (C API) components by raw layout |
 | `serial/Scene.h/.cpp` | `mge` | `saveScene` / `loadScene` / `instantiatePrefab`: JSON scenes and prefabs with entity remapping (#208) |
 | `serial/SaveFile.h/.cpp` | `mge` | `writeSaveFile` / `readSaveFile` (versioned, CRC-32, atomic, migrations), `encodeBinary` / `decodeBinary`, `crc32` (#208) |
 | `AssetManager.h/.cpp` | `mge` | `AssetManager`, `Handle<T>`, `AssetLoader<T, Staged>`, `AssetProgress`, `TextAsset`: typed, de-duplicated, reference-counted assets loaded on the JobSystem (main-thread finish within a frame budget), progress, hot reload (#219) |

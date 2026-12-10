@@ -93,6 +93,10 @@ namespace mge {
                     continue;
                 }
                 void* component = type->getOrAdd(registry, result.entities[i]);
+                if (!component) {
+                    result.warnings.push_back("component \"" + name + "\" is not registered here, skipped");
+                    continue;
+                }
                 if (const int wrong = type->load(component, value, ctx); wrong > 0)
                     result.warnings.push_back(name + ": " + std::to_string(wrong) +
                                               " field(s) with the wrong type");
@@ -123,7 +127,12 @@ namespace mge {
                 warnings.push_back("unknown component \"" + name + "\" skipped");
                 continue;
             }
-            if (const int wrong = type->load(type->getOrAdd(registry, entity), value, ctx); wrong > 0)
+            void* component = type->getOrAdd(registry, entity);
+            if (!component) {
+                warnings.push_back("component \"" + name + "\" is not registered here, skipped");
+                continue;
+            }
+            if (const int wrong = type->load(component, value, ctx); wrong > 0)
                 warnings.push_back(name + ": " + std::to_string(wrong) + " field(s) with the wrong type");
         }
         return warnings;

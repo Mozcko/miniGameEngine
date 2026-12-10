@@ -313,6 +313,7 @@ if(MGE_BUILD_MODULES)
         c/test_c_main.c
         c/test_c_lifecycle.c
         c/test_c_ecs.c
+        c/test_c_scene.c
         c/test_c_input.c
         c/test_c_audio.c
         c/test_c_voxel.c
@@ -325,6 +326,7 @@ if(MGE_BUILD_MODULES)
 
     add_test(NAME "c:lifecycle: headless lifecycle and timers" COMMAND mge_c_tests lifecycle)
     add_test(NAME "c:ecs: dynamic component registration and systems" COMMAND mge_c_tests ecs)
+    add_test(NAME "c:scene: runtime components in scene files" COMMAND mge_c_tests scene)
     add_test(NAME "c:input: action mapping and queries" COMMAND mge_c_tests input)
     add_test(NAME "c:gamepad: state, bindings and injection" COMMAND mge_c_tests gamepad)
     add_test(NAME "c:audio: offline render and sfx generation" COMMAND mge_c_tests audio)
