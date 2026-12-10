@@ -22,4 +22,5 @@ add_subdirectory(particles)
 add_subdirectory(postfx)
 add_subdirectory(ui_demo)
 add_subdirectory(action3d)
+add_subdirectory(dialogue)
 # scripts/new-game.sh appends lines below

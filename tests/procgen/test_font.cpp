@@ -5,12 +5,13 @@
 
 using namespace mge;
 
-TEST_CASE("Built-in font builds a 128x48 atlas with one glyph per printable ASCII character") {
+TEST_CASE("Built-in font builds a 128x80 atlas: printable ASCII plus Latin-1 letters") {
     const Font font = Font::builtin();
     REQUIRE(font.valid());
     CHECK(font.isPixelFont());
     CHECK(font.atlas().width() == 128);
-    CHECK(font.atlas().height() == 48);
+    CHECK(font.atlas().height() == 80); // 95 ASCII + 55 Latin-1 glyphs, 16 per row
+    CHECK(font.extraGlyphCount() == 55);
     CHECK(font.lineHeight() == doctest::Approx(10.0f));
     CHECK(font.glyph(U'A').advance == doctest::Approx(8.0f));
     CHECK(font.glyph(U' ').size == glm::ivec2(0)); // Nothing to draw, but it still advances
@@ -41,9 +42,38 @@ TEST_CASE("Characters missing from the font are drawn as '?'") {
     const Font font = Font::builtin();
     const Glyph& question = font.glyph(U'?');
     CHECK(font.glyph(U'\t').atlasPos == question.atlasPos);
-    CHECK(font.glyph(U'ñ').atlasPos == question.atlasPos);
+    CHECK(font.glyph(U'ł').atlasPos == question.atlasPos); // Latin Extended: not in the built-in font
     CHECK(font.glyph(0x1F600).atlasPos == question.atlasPos);
-    CHECK(builtinFontGlyphBits(U'ñ') == nullptr);
+    CHECK(builtinFontGlyphBits(U'ñ') == nullptr); // ASCII table only
+}
+
+TEST_CASE("Built-in font: Latin-1 letters are the base letter with an accent (#221)") {
+    const Font font = Font::builtin();
+    for (char32_t c :
+         {U'á', U'é', U'í', U'ó', U'ú', U'ñ', U'ü', U'Á', U'Ñ', U'Ü', U'ç', U'Ç', U'¡', U'¿', U'à', U'â'}) {
+        CAPTURE(static_cast<int>(c));
+        CHECK(font.hasGlyph(c));
+        CHECK(font.glyph(c).size == glm::ivec2(8));
+        CHECK(font.glyph(c).atlasPos != font.glyph(U'?').atlasPos);
+    }
+    auto row = [&](char32_t c, int y) {
+        unsigned bits = 0;
+        const Glyph& g = font.glyph(c);
+        for (int x = 0; x < 8; ++x)
+            if (font.atlas().get(g.atlasPos.x + x, g.atlasPos.y + y).a > 0.5f) bits |= 1u << x;
+        return bits;
+    };
+    // é: 'e' rows 2–7 unchanged, an accent above
+    const unsigned char* e = builtinFontGlyphBits(U'e');
+    for (int y = 2; y < 8; ++y) CHECK(row(U'é', y) == e[y]);
+    CHECK(row(U'é', 0) != 0);
+    // í has no dot, just the accent; ¡ is '!' upside down
+    const unsigned char* bang = builtinFontGlyphBits(U'!');
+    for (int y = 1; y < 8; ++y) CHECK(row(U'¡', y) == bang[7 - y]);
+    // Capitals: accent, an empty row, then the letter
+    CHECK(row(U'É', 0) != 0);
+    CHECK(row(U'É', 1) == 0);
+    CHECK(font.measure("¡Qué día!").x == 9 * 8.0f);
 }
 
 TEST_CASE("measure: width of longest line times scale, height by line count") {
