@@ -144,6 +144,7 @@
 #ifdef MGE_HAS_NET
 #include <mge/net/Connection.h>
 #include <mge/net/NetSimulator.h>
+#include <mge/net/Replication.h>
 #include <mge/net/Session.h>
 #include <mge/net/Transport.h>
 #endif

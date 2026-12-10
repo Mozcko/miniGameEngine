@@ -8,6 +8,7 @@ Headless networking, always built. It has three layers, and every one is polled 
 | `Transport.h/.cpp` | `Address` (IPv4 + port, `parse`/`toString`). `Transport` interface: datagrams, non-blocking. `UdpTransport::open(port)` (POSIX / Winsock). |
 | `NetSimulator.h/.cpp` | An in-process network for tests. Seeded latency, jitter, loss and duplication; per-link conditions; partitions. Runs on a manual clock (`advance`, `now`). |
 | `Connection.h/.cpp` | Reliability over datagrams. Sequence, ack and ack-bits headers. Reliable messages are resent until acked and delivered once, in order; unreliable messages are sent once. RTT and loss estimates. |
+| `Replication.h/.cpp` | Layer 4. `ReplicationServer` / `ReplicationClient` replicate the entities that have a `NetworkId`, sending the listed reflected components.<br>• **Snapshots:** delta-compressed per client against its last ack and split to fit in messages. Each one carries the server's time.<br>• **Remote entities:** interpolated `interpolationDelay` in the past on a smooth playback clock.<br>• **The owned entity:** predicted with the game's `InputFunction`; the server queues inputs in a jitter buffer; the client rewinds to the server state and replays its unacknowledged inputs.<br>• **Events:** named JSON RPCs in both directions. |
 | `Session.h/.cpp` | Client–server sessions. `NetServer`: accept, reject when full, session keys, keep-alives, timeouts, kick, broadcast, per-client stats. `NetClient`: connect with retries, timeouts, disconnect. Events: `Connected`, `Disconnected` (with a reason), `Message`. |
 
 ```cpp
@@ -25,5 +26,6 @@ client.send(mge::net::Channel::Unreliable, snapshotBytes);
 ```
 
 Tests (`tests/net/`) run a server and two clients through `NetSimulator` at 150 ms latency and 5 % loss, and do
-one real UDP round trip on localhost. Replication, prediction, lobbies and rollback build on these layers in the
-next parts of #223.
+one real UDP round trip on localhost. The replication test runs two clients walking squares at 150 ms and 5 % loss:
+prediction never needs a correction, remote players move without jumps, and every view converges on the server.
+Lobbies and rollback are the next part of #223.

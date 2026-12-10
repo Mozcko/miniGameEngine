@@ -8,6 +8,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Networking, part 2: replication** (#223): `ReplicationServer` / `ReplicationClient` on top of the sessions.
+  - Entities with a `NetworkId` replicate their reflected components in snapshots. Snapshots are delta-compressed
+    against each client's last ack and split to fit in messages.
+  - Remote entities are interpolated on a smooth playback clock.
+  - The local player is predicted on the client and reconciled. The server applies inputs from a jitter buffer.
+  - Named JSON events (RPCs) go both ways.
+  - Tested with two clients at 150 ms and 5 % loss: no snapping and no prediction corrections.
 - **Networking, part 1** (#223, ADR 0011): a new headless module, `mge_net`.
   - `UdpTransport` (POSIX / Winsock).
   - `NetSimulator`: a deterministic in-process network with latency, jitter, loss, duplication and partitions,

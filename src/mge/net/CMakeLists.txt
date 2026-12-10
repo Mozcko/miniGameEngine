@@ -5,6 +5,7 @@ add_library(mge_net STATIC
     NetSimulator.h NetSimulator.cpp
     Connection.h Connection.cpp
     Session.h Session.cpp
+    Replication.h Replication.cpp
 )
 add_library(mge::net ALIAS mge_net)
 set_target_properties(mge_net PROPERTIES EXPORT_NAME net)
@@ -26,4 +27,5 @@ mge_install_headers(net
     NetSimulator.h
     Connection.h
     Session.h
+    Replication.h
 )
