@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Scenes, prefabs and save files** (#208, part 1, ADR 0007): opt-in component reflection (`Reflection`,
+  `MGE_REFLECT`, `FieldCodec<T>` for numbers, enums, strings, glm types, quaternions, entity references and vectors;
+  `registerCoreComponents`), JSON scenes with entity references remapped on load and tolerant of unknown data
+  (`saveScene` / `loadScene`), prefabs with per-instance overrides (`instantiatePrefab`), and save files: a compact
+  binary encoding of the same values with a CRC-32, written atomically, versioned with migrations
+  (`writeSaveFile` / `readSaveFile`; corrupt or newer files are errors, never crashes).
 - **Post-processing** (#215): `PostProcess` renders the scene into an RGBA16F target (optionally at a lower
   `renderScale`, upscaled with nearest filtering) and runs a chain of fullscreen passes into the swapchain:
   bloom (13-tap downsample with a soft-knee threshold, tent upsample), exposure + ACES or AgX tonemapping, colour

@@ -13,6 +13,9 @@ by the CI `core-only` job, which builds this target on a machine without SDL/GL 
 | `math/Geometry.h/.cpp` | `mge` | `Aabb`, `Sphere`, `Plane`, `Ray`, `Frustum` (from view‑projection), ray tests (`intersectRayAabb/Sphere/Plane/Triangle`) |
 | `ecs/` | `mge` | Lightweight ECS: `Entity`, `Registry` (sparse sets, views), `Transform`/`Parent`/`WorldTransform` + `TransformSystem`, `World` (systems per phase) |
 | `Log.h/.cpp` | `mge` | Logging (`MGE_LOG_*` macros, levels, categories, sinks) and assertions (`MGE_ASSERT`, `MGE_VERIFY`) |
+| `serial/Reflection.h/.cpp` | `mge` | `Reflection`, `MGE_REFLECT`, `FieldCodec<T>`, `SerialContext`, `registerCoreComponents`: opt-in component reflection (#208, ADR 0007) |
+| `serial/Scene.h/.cpp` | `mge` | `saveScene` / `loadScene` / `instantiatePrefab`: JSON scenes and prefabs with entity remapping (#208) |
+| `serial/SaveFile.h/.cpp` | `mge` | `writeSaveFile` / `readSaveFile` (versioned, CRC-32, atomic, migrations), `encodeBinary` / `decodeBinary`, `crc32` (#208) |
 | `Assets.h/.cpp` | `mge` | `assetPath(rel)` / `assetRoot()` / `setAssetRoot()` / `executableDir()`: cwd‑independent asset paths (env `MGE_ASSET_DIR` → exe dir → exe/../assets → source tree) |
 | `Clock.h/.cpp` | `mge` | Time source: `SteadyClock` (real time), `ManualClock` (tests / deterministic headless runs, optional auto‑step) |
 | `Time.h` | `mge` | App‑owned time state (`app.time()`): scaled/unscaled delta, fixed delta, interpolation alpha, totals, time scale |
