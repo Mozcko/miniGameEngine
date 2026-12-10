@@ -271,6 +271,49 @@ jobs:
           MGE_MAX_FRAMES: "60"
         run: cargo run --example hello
 
+  # C# bindings (#187): P/Invoke on the shared C library, .NET 8
+  csharp:
+    name: csharp (.NET 8)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies (SDL3 is built from source)
+        run: scripts/ci-install-deps.sh
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: ccache
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: csharp
+
+      - name: Build the shared C library
+        run: |
+          cmake --preset release -G Ninja -DMGE_BUILD_C_SHARED=ON -DMGE_PIC=ON -DMGE_BUILD_TESTS=OFF \
+            -DMGE_BUILD_EXAMPLES=OFF -DMGE_BUILD_SANDBOX=OFF -DMGE_BUILD_BENCHMARKS=OFF -DMGE_BUILD_CLI=OFF \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+          cmake --build --preset release --target mge_c_shared
+          echo "MGE_C_LIB_DIR=$PWD/build-release/src/mge/c" >> "$GITHUB_ENV"
+
+      - name: Build and test
+        working-directory: bindings/csharp
+        env:
+          SDL_AUDIODRIVER: dummy
+        run: |
+          dotnet build -warnaserror
+          dotnet test --no-build
+
+      - name: Run the example offscreen
+        working-directory: bindings/csharp
+        env:
+          SDL_VIDEODRIVER: offscreen
+          SDL_AUDIODRIVER: dummy
+          MGE_MAX_FRAMES: "60"
+        run: dotnet run --project Hello
+
   # Formato (clang-format) y convención de nombres (clang-tidy), mismas versiones que en desarrollo
   lint:
     name: lint (format + naming)
