@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **2D vertical slice** (#226): `examples/action2d` – five connected rooms, a dash pickup that opens a previously
+  blocked gate, two enemy types and a jumping mini-boss, save points with Continue, procedural animated sprites
+  (optional Aseprite sprite pack through the asset path), hit particles, screen shake, hit-stop, room fades, HUD, map
+  and pause screens, gamepad controls. The game logic is a headless library with tests (room transitions, ability
+  gating, combat, the boss, save/load, determinism).
 - **Dialogue** (#221, part 2, ADR 0009): `DialogueProgram` / `DialogueRunner` (core) run a subset of the Yarn Spinner
   script language parsed at runtime – speakers, options with conditions and indented bodies, `if/elseif/else`,
   variables shared with the game, expressions, `{interpolation}`, `<<jump>>`, `<<stop>>`, custom commands for the game,
