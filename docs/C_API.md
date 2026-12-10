@@ -256,8 +256,26 @@ mge_add_c_game(my_c_game
 | `mge_component_remove(app, entity, id)` | Detaches the component. |
 | `mge_component_each(app, ids, count, cb, user_data)` | Iterates entities matching all component types simultaneously. |
 | `mge_system_add(app, phase, name, fn, user_data)` | Schedules a system callback in `MGE_PHASE_FIXED/UPDATE/RENDER`. |
+| `mge_component_add_field(app, id, name, type, offset)` | Describes a field of a runtime component (`MGE_FIELD_BOOL/I32/U32/I64/F32/F64/VEC2/VEC3/VEC4/QUAT/ENTITY`) so scenes include it (#208). |
+| `mge_scene_save(app, path)` | Writes every entity with a reflected component (built-ins + described runtime components) as an mge-scene JSON file (atomic). |
+| `mge_scene_load(app, path)` | Adds a scene file's entities to the world, remapping entity references; returns the count or -1. |
 
 > **Runtime Component Pointer Validity & Iteration Safety:** Pointers stay valid across adds. Removing a component or destroying an entity invalidates pointers to that component and to the one that was last in its pool. Inside `mge_component_each`, you may safely create entities, add/remove components, or destroy entities: entities destroyed or missing components are skipped, and entities newly created during iteration are not visited in that pass.
+
+> **Scenes and saves (#208):** describe a C struct once and it travels through scene files with the built-in
+> components. Register the component and its fields in every app that loads the file; the ids may differ between
+> apps (components are matched by name, fields by name).
+>
+> ```c
+> typedef struct Health { float current; int32_t armor; mge_entity lastAttacker; } Health;
+> mge_component_id health = mge_component_register(app, "Health", sizeof(Health), 8);
+> mge_component_add_field(app, health, "current", MGE_FIELD_F32, offsetof(Health, current));
+> mge_component_add_field(app, health, "armor", MGE_FIELD_I32, offsetof(Health, armor));
+> mge_component_add_field(app, health, "lastAttacker", MGE_FIELD_ENTITY, offsetof(Health, lastAttacker));
+> mge_scene_save(app, "save.json");
+> ...
+> int created = mge_scene_load(app, "save.json");
+> ```
 
 ### Rendering & UI
 | Function | Description |

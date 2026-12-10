@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Runtime components in scenes and saves** (#208, last part): `Reflection::reflectRuntime(name).field(name,
+  RuntimeFieldType, offset)` describes components registered at runtime (C and other languages through the C API) by
+  their raw layout. Scenes find them by name in each registry, remap `Entity` fields, and skip components that are
+  too small or missing, with a warning. C API: `mge_component_add_field`, `mge_scene_save` (atomic) and
+  `mge_scene_load`.
 - **Large worlds** (#224): `FloatingOrigin` keeps everything in float coordinates near the focus and the true
   position in doubles (`origin() + local`); past a threshold it rebases root Transforms and notifies listeners
   (`rebasePhysics`, `ParticleEmitter::shiftOrigin`, game data). `WorldPartition` / `partitionScene` /

@@ -1,11 +1,27 @@
 // NOLINTBEGIN(readability-identifier-naming)
 #include <mge/c/mge_c_internal.h>
+#include <mge/core/serial/Scene.h>
+#include <mge/physics/PhysicsReflection.h>
+
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
 
 namespace {
 
     inline mge::Entity toEngineEntity(mge_entity e) {
         if (e == MGE_NULL_ENTITY || (e & 0xFFFFFFFFu) == 0xFFFFFFFFu) return mge::kNullEntity;
         return mge::Entity{static_cast<std::uint32_t>(e & 0xFFFFFFFFu), static_cast<std::uint32_t>(e >> 32)};
+    }
+
+    mge::Reflection& reflectionOf(mge_app* app) {
+        if (!app->reflection) {
+            app->reflection = std::make_unique<mge::Reflection>();
+            mge::registerCoreComponents(*app->reflection);
+            mge::registerPhysicsComponents(*app->reflection);
+        }
+        return *app->reflection;
     }
 
     inline mge_entity fromEngineEntity(mge::Entity e) {
@@ -204,6 +220,85 @@ bool mge_rigid_body_has(mge_app* app, mge_entity entity) {
 void mge_rigid_body_remove(mge_app* app, mge_entity entity) {
     if (!app || !app->world) return;
     app->world->registry().remove<mge::RigidBody>(toEngineEntity(entity));
+}
+
+/* --- Scenes with runtime components (#208) --- */
+bool mge_component_add_field(mge_app* app, mge_component_id comp_id, const char* name, mge_field_type type,
+                             size_t offset) {
+    if (!app || !app->world || !name || !*name) {
+        mge::c_impl::setLastError("mge_component_add_field: app or name is null");
+        return false;
+    }
+    if (type < MGE_FIELD_BOOL || type > MGE_FIELD_ENTITY) {
+        mge::c_impl::setLastError("mge_component_add_field: unknown field type");
+        return false;
+    }
+    const mge::RuntimeComponentInfo* info = app->world->registry().runtimeComponentInfo(comp_id);
+    if (!info) {
+        mge::c_impl::setLastError("mge_component_add_field: invalid comp_id");
+        return false;
+    }
+    const auto fieldType = static_cast<mge::RuntimeFieldType>(type);
+    if (offset + mge::runtimeFieldSize(fieldType) > info->size) {
+        mge::c_impl::setLastError("mge_component_add_field: field does not fit in the component");
+        return false;
+    }
+    reflectionOf(app).reflectRuntime(info->name).field(name, fieldType, offset);
+    return true;
+}
+
+mge_result mge_scene_save(mge_app* app, const char* path) {
+    if (!app || !app->world || !path) {
+        mge::c_impl::setLastError("mge_scene_save: app or path is null");
+        return MGE_ERROR_INVALID_ARGUMENT;
+    }
+    const std::string text = mge::json::write(mge::saveScene(app->world->registry(), reflectionOf(app)), 2);
+    // Atomic: write a temporary file next to it, then rename over the target
+    const std::filesystem::path target(path);
+    std::filesystem::path temp = target;
+    temp += ".tmp";
+    {
+        std::ofstream out(temp, std::ios::binary | std::ios::trunc);
+        out << text;
+        if (!out) {
+            mge::c_impl::setLastError("mge_scene_save: cannot write the file");
+            return MGE_ERROR;
+        }
+    }
+    std::error_code error;
+    std::filesystem::rename(temp, target, error);
+    if (error) {
+        std::filesystem::remove(temp, error);
+        mge::c_impl::setLastError("mge_scene_save: cannot replace the file");
+        return MGE_ERROR;
+    }
+    return MGE_OK;
+}
+
+int mge_scene_load(mge_app* app, const char* path) {
+    if (!app || !app->world || !path) {
+        mge::c_impl::setLastError("mge_scene_load: app or path is null");
+        return -1;
+    }
+    std::ifstream in(path, std::ios::binary);
+    if (!in) {
+        mge::c_impl::setLastError("mge_scene_load: cannot open the file");
+        return -1;
+    }
+    std::stringstream buffer;
+    buffer << in.rdbuf();
+    const mge::json::ParseResult parsed = mge::json::parse(buffer.str());
+    if (!parsed) {
+        mge::c_impl::setLastError("mge_scene_load: invalid JSON (" + parsed.error + ")");
+        return -1;
+    }
+    const mge::SceneLoadResult result =
+        mge::loadScene(app->world->registry(), reflectionOf(app), *parsed.value);
+    if (!result) {
+        mge::c_impl::setLastError("mge_scene_load: " + result.error);
+        return -1;
+    }
+    return static_cast<int>(result.entities.size());
 }
 
 /* --- Dynamic Runtime Components --- */

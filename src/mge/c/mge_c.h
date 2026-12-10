@@ -296,6 +296,39 @@ MGE_C_API void mge_component_each(mge_app* app, const mge_component_id* comp_ids
                                   void (*callback)(mge_entity entity, void** components, void* user_data),
                                   void* user_data);
 
+/* Scenes and saves with runtime components (#208) */
+/** Field types for mge_component_add_field. MGE_FIELD_ENTITY is an mge_entity (remapped on load). */
+typedef enum mge_field_type {
+    MGE_FIELD_BOOL = 0,
+    MGE_FIELD_I32,
+    MGE_FIELD_U32,
+    MGE_FIELD_I64,
+    MGE_FIELD_F32,
+    MGE_FIELD_F64,
+    MGE_FIELD_VEC2, /* float[2] */
+    MGE_FIELD_VEC3, /* float[3] */
+    MGE_FIELD_VEC4, /* float[4] */
+    MGE_FIELD_QUAT, /* float[4]: x, y, z, w */
+    MGE_FIELD_ENTITY
+} mge_field_type;
+/**
+ * Describes one field of a runtime component so scenes and saves include it, e.g.
+ *   mge_component_add_field(app, health_id, "current", MGE_FIELD_F32, offsetof(Health, current));
+ * Fails (false + mge_last_error) when the field does not fit in the component.
+ */
+MGE_C_API bool mge_component_add_field(mge_app* app, mge_component_id comp_id, const char* name,
+                                       mge_field_type type, size_t offset);
+/**
+ * Saves every entity with a reflected component – Transform, Camera, CharacterController, RigidBody and the
+ * runtime components described with mge_component_add_field – as an mge-scene JSON file (atomic write).
+ */
+MGE_C_API mge_result mge_scene_save(mge_app* app, const char* path);
+/**
+ * Adds the entities of a scene file to the world (entity references are remapped). Returns the number of
+ * entities created, or -1 on error (mge_last_error). Unknown components are skipped with a logged warning.
+ */
+MGE_C_API int mge_scene_load(mge_app* app, const char* path);
+
 /* Systems */
 typedef enum mge_system_phase {
     MGE_PHASE_FIXED = 0,
