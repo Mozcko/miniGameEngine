@@ -4,6 +4,7 @@
 
 #include <doctest/doctest.h>
 #include <mge/graphics/MeshRenderer.h>
+#include <mge/graphics/ShadowMap.h>
 #include <mge/procgen/Primitives.h>
 
 #include <glm/gtc/matrix_transform.hpp>
@@ -79,5 +80,68 @@ TEST_CASE("Render: a point light on a plane and a spot cone (#212)") {
     CHECK(pixelAt(spotImage, {0, 0, 0}) > 100);
     CHECK(pixelAt(spotImage, {3.5f, 0, 0}) < 20); // tan(30°) × 4 ≈ 2.3: outside the cone
     const mge_test::GoldenResult golden = mge_test::compareWithGolden("local_spot_light", spotImage);
+    CHECK_MESSAGE(golden.passed, golden.message);
+}
+
+TEST_CASE("Render: a shadowed spot light (flashlight) through the shadow map's spot layer (#212)") {
+    GpuTestContext gpu;
+    if (!gpu.available()) return;
+    GpuDevice& device = gpu.device();
+    MeshRenderer renderer(device, SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM);
+    ShadowSettings settings;
+    settings.enabled = true;
+    settings.resolution = 512;
+    ShadowMap shadows(device, settings);
+    REQUIRE(renderer.valid());
+    REQUIRE(shadows.valid());
+    const GpuMesh floor =
+        device.uploadMesh(primitives::plane(12.0f, 12.0f, 24, 24, {0.8f, 0.8f, 0.8f, 1.0f}));
+    const GpuMesh box = device.uploadMesh(primitives::box(glm::vec3(0.8f), {0.8f, 0.3f, 0.2f, 1.0f}));
+    const glm::mat4 boxModel = glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, 1.5f, 0.0f));
+    const LocalLight spot = LocalLight::spot({0.0f, 4.0f, 0.0f}, {0.0f, -1.0f, 0.0f}, {1.0f, 0.95f, 0.8f},
+                                             2.5f, 9.0f, 30.0f, 40.0f);
+
+    auto renderScene = [&](bool shadowed) {
+        GpuTexture target = device.createRenderTarget(kSize, kSize);
+        CommandBuffer cmd = device.acquireCommandBuffer();
+        if (shadowed) {
+            // No sun cascades: only the spot layer
+            shadows.render(
+                cmd, ShadowCascades{},
+                [&](ShadowPass& pass) {
+                    CHECK(pass.spot());
+                    pass.draw(box, boxModel);
+                    pass.draw(floor, glm::mat4(1.0f));
+                },
+                &spot);
+        }
+        renderer.setShadows(shadowed ? &shadows : nullptr);
+        if (renderer.begin(cmd, target.get(), kSize, kSize, {0.0f, 0.0f, 0.0f, 1.0f})) {
+            const glm::mat4 proj = glm::perspectiveRH_ZO(glm::radians(50.0f), 1.0f, 0.1f, 50.0f);
+            const glm::vec3 eye(0.0f, 7.0f, 7.0f);
+            renderer.setCamera(proj * glm::lookAt(eye, glm::vec3(0.0f), glm::vec3(0, 1, 0)), eye);
+            Lighting lighting = Lighting::unlit();
+            lighting.sunColor = glm::vec3(0.0f);
+            lighting.skyAmbient = lighting.groundAmbient = glm::vec3(0.05f);
+            renderer.setLighting(lighting);
+            renderer.setLocalLights({spot});
+            renderer.draw(floor, glm::mat4(1.0f));
+            renderer.draw(box, boxModel);
+            renderer.end();
+        }
+        cmd.submitAndWait();
+        return mge_test::Image{kSize, kSize, device.downloadTexture(target, kSize, kSize)};
+    };
+
+    const mge_test::Image unshadowed = renderScene(false);
+    const mge_test::Image shadowed = renderScene(true);
+    CHECK(shadows.spotLight().has_value());
+    CHECK(shadows.lastDrawCalls() == 2);
+    // Under the box: lit without the shadow, dark with it; beside the box's shadow both are lit
+    CHECK(pixelAt(unshadowed, {0, 0, 0}) > 120);
+    CHECK(pixelAt(shadowed, {0, 0, 0}) < 30);
+    CHECK(pixelAt(shadowed, {1.6f, 0, 0}) > 80);
+    CHECK(std::abs(pixelAt(shadowed, {1.6f, 0, 0}) - pixelAt(unshadowed, {1.6f, 0, 0})) < 8);
+    const mge_test::GoldenResult golden = mge_test::compareWithGolden("local_spot_shadow", shadowed);
     CHECK_MESSAGE(golden.passed, golden.message);
 }

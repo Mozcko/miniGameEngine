@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Shadowed spot light** (#212): `ShadowMap::render(cmd, cascades, casters, &spot)` also renders one spot light
+  (a flashlight, a lamp) into the shadow map's last layer (`kSpotShadowLayer`; the sun keeps up to 3 cascades, or
+  none). MeshRenderer shadows the light in `setLocalLights` equal to it, with 3×3 PCF
+  (`ShadowSettings::spotDepthBias` / `spotNormalOffset`). Render golden `local_spot_shadow`.
 - **3D vertical slice, playable** (#225, part 2): the `action3d` game – procedural skinned characters built in code as
   glTF models (`Humanoid`: one box per bone, idle / run / roll / light / heavy / hit / death clips timed to the rules),
   a third-person camera with lock-on and a spring arm against the collision mesh, sun shadows from the characters, a

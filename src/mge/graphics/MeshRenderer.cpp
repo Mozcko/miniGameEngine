@@ -11,6 +11,7 @@
 #include <shaders/mesh_vert.h>
 
 #include <algorithm>
+#include <optional>
 #include <array>
 namespace mge {
 
@@ -54,6 +55,8 @@ namespace mge {
             glm::vec4 texel{0.0f};
             glm::vec4 params{0.0f}; // count, depth bias, normal offset (texels), max distance
             glm::vec4 camera{0.0f}; // forward, 1 / resolution
+            glm::mat4 spotViewProjection{1.0f};
+            glm::vec4 spotParams{-1.0f, 0.0f, 0.0f, 0.0f}; // layer (< 0: none), depth bias, normal offset
         };
 
         // Matches the LocalLights block in lighting.glsl (MGE_LOCAL_LIGHTS)
@@ -275,8 +278,14 @@ namespace mge {
             return;
         LocalLightsUniform data;
         data.count.x = std::uint32_t(count);
+        const std::optional<LocalLight>* spot =
+            m_shadows && m_shadows->valid() && m_shadows->settings().enabled ? &m_shadows->spotLight()
+                                                                             : nullptr;
         for (std::size_t i = 0; i < count; ++i) {
             const LocalLight& l = m_localLights[chosen[i]];
+            if (spot && spot->has_value() && data.count.y == 0 && (*spot)->position == l.position &&
+                (*spot)->direction == l.direction && (*spot)->range == l.range)
+                data.count.y = std::uint32_t(i + 1); // This light gets the spot shadow
             data.positionRange[i] = glm::vec4(l.position, l.range);
             data.color[i] = glm::vec4(l.color, l.cosInner);
             data.direction[i] = glm::vec4(l.direction, l.cosOuter);
@@ -306,6 +315,11 @@ namespace mge {
             const glm::vec3 forward =
                 glm::normalize(glm::vec3(farPoint) / farPoint.w - glm::vec3(nearPoint) / nearPoint.w);
             data.camera = glm::vec4(forward, 1.0f / float(std::max<std::uint32_t>(s.resolution, 1)));
+            if (m_shadows->spotLight()) {
+                data.spotViewProjection = m_shadows->spotViewProjection();
+                data.spotParams =
+                    glm::vec4(float(kSpotShadowLayer), s.spotDepthBias, s.spotNormalOffset, 0.0f);
+            }
         }
         SDL_PushGPUFragmentUniformData(m_cmd->get(), 2, &data, sizeof(data));
         m_shadowsDirty = false;

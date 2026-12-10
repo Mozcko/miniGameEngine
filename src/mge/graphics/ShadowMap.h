@@ -1,5 +1,6 @@
 #pragma once
 
+#include <mge/core/LocalLights.h>
 #include <mge/core/math/Geometry.h>
 #include <mge/core/math/ShadowCascades.h>
 #include <mge/gpu/CommandBuffer.h>
@@ -10,6 +11,7 @@
 #include <mge/graphics/Texture2D.h>
 
 #include <functional>
+#include <optional>
 
 // Sun shadows (#211), the GPU part: a depth texture array with one layer per cascade, filled by a depth-only
 // pass per cascade before the main pass. Per frame, before renderer.begin():
@@ -22,10 +24,14 @@ namespace mge {
 
     class ShadowMap;
 
+    // The shadow map layer used by the shadowed spot light (#212); the sun keeps the layers before it
+    inline constexpr int kSpotShadowLayer = kMaxShadowCascades - 1;
+
     // The casters of one cascade (valid inside ShadowMap::render's callback)
     class ShadowPass {
     public:
-        int cascade() const { return m_cascade; }
+        int cascade() const { return m_cascade; } // Layer: a sun cascade, or kSpotShadowLayer
+        bool spot() const { return m_cascade == kSpotShadowLayer; } // Drawing for the shadowed spot light
         // Culls casters that can't reach this cascade (e.g. instance lists)
         const Frustum& frustum() const { return m_frustum; }
 
@@ -60,9 +66,15 @@ namespace mge {
         void setSettings(const ShadowSettings& settings);
         const ShadowSettings& settings() const { return m_settings; }
 
-        // Records one depth pass per cascade; drawCasters runs once per cascade. Call before the main pass
+        // Records one depth pass per cascade; drawCasters runs once per cascade. Call before the main pass.
+        // spot (#212, optional): one shadowed spot light (a flashlight, a lamp) rendered into the last layer
+        // – drawCasters runs once more with pass.spot() true, and the sun is limited to kSpotShadowLayer
+        // cascades. MeshRenderer shadows the light in its setLocalLights() list equal to it (same position,
+        // direction and range). Point lights (no cone) are ignored here.
         void render(CommandBuffer& cmd, const ShadowCascades& cascades,
-                    const std::function<void(ShadowPass&)>& drawCasters);
+                    const std::function<void(ShadowPass&)>& drawCasters, const LocalLight* spot = nullptr);
+        const std::optional<LocalLight>& spotLight() const { return m_spot; } // Of the last render()
+        const glm::mat4& spotViewProjection() const { return m_spotViewProjection; }
 
         const ShadowCascades& cascades() const { return m_cascades; } // Of the last render()
         const GpuTexture& texture() const { return m_texture; }
@@ -72,6 +84,8 @@ namespace mge {
     private:
         friend class ShadowPass;
         void createTexture();
+        void renderLayer(CommandBuffer& cmd, int layer, const glm::mat4& viewProjection, bool cycle,
+                         const std::function<void(ShadowPass&)>& drawCasters);
 
         GpuDevice& m_device;
         ShadowSettings m_settings;
@@ -83,6 +97,8 @@ namespace mge {
         GpuGraphicsPipeline m_opaque, m_cutout, m_skinned, m_instanced;
         ShadowCascades m_cascades;
         std::uint32_t m_lastDrawCalls = 0;
+        std::optional<LocalLight> m_spot;
+        glm::mat4 m_spotViewProjection{1.0f};
     };
 
 } // namespace mge
