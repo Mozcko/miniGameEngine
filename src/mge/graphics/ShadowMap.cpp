@@ -2,13 +2,17 @@
 
 #include <mge/core/Log.h>
 
+#include <glm/gtc/matrix_transform.hpp>
+
+#include <algorithm>
+#include <cmath>
+
 #include <shaders/mesh_instanced_vert.h>
+#include <shaders/mesh_skinned_instanced_vert.h>
 #include <shaders/mesh_skinned_vert.h>
 #include <shaders/mesh_vert.h>
 #include <shaders/shadow_cutout_frag.h>
 #include <shaders/shadow_frag.h>
-
-#include <algorithm>
 
 namespace mge {
 
@@ -29,6 +33,12 @@ namespace mge {
             glm::mat4 viewProjection;
             glm::vec4 material;
             glm::uvec4 range;
+        };
+        struct SkinnedInstancedTransforms {
+            glm::mat4 viewProjection;
+            glm::vec4 material;
+            glm::uvec4 range;
+            glm::uvec4 skin;
         };
 
         SDL_GPUTextureFormat pickShadowFormat(GpuDevice& device) {
@@ -110,6 +120,35 @@ namespace mge {
         ++m_drawCalls;
     }
 
+    void ShadowPass::drawSkinnedInstanced(const GpuMesh& mesh, const GpuBuffer& skin,
+                                          const JointPalette& palette, std::uint32_t firstJoint,
+                                          std::uint32_t jointCount, const InstanceBuffer& instances,
+                                          std::uint32_t first, std::uint32_t count) {
+        if (!m_pass || mesh.empty() || !skin || !palette.valid() || jointCount == 0 || count == 0 ||
+            !instances.valid())
+            return;
+        if (std::uint64_t(first) + count > instances.size() ||
+            std::uint64_t(firstJoint) + std::uint64_t(jointCount) * count > palette.capacity())
+            return;
+        SDL_GPUGraphicsPipeline* pipeline = m_owner->m_skinnedInstanced.get();
+        if (pipeline != m_bound) {
+            SDL_BindGPUGraphicsPipeline(m_pass, pipeline);
+            m_bound = pipeline;
+        }
+        const SkinnedInstancedTransforms transforms{m_viewProjection, glm::vec4(0.0f),
+                                                    glm::uvec4(first, count, 0u, 0u),
+                                                    glm::uvec4(firstJoint, jointCount, 0u, 0u)};
+        SDL_PushGPUVertexUniformData(m_cmd->get(), 0, &transforms, sizeof(transforms));
+        SDL_GPUBuffer* storage[2] = {palette.buffer().get(), instances.buffer().get()};
+        SDL_BindGPUVertexStorageBuffers(m_pass, 0, storage, 2);
+        const SDL_GPUBufferBinding vertices[2] = {{mesh.vertices.get(), 0}, {skin.get(), 0}};
+        SDL_GPUBufferBinding indices{mesh.indices.get(), 0};
+        SDL_BindGPUVertexBuffers(m_pass, 0, vertices, 2);
+        SDL_BindGPUIndexBuffer(m_pass, &indices, SDL_GPU_INDEXELEMENTSIZE_32BIT);
+        SDL_DrawGPUIndexedPrimitives(m_pass, mesh.indexCount, count, 0, 0, 0);
+        ++m_drawCalls;
+    }
+
     void ShadowPass::submit(const RenderQueue& queue) {
         for (const DrawItem& item : queue.items()) {
             if (!item.mesh || item.pass == MeshPass::Transparent) continue;
@@ -158,6 +197,10 @@ namespace mge {
         const GpuShader meshVertex = device.createShader(shaders::kMeshVert, vertexResources);
         const GpuShader skinnedVertex = device.createShader(shaders::kMeshSkinnedVert, storageResources);
         const GpuShader instancedVertex = device.createShader(shaders::kMeshInstancedVert, storageResources);
+        ShaderResources twoStorageResources = storageResources;
+        twoStorageResources.storageBuffers = 2;
+        const GpuShader skinnedInstancedVertex =
+            device.createShader(shaders::kMeshSkinnedInstancedVert, twoStorageResources);
         const GpuShader depthOnly = device.createShader(shaders::kShadowFrag, ShaderResources{});
         const GpuShader cutoutFragment = device.createShader(shaders::kShadowCutoutFrag, cutoutResources);
 
@@ -178,12 +221,14 @@ namespace mge {
         desc.vertexShader = &skinnedVertex;
         desc.skinnedVertexInput = true;
         m_skinned = device.createGraphicsPipeline(desc);
+        desc.vertexShader = &skinnedInstancedVertex;
+        m_skinnedInstanced = device.createGraphicsPipeline(desc);
         if (!valid()) MGE_LOG_ERROR("Graphics", "Failed to create the shadow map");
     }
 
     bool ShadowMap::valid() const {
         return m_texture && m_compare && m_albedoSampler && m_white && m_opaque && m_cutout && m_skinned &&
-               m_instanced;
+               m_instanced && m_skinnedInstanced;
     }
 
     void ShadowMap::createTexture() {
@@ -205,33 +250,53 @@ namespace mge {
     }
 
     void ShadowMap::render(CommandBuffer& cmd, const ShadowCascades& cascades,
-                           const std::function<void(ShadowPass&)>& drawCasters) {
+                           const std::function<void(ShadowPass&)>& drawCasters, const LocalLight* spot) {
         m_cascades = cascades;
         m_lastDrawCalls = 0;
+        m_spot.reset();
         if (!valid()) return;
-        for (int c = 0; c < cascades.count && c < kMaxShadowCascades; ++c) {
-            SDL_GPUDepthStencilTargetInfo depth{};
-            depth.texture = m_texture.get();
-            depth.clear_depth = 1.0f;
-            depth.load_op = SDL_GPU_LOADOP_CLEAR;
-            depth.store_op = SDL_GPU_STOREOP_STORE;
-            depth.stencil_load_op = SDL_GPU_LOADOP_DONT_CARE;
-            depth.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
-            depth.cycle = c == 0; // A fresh texture for this frame; later layers keep the earlier ones
-            depth.layer = std::uint8_t(c);
-            SDL_GPURenderPass* pass = SDL_BeginGPURenderPass(cmd.get(), nullptr, 0, &depth);
-            if (!pass) continue;
-            ShadowPass shadowPass;
-            shadowPass.m_owner = this;
-            shadowPass.m_cmd = &cmd;
-            shadowPass.m_pass = pass;
-            shadowPass.m_cascade = c;
-            shadowPass.m_viewProjection = cascades.cascades[std::size_t(c)].viewProjection;
-            shadowPass.m_frustum = Frustum::fromViewProjection(shadowPass.m_viewProjection);
-            if (drawCasters) drawCasters(shadowPass);
-            m_lastDrawCalls += shadowPass.m_drawCalls;
-            SDL_EndGPURenderPass(pass);
+        const bool hasSpot = spot && spot->cosOuter > -1.0f && spot->range > 0.0f;
+        if (hasSpot) m_cascades.count = std::min(m_cascades.count, kSpotShadowLayer);
+        m_cascades.count = std::min(m_cascades.count, kMaxShadowCascades);
+        for (int c = 0; c < m_cascades.count; ++c)
+            renderLayer(cmd, c, m_cascades.cascades[std::size_t(c)].viewProjection, c == 0, drawCasters);
+        if (hasSpot) {
+            // Perspective from the light, the cone's full angle (+ a little, for the PCF border) as the fov
+            const glm::vec3 direction = glm::normalize(spot->direction);
+            const glm::vec3 up = std::abs(direction.y) > 0.99f ? glm::vec3(1, 0, 0) : glm::vec3(0, 1, 0);
+            const float fov =
+                std::min(2.0f * std::acos(std::clamp(spot->cosOuter, -1.0f, 1.0f)) + 0.05f, 3.0f);
+            const float nearPlane = std::max(spot->range * 0.005f, 0.02f);
+            m_spotViewProjection = glm::perspectiveRH_ZO(fov, 1.0f, nearPlane, spot->range) *
+                                   glm::lookAt(spot->position, spot->position + direction, up);
+            m_spot = *spot;
+            renderLayer(cmd, kSpotShadowLayer, m_spotViewProjection, m_cascades.count == 0, drawCasters);
         }
+    }
+
+    void ShadowMap::renderLayer(CommandBuffer& cmd, int layer, const glm::mat4& viewProjection, bool cycle,
+                                const std::function<void(ShadowPass&)>& drawCasters) {
+        SDL_GPUDepthStencilTargetInfo depth{};
+        depth.texture = m_texture.get();
+        depth.clear_depth = 1.0f;
+        depth.load_op = SDL_GPU_LOADOP_CLEAR;
+        depth.store_op = SDL_GPU_STOREOP_STORE;
+        depth.stencil_load_op = SDL_GPU_LOADOP_DONT_CARE;
+        depth.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
+        depth.cycle = cycle; // A fresh texture for this frame; later layers keep the earlier ones
+        depth.layer = std::uint8_t(layer);
+        SDL_GPURenderPass* pass = SDL_BeginGPURenderPass(cmd.get(), nullptr, 0, &depth);
+        if (!pass) return;
+        ShadowPass shadowPass;
+        shadowPass.m_owner = this;
+        shadowPass.m_cmd = &cmd;
+        shadowPass.m_pass = pass;
+        shadowPass.m_cascade = layer;
+        shadowPass.m_viewProjection = viewProjection;
+        shadowPass.m_frustum = Frustum::fromViewProjection(viewProjection);
+        if (drawCasters) drawCasters(shadowPass);
+        m_lastDrawCalls += shadowPass.m_drawCalls;
+        SDL_EndGPURenderPass(pass);
     }
 
 } // namespace mge
