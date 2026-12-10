@@ -40,6 +40,7 @@ add_executable(mge_core_tests
     core/test_local_lights.cpp
     core/test_localization.cpp
     core/test_dialogue.cpp
+    core/test_world.cpp
     core/test_serialization.cpp
     core/test_asset_manager.cpp
     core/test_asset_pack.cpp

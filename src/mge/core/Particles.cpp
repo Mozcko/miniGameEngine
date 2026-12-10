@@ -59,6 +59,11 @@ namespace mge {
         m_emitting = false;
     }
 
+    void ParticleEmitter::shiftOrigin(const glm::vec3& shift) {
+        if (!m_desc.worldSpace) return; // Local-space particles follow the emitter
+        for (std::size_t i = 0; i < m_count; ++i) m_particles[i].position -= shift;
+    }
+
     void ParticleEmitter::clear() {
         m_count = 0;
     }

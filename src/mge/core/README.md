@@ -42,6 +42,8 @@ by the CI `core-only` job, which builds this target on a machine without SDL/GL 
 | `Tween.h/.cpp` | `mge` | `Tween<T>` (from/to, `ease::Ease`, delay, loops, yoyo, `onComplete`), `Tweens` (`app.tweens()`: scaled or unscaled `TimeChannel`, applied through callbacks, updated before the Update phase), `HitStop` (freeze/slow time for a few frames) (#220) |
 | `Sequence.h/.cpp` | `mge` | Scripted sequences as step lists: `wait`, `call`, `waitUntil`, `during(seconds, fn(t))`, custom `step`, loop; leftover time carries over (#220) |
 | `EventBus.h/.cpp` | `mge` | Typed events (`app.events()`): `subscribe<E>`, `emit` (queued, delivered once per frame after `onUpdate` and before Render, emission + subscription order), `publish` (immediate), chained events capped at 8 rounds (#220) |
+| `world/FloatingOrigin.h/.cpp` | `mge` | Large worlds (#224): `FloatingOrigin` (double world origin + float local coordinates; `update(registry, focus)` rebases root Transforms and calls listeners past a threshold, snapped shifts; `toWorld`/`toLocal`/`recenter`), `rebaseTransforms` |
+| `world/WorldPartition.h/.cpp` | `mge` | Large worlds (#224): `WorldPartition` (cells to load/unload around a focus, nearest first, hysteresis), `partitionScene` (scene → cell scenes with cell-relative roots), `CellStreamer` (loads cell scenes on `app.jobs()`, instantiates them at the current floating origin, destroys unloaded cells) |
 
 
 Tests: `tests/core/` → `mge_core_tests` (links only `mge_core`).

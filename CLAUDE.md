@@ -376,6 +376,12 @@ Sandbox: **F6/F9** quick save/load (`game/SandboxSave`), `SANDBOX_SAVE_SMOKE=1` 
 `Step::Line/Options/Command/End`, `line()/options()/command()`, `choose(i)`, `set/get` variables, `visited()`, `setLocalization(&loc)`
 (`#line:id` keys), `save()/load(json)`. UI: `ui::DialogueBox` (typewriter, options). Built-in font has Latin-1 letters. Example `examples/dialogue`.
 
+## Large worlds (#224)
+`FloatingOrigin origin(threshold, granularity)`: world = `origin.origin()` (dvec3) + local (float). Each frame
+`origin.update(registry, focus)` rebases root Transforms past the threshold and calls listeners (`rebasePhysics(registry, shift)`,
+`emitter.shiftOrigin(shift)`, game state). `CellStreamer(registry, reflection, origin, PartitionSettings, loader, &jobs())`:
+`update(focus)` loads cell scenes (`partitionScene` output, cell-relative roots) on workers and destroys unloaded cells.
+
 ## Randomness
 `<mge/core/Random.h>`: `Pcg32 rng(hash2i(x, z, seed), stream)`; never `rand()`. The sandbox world seed
 defaults to `SandboxTerrain::kDefaultSeed` (1337).
