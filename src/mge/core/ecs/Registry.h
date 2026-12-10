@@ -12,6 +12,7 @@
 #include <memory>
 #include <new>
 #include <string>
+#include <string_view>
 #include <tuple>
 #include <unordered_map>
 #include <utility>
@@ -276,6 +277,9 @@ namespace mge {
             return type < m_rawPools.size() && m_rawPools[type] != nullptr;
         }
         ComponentTypeId registerRuntimeComponent(std::string name, std::size_t size, std::size_t align);
+        // kInvalidComponentType if no runtime component has this name
+        ComponentTypeId findRuntimeComponent(std::string_view name) const;
+        const RuntimeComponentInfo* runtimeComponentInfo(ComponentTypeId type) const;
         void* addRaw(Entity entity, ComponentTypeId type);
         void* getRaw(Entity entity, ComponentTypeId type);
         const void* getRaw(Entity entity, ComponentTypeId type) const;

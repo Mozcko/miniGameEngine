@@ -144,6 +144,7 @@ namespace mge {
 
     struct ReflectedType {
         std::string name;
+        bool runtime = false; // Registered with reflectRuntime (a Registry runtime component, by name)
         std::vector<ReflectedField> fields;
         // Calls fn for every entity that has the component
         std::function<void(Registry&, const std::function<void(Entity, const void*)>&)> each;
@@ -177,6 +178,36 @@ namespace mge {
         ReflectedType& m_type;
     };
 
+    // Field types of runtime components (C, other languages through the C API): raw memory at an offset.
+    // Entity = 64-bit handle as in the C API (low 32 bits index, high 32 bits generation; index 0xFFFFFFFF =
+    // null).
+    enum class RuntimeFieldType : std::uint8_t {
+        Bool,
+        Int32,
+        UInt32,
+        Int64,
+        Float,
+        Double,
+        Vec2,
+        Vec3,
+        Vec4,
+        Quat, // x, y, z, w floats
+        Entity
+    };
+    std::size_t runtimeFieldSize(RuntimeFieldType type);
+
+    class RuntimeTypeBuilder {
+    public:
+        explicit RuntimeTypeBuilder(ReflectedType& type, std::size_t& extent)
+            : m_type(type), m_extent(extent) {}
+        // Adds (or replaces) a field at `offset` bytes into the component
+        RuntimeTypeBuilder& field(std::string name, RuntimeFieldType type, std::size_t offset);
+
+    private:
+        ReflectedType& m_type;
+        std::size_t& m_extent;
+    };
+
     class Reflection {
     public:
         // Registers (or replaces) component T under `name` (the name used in files)
@@ -196,12 +227,18 @@ namespace mge {
             type.find = [](Registry& registry, Entity e) -> const void* { return registry.tryGet<T>(e); };
             return ReflectedTypeBuilder<T>(type);
         }
+        // A runtime component (Registry::registerRuntimeComponent) described by raw field offsets (#208).
+        // Looked up by name in each registry; components smaller than the described fields are skipped with
+        // an error. Calling it again for the same name keeps the fields added so far.
+        RuntimeTypeBuilder reflectRuntime(const std::string& name);
         const ReflectedType* find(std::string_view name) const;
         const std::vector<std::unique_ptr<ReflectedType>>& types() const { return m_types; }
 
     private:
         ReflectedType& slot(const std::string& name);
         std::vector<std::unique_ptr<ReflectedType>> m_types; // Registration order = save order
+        std::vector<std::pair<std::string, std::unique_ptr<std::size_t>>>
+            m_runtimeExtents; // Bytes the fields need
     };
 
     // Transform, Parent and Camera

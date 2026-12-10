@@ -112,6 +112,8 @@ namespace mge {
         void play();  // Starts (or restarts) emitting
         void stop();  // Stops emitting; living particles finish their life
         void clear(); // Removes every particle
+        // Floating origin (#224): moves world-space particles by −shift (FloatingOrigin listener)
+        void shiftOrigin(const glm::vec3& shift);
 
         bool emitting() const { return m_emitting; }
         // Emission over and every particle dead (one-shots can then be removed)

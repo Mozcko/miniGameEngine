@@ -51,6 +51,8 @@ add_library(mge_core STATIC
     ecs/Registry.h ecs/Registry.cpp
     ecs/Transform.h ecs/Transform.cpp
     ecs/World.h ecs/World.cpp
+    world/FloatingOrigin.h world/FloatingOrigin.cpp
+    world/WorldPartition.h world/WorldPartition.cpp
 )
 add_library(mge::core ALIAS mge_core)
 set_target_properties(mge_core PROPERTIES EXPORT_NAME core)
@@ -88,6 +90,8 @@ endif()
 mge_set_warnings(mge_core)
 
 mge_install_headers(core
+    world/FloatingOrigin.h
+    world/WorldPartition.h
     dialogue/Dialogue.h
     serial/Reflection.h
     serial/Scene.h

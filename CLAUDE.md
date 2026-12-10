@@ -331,6 +331,8 @@ lights like meshes and writes `gl_FragDepth`, so SDFs intersect rasterized geome
 - **Target**: `mge::c` (STATIC always; SHARED when `-DMGE_BUILD_C_SHARED=ON`). Exported and installable.
 - **`main()`**: C games own `main()` and call `mge_app_run(&config, &callbacks)`. Build helper: `mge_add_c_game(name SOURCES ... [SMOKE_FRAMES n])`.
 - **Runtime ECS**: `mge_component_register(app, name, size, align)` allocates type-erased aligned pools in `Registry`; built-in components (Transform, Camera, CharacterController, RigidBody) are exposed directly.
+  Scenes (#208): `mge_component_add_field(app, id, name, MGE_FIELD_*, offsetof(...))` → `mge_scene_save/load(app, path)`
+  (core: `Reflection::reflectRuntime(name).field(...)`, matched by name per registry).
 - **GPU Resource Tracking**: `GpuResourceTracker` tracks all mesh and texture handles; `GpuModule::onShutdown` invalidates them before destroying `GpuDevice`, making handles inert and preventing GPU shutdown hangs.
 - **Tests & Samples**: Pure C99 test suite in `tests/c/` (`mge_c_tests`), zero-asset example `examples/c_hello`, and package verification in `samples/c_consumer`. Full guide in `docs/C_API.md`.
 
@@ -378,6 +380,11 @@ Sandbox: **F6/F9** quick save/load (`game/SandboxSave`), `SANDBOX_SAVE_SMOKE=1` 
 `mge_net` (headless): `Transport` (`UdpTransport::open(port)`, or `NetSimulator::createEndpoint(port)` for deterministic tests with
 `setConditions({latencyMs, jitterMs, loss, duplicate})` + `advance(dt)`), `Connection` (reliable ordered / unreliable messages over
 datagrams), `NetServer`/`NetClient` (`update(now)`, `events()`, `send`/`broadcast`). Everything is polled with explicit time.
+## Large worlds (#224)
+`FloatingOrigin origin(threshold, granularity)`: world = `origin.origin()` (dvec3) + local (float). Each frame
+`origin.update(registry, focus)` rebases root Transforms past the threshold and calls listeners (`rebasePhysics(registry, shift)`,
+`emitter.shiftOrigin(shift)`, game state). `CellStreamer(registry, reflection, origin, PartitionSettings, loader, &jobs())`:
+`update(focus)` loads cell scenes (`partitionScene` output, cell-relative roots) on workers and destroys unloaded cells.
 
 ## Randomness
 `<mge/core/Random.h>`: `Pcg32 rng(hash2i(x, z, seed), stream)`; never `rand()`. The sandbox world seed

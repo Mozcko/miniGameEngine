@@ -18,6 +18,7 @@ and `<mge/mge.h>` exposes it automatically.
 | `CapsuleCharacterController.h/.cpp` | `moveCapsule`, `CapsuleCharacterController`, `CapsuleCharacterCamera`, slopes, steps, ground snapping (built on `MeshCollider`) |
 | `SpatialHash.h/.cpp` | `SpatialHash`: 3D uniform-grid broadphase, `computePairs`, `query` |
 | `RigidBody.h/.cpp` | `ShapeType` (Box, Sphere), `RigidBody` component |
+| `Rebase.h/.cpp` | `rebasePhysics(registry, shift)`: moves the interpolation state of characters and rigid bodies with a `FloatingOrigin` rebase (#224) |
 | `PhysicsWorld.h/.cpp` | `PhysicsSettings`, `PhysicsWorld`, `addPhysicsSystem` |
 | `TileCollision2D.h/.cpp` | 2D tiles (y down): `TileShape` (solid, one-way, slopes, ladders), `TileCollisionMap`, `tileCollisionFromTilemap`, `moveBox2D`, `raycastTiles` (#217) |
 | `KinematicController2D.h/.cpp` | Platformer controller: variable jump, coyote time, jump buffer, wall slide/jump, dash, ladders (#217) |

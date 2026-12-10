@@ -1,5 +1,8 @@
 // Serialization (#208): reflection, scenes with entity references, prefabs, binary encoding, save files
 #include <doctest/doctest.h>
+
+#include <cstddef>
+#include <cstdint>
 #include <mge/core/ecs/Camera.h>
 #include <mge/core/ecs/Registry.h>
 #include <mge/core/ecs/Transform.h>
@@ -311,4 +314,83 @@ TEST_CASE("Serialization: a whole scene goes through a save file") {
     CHECK(restored.get<Transform>(loaded.entities[0]).position == glm::vec3(4, 5, 6));
     CHECK(restored.get<Health>(loaded.entities[0]).current == 12.0f);
     std::filesystem::remove(path);
+}
+
+namespace {
+    // A component laid out like a C struct (as a C game registers it through the C API)
+    struct RawStats {
+        float health;
+        std::int32_t level;
+        bool poisoned;
+        glm::vec3 home;
+        std::uint64_t target; // C API entity handle
+        glm::quat facing;
+    };
+} // namespace
+
+TEST_CASE("Reflection: runtime components round-trip through scenes by their raw field layout (#208)") {
+    Reflection reflection;
+    registerCoreComponents(reflection);
+    reflection.reflectRuntime("Stats")
+        .field("health", RuntimeFieldType::Float, offsetof(RawStats, health))
+        .field("level", RuntimeFieldType::Int32, offsetof(RawStats, level));
+    // Adding fields later keeps the earlier ones
+    reflection.reflectRuntime("Stats")
+        .field("poisoned", RuntimeFieldType::Bool, offsetof(RawStats, poisoned))
+        .field("home", RuntimeFieldType::Vec3, offsetof(RawStats, home))
+        .field("target", RuntimeFieldType::Entity, offsetof(RawStats, target))
+        .field("facing", RuntimeFieldType::Quat, offsetof(RawStats, facing));
+    REQUIRE(reflection.find("Stats") != nullptr);
+    CHECK(reflection.find("Stats")->fields.size() == 6);
+    CHECK(reflection.find("Stats")->runtime);
+
+    Registry source;
+    const ComponentTypeId stats =
+        source.registerRuntimeComponent("Stats", sizeof(RawStats), alignof(RawStats));
+    const Entity hero = source.create();
+    const Entity foe = source.create();
+    source.add<Transform>(foe).position = {3.0f, 0.0f, 1.0f};
+    auto* raw = static_cast<RawStats*>(source.addRaw(hero, stats));
+    raw->health = 42.5f;
+    raw->level = 7;
+    raw->poisoned = true;
+    raw->home = {1.0f, 2.0f, 3.0f};
+    raw->target = (std::uint64_t(foe.generation) << 32) | foe.index;
+    raw->facing = glm::quat(0.5f, 0.5f, 0.5f, 0.5f);
+    const json::Value scene = saveScene(source, reflection);
+    CHECK(json::write(scene).find("\"Stats\"") != std::string::npos);
+
+    // Another registry, with other entities created first so ids differ
+    Registry target;
+    target.create();
+    target.create();
+    const ComponentTypeId stats2 =
+        target.registerRuntimeComponent("Stats", sizeof(RawStats), alignof(RawStats));
+    SceneLoadResult loaded = loadScene(target, reflection, scene);
+    REQUIRE(loaded);
+    CHECK(loaded.warnings.empty());
+    REQUIRE(loaded.entities.size() == 2);
+    const auto* copy = static_cast<const RawStats*>(target.getRaw(loaded.entities[0], stats2));
+    REQUIRE(copy != nullptr);
+    CHECK(copy->health == 42.5f);
+    CHECK(copy->level == 7);
+    CHECK(copy->poisoned);
+    CHECK(copy->home == glm::vec3(1.0f, 2.0f, 3.0f));
+    CHECK(copy->facing == glm::quat(0.5f, 0.5f, 0.5f, 0.5f));
+    const Entity remapped{std::uint32_t(copy->target & 0xffffffffu), std::uint32_t(copy->target >> 32)};
+    CHECK(remapped == loaded.entities[1]); // Entity references survive the remap
+    CHECK(target.get<Transform>(remapped).position == glm::vec3(3.0f, 0.0f, 1.0f));
+
+    // A registry without the component: skipped with a warning, the rest loads
+    Registry plain;
+    SceneLoadResult partial = loadScene(plain, reflection, scene);
+    REQUIRE(partial);
+    CHECK(partial.warnings.size() == 1);
+    CHECK(plain.has<Transform>(partial.entities[1]));
+
+    // A component smaller than the reflected fields is never read or written past its end
+    Registry tiny;
+    tiny.registerRuntimeComponent("Stats", 8, 4);
+    SceneLoadResult rejected = loadScene(tiny, reflection, scene);
+    CHECK(rejected.warnings.size() == 1);
 }

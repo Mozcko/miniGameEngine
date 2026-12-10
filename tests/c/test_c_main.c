@@ -13,6 +13,11 @@ int main(int argc, char** argv) {
         if (test_c_ecs() != 0) return 1;
     }
 
+    if (!filter || strcmp(filter, "scene") == 0) {
+        printf("Running test: c:scene: runtime components in scene files\n");
+        if (test_c_scene() != 0) return 1;
+    }
+
     if (!filter || strcmp(filter, "input") == 0) {
         printf("Running test: c:input: action mapping and queries\n");
         if (test_c_input() != 0) return 1;
