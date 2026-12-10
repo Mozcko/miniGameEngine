@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **3D vertical slice, rules** (#225, part 1): `examples/action3d` game logic, headless and tested – a dungeon room
+  (mesh collision for capsule movement, navmesh around the pillars), stamina-gated light / heavy attacks with hit
+  windows, a dodge roll with i-frames, hit stun, skeletons that patrol, notice (sight cone), chase along the navmesh
+  and attack in windup / strike / recover windows, heavy hits that stagger, souls, a bonfire that heals, respawns the
+  skeletons and saves, and the corpse run (souls dropped at the death spot, recovered on touch, lost on a second
+  death). Procedural content: no KayKit assets.
 - **UI toolkit** (#207, part 1, ADR 0008): new headless `mge_ui` module – an immediate-mode `ui::Context` with
   panels, rows and columns (auto, fixed, percent and fill sizes, padding, spacing, anchors in the safe area, UI
   scale), labels with word wrap and alignment, buttons, toggles, sliders, progress bars, images and image buttons,

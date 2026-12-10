@@ -261,6 +261,12 @@ if(MGE_BUILD_MODULES)
     mge_set_warnings(platformer_tests)
     doctest_discover_tests(platformer_tests TEST_PREFIX "platformer: ")
 
+    # 3D action vertical slice (#225): combat rules, AI, bonfire, corpse run – headless
+    add_executable(action3d_tests test_main.cpp examples/test_action3d.cpp)
+    target_link_libraries(action3d_tests PRIVATE action3d_logic doctest_header)
+    mge_set_warnings(action3d_tests)
+    doctest_discover_tests(action3d_tests TEST_PREFIX "action3d: ")
+
     # SDF Glide demo (#66): SDF canyon, collisions, motes, logic and synth audio, headless
     add_executable(sdf_glide_tests test_main.cpp examples/test_sdf_glide.cpp)
     target_link_libraries(sdf_glide_tests PRIVATE sdf_glide_logic mge_procgen doctest_header)
