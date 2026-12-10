@@ -206,6 +206,7 @@ if(MGE_BUILD_MODULES)
         render/test_instancing.cpp
         render/test_particles3d.cpp
         render/test_shadows.cpp
+        render/test_ui_widgets.cpp
         render/test_asset_loaders.cpp
         render/test_postfx.cpp
     )
@@ -231,6 +232,12 @@ if(MGE_BUILD_MODULES)
         PROPERTIES LABELS gpu ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0:abort_on_error=1"
                    FAIL_REGULAR_EXPRESSION "Validation Error")
 endif()
+
+# UI (#207): headless layout, widgets and focus navigation
+add_executable(mge_ui_tests test_main.cpp ui/test_ui.cpp)
+target_link_libraries(mge_ui_tests PRIVATE mge_ui doctest_header)
+mge_set_warnings(mge_ui_tests)
+doctest_discover_tests(mge_ui_tests TEST_PREFIX "ui: ")
 
 # --- Sandbox tests (require engine modules) ---
 if(MGE_BUILD_MODULES)

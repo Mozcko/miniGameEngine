@@ -15,6 +15,7 @@ add_library(mge_graphics STATIC
     Batch2D.h Batch2D.cpp
     ParticleDraw.h ParticleDraw.cpp
     Renderer2D.h Renderer2D.cpp
+    UiDraw.h UiDraw.cpp
     TilemapDraw.h TilemapDraw.cpp
     DebugOverlay.h DebugOverlay.cpp
     DayNight.h DayNight.cpp
@@ -33,7 +34,7 @@ find_path(MGE_STB_INCLUDE_DIR stb/stb_image.h)
 if(MGE_STB_INCLUDE_DIR AND NOT MGE_STB_INCLUDE_DIR STREQUAL "/usr/include")
     target_include_directories(mge_graphics SYSTEM PRIVATE $<BUILD_INTERFACE:${MGE_STB_INCLUDE_DIR}>)
 endif()
-target_link_libraries(mge_graphics PUBLIC mge_gpu mge_procgen mge_gltf)
+target_link_libraries(mge_graphics PUBLIC mge_gpu mge_procgen mge_gltf mge_ui)
 mge_set_warnings(mge_graphics)
 mge_add_shaders(mge_graphics SHADERS shaders/mesh.vert shaders/mesh_skinned.vert shaders/mesh.frag shaders/mesh_cutout.frag
     shaders/debug_lines.vert shaders/debug_lines.frag shaders/ui.vert shaders/ui.frag
@@ -46,6 +47,7 @@ mge_add_shaders(mge_graphics SHADERS shaders/mesh.vert shaders/mesh_skinned.vert
 target_compile_definitions(mge_graphics INTERFACE MGE_HAS_GRAPHICS=1)
 
 mge_install_headers(graphics
+    UiDraw.h
     AssetLoaders.h
     Batch2D.h
     JointPalette.h

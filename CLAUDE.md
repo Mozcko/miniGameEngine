@@ -14,7 +14,7 @@ and a `README.md` inside every folder of `src/` and `assets/`.
 - **GPU API: SDL3 GPU API (Vulkan/Metal/D3D12). Never add OpenGL** – the GL renderer was deleted in #40. Platform is SDL3.
 - Workflow & conventions: `CONTRIBUTING.md` (branch `type/<issue>-slug`, conventional commits, one issue
   per PR with "Closes #N", merge only when CI is green). Decisions: `docs/adr/` (0001 SDL3 GPU,
-  0003 headless core, 0004 procedural‑first/assets optional – supersedes 0002, 0005 wizard TUI, 0006 language bindings) – supersede with a new ADR, never edit accepted ones.
+  0003 headless core, 0004 procedural‑first/assets optional – supersedes 0002, 0005 wizard TUI, 0006 language bindings, 0008 immediate-mode UI) – supersede with a new ADR, never edit accepted ones.
 
 ## What this is (current state)
 - C++17 mini game engine: **SDL3** (window/input/events/audio), **SDL3 GPU API** (Vulkan today; Metal/D3D12 later) for
@@ -177,6 +177,14 @@ Streaming (#218): `AudioStream(decoder, capacityFrames, loop)` = SPSC ring fille
 `mixer.addStream(&stream)` + `playStream(id, fade)` share the two music players with songs (crossfades both ways). `AudioModule::
 loadMusicStream("music/x.ogg")` (`VorbisStreamDecoder`: stb_vorbis block decode + linear resample; module-owned worker thread),
 `playStream`, `restartStream`.
+
+## UI toolkit (#207, `mge_ui`, headless, ADR 0008)
+`<mge/ui/Ui.h>`: `ui::Context ui;` per frame `ui.begin(screen, ui::uiInputFrom(platform->input()), safeArea)` → widgets →
+`ui.end()` → `mge::drawUi(renderer2d, ui.drawList())` (mge_graphics, between `ui2d.begin` and `flush`). Containers:
+`beginPanel(id, rect | Anchor, size)` / `endPanel`, `beginRow/beginColumn` / `endLayout`, `nextSize(Size::fixed/percent/fill/autoSize)`,
+`spacer`. Widgets: `label` (wrap/align), `button`, `toggle`, `slider`, `progressBar`, `image`, `imageButton`. Arrows/D-pad move focus
+spatially, Enter/Space/South confirm, `backPressed()`; `wantsMouse()`; IDs = label hash + ID stack (`"Play##x"`). `Style`
+(colours, padding, `NineSlice` panel/button images), `setScale`. Text: `wrapText`, `measureText`, `lineWidth` (TextLayout.h).
 
 ## Debug draw (#38)
 `DebugDraw debug(device)`: `aabb/sphere/axes/line/frustum` then `debug.flush(renderer)` inside the render pass (after the queue).

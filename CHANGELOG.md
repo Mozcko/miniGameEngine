@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **UI toolkit** (#207, part 1, ADR 0008): new headless `mge_ui` module – an immediate-mode `ui::Context` with
+  panels, rows and columns (auto, fixed, percent and fill sizes, padding, spacing, anchors in the safe area, UI
+  scale), labels with word wrap and alignment, buttons, toggles, sliders, progress bars, images and image buttons,
+  mouse hit testing, keyboard / D-pad spatial focus navigation with confirm and back (`uiInputFrom(InputState)`), a
+  `Style` with nine-slice panel and button images, and a `DrawList` drawn by `drawUi` (mge_graphics) through
+  Renderer2D. Render golden of a pause menu.
 - **Asset manager** (#219, part 1): `AssetManager` (core, `app.assets()`) with typed `Handle<T>`s de-duplicated by
   type and path and freed with their last handle; asynchronous loading (`AssetLoader` read on the JobSystem, create
   on the main thread in request order within a per-frame budget), `loadNow`/`finishAll`, progress for loading

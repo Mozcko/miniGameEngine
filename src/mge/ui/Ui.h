@@ -1,0 +1,309 @@
+#pragma once
+
+#include <mge/core/Input.h>
+#include <mge/procgen/Font.h>
+#include <mge/ui/TextLayout.h>
+
+#include <glm/glm.hpp>
+
+#include <cstddef>
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <string_view>
+#include <vector>
+
+// Immediate-mode UI (#207, ADR 0008), headless: widgets are functions called every frame that lay themselves
+// out, handle mouse, keyboard and gamepad focus navigation, and append to a DrawList. drawUi (mge_graphics)
+// draws the list with Renderer2D after the 3D pass.
+//
+//     ui.begin(screenSize, uiInputFrom(platform->input()), safeArea);
+//     ui.beginPanel("pause", ui.anchored(ui::Anchor::Center, {320, 0}));
+//     if (ui.button("Resume")) resume();
+//     ui.slider("Music", musicVolume, 0.0f, 1.0f, 0.05f);
+//     ui.toggle("Fullscreen", fullscreen);
+//     ui.endPanel();
+//     ui.end();
+//     mge::drawUi(renderer2d, ui.drawList());
+//
+// Widget IDs come from their labels and the ID stack (pushId / panels); "Play##menu" shows "Play" with a
+// distinct ID. Sizes are logical pixels (Renderer2D's units); setScale multiplies the style for UI scaling /
+// DPI.
+namespace mge::ui {
+
+    using WidgetId = std::uint64_t;
+
+    struct Rect {
+        glm::vec2 pos{0.0f};
+        glm::vec2 size{0.0f};
+        glm::vec2 max() const { return pos + size; }
+        glm::vec2 center() const { return pos + size * 0.5f; }
+        bool contains(const glm::vec2& p) const {
+            return p.x >= pos.x && p.y >= pos.y && p.x < pos.x + size.x && p.y < pos.y + size.y;
+        }
+        Rect shrink(float amount) const {
+            return {pos + glm::vec2(amount), glm::max(size - glm::vec2(2.0f * amount), glm::vec2(0.0f))};
+        }
+        Rect intersect(const Rect& other) const;
+        bool operator==(const Rect& o) const { return pos == o.pos && size == o.size; }
+    };
+
+    struct Insets {
+        float left = 0.0f;
+        float top = 0.0f;
+        float right = 0.0f;
+        float bottom = 0.0f;
+    };
+
+    // One frame of UI input (logical pixels, y down). uiInputFrom fills it from the engine's InputState.
+    struct UiInput {
+        glm::vec2 mouse{-1e9f};
+        bool mouseDown = false;
+        bool mousePressed = false;
+        bool mouseReleased = false;
+        float wheel = 0.0f;
+        bool navUp = false, navDown = false, navLeft = false, navRight = false;
+        bool confirm = false; // Activates the focused widget
+        bool back = false;    // Closes menus (the game reads backPressed())
+    };
+    // Arrows / D-pad navigate, Enter / Space / gamepad South confirm, Escape / gamepad East go back
+    UiInput uiInputFrom(const InputState& input, std::size_t gamepad = 0);
+
+    // 9-slice image for panels and buttons: corners keep their size, edges and centre stretch
+    struct NineSlice {
+        const void* texture = nullptr; // Texture2D*; nullptr = flat colour
+        glm::vec2 textureSize{0.0f};   // Pixels
+        Insets border;                 // Pixels in the texture (and on screen, × scale)
+    };
+
+    struct Style {
+        glm::vec4 text{0.92f, 0.93f, 0.95f, 1.0f};
+        glm::vec4 textMuted{0.62f, 0.64f, 0.70f, 1.0f};
+        glm::vec4 panel{0.09f, 0.10f, 0.13f, 0.94f};
+        glm::vec4 panelBorder{0.30f, 0.33f, 0.42f, 1.0f};
+        glm::vec4 frame{0.20f, 0.23f, 0.30f, 1.0f}; // Buttons, tracks, boxes
+        glm::vec4 frameHovered{0.27f, 0.31f, 0.40f, 1.0f};
+        glm::vec4 frameActive{0.16f, 0.18f, 0.24f, 1.0f};
+        glm::vec4 accent{0.36f, 0.64f, 0.96f, 1.0f}; // Slider fill, toggle check, progress
+        glm::vec4 focus{1.00f, 0.80f, 0.28f, 1.0f};  // Focus outline
+        float fontScale = 2.0f;                      // Built-in 8×8 font → 16 px text
+        float padding = 10.0f;                       // Inside panels
+        float spacing = 6.0f;                        // Between widgets
+        float framePadding = 6.0f;
+        float border = 1.0f;
+        float focusWidth = 2.0f;
+        float sliderWidth = 160.0f; // Default slider / progress track width
+        NineSlice panelImage;
+        NineSlice buttonImage;
+    };
+
+    // How a widget or layout is sized along one axis
+    struct Size {
+        enum class Mode : std::uint8_t {
+            Auto,
+            Fixed,
+            Percent,
+            Fill
+        };
+        Mode mode = Mode::Auto;
+        float value = 0.0f;
+        static Size autoSize() { return {}; }
+        static Size fixed(float pixels) { return {Mode::Fixed, pixels}; }
+        static Size percent(float fraction) {
+            return {Mode::Percent, fraction};
+        }                                                 // Of the parent's inner size
+        static Size fill() { return {Mode::Fill, 0.0f}; } // Remaining space
+    };
+
+    enum class Axis : std::uint8_t {
+        Column,
+        Row
+    };
+    enum class Anchor : std::uint8_t {
+        TopLeft,
+        Top,
+        TopRight,
+        Left,
+        Center,
+        Right,
+        BottomLeft,
+        Bottom,
+        BottomRight
+    };
+
+    struct DrawCommand {
+        enum class Kind : std::uint8_t {
+            Rect,
+            RectOutline,
+            Text,
+            Image,
+            PushClip,
+            PopClip
+        };
+        Kind kind = Kind::Rect;
+        Rect rect;
+        glm::vec4 color{1.0f};
+        float thickness = 1.0f; // RectOutline
+        std::string text;
+        float scale = 1.0f;            // Text
+        const Font* font = nullptr;    // Text
+        const void* texture = nullptr; // Image (Texture2D*)
+        glm::vec2 uvMin{0.0f};
+        glm::vec2 uvMax{1.0f};
+    };
+    using DrawList = std::vector<DrawCommand>;
+
+    struct TextOptions {
+        bool wrap = false;
+        Align align = Align::Left;
+        bool muted = false;
+        glm::vec4 color{0.0f}; // Alpha 0 = the style's text colour
+    };
+
+    // A focusable widget of the last frame (navigation works on these)
+    struct FocusTarget {
+        WidgetId id = 0;
+        Rect rect;
+        bool horizontal = false; // Uses left/right itself (sliders)
+    };
+
+    class Context {
+    public:
+        // font: nullptr = the built-in 8×8 font (owned by the context). The font must outlive the context.
+        explicit Context(const Font* font = nullptr);
+        ~Context();
+        Context(const Context&) = delete;
+        Context& operator=(const Context&) = delete;
+
+        Style& style() { return m_style; }
+        const Style& style() const { return m_style; }
+        void setScale(float scale) { m_scale = scale; }
+        float scale() const { return m_scale; }
+        const Font& font() const { return *m_font; }
+
+        void begin(const glm::vec2& screenSize, const UiInput& input, const Insets& safeArea = {});
+        void end();
+        const DrawList& drawList() const { return m_draw; }
+
+        // --- Layout ---
+        // The screen minus the safe area
+        Rect safeArea() const { return m_safe; }
+        // A rect of `size` placed at an anchor of the safe area (size 0 on an axis = content, resolved by
+        // endPanel)
+        Rect anchored(Anchor anchor, const glm::vec2& size, const glm::vec2& offset = glm::vec2(0.0f)) const;
+        // Panel: background + padding, children stacked along `axis`. A zero height (or width) grows to fit
+        // its content (the panel's background uses last frame's size).
+        void beginPanel(std::string_view id, const Rect& rect, Axis axis = Axis::Column);
+        // Same, placed at an anchor of the safe area; zero size components fit the content (using its size
+        // from the previous frame to position it)
+        void beginPanel(std::string_view id, Anchor anchor, const glm::vec2& size, Axis axis = Axis::Column,
+                        const glm::vec2& offset = glm::vec2(0.0f));
+        void endPanel();
+        // Nested rows / columns inside the current container
+        void beginRow(Size height = Size::autoSize(), Size width = Size::fill());
+        void beginColumn(Size width = Size::fill(), Size height = Size::autoSize());
+        void endLayout();
+        void spacer(float pixels);
+        // Next widget's size along the container's axes (default: fill the cross axis, content on the main
+        // axis)
+        void nextSize(Size width, Size height);
+        // Reserves a rect in the current container (for custom drawing)
+        Rect allocate(const glm::vec2& contentSize);
+
+        // --- Widgets ---
+        void label(std::string_view text, const TextOptions& options = {});
+        bool button(std::string_view label);
+        bool toggle(std::string_view label, bool& value);
+        // step > 0: keyboard/gamepad left/right change the value by step (else by 1/20 of the range)
+        bool slider(std::string_view label, float& value, float min, float max, float step = 0.0f);
+        void progressBar(float fraction, std::string_view overlay = {},
+                         const glm::vec4& color = glm::vec4(0.0f));
+        void image(const void* texture, const glm::vec2& size, const glm::vec2& uvMin = glm::vec2(0.0f),
+                   const glm::vec2& uvMax = glm::vec2(1.0f), const glm::vec4& tint = glm::vec4(1.0f));
+        bool imageButton(std::string_view id, const void* texture, const glm::vec2& size,
+                         const glm::vec2& uvMin = glm::vec2(0.0f), const glm::vec2& uvMax = glm::vec2(1.0f));
+
+        // --- IDs, focus, state ---
+        void pushId(std::string_view id);
+        void popId();
+        WidgetId idOf(std::string_view label) const;
+        WidgetId focused() const { return m_focus; }
+        void setFocus(WidgetId id) { m_focus = id; }
+        bool isFocused(std::string_view label) const { return m_focus == idOf(label); }
+        bool backPressed() const { return m_input.back; }
+        // The mouse is over a panel: the game should ignore this click
+        bool wantsMouse() const { return m_mouseOverPanel; }
+        // Focusable widgets of the current frame, in layout order
+        const std::vector<FocusTarget>& focusTargets() const { return m_targets; }
+        // Rect of the last widget (for tests and custom decoration)
+        Rect lastRect() const { return m_last; }
+
+        // --- Drawing helpers (also for custom widgets) ---
+        void drawRect(const Rect& rect, const glm::vec4& color);
+        void drawOutline(const Rect& rect, const glm::vec4& color, float thickness);
+        void drawText(const glm::vec2& pos, std::string_view text, const glm::vec4& color,
+                      float scale = 0.0f);
+        void drawImage(const Rect& rect, const void* texture, const glm::vec2& uvMin, const glm::vec2& uvMax,
+                       const glm::vec4& tint = glm::vec4(1.0f));
+        void drawNineSlice(const Rect& rect, const NineSlice& slice, const glm::vec4& tint);
+        float textScale() const { return m_style.fontScale * m_scale; }
+        float lineHeight() const { return m_font->lineHeight() * textScale(); }
+
+    private:
+        struct Container {
+            Rect rect; // Content area (inside padding)
+            Axis axis = Axis::Column;
+            glm::vec2 cursor{0.0f};
+            float crossExtent = 0.0f; // Largest child on the cross axis
+            float spacing = 0.0f;
+            bool first = true;
+            bool autoMain = false;  // Grows on the main axis (size 0)
+            bool autoCross = false; // Grows on the cross axis
+            bool panel = false;
+            WidgetId id = 0;
+            Rect outer;
+            std::size_t backgroundAt = 0; // Draw-list index for the panel background (inserted by endPanel)
+            Size width, height;           // Nested layouts: requested size in the parent
+        };
+        struct PanelMemory {
+            WidgetId id = 0;
+            glm::vec2 size{0.0f};
+        };
+
+        Rect place(const glm::vec2& content, Size width, Size height);
+        glm::vec2 nextPosition(const Container& c) const;
+        void advance(Container& c, const Rect& r);
+        void beginLayout(Axis axis, Size width, Size height);
+        float resolve(Size size, float content, float available, float remaining) const;
+        WidgetId makeId(std::string_view label) const;
+        static std::string_view visible(std::string_view label);
+        // Mouse + keyboard behaviour of a clickable rect; returns true when activated
+        bool interact(WidgetId id, const Rect& rect, bool horizontal, bool& hovered, bool& held);
+        void addTarget(WidgetId id, const Rect& rect, bool horizontal);
+        void navigate();
+        glm::vec2* panelSize(WidgetId id);
+
+        std::unique_ptr<Font> m_ownFont;
+        const Font* m_font = nullptr;
+        Style m_style;
+        float m_scale = 1.0f;
+        UiInput m_input;
+        Rect m_screen;
+        Rect m_safe;
+        DrawList m_draw;
+        std::vector<Container> m_stack;
+        std::vector<WidgetId> m_ids;
+        std::vector<FocusTarget> m_targets;     // This frame
+        std::vector<FocusTarget> m_lastTargets; // Last frame (navigation)
+        std::vector<PanelMemory> m_panels;
+        WidgetId m_focus = 0;
+        WidgetId m_activated = 0; // Confirmed this frame
+        WidgetId m_active = 0;    // Mouse pressed on it
+        bool m_mouseOverPanel = false;
+        Size m_nextWidth = Size::fill();
+        Size m_nextHeight = Size::autoSize();
+        bool m_hasNextSize = false;
+        Rect m_last;
+    };
+
+} // namespace mge::ui
