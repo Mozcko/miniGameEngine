@@ -1,0 +1,57 @@
+# C#
+
+`bindings/csharp` contains C# bindings over the engine's stable C API (`mge_c`, ADR 0006). They need .NET 8+.
+
+| Project | What |
+|---|---|
+| `Mge` | Two layers in one library:<br>• `Interop.Native`: source-generated `[LibraryImport]` declarations.<br>• The safe API, which needs no `unsafe` in user code:<br>&nbsp;&nbsp;– `App.Run(Config, Game)` with overridable callbacks `Init`, `FixedUpdate`, `Update`, `Render` and `Shutdown`.<br>&nbsp;&nbsp;– `App` methods for input, entities, `Transform`, typed runtime components, scenes, rendering, text and audio.<br>&nbsp;&nbsp;– `Mesh` / `Sound` resource handles, released by `Dispose` or the finalizer.<br>&nbsp;&nbsp;– `MgeException` for C API errors, and `MathF4` matrix helpers. |
+| `Mge.Tests` | Headless xunit tests. |
+| `Hello` | A window with a spinning cube, text and a sound. |
+
+## Build and run
+
+Build the shared C library:
+
+```bash
+cmake --preset release -DMGE_BUILD_C_SHARED=ON -DMGE_PIC=ON
+```
+
+```bash
+cmake --build --preset release --target mge_c_shared
+```
+
+```bash
+export MGE_C_LIB_DIR=$PWD/build-release/src/mge/c
+```
+
+Then, from `bindings/csharp`:
+
+```bash
+cd bindings/csharp
+```
+
+```bash
+dotnet run --project Hello
+```
+
+```bash
+dotnet test
+```
+
+`MGE_C_LIB_DIR` tells `Mge` where to load `libmge_c` from. Without it, the normal native library search applies, so an installed library or one next to the app also works. In `Hello`, Space plays a coin sound and Esc quits; `MGE_MAX_FRAMES=n` stops it after n frames.
+
+## Rules
+
+- **Callbacks are never garbage-collected.** They are static `[UnmanagedCallersOnly]` functions, and the game object is pinned by a `GCHandle` for the whole run.
+- **Exceptions never cross into C.** An exception in a callback stops the app, and `App.Run` rethrows it (as the inner exception) after the engine has shut down cleanly.
+- **`App` is only valid inside a callback.** Keeping it and using it later throws `ObjectDisposedException`.
+- **Main thread, one app at a time.** The tests disable xunit parallelism for this reason.
+- **Dispose GPU and audio resources in `Game.Shutdown`.**
+- **Components are `unmanaged` structs** with sequential layout. `GetComponent` returns a copy; `UpdateComponent` passes a `ref`.
+
+## CI
+
+The `csharp` job builds the shared library and runs:
+- `dotnet build`;
+- `dotnet test`;
+- `Hello` for 60 frames offscreen.

@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **C# bindings** (#187): `bindings/csharp` (.NET 8), using source-generated `[LibraryImport]` on the shared `mge_c`.
+  - A safe API: `App.Run(Config, Game)`, `App` methods, typed runtime components, scenes, rendering, text and
+    audio, plus `SafeHandle` resources and `MgeException` errors.
+  - The callbacks are static `[UnmanagedCallersOnly]` functions and the game is pinned by a `GCHandle`, so
+    nothing can be garbage-collected while the app runs. Exceptions are rethrown after a clean shutdown.
+  - `Hello` example, xunit tests, a `csharp` CI job, and the guide `docs/CSHARP.md`.
 - **Runtime components in scenes and saves** (#208, last part): `Reflection::reflectRuntime(name).field(name,
   RuntimeFieldType, offset)` describes components registered at runtime (C and other languages through the C API) by
   their raw layout. Scenes find them by name in each registry, remap `Entity` fields, and skip components that are

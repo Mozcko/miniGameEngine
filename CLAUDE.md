@@ -345,6 +345,10 @@ lights like meshes and writes `gl_FragDepth`, so SDFs intersect rasterized geome
 - **Math**: `Vec2`, `Vec3`, `Vec4`, `Quat`, `Mat4` with operators, buffer protocol (`Py_buffer`), and zero-copy NumPy interop.
 - **Tests & Examples**: Pytest suite in `bindings/python/tests/` (math, ECS, input, audio, voxel, GPU safety, lifecycle, GIL). Examples: `examples/python/hello.py` and `examples/python/headless_sim.py`. Guide: `docs/PYTHON.md`.
 
+## C# (#187)
+`bindings/csharp` (.NET 8): `Mge` (`Interop.Native` `[LibraryImport("mge_c")]` + safe `App.Run(Config, Game)`, `SafeHandle` `Mesh`/`Sound`),
+`Mge.Tests` (xunit, headless, not parallel), `Hello`. `MGE_C_LIB_DIR` points the loader at `libmge_c`. `docs/CSHARP.md`; CI job `csharp`.
+
 ## Assets (ADR 0004, #65, `docs/ASSETS.md`)
 Loaders (`Texture2D::fromFile`, `AudioModule::loadWav`, `loadTtfFontFile`, `platformer::loadLevel`) take paths **relative to the asset
 root** (or absolute) and resolve them with `mge::assetPath` themselves – don't wrap them in `assetPath(...)`, never `"../assets/..."`.
