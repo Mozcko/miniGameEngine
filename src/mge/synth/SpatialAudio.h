@@ -59,6 +59,14 @@ namespace mge {
                              const AudioAttenuation& attenuation, float occlusion = 0.0f,
                              const SpatialSettings& settings = {});
 
+    // Doppler pitch shift of a source heard by a moving listener: (c + vl) / (c - vs) along the
+    // source -> listener axis, where vl is the listener speed towards the source and vs the source
+    // speed towards the listener. factor scales the shift (0 = off, returns 1) and the result is
+    // clamped to [0.5, 2.0] so it can't explode near the speed of sound. Pure math; wiring it into
+    // the mixer is a separate step. Returns 1 when listener and source coincide.
+    float dopplerPitch(glm::vec3 listenerPos, glm::vec3 listenerVel, glm::vec3 sourcePos, glm::vec3 sourceVel,
+                       float speedOfSound = 343.0f, float factor = 1.0f);
+
     // Component on the entity that hears (its Transform: position, rotation; −Z forward, +X right)
     struct AudioListener {
         float gain = 1.0f;

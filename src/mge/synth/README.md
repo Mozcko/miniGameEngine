@@ -187,7 +187,9 @@ m_spatial.update(world.registry(), audio->mixer(), dt);
 - Streaming: `AudioStream` wraps a `StreamDecoder` in a lock-free stereo ring buffer. A worker calls `pump()`; the audio
   thread only copies (`Mixer::addStream` + `playStream(id, fade)`, which shares the music players with songs, so they
   crossfade). `restart()` skips stale audio. Underruns are counted. `AudioModule::loadMusicStream` does all of this for OGG.
-- Not yet: Doppler.
+- Doppler pitch: `dopplerPitch` gives the `(c + vl) / (c - vs)` shift along the source → listener
+  axis, scaled by `factor` (0 = off) and clamped to [0.5, 2.0]. Wiring it into the mixer is a later
+  step (#373).
 
 ## Offline rendering and analysis (#50)
 Audio can be produced and checked without a device:
