@@ -2,12 +2,12 @@
 
 #include <mge/core/Json.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
-#include <iomanip>
 #include <mutex>
-#include <sstream>
+#include <string>
 
 namespace mge {
 
@@ -63,11 +63,15 @@ namespace mge {
         }
 
         std::string formatTextRecord(const LogRecord& record) {
-            std::ostringstream out;
-            out << '[' << std::fixed << std::setprecision(3) << std::setw(9) << record.seconds << "] ["
-                << std::left << std::setw(5) << Log::levelName(record.level) << "] [" << record.category
-                << "] " << record.message;
-            return out.str();
+            // snprintf instead of iostreams keeps headless binaries small (size budget).
+            char prefix[48];
+            const int length = std::snprintf(prefix, sizeof(prefix), "[%9.3f] [%-5s] [", record.seconds,
+                                             Log::levelName(record.level));
+            const std::size_t used =
+                length > 0 ? std::min(static_cast<std::size_t>(length), sizeof(prefix) - 1) : 0;
+            std::string line(prefix, used);
+            line.append(record.category).append("] ").append(record.message);
+            return line;
         }
 
         // Caller must hold the log mutex.
