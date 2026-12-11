@@ -2,6 +2,7 @@
 add_library(mge_procgen STATIC
     MeshData.h MeshData.cpp
     Image.h Image.cpp
+    ImageDiff.h ImageDiff.cpp
     TextureGen.h TextureGen.cpp
     Font.h Font.cpp BitmapFont8x8.cpp
     Primitives.h Primitives.cpp
@@ -25,6 +26,7 @@ target_compile_definitions(mge_procgen INTERFACE MGE_HAS_PROCGEN=1)
 mge_install_headers(procgen
     Font.h
     Image.h
+    ImageDiff.h
     MeshData.h
     MeshOps.h
     Noise.h
