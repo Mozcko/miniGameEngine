@@ -320,3 +320,31 @@ TEST_CASE("SpatialAudio: the listener's rotation and an occlusion hook (#218)") 
     const float r = analysis::rms(analysis::channel(out, 2, 1), 2048);
     CHECK(r > l * 2.0f);
 }
+
+TEST_CASE("Spatial audio: Doppler pitch shift (#351)") {
+    const glm::vec3 listener{0.0f, 0.0f, 0.0f};
+    const glm::vec3 still{0.0f, 0.0f, 0.0f};
+    const glm::vec3 source{10.0f, 0.0f, 0.0f};
+    // Source approaching at 34.3 m/s (10% of the speed of sound): 343 / (343 - 34.3) = 1.111...
+    CHECK(dopplerPitch(listener, still, source, {-34.3f, 0.0f, 0.0f}) ==
+          doctest::Approx(1.111f).epsilon(0.001));
+    // Receding at the same speed: 343 / (343 + 34.3) = 0.909...
+    CHECK(dopplerPitch(listener, still, source, {34.3f, 0.0f, 0.0f}) ==
+          doctest::Approx(0.909f).epsilon(0.001));
+    // Motion perpendicular to the source-listener axis: no shift
+    CHECK(dopplerPitch(listener, still, source, {0.0f, 34.3f, 0.0f}) == doctest::Approx(1.0f));
+    // Listener and source moving together: no relative motion, no shift
+    CHECK(dopplerPitch(listener, {10.0f, 0.0f, 0.0f}, source, {10.0f, 0.0f, 0.0f}) == doctest::Approx(1.0f));
+    // Listener approaching at 34.3 m/s: (343 + 34.3) / 343 = 1.1
+    CHECK(dopplerPitch(listener, {34.3f, 0.0f, 0.0f}, source, still) == doctest::Approx(1.1f).epsilon(0.001));
+    // factor = 0 disables the shift entirely
+    CHECK(dopplerPitch(listener, still, source, {-34.3f, 0.0f, 0.0f}, 343.0f, 0.0f) == doctest::Approx(1.0f));
+    // Supersonic source: clamped at both ends, never explodes or goes negative
+    CHECK(dopplerPitch(listener, still, source, {-400.0f, 0.0f, 0.0f}) == doctest::Approx(2.0f));
+    CHECK(dopplerPitch(listener, still, source, {400.0f, 0.0f, 0.0f}) == doctest::Approx(0.5f));
+    CHECK(dopplerPitch(listener, still, source, {-343.0f, 0.0f, 0.0f}) == doctest::Approx(2.0f));
+    // Listener and source at the same position: no axis, no shift, no NaN
+    const float same = dopplerPitch(listener, still, listener, {34.3f, 0.0f, 0.0f});
+    CHECK(same == doctest::Approx(1.0f));
+    CHECK_FALSE(std::isnan(same));
+}
