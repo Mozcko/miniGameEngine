@@ -260,7 +260,7 @@ if(MGE_LUA)
     doctest_discover_tests(mge_lua_tests TEST_PREFIX "lua: ")
 endif()
 
-add_executable(mge_net_tests test_main.cpp net/test_net.cpp)
+add_executable(mge_net_tests test_main.cpp net/test_net.cpp net/test_bitstream.cpp)
 target_link_libraries(mge_net_tests PRIVATE mge_net doctest_header)
 mge_set_warnings(mge_net_tests)
 doctest_discover_tests(mge_net_tests TEST_PREFIX "net: ")
