@@ -8,6 +8,7 @@ add_library(mge_net STATIC
     Replication.h Replication.cpp
     Rollback.h Rollback.cpp
     Lobby.h Lobby.cpp
+    BitStream.h BitStream.cpp
 )
 add_library(mge::net ALIAS mge_net)
 set_target_properties(mge_net PROPERTIES EXPORT_NAME net)
@@ -32,4 +33,5 @@ mge_install_headers(net
     Replication.h
     Rollback.h
     Lobby.h
+    BitStream.h
 )

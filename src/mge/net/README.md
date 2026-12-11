@@ -12,6 +12,7 @@ Headless networking, always built. It has three layers, and every one is polled 
 | `Rollback.h/.cpp` | `RollbackSession` (GGPO-style): input delay, prediction of missing remote inputs, and save/restore + resimulation when a prediction was wrong (at most `maxRollback` frames, else it stalls). Transport-agnostic: `messages()` / `receive()`. |
 | `Lobby.h/.cpp` | `LobbyHost` / `LobbyClient`: join by address with a name, ready flags, the host's authoritative player list, and `start(settings)`. |
 | `Session.h/.cpp` | Client–server sessions. `NetServer`: accept, reject when full, session keys, keep-alives, timeouts, kick, broadcast, per-client stats. `NetClient`: connect with retries, timeouts, disconnect. Events: `Connected`, `Disconnected` (with a reason), `Message`. |
+| `BitStream.h/.cpp` | Bit packing for compact snapshots: `BitWriter` / `BitReader` (LSB-first, past-end reads set an error flag and return 0), quantized floats and smallest-three quaternions (32 bits). |
 
 ```cpp
 auto socket = mge::net::UdpTransport::open(7777);           // Server
