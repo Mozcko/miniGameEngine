@@ -78,6 +78,23 @@ namespace mge {
         return p;
     }
 
+    float dopplerPitch(glm::vec3 listenerPos, glm::vec3 listenerVel, glm::vec3 sourcePos, glm::vec3 sourceVel,
+                       float speedOfSound, float factor) {
+        if (factor == 0.0f) return 1.0f;
+        const glm::vec3 offset = listenerPos - sourcePos;
+        const float distance = glm::length(offset);
+        if (distance < 1e-4f) return 1.0f;             // Coincident: no axis, no shift (and no NaN)
+        const glm::vec3 axis = offset / distance;      // Source -> listener
+        const float vl = -glm::dot(listenerVel, axis); // Listener speed towards the source
+        const float vs = glm::dot(sourceVel, axis);    // Source speed towards the listener
+        const float c = std::max(speedOfSound, 1e-4f);
+        const float denominator = c - vs;
+        // At or above the speed of sound towards the listener the ratio diverges (and flips sign):
+        // saturate at the top of the range instead of dividing by ~0.
+        const float ratio = denominator > 1e-4f ? (c + vl) / denominator : 2.0f;
+        return std::clamp(1.0f + (ratio - 1.0f) * factor, 0.5f, 2.0f);
+    }
+
     void SpatialAudio::update(Registry& registry, Mixer& mixer, float dt) {
         // Listener: the first one in entity order (identity pose when there is none)
         ListenerPose listener;
