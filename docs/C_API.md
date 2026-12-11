@@ -347,3 +347,42 @@ To build `libmge_c` and smoke-test both examples in one step (skips any toolchai
 ```bash
 scripts/check-c-api-examples.sh
 ```
+
+---
+
+## 6. Bindings Parity Report
+
+New C API functions must reach every binding, and nothing else tracks which
+ones are missing. `scripts/bindings-parity.py` (standard library only)
+compares the `MGE_C_API` declarations in `src/mge/c/mge_c.h` with what each
+binding uses and prints a Markdown table (function × binding, ✅/❌) plus a
+coverage summary:
+
+```bash
+python3 scripts/bindings-parity.py
+python3 scripts/bindings-parity.py --json | python3 -m json.tool
+```
+
+How each binding is checked:
+
+- **Rust:** names referenced in `bindings/rust/mge/src/*.rs`.
+- **C#:** `EntryPoint = "mge_..."` values in `bindings/csharp/Mge/*.cs`.
+- **Python:** methods listed in `bindings/python/mge/_mge.pyi`, mapped from
+  the C names with the explicit `PYTHON_MAP` table in the script, because the
+  Python binding wraps the engine with idiomatic method names (for example
+  `mge_app_run` → `Application.run`, `mge_input_set_cursor_lock` →
+  `Input.set_relative_mouse`). The generic `World.add`/`get`/`has`/`remove`
+  API covers every component type (`Transform`, `Camera`,
+  `CharacterController`, `RigidBody`, runtime-registered components).
+  Creating/destroying a `BlockRegistry` or `VoxelWorld` is the class
+  constructor / garbage collection in Python, so there is no `destroy`
+  method to map.
+
+The report always exits 0 (it is a report, not a gate).
+`--fail-under <percent>` makes it fail when any binding's coverage drops
+below the threshold. `scripts/bindings-parity-ignore.txt` lists functions
+that are intentionally C-only (C-level version queries and log functions)
+and excludes them from the table and the coverage numbers.
+
+CI runs the report in the `lint` job (without `--fail-under` for now) so the
+table appears in the logs.

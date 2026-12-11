@@ -1,0 +1,11 @@
+# Functions that are intentionally C-only, excluded from the parity report.
+# One function name per line; `#` starts a comment.
+#
+# C-level introspection and logging have no binding equivalent on purpose:
+# bindings get the version from their own package metadata and log through
+# the host language instead of the C log functions.
+mge_c_api_version
+mge_version_string
+mge_log_info
+mge_log_warn
+mge_log_error
