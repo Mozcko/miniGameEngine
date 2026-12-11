@@ -332,6 +332,9 @@ jobs:
       - name: clang-format + clang-tidy naming
         run: scripts/lint.sh
 
+      - name: Bindings parity report
+        run: python3 scripts/bindings-parity.py
+
   # Presupuesto de tamaño de binarios (#60)
   size:
     name: size budget
