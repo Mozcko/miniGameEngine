@@ -13,8 +13,10 @@
 #include <mge/graphics/JointPalette.h>
 #include <mge/graphics/RenderQueue.h>
 #include <mge/graphics/Texture2D.h>
+#include <mge/graphics/TextureCache.h>
 
 #include <filesystem>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -58,10 +60,11 @@ namespace mge {
     };
 
     // GPU-resident representation of a loaded GltfModel (meshes + decoded Texture2D images + node hierarchy).
-    // Move-only because it owns GpuMesh and Texture2D handles. Release (or call clear()) before GpuDevice
-    // destruction (e.g. in Application::onShutdown()).
+    // Move-only because it owns GpuMesh handles; textures are shared with other models loaded through the
+    // same TextureCache (an entry is null when the image could not be loaded). Release (or call clear())
+    // before GpuDevice destruction (e.g. in Application::onShutdown()).
     struct GpuModel {
-        std::vector<Texture2D> textures;
+        std::vector<std::shared_ptr<const Texture2D>> textures;
         std::vector<GpuModelMesh> meshes;
         std::vector<GpuModelNode> nodes;
         std::vector<int> rootNodes;
@@ -77,9 +80,11 @@ namespace mge {
     // GltfAlphaMode to MeshPass (Opaque / Cutout / Transparent).
     // External image URIs are resolved relative to baseDir, or to model.sourceDir (set by loadGltfFile) when
     // baseDir is empty, so a .gltf with its textures next to it (e.g. KayKit packs) works without arguments.
+    // Images go through `cache` when given, so models that share texture files share one GPU texture; without
+    // it, a model only shares textures among its own images.
     // Limitation: materials marked doubleSided are still back-face culled by MeshRenderer.
-    GpuModel uploadModel(GpuDevice& device, const GltfModel& model,
-                         const std::filesystem::path& baseDir = {});
+    GpuModel uploadModel(GpuDevice& device, const GltfModel& model, const std::filesystem::path& baseDir = {},
+                         TextureCache* cache = nullptr);
 
     // ECS drawable component referencing one mesh inside a GpuModel.
     // The GpuModel must outlive entities that reference it and be released before GpuDevice shuts down.
