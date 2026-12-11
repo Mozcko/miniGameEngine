@@ -1,0 +1,301 @@
+#!/usr/bin/env python3
+"""Report C API parity: which ``mge_xxx`` functions each binding exposes.
+
+Compares the ``MGE_C_API`` function declarations in ``src/mge/c/mge_c.h``
+with what each language binding uses:
+
+- Rust: names referenced in ``bindings/rust/mge/src/*.rs``.
+- C#: ``EntryPoint = "mge_..."`` values in ``bindings/csharp/Mge/*.cs``.
+- Python: methods listed in ``bindings/python/mge/_mge.pyi``, mapped from
+  the C names with the explicit ``PYTHON_MAP`` table below (the Python
+  binding wraps the C++ engine with idiomatic method names, so most names
+  differ from the C spelling).
+
+Functions listed in ``scripts/bindings-parity-ignore.txt`` are intentionally
+C-only and are excluded from the table and the coverage numbers.
+
+Usage:
+    python3 scripts/bindings-parity.py [--json] [--fail-under <percent>]
+    python3 scripts/bindings-parity.py --json | python3 -m json.tool
+
+The report always exits 0 unless ``--fail-under`` is given and some
+binding's coverage is below the threshold.
+"""
+
+import argparse
+import json
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+
+HEADER = ROOT / "src/mge/c/mge_c.h"
+RUST_SOURCES = sorted((ROOT / "bindings/rust/mge/src").glob("*.rs"))
+CSHARP_SOURCES = sorted((ROOT / "bindings/csharp/Mge").glob("*.cs"))
+PYTHON_STUB = ROOT / "bindings/python/mge/_mge.pyi"
+IGNORE_FILE = Path(__file__).resolve().parent / "bindings-parity-ignore.txt"
+
+BINDINGS = ("rust", "csharp", "python")
+
+# C function name -> "Class.method" in bindings/python/mge/_mge.pyi.
+# Only functions the Python binding exposes are listed here; a C function
+# with no entry is reported as missing from Python.
+PYTHON_MAP = {
+    # Application / time.
+    "mge_app_run": "Application.run",
+    "mge_app_request_stop": "Application.request_stop",
+    "mge_time_delta": "Time.delta",
+    "mge_time_fixed_delta": "Time.fixed_delta",
+    "mge_time_alpha": "Time.alpha",
+    "mge_time_elapsed": "Time.elapsed",
+    "mge_time_frame_count": "Time.frame_count",
+    "mge_time_set_scale": "Time.time_scale",
+    # Input.
+    "mge_input_bind_action": "Input.bind_action",
+    "mge_input_bind_axis": "Input.bind_axis",
+    "mge_input_is_action_pressed": "Input.is_action_pressed",
+    "mge_input_is_action_down": "Input.is_action_down",
+    "mge_input_is_action_released": "Input.is_action_released",
+    "mge_input_get_axis": "Input.get_axis",
+    "mge_input_mouse_delta": "Input.mouse_delta",
+    "mge_input_set_cursor_lock": "Input.set_relative_mouse",
+    "mge_input_gamepad_count": "Input.gamepad_count",
+    "mge_input_gamepad_connected": "Input.gamepad_connected",
+    "mge_input_gamepad_name": "Input.gamepad_name",
+    "mge_input_gamepad_button_down": "Input.gamepad_down",
+    "mge_input_gamepad_button_pressed": "Input.gamepad_pressed",
+    "mge_input_gamepad_button_released": "Input.gamepad_released",
+    "mge_input_gamepad_axis": "Input.gamepad_axis",
+    "mge_input_gamepad_stick": "Input.gamepad_stick",
+    "mge_input_gamepad_rumble": "Input.rumble",
+    "mge_input_last_device": "Input.last_device",
+    "mge_input_last_gamepad": "Input.last_gamepad",
+    "mge_input_bind_action_gamepad": "Input.bind_action_gamepad",
+    "mge_input_bind_axis_gamepad": "Input.bind_axis_gamepad",
+    # Test injection helpers (same capability, Pythonic names).
+    "mge_test_inject_key": "Input.inject_key",
+    "mge_test_inject_gamepad": "Input.inject_gamepad",
+    "mge_test_inject_gamepad_button": "Input.inject_gamepad_button",
+    "mge_test_inject_gamepad_axis": "Input.inject_gamepad_axis",
+    # ECS: the generic World.add/get/has/remove API serves every component
+    # type (Transform, Camera, CharacterController, RigidBody and the
+    # runtime-registered components from mge_component_register).
+    "mge_entity_create": "World.create",
+    "mge_entity_destroy": "World.destroy",
+    "mge_entity_is_valid": "World.is_alive",
+    "mge_transform_set": "World.add",
+    "mge_transform_get": "World.get",
+    "mge_transform_has": "World.has",
+    "mge_transform_remove": "World.remove",
+    "mge_camera_set": "World.add",
+    "mge_camera_get": "World.get",
+    "mge_camera_has": "World.has",
+    "mge_camera_remove": "World.remove",
+    "mge_character_controller_set": "World.add",
+    "mge_character_controller_get": "World.get",
+    "mge_character_controller_has": "World.has",
+    "mge_character_controller_remove": "World.remove",
+    "mge_rigid_body_set": "World.add",
+    "mge_rigid_body_get": "World.get",
+    "mge_rigid_body_has": "World.has",
+    "mge_rigid_body_remove": "World.remove",
+    "mge_component_register": "World.add",
+    "mge_component_add": "World.add",
+    "mge_component_get": "World.get",
+    "mge_component_has": "World.has",
+    "mge_component_remove": "World.remove",
+    "mge_component_each": "World.each",
+    "mge_system_add": "World.add_system",
+    # Meshes / rendering / UI.
+    "mge_mesh_create_cube": "Mesh.create_cube",
+    "mge_mesh_create_sphere": "Mesh.create_sphere",
+    "mge_mesh_create_plane": "Mesh.create_plane",
+    "mge_mesh_create_cylinder": "Mesh.create_cylinder",
+    "mge_mesh_upload": "Mesh.upload",
+    "mge_mesh_destroy": "Mesh.destroy",
+    "mge_renderer_draw_mesh": "Renderer.draw_mesh",
+    "mge_renderer_set_lighting": "Renderer.set_lighting",
+    "mge_renderer_set_camera": "Renderer.set_camera",
+    "mge_sky_set_time_of_day": "Renderer.set_time_of_day",
+    "mge_sky_advance_time": "Renderer.advance_time",
+    "mge_ui_rect": "Renderer.draw_rect",
+    "mge_ui_rect_outline": "Renderer.draw_rect_outline",
+    "mge_ui_line": "Renderer.draw_line",
+    "mge_ui_text": "Renderer.draw_text",
+    "mge_ui_image": "Renderer.draw_image",
+    "mge_texture_create_rgba": "Texture2D.create_rgba",
+    "mge_texture_destroy": "Texture2D.destroy",
+    # Audio.
+    "mge_audio_sfx_create_preset": "Audio.create_sfx",
+    "mge_audio_sfx_create_custom": "Audio.create_sfx_custom",
+    "mge_audio_sample_load_wav": "Audio.load_wav",
+    "mge_audio_sample_destroy": "Sample.destroy",
+    "mge_audio_sample_frame_count": "Sample.frame_count",
+    "mge_audio_sample_rms": "Sample.rms",
+    "mge_audio_play": "Audio.play",
+    "mge_audio_song_play": "Audio.play_song",
+    "mge_audio_song_stop": "Audio.stop_song",
+    "mge_audio_set_master_volume": "Audio.set_master_volume",
+    "mge_audio_set_sfx_volume": "Audio.set_sfx_volume",
+    "mge_audio_set_music_volume": "Audio.set_music_volume",
+    "mge_audio_set_mute": "Audio.set_mute",
+    # Voxel: creation/destruction is the class constructor / GC in Python.
+    "mge_block_registry_create": "BlockRegistry.__init__",
+    "mge_block_register": "BlockRegistry.register_block",
+    "mge_voxel_world_create": "VoxelWorld.__init__",
+    "mge_voxel_world_get_block": "VoxelWorld.get_block",
+    "mge_voxel_world_set_block": "VoxelWorld.set_block",
+    "mge_voxel_world_raycast": "VoxelWorld.raycast",
+}
+
+
+def parse_c_functions(header_path: Path) -> list[str]:
+    """Return every ``mge_xxx`` function declared with ``MGE_C_API``."""
+    functions: set[str] = set()
+    declaration = ""
+    for line in header_path.read_text(encoding="utf-8").splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        if not declaration and not stripped.startswith("MGE_C_API"):
+            continue
+        declaration += " " + stripped
+        if ";" not in stripped:
+            continue
+        match = re.search(r"\b(mge_[A-Za-z0-9_]+)\s*\(", declaration)
+        if match:
+            functions.add(match.group(1))
+        declaration = ""
+    return sorted(functions)
+
+
+def read_names(pattern: re.Pattern, paths: list[Path]) -> set[str]:
+    """Return all names matching ``pattern`` in the given files."""
+    names: set[str] = set()
+    for path in paths:
+        if path.is_file():
+            names.update(pattern.findall(path.read_text(encoding="utf-8")))
+    return names
+
+
+def parse_python_methods(stub_path: Path) -> set[str]:
+    """Return ``Class.method`` names declared in the ``_mge`` stub."""
+    methods: set[str] = set()
+    current_class = ""
+    for line in stub_path.read_text(encoding="utf-8").splitlines():
+        class_match = re.match(r"class (\w+)", line)
+        if class_match:
+            current_class = class_match.group(1)
+            continue
+        def_match = re.match(r"    def (\w+)", line)
+        if def_match and current_class:
+            methods.add(f"{current_class}.{def_match.group(1)}")
+    return methods
+
+
+def load_ignore_list(ignore_path: Path) -> set[str]:
+    """Return function names listed in the allowlist file (``#`` comments)."""
+    ignored: set[str] = set()
+    if not ignore_path.is_file():
+        return ignored
+    for line in ignore_path.read_text(encoding="utf-8").splitlines():
+        name = line.split("#", 1)[0].strip()
+        if name:
+            ignored.add(name)
+    return ignored
+
+
+def build_report() -> dict:
+    functions = parse_c_functions(HEADER)
+    rust_names = read_names(re.compile(r"\bmge_[A-Za-z0-9_]+\b"), RUST_SOURCES)
+    csharp_names = read_names(
+        re.compile(r'EntryPoint\s*=\s*"(mge_[A-Za-z0-9_]+)"'), CSHARP_SOURCES
+    )
+    python_methods = parse_python_methods(PYTHON_STUB)
+    ignored = load_ignore_list(IGNORE_FILE)
+
+    rows: dict[str, dict[str, bool]] = {}
+    for name in functions:
+        if name in ignored:
+            continue
+        rows[name] = {
+            "rust": name in rust_names,
+            "csharp": name in csharp_names,
+            "python": PYTHON_MAP.get(name) in python_methods
+            if name in PYTHON_MAP
+            else False,
+        }
+
+    total = len(rows)
+    coverage = {
+        binding: round(
+            100.0 * sum(1 for row in rows.values() if row[binding]) / total, 1
+        )
+        if total
+        else 100.0
+        for binding in BINDINGS
+    }
+    return {
+        "total": total,
+        "ignored": sorted(ignored),
+        "functions": rows,
+        "coverage": coverage,
+    }
+
+
+def print_markdown(report: dict) -> None:
+    print("| Function | Rust | C# | Python |")
+    print("| :--- | :---: | :---: | :---: |")
+    for name, row in report["functions"].items():
+        cells = ["✅" if row[binding] else "❌" for binding in BINDINGS]
+        print(f"| `{name}` | {' | '.join(cells)} |")
+    print()
+    for binding in BINDINGS:
+        covered = sum(1 for row in report["functions"].values() if row[binding])
+        print(
+            f"- {binding}: {covered}/{report['total']} "
+            f"({report['coverage'][binding]:.1f}%)"
+        )
+    if report["ignored"]:
+        print(
+            f"- ignored (intentionally C-only): "
+            f"{', '.join(f'`{name}`' for name in report['ignored'])}"
+        )
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--json", action="store_true", help="print JSON summary")
+    parser.add_argument(
+        "--fail-under",
+        type=float,
+        default=None,
+        metavar="PERCENT",
+        help="exit 1 when any binding's coverage is below PERCENT",
+    )
+    args = parser.parse_args(argv)
+
+    report = build_report()
+    if args.json:
+        print(json.dumps(report, indent=2))
+    else:
+        print_markdown(report)
+
+    if args.fail_under is not None:
+        below = [
+            binding
+            for binding in BINDINGS
+            if report["coverage"][binding] < args.fail_under
+        ]
+        if below:
+            print(
+                f"coverage below {args.fail_under}%: {', '.join(below)}",
+                file=sys.stderr,
+            )
+            return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
