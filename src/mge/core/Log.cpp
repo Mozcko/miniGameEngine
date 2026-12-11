@@ -1,13 +1,9 @@
 #include <mge/core/Log.h>
 
-#include <mge/core/Json.h>
-
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
-#include <iomanip>
 #include <mutex>
-#include <sstream>
 
 namespace mge {
 
@@ -51,23 +47,56 @@ namespace mge {
             return "?";
         }
 
-        // One JSON object per line; strings are escaped by mge::json::write, so quotes,
-        // backslashes and control characters round-trip and valid UTF-8 is kept as is.
+        // Same escaping as mge::json::write (kept local so every binary that logs doesn't
+        // link the JSON parser/writer): quotes, backslashes and control characters are
+        // escaped, valid UTF-8 is kept as is.
+        void appendJsonString(std::string& out, std::string_view s) {
+            out += '"';
+            for (const char c : s) {
+                switch (c) {
+                case '"': out += "\\\""; break;
+                case '\\': out += "\\\\"; break;
+                case '\n': out += "\\n"; break;
+                case '\r': out += "\\r"; break;
+                case '\t': out += "\\t"; break;
+                case '\b': out += "\\b"; break;
+                case '\f': out += "\\f"; break;
+                default:
+                    if (static_cast<unsigned char>(c) < 0x20) {
+                        char buf[8];
+                        std::snprintf(buf, sizeof(buf), "\\u%04x", static_cast<unsigned>(c));
+                        out += buf;
+                    } else {
+                        out += c;
+                    }
+                }
+            }
+            out += '"';
+        }
+
+        // One JSON object per line, keys in the same (sorted) order json::write uses.
         std::string formatJsonRecord(const LogRecord& record) {
-            json::Value::Object object;
-            object["t"] = json::Value(record.seconds);
-            object["level"] = json::Value(levelNameLower(record.level));
-            object["category"] = json::Value(std::string(record.category));
-            object["message"] = json::Value(std::string(record.message));
-            return json::write(json::Value(std::move(object)));
+            std::string out = "{\"category\":";
+            appendJsonString(out, record.category);
+            out += ",\"level\":\"";
+            out += levelNameLower(record.level);
+            out += "\",\"message\":";
+            appendJsonString(out, record.message);
+            char seconds[32];
+            std::snprintf(seconds, sizeof(seconds), ",\"t\":%.17g}", record.seconds);
+            out += seconds;
+            return out;
         }
 
         std::string formatTextRecord(const LogRecord& record) {
-            std::ostringstream out;
-            out << '[' << std::fixed << std::setprecision(3) << std::setw(9) << record.seconds << "] ["
-                << std::left << std::setw(5) << Log::levelName(record.level) << "] [" << record.category
-                << "] " << record.message;
-            return out.str();
+            char prefix[64];
+            std::snprintf(prefix, sizeof(prefix), "[%9.3f] [%-5s] [", record.seconds,
+                          Log::levelName(record.level));
+            std::string out = prefix;
+            out += record.category;
+            out += "] ";
+            out += record.message;
+            return out;
         }
 
         // Caller must hold the log mutex.
