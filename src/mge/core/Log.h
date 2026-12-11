@@ -17,6 +17,12 @@ namespace mge {
         Off
     };
 
+    // How the default sink renders a record: human-readable text or one JSON object per line
+    enum class LogFormat {
+        Text,
+        Json
+    };
+
     // An already formatted message, as received by a sink
     struct LogRecord {
         LogLevel level;
@@ -40,6 +46,18 @@ namespace mge {
 
         // Replaces the message destination (nullptr = default stderr). Useful in tests.
         static void setSink(LogSink sink);
+
+        // Output format for the default sink (default: Text, or Json when the
+        // MGE_LOG_FORMAT=json environment variable is set at startup). Sinks installed with
+        // setSink() always receive the structured LogRecord, whatever the format is.
+        static void setLogFormat(LogFormat format);
+        static LogFormat getLogFormat();
+
+        // Formats one record the way the default sink would write it (no trailing newline):
+        // "[seconds] [LEVEL] [Category] message" for Text, one JSON object with the keys
+        // t/level/category/message for Json.
+        // Takes the log mutex: don't call it from inside a sink.
+        static std::string formatRecord(const LogRecord& record);
 
         static void write(LogLevel level, std::string_view category, std::string_view message);
 

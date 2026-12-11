@@ -252,6 +252,7 @@ MGE_ASSERT(index < size, "index out of range");                    // Debug only
 | Runtime filter | `Log::setMinLevel(level)` – default `Trace` in Debug, `Info` in Release. Filtered messages don't evaluate their arguments. |
 | Compile‑time filter | `MGE_LOG_COMPILE_LEVEL` (0 = Trace … 5 = Fatal). Default 0 in Debug, 2 in Release (`NDEBUG`): `MGE_LOG_TRACE/DEBUG` compile to nothing. Error/Fatal are never stripped. |
 | Custom sink | `Log::setSink(fn)` (tests capture records; `nullptr` restores stderr). The sink runs under the log mutex – don't log from inside it. |
+| JSON format | `MGE_LOG_FORMAT=json` (read once at startup) or `Log::setLogFormat(LogFormat::Json)` writes one JSON object per line to stderr: `{"category":"Gpu","level":"warn","message":"…","t":0.512}` – `t` is seconds since startup, `level` is lowercase, strings are escaped by `mge::json::write`, so quotes, backslashes and newlines round-trip through `json::parse`. `Log::formatRecord(record)` returns the line the default sink would write. |
 | Assertions | `MGE_ASSERT(cond, msg...)` – Debug only; logs `Fatal` then calls `Log::setAssertHandler` handler (default `std::abort`). `MGE_VERIFY(cond, msg...)` – any build; returns `cond`, logs `Error` when false. |
 
 Rule: engine and game code never use `std::cout`, `std::cerr`, `printf` or `exit()` – use the
