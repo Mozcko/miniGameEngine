@@ -1,9 +1,13 @@
 #include <mge/core/Log.h>
 
+#include <mge/core/Json.h>
+
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <iomanip>
 #include <mutex>
+#include <sstream>
 
 namespace mge {
 
@@ -16,9 +20,17 @@ namespace mge {
 #else
             LogLevel minLevel = LogLevel::Trace;
 #endif
+            LogFormat format = LogFormat::Text;
             LogSink sink;
             AssertHandler assertHandler;
             std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
+
+            // The MGE_LOG_FORMAT environment variable is read once, at startup.
+            LogState() {
+                if (const char* env = std::getenv("MGE_LOG_FORMAT");
+                    env != nullptr && std::string(env) == "json")
+                    format = LogFormat::Json;
+            }
         };
 
         LogState& state() {
@@ -26,10 +38,45 @@ namespace mge {
             return s;
         }
 
+        const char* levelNameLower(LogLevel level) {
+            switch (level) {
+            case LogLevel::Trace: return "trace";
+            case LogLevel::Debug: return "debug";
+            case LogLevel::Info: return "info";
+            case LogLevel::Warn: return "warn";
+            case LogLevel::Error: return "error";
+            case LogLevel::Fatal: return "fatal";
+            case LogLevel::Off: return "off";
+            }
+            return "?";
+        }
+
+        // One JSON object per line; strings are escaped by mge::json::write, so quotes,
+        // backslashes and control characters round-trip and valid UTF-8 is kept as is.
+        std::string formatJsonRecord(const LogRecord& record) {
+            json::Value::Object object;
+            object["t"] = json::Value(record.seconds);
+            object["level"] = json::Value(levelNameLower(record.level));
+            object["category"] = json::Value(std::string(record.category));
+            object["message"] = json::Value(std::string(record.message));
+            return json::write(json::Value(std::move(object)));
+        }
+
+        std::string formatTextRecord(const LogRecord& record) {
+            std::ostringstream out;
+            out << '[' << std::fixed << std::setprecision(3) << std::setw(9) << record.seconds << "] ["
+                << std::left << std::setw(5) << Log::levelName(record.level) << "] [" << record.category
+                << "] " << record.message;
+            return out.str();
+        }
+
+        // Caller must hold the log mutex.
+        std::string formatRecordLocked(const LogRecord& record) {
+            return state().format == LogFormat::Json ? formatJsonRecord(record) : formatTextRecord(record);
+        }
+
         void writeToStderr(const LogRecord& record) {
-            std::fprintf(stderr, "[%9.3f] [%-5s] [%.*s] %.*s\n", record.seconds, Log::levelName(record.level),
-                         static_cast<int>(record.category.size()), record.category.data(),
-                         static_cast<int>(record.message.size()), record.message.data());
+            std::fprintf(stderr, "%s\n", formatRecordLocked(record).c_str());
             std::fflush(stderr);
         }
     }
@@ -51,6 +98,21 @@ namespace mge {
     void Log::setSink(LogSink sink) {
         std::lock_guard<std::mutex> lock(state().mutex);
         state().sink = std::move(sink);
+    }
+
+    void Log::setLogFormat(LogFormat format) {
+        std::lock_guard<std::mutex> lock(state().mutex);
+        state().format = format;
+    }
+
+    LogFormat Log::getLogFormat() {
+        std::lock_guard<std::mutex> lock(state().mutex);
+        return state().format;
+    }
+
+    std::string Log::formatRecord(const LogRecord& record) {
+        std::lock_guard<std::mutex> lock(state().mutex);
+        return formatRecordLocked(record);
     }
 
     void Log::write(LogLevel level, std::string_view category, std::string_view message) {
