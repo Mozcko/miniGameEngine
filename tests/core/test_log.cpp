@@ -1,4 +1,5 @@
 #include <doctest/doctest.h>
+#include <mge/core/Json.h>
 #include <mge/core/Log.h>
 
 #include <string>
@@ -11,24 +12,33 @@ namespace {
         LogLevel level;
         std::string category;
         std::string message;
+        double seconds;
     };
 
     // Redirects log output to a vector during the test and restores everything on exit
     struct LogCapture {
         std::vector<Captured> records;
         LogLevel previousLevel = Log::getMinLevel();
+        LogFormat previousFormat = Log::getLogFormat();
 
         LogCapture() {
             Log::setSink([this](const LogRecord& r) {
-                records.push_back({r.level, std::string(r.category), std::string(r.message)});
+                records.push_back({r.level, std::string(r.category), std::string(r.message), r.seconds});
             });
         }
         ~LogCapture() {
             Log::setSink(nullptr);
             Log::setMinLevel(previousLevel);
+            Log::setLogFormat(previousFormat);
             Log::setAssertHandler(nullptr);
         }
     };
+
+    // Rebuilds the record a captured entry came from (the sink runs under the log mutex,
+    // so the formatted line must be produced outside of it)
+    LogRecord recordOf(const Captured& captured) {
+        return LogRecord{captured.level, captured.category, captured.message, captured.seconds};
+    }
 
     int evaluationCount = 0;
     int countEvaluation() {
@@ -69,6 +79,37 @@ TEST_CASE("LogLevel::Off silences everything") {
 TEST_CASE("Level names") {
     CHECK(std::string(Log::levelName(LogLevel::Info)) == "INFO");
     CHECK(std::string(Log::levelName(LogLevel::Fatal)) == "FATAL");
+}
+
+TEST_CASE("JSON log format round-trips through json::parse, including quotes and newlines") {
+    LogCapture capture;
+    Log::setMinLevel(LogLevel::Trace);
+    Log::setLogFormat(LogFormat::Json);
+    MGE_LOG_WARN("Gpu", "Shader \"basic\" failed\nto compile");
+    REQUIRE(capture.records.size() == 1);
+    const std::string line = Log::formatRecord(recordOf(capture.records[0]));
+    CHECK(line.find('\n') == std::string::npos); // One JSON object per line
+    const json::ParseResult parsed = json::parse(line);
+    REQUIRE(parsed);
+    REQUIRE(parsed.value->isObject());
+    CHECK(parsed.value->number("t") >= 0.0);
+    CHECK(parsed.value->string("level") == "warn");
+    CHECK(parsed.value->string("category") == "Gpu");
+    CHECK(parsed.value->string("message") == "Shader \"basic\" failed\nto compile");
+}
+
+TEST_CASE("Log format can be switched between JSON and text") {
+    LogCapture capture;
+    Log::setMinLevel(LogLevel::Trace);
+    Log::setLogFormat(LogFormat::Json);
+    CHECK(Log::getLogFormat() == LogFormat::Json);
+    Log::setLogFormat(LogFormat::Text);
+    CHECK(Log::getLogFormat() == LogFormat::Text);
+    MGE_LOG_INFO("Test", "hello");
+    REQUIRE(capture.records.size() == 1);
+    const std::string line = Log::formatRecord(recordOf(capture.records[0]));
+    CHECK(line.find("[INFO ]") != std::string::npos);
+    CHECK(line.find("[Test] hello") != std::string::npos);
 }
 
 TEST_CASE("MGE_VERIFY returns the condition and logs an Error on failure") {
