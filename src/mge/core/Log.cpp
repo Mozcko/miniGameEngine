@@ -1,7 +1,5 @@
 #include <mge/core/Log.h>
 
-#include <mge/core/Json.h>
-
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
@@ -51,15 +49,41 @@ namespace mge {
             return "?";
         }
 
-        // One JSON object per line; strings are escaped by mge::json::write, so quotes,
-        // backslashes and control characters round-trip and valid UTF-8 is kept as is.
+        // Appends s as a JSON string literal: quotes, backslashes and control characters are
+        // escaped, everything else (including UTF-8) is copied as is. Hand-written instead of
+        // mge::json::write to keep headless binaries small (size budget).
+        void appendJsonString(std::string& out, std::string_view s) {
+            out += '"';
+            for (const char c : s) {
+                switch (c) {
+                case '"': out += "\\\""; break;
+                case '\\': out += "\\\\"; break;
+                case '\n': out += "\\n"; break;
+                case '\r': out += "\\r"; break;
+                case '\t': out += "\\t"; break;
+                default:
+                    if (static_cast<unsigned char>(c) < 0x20) {
+                        char escaped[8];
+                        std::snprintf(escaped, sizeof(escaped), "\\u%04x", static_cast<unsigned>(c));
+                        out += escaped;
+                    } else {
+                        out += c;
+                    }
+                }
+            }
+            out += '"';
+        }
+
+        // One JSON object per line, keys in sorted order: category, level, message, t.
         std::string formatJsonRecord(const LogRecord& record) {
-            json::Value::Object object;
-            object["t"] = json::Value(record.seconds);
-            object["level"] = json::Value(levelNameLower(record.level));
-            object["category"] = json::Value(std::string(record.category));
-            object["message"] = json::Value(std::string(record.message));
-            return json::write(json::Value(std::move(object)));
+            std::string line = "{\"category\":";
+            appendJsonString(line, record.category);
+            line.append(",\"level\":\"").append(levelNameLower(record.level)).append("\",\"message\":");
+            appendJsonString(line, record.message);
+            char seconds[40];
+            std::snprintf(seconds, sizeof(seconds), ",\"t\":%.17g}", record.seconds);
+            line += seconds;
+            return line;
         }
 
         std::string formatTextRecord(const LogRecord& record) {
