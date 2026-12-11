@@ -72,6 +72,7 @@ add_executable(mge_procgen_tests
     test_main.cpp
     procgen/test_font.cpp
     procgen/test_image.cpp
+    procgen/test_image_diff.cpp
     procgen/test_meshdata.cpp
     procgen/test_primitives.cpp
     procgen/test_mesh_ops.cpp

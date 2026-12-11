@@ -8,6 +8,7 @@ core‑only CI job. Programs that link it see `MGE_HAS_PROCGEN`, and `<mge/mge.h
 |------|----------|
 | `MeshData.h/.cpp` | `MeshData` (CPU mesh) and `writeObj` (Wavefront OBJ export) |
 | `Image.h/.cpp` | `Image` (RGBA8 CPU image) and `writePng` (dependency‑free PNG writer) |
+| `ImageDiff.h/.cpp` | Headless RGBA8 comparisons, tolerance checks and visual diff maps |
 | `Font.h/.cpp`, `BitmapFont8x8.cpp` | `Font` (glyph atlas + metrics), `Font::builtin()` (embedded 8×8 font), `nextCodepoint` (UTF‑8) |
 | `TextureGen.h/.cpp` | `mge::texgen::`: palettes and texture generators (noise, speckle, bricks, planks, ore, stripes, rings, plant, leaves, frame), `tileRect` |
 | `MeshOps.h/.cpp` | transform, append/merge, weld, flip, recompute normals, polygon triangulation, extrude, lathe, sweep |
@@ -138,6 +139,11 @@ Tests (`tests/procgen/test_noise.cpp`):
 - batch equals single samples.
 
 ## Images and texture generators – `<mge/procgen/Image.h>`, `<mge/procgen/TextureGen.h>` (#34)
+
+Include `<mge/procgen/ImageDiff.h>` to compare two CPU images with `diffImages(reference, candidate)`. The
+default allows a difference of two byte values per RGBA channel and requires every pixel to meet that tolerance.
+Set `maxDifferentFraction` to allow some pixels to exceed it. The returned heat map shows those pixels in red
+and dims the rest. The result also includes the count, fraction, and byte-error metrics for use in tests.
 
 Textures made by code, the procedural path of [ADR 0004](../../../docs/adr/0004-procedural-first-assets-optional.md).
 They are headless and deterministic from a seed.
