@@ -64,6 +64,10 @@ mge::instantiateModel(world, m_model);                 // One entity per node (T
 // onShutdown: m_model.clear(); before GpuModule destroys the device
 ```
 
+Models that share texture files (outfit pieces, a prop pack) should go through one `mge::TextureCache`:
+`mge::uploadModel(device, *source, {}, &m_textures)` decodes and uploads each image once. Clear the cache with the
+models in `onShutdown`.
+
 - **Formats**: `.glb` and `.gltf` with external `.bin` buffers, data URIs and PNG/JPG images (stb_image). External files are
   looked up next to the `.gltf`. `loadGltfFromMemory` takes bytes plus an optional base directory.
 - **Data kept**: one `MeshData` per primitive (UV V flipped to the engine convention), node hierarchy (TRS or matrix), materials

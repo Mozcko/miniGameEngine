@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **`TextureCache`** (`mge/graphics/TextureCache.h`): decodes and uploads each image file, or each embedded image
+  (keyed by its bytes), once, and shares the texture between every model loaded through it:
+  `uploadModel(device, model, baseDir, &cache)`. A game that loads many models from one pack (outfits, props) now
+  uploads a shared texture once instead of once per model. On NVIDIA every upload buffer costs the process a file
+  descriptor, so without the cache a large pack could exceed the default limit of 1024
+  ("Failed to bind memory for buffer").
+
+### Changed
+- **Breaking:** `GpuModel::textures` is now `std::vector<std::shared_ptr<const Texture2D>>`, so models can share
+  textures; an entry is null when its image could not be loaded. Use `model.textures[i].get()` where a
+  `const Texture2D*` was taken before.
+
 ## [1.2.0] - 2026-12-10
 
 The rest of M11 (#199) and most of M12 (#190):
