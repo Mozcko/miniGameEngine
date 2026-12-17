@@ -29,6 +29,10 @@ void onRender() {
 - **Layout**: children stack along the container's axis; `nextSize(width, height)` with `Size::autoSize()` (content),
   `fixed(px)`, `percent(f)` of the parent, `fill()` (what is left). Default: fill the cross axis, content on the main
   axis. Zero-size panels grow to fit. `anchored(Anchor, size, offset)` places rects in the safe area.
+- **Text that doesn't fit**: wrapped labels and buttons (`TextOptions::wrap`) grow to fit their lines; everything
+  else (labels, buttons, toggles, slider labels) is truncated with an ellipsis to the width it gets, and a slider keeps
+  at least half its track. Each truncated or clipped text is listed in `textOverflows()` for the frame (full text +
+  rect), so a game can fail a test when a string outgrows its panel (#403).
 - **Input**: mouse clicks are press + release on the same widget; arrows / D-pad move focus to the nearest widget in
   that direction (sliders keep left/right), Enter / Space / gamepad South activate, Escape / East set `backPressed()`.
   `wantsMouse()` tells the game the click was on the UI.
