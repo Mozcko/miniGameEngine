@@ -303,8 +303,7 @@ namespace mge::ui {
         const bool unconstrained = c.axis == Axis::Column ? c.autoCross : c.autoMain;
         if (unconstrained) return 0.0f;
         if (width.mode == Size::Mode::Percent) return width.value * c.rect.size.x;
-        const float avail =
-            c.axis == Axis::Column ? c.rect.size.x : c.rect.max().x - nextPosition(c).x;
+        const float avail = c.axis == Axis::Column ? c.rect.size.x : c.rect.max().x - nextPosition(c).x;
         return std::max(avail, 0.0f);
     }
 

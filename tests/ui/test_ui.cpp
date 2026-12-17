@@ -663,8 +663,7 @@ TEST_CASE("UI text: truncation with ellipsis respects width, spaces, UTF-8 and f
 }
 
 TEST_CASE("UI button: wraps when requested and truncates with ellipsis otherwise (#397)") {
-    const std::string longLabel =
-        "A button label that is clearly much longer than three hundred pixels";
+    const std::string longLabel = "A button label that is clearly much longer than three hundred pixels";
 
     // Default button (no wrap): truncates with ellipsis so text never spills past the button or panel
     Context clipped;
