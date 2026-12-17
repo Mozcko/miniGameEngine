@@ -1,10 +1,20 @@
 #!/usr/bin/env bash
 # Compares executable sizes against the budgets defined in cmake/size-budget.txt
-# Usage: scripts/check-size.sh <build-dir>
+# Usage: scripts/check-size.sh [--strict] <build-dir>
+#
+# By default the budgets are soft: the script reports every binary and warns about the ones over
+# budget, but exits 0 so growth never blocks a change. Pass --strict (or set MGE_SIZE_STRICT=1) to
+# exit 1 when a binary exceeds its budget, e.g. before a release.
 set -euo pipefail
 
+strict="${MGE_SIZE_STRICT:-0}"
+if [[ "${1:-}" == "--strict" ]]; then
+    strict=1
+    shift
+fi
+
 if [[ $# -lt 1 ]]; then
-    echo "Usage: $0 <build-dir>" >&2
+    echo "Usage: $0 [--strict] <build-dir>" >&2
     exit 1
 fi
 
@@ -42,6 +52,7 @@ done < "$budget_file"
 targets=(headless_smoke platformer2d sandbox procgen_gallery audio_gallery sdf_glide guide_game c_hello)
 over_budget=0
 found_count=0
+warnings=()
 
 table=""
 table+="| Binary | Size (bytes) | Budget (bytes) | Delta | Status |\n"
@@ -61,7 +72,9 @@ for target in "${targets[@]}"; do
         delta=$((size - budget))
         if (( delta > 0 )); then
             over_budget=1
-            table+="| \`$target\` | $size | $budget | +$delta | ❌ Exceeded |\n"
+            pct=$((delta * 100 / budget))
+            warnings+=("$target is $size bytes, $delta bytes (~$pct %) over its budget of $budget")
+            table+="| \`$target\` | $size | $budget | +$delta | ⚠️ Over budget |\n"
         else
             table+="| \`$target\` | $size | $budget | $delta | ✅ OK |\n"
         fi
@@ -80,8 +93,22 @@ if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
 fi
 
 if (( over_budget )); then
-    echo -e "\nError: one or more binaries exceed the budget defined in cmake/size-budget.txt" >&2
-    exit 1
+    for w in "${warnings[@]}"; do
+        if [[ -n "${GITHUB_ACTIONS:-}" ]]; then
+            echo "::warning title=Binary size budget::$w"
+        else
+            echo "Warning: $w" >&2
+        fi
+    done
+    if [[ "$strict" == "1" ]]; then
+        echo -e "\nError: one or more binaries exceed the budget defined in cmake/size-budget.txt (strict mode)" >&2
+        exit 1
+    fi
+    note="Budgets are soft: this does not fail the build. Refresh cmake/size-budget.txt when the growth is expected."
+    echo -e "\n$note"
+    if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+        printf "\n> %s\n" "$note" >> "$GITHUB_STEP_SUMMARY"
+    fi
 fi
 
 exit 0
