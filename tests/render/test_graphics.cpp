@@ -11,6 +11,7 @@
 #include <mge/graphics/MeshRenderer.h>
 #include <mge/graphics/SdfRenderer.h>
 #include <mge/graphics/Texture2D.h>
+#include <mge/graphics/TextureCache.h>
 #include <mge/procgen/Image.h>
 #include <mge/procgen/Primitives.h>
 #include <mge/procgen/Sdf.h>
@@ -756,8 +757,8 @@ TEST_CASE("Render: GpuModel upload, embedded PNG texture, and ECS hierarchy gold
     REQUIRE(gpuModel.valid());
     REQUIRE(gpuModel.textures.size() == 1);
     CHECK(gpuModel.textures[0]);
-    CHECK(gpuModel.textures[0].width() == 16);
-    CHECK(gpuModel.textures[0].height() == 16);
+    CHECK(gpuModel.textures[0]->width() == 16);
+    CHECK(gpuModel.textures[0]->height() == 16);
 
     World world;
     const ModelInstance instance = instantiateModel(world, gpuModel);
@@ -876,5 +877,84 @@ TEST_CASE("Render: uploadModel finds a .gltf's external texture next to the file
     CHECK(gpuModel.meshes[0].primitives[0].textureIndex == 0);
 
     gpuModel.clear();
+    std::filesystem::remove_all(dir);
+}
+
+TEST_CASE("Render: models loaded through one TextureCache share their texture files") {
+    GpuTestContext gpu;
+    if (!gpu.available()) return;
+    GpuDevice& device = gpu.device();
+
+    // Two .gltf files using the same PNG (the layout of outfit and prop packs)
+    const std::filesystem::path dir = std::filesystem::temp_directory_path() / "mge_gltf_texture_cache";
+    std::filesystem::create_directories(dir);
+    mge::Image red(4, 4);
+    for (int y = 0; y < 4; ++y)
+        for (int x = 0; x < 4; ++x) red.set(x, y, glm::vec4(1.0f, 0.0f, 0.0f, 1.0f));
+    REQUIRE(writePng(red, dir / "shared.png"));
+
+    std::vector<std::uint8_t> bin(sizeof(float) * 15);
+    const float data[15] = {0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f,
+                            0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 1.0f};
+    std::memcpy(bin.data(), data, sizeof(data));
+    const std::string json = R"({
+        "asset": {"version": "2.0"},
+        "buffers": [{"byteLength": 60, "uri": "data:application/octet-stream;base64,)" +
+                             base64Encode(bin) + R"("}],
+        "bufferViews": [{"buffer": 0, "byteOffset": 0, "byteLength": 36},
+                        {"buffer": 0, "byteOffset": 36, "byteLength": 24}],
+        "accessors": [{"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3",
+                       "min": [0, 0, 0], "max": [1, 1, 0]},
+                      {"bufferView": 1, "componentType": 5126, "count": 3, "type": "VEC2"}],
+        "images": [{"uri": "shared.png"}],
+        "textures": [{"source": 0}],
+        "materials": [{"pbrMetallicRoughness": {"baseColorTexture": {"index": 0}}}],
+        "meshes": [{"primitives": [{"attributes": {"POSITION": 0, "TEXCOORD_0": 1}, "material": 0}]}],
+        "nodes": [{"mesh": 0}],
+        "scenes": [{"nodes": [0]}],
+        "scene": 0
+    })";
+    for (const char* name : {"a.gltf", "b.gltf"}) {
+        std::ofstream out(dir / name, std::ios::binary);
+        REQUIRE(out.good());
+        out << json;
+    }
+    const auto a = loadGltfFile(dir / "a.gltf");
+    const auto b = loadGltfFile(dir / "b.gltf");
+    REQUIRE(a.has_value());
+    REQUIRE(b.has_value());
+
+    TextureCache cache;
+    GpuModel first = uploadModel(device, *a, {}, &cache);
+    GpuModel second = uploadModel(device, *b, {}, &cache);
+    REQUIRE(first.textures.size() == 1);
+    REQUIRE(second.textures.size() == 1);
+    REQUIRE(first.textures[0]);
+    CHECK(first.textures[0] == second.textures[0]); // One GPU texture for both models
+    CHECK(cache.size() == 1);
+
+    // Without a cache each model keeps its own copy
+    GpuModel alone = uploadModel(device, *b);
+    REQUIRE(alone.textures.size() == 1);
+    REQUIRE(alone.textures[0]);
+    CHECK(alone.textures[0] != first.textures[0]);
+
+    // Embedded images (.glb) are shared by content
+    std::ifstream png(dir / "shared.png", std::ios::binary);
+    const std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(png)),
+                                          std::istreambuf_iterator<char>());
+    REQUIRE_FALSE(bytes.empty());
+    const auto embedded = cache.memory(device, bytes.data(), bytes.size());
+    REQUIRE(embedded);
+    CHECK(embedded == cache.memory(device, bytes.data(), bytes.size()));
+    CHECK(embedded != first.textures[0]); // A file and an embedded image are different entries
+    CHECK(cache.size() == 2);
+
+    // Released textures outlive the cache while a model holds them
+    cache.clear();
+    CHECK(first.textures[0]->width() == 4);
+    first.clear();
+    second.clear();
+    alone.clear();
     std::filesystem::remove_all(dir);
 }

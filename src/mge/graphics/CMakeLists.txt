@@ -2,6 +2,7 @@
 # Shaders are GLSL compiled to SPIR-V during the build and embedded (mge_add_shaders).
 add_library(mge_graphics STATIC
     Texture2D.h Texture2D.cpp
+    TextureCache.h TextureCache.cpp
     AssetLoaders.h AssetLoaders.cpp
     MeshRenderer.h MeshRenderer.cpp
     JointPalette.h JointPalette.cpp
@@ -63,6 +64,7 @@ mge_install_headers(graphics
     Sky.h
     TilemapDraw.h
     Texture2D.h
+    TextureCache.h
     TtfFont.h
     ParticleDraw.h
     InstanceBuffer.h

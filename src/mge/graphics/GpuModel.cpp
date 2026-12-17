@@ -33,22 +33,25 @@ namespace mge {
         skins.clear();
     }
 
-    GpuModel uploadModel(GpuDevice& device, const GltfModel& model, const std::filesystem::path& baseDir) {
+    GpuModel uploadModel(GpuDevice& device, const GltfModel& model, const std::filesystem::path& baseDir,
+                         TextureCache* cache) {
         GpuModel out;
         if (model.empty()) return out;
 
-        // 1. Decode embedded or external images into GPU Texture2D objects
+        // 1. Decode embedded or external images into GPU textures, once per image (shared through the cache)
+        TextureCache local;
+        TextureCache& textures = cache ? *cache : local;
         out.textures.reserve(model.images.size());
         for (const GltfImage& img : model.images) {
-            Texture2D tex;
+            std::shared_ptr<const Texture2D> tex;
             if (!img.encodedBytes.empty()) {
-                tex = Texture2D::fromMemory(device, img.encodedBytes.data(), img.encodedBytes.size());
+                tex = textures.memory(device, img.encodedBytes.data(), img.encodedBytes.size());
             } else if (!img.uri.empty()) {
                 const std::filesystem::path uriPath(img.uri);
                 const std::filesystem::path& dir = baseDir.empty() ? model.sourceDir : baseDir;
                 const std::filesystem::path resolved =
                     (!dir.empty() && uriPath.is_relative()) ? (dir / uriPath) : uriPath;
-                tex = Texture2D::fromFile(device, resolved);
+                tex = textures.file(device, resolved);
             }
             out.textures.push_back(std::move(tex));
         }
@@ -224,7 +227,7 @@ namespace mge {
                     const Texture2D* tex = nullptr;
                     if (prim.textureIndex >= 0 &&
                         static_cast<std::size_t>(prim.textureIndex) < comp.model->textures.size()) {
-                        tex = &comp.model->textures[static_cast<std::size_t>(prim.textureIndex)];
+                        tex = comp.model->textures[static_cast<std::size_t>(prim.textureIndex)].get();
                     }
                     const glm::vec3 center =
                         glm::vec3(worldTf.matrix * glm::vec4(prim.localBounds.center(), 1.0f));
@@ -301,7 +304,7 @@ namespace mge {
                 const Texture2D* tex = nullptr;
                 if (prim.textureIndex >= 0 &&
                     static_cast<std::size_t>(prim.textureIndex) < comp.model->textures.size())
-                    tex = &comp.model->textures[static_cast<std::size_t>(prim.textureIndex)];
+                    tex = comp.model->textures[static_cast<std::size_t>(prim.textureIndex)].get();
                 if (prim.skin) {
                     renderer.drawSkinned(prim.mesh, prim.skin, palette, comp.firstJoint,
                                          static_cast<std::uint32_t>(comp.skin.size()), placement, tex,
@@ -331,7 +334,7 @@ namespace mge {
                     const Texture2D* tex = nullptr;
                     if (cutout && prim.textureIndex >= 0 &&
                         static_cast<std::size_t>(prim.textureIndex) < comp.model->textures.size())
-                        tex = &comp.model->textures[static_cast<std::size_t>(prim.textureIndex)];
+                        tex = comp.model->textures[static_cast<std::size_t>(prim.textureIndex)].get();
                     pass.draw(prim.mesh, world.matrix, tex, cutout);
                 }
             }

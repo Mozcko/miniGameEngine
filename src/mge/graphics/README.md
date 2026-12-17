@@ -8,6 +8,7 @@ by default (`MODULES platform gpu graphics audio`).
 | File | Contents |
 |------|----------|
 | `Texture2D.h/.cpp` | `Texture2D`: RGBA8 texture from a file (stb_image) or from pixels, region updates, tile copies from the original image |
+| `TextureCache.h/.cpp` | `TextureCache`: decodes and uploads each image file (or embedded image) once and shares it between models; pass it to `uploadModel` |
 | `ParticleDraw.h/.cpp` | `drawParticles2D` (Batch2D quads/sprites) and `ParticleRenderer` (3D billboards, alpha/additive pipelines, `particle.vert/.frag`) (#213) |
 | `MeshRenderer.h/.cpp` | `MeshRenderer`, `RenderStats`: draws `GpuMesh`es with texture × vertex colour, camera, depth, in three passes; `drawSkinned` for `GpuSkinnedMesh` (#201); `setLocalLights` (≤ 8 point/spot lights per draw, #212) |
 | `InstanceBuffer.h/.cpp` | `MeshInstance`, `InstanceBuffer` (per-frame instances, frustum culling), `batchQueue` (RenderQueue → instanced batches) (#214); skinned crowds with `MeshRenderer::drawSkinnedInstanced` (one pose per instance in the `JointPalette`) |
