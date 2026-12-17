@@ -64,7 +64,8 @@ namespace mge {
 
     std::vector<InstanceBatch> batchQueue(const RenderQueue& queue, std::vector<MeshInstance>& instances) {
         std::vector<InstanceBatch> batches;
-        using Key = std::tuple<const GpuMesh*, const Texture2D*, int, float, float>;
+        using Key =
+            std::tuple<const GpuMesh*, const Texture2D*, int, float, float, float, float, float, float>;
         // Opaque/cutout: group, then emit groups in order of first appearance
         std::map<Key, std::size_t> groupOf;
         std::vector<std::vector<const DrawItem*>> groups;
@@ -75,8 +76,15 @@ namespace mge {
                 transparent.push_back(&item);
                 continue;
             }
-            const Key key{item.mesh, item.texture, int(item.pass), item.material.detailScale,
-                          item.material.detailStrength};
+            const Key key{item.mesh,
+                          item.texture,
+                          int(item.pass),
+                          item.material.detailScale,
+                          item.material.detailStrength,
+                          item.material.flash.r,
+                          item.material.flash.g,
+                          item.material.flash.b,
+                          item.material.flash.a};
             auto [it, inserted] = groupOf.emplace(key, groups.size());
             if (inserted) groups.emplace_back();
             groups[it->second].push_back(&item);
