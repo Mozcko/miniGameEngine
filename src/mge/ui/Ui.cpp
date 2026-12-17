@@ -295,6 +295,18 @@ namespace mge::ui {
         return content;
     }
 
+    float Context::availableWidth(const Container& c) const {
+        if (c.gridColumns > 0) return c.cell.x;
+        const Size width =
+            m_hasNextSize ? m_nextWidth : (c.axis == Axis::Row ? Size::autoSize() : Size::fill());
+        if (width.mode == Size::Mode::Fixed) return width.value * m_scale;
+        const bool unconstrained = c.axis == Axis::Column ? c.autoCross : c.autoMain;
+        if (unconstrained) return 0.0f;
+        if (width.mode == Size::Mode::Percent) return width.value * c.rect.size.x;
+        const float avail = c.axis == Axis::Column ? c.rect.size.x : c.rect.max().x - nextPosition(c).x;
+        return std::max(avail, 0.0f);
+    }
+
     void Context::nextSize(Size width, Size height) {
         m_nextWidth = width;
         m_nextHeight = height;
@@ -516,11 +528,27 @@ namespace mge::ui {
         }
     }
 
-    bool Context::button(std::string_view label) {
+    bool Context::button(std::string_view label, const TextOptions& options) {
         const WidgetId id = makeId(label);
         const std::string_view text = visible(label);
+        const float scale = textScale();
         const float pad = m_style.framePadding * m_scale;
-        const glm::vec2 textSize{lineWidth(*m_font, text, textScale()), lineHeight()};
+        std::vector<std::string> lines;
+        glm::vec2 textSize{0.0f};
+        if (options.wrap) {
+            const float boxW = availableWidth(m_stack.back());
+            if (boxW > 2.0f * pad)
+                lines = wrapText(*m_font, text, boxW - 2.0f * pad, scale);
+            else if (boxW > 0.0f)
+                lines.emplace_back(text);
+            else
+                lines = wrapText(*m_font, text, 0.0f, scale);
+            float widest = 0.0f;
+            for (const std::string& line : lines) widest = std::max(widest, lineWidth(*m_font, line, scale));
+            textSize = {widest, static_cast<float>(lines.size()) * lineHeight()};
+        } else {
+            textSize = {lineWidth(*m_font, text, scale), lineHeight()};
+        }
         const Rect r = allocate(textSize + glm::vec2(2.0f * pad));
         bool hovered = false, held = false;
         const bool activated = interact(id, r, false, hovered, held);
@@ -529,7 +557,55 @@ namespace mge::ui {
             drawNineSlice(r, m_style.buttonImage, color / glm::max(m_style.frame, glm::vec4(1e-3f)));
         else
             drawRect(r, color);
-        drawText(glm::round(r.center() - textSize * 0.5f), text, m_style.text);
+        const glm::vec4 textColor =
+            options.color.a > 0.0f ? options.color : (options.muted ? m_style.textMuted : m_style.text);
+        const float innerW = std::max(r.size.x - 2.0f * pad, 0.0f);
+        if (!options.wrap) {
+            const std::string shown =
+                textSize.x > innerW ? truncateText(*m_font, text, innerW, scale) : std::string(text);
+            const float shownW = lineWidth(*m_font, shown, scale);
+            const bool needClip = shownW > innerW + 0.01f || textSize.y > r.size.y + 0.01f;
+            if (needClip) {
+                DrawCommand push;
+                push.kind = DrawCommand::Kind::PushClip;
+                push.rect = clip().intersect(r);
+                m_draw.push_back(push);
+            }
+            if (!shown.empty()) {
+                float x = r.pos.x + pad;
+                if (options.align == Align::Center) x += (innerW - shownW) * 0.5f;
+                if (options.align == Align::Right) x += innerW - shownW;
+                const float y = r.center().y - lineHeight() * 0.5f;
+                drawText({std::round(x), std::round(y)}, shown, textColor);
+            }
+            if (needClip) {
+                DrawCommand pop;
+                pop.kind = DrawCommand::Kind::PopClip;
+                m_draw.push_back(pop);
+            }
+        } else {
+            const bool needClip = textSize.x > innerW + 0.01f || textSize.y > r.size.y + 0.01f;
+            if (needClip) {
+                DrawCommand push;
+                push.kind = DrawCommand::Kind::PushClip;
+                push.rect = clip().intersect(r);
+                m_draw.push_back(push);
+            }
+            float y = r.center().y - textSize.y * 0.5f;
+            for (const std::string& line : lines) {
+                const float w = lineWidth(*m_font, line, scale);
+                float x = r.pos.x + pad;
+                if (options.align == Align::Center) x += (innerW - w) * 0.5f;
+                if (options.align == Align::Right) x += innerW - w;
+                drawText({std::round(x), std::round(y)}, line, textColor);
+                y += lineHeight();
+            }
+            if (needClip) {
+                DrawCommand pop;
+                pop.kind = DrawCommand::Kind::PopClip;
+                m_draw.push_back(pop);
+            }
+        }
         if (m_focus == id) drawOutline(r, m_style.focus, m_style.focusWidth * m_scale);
         m_last = r;
         return activated;

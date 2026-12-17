@@ -88,6 +88,28 @@ namespace mge::ui {
         return {width, static_cast<float>(lines.size()) * font.lineHeight() * scale};
     }
 
+    std::string truncateText(const Font& font, std::string_view text, float maxWidth, float scale) {
+        if (maxWidth <= 0.0f) return {};
+        if (lineWidth(font, text, scale) <= maxWidth) return std::string(text);
+        const std::string_view ellipsis = font.hasGlyph(U'\u2026') ? "\xE2\x80\xA6" : "...";
+        const float ellipsisW = lineWidth(font, ellipsis, scale);
+        if (ellipsisW > maxWidth) return {};
+        const float budget = maxWidth - ellipsisW;
+        float width = 0.0f;
+        std::size_t fitEnd = 0;
+        std::size_t i = 0;
+        while (i < text.size()) {
+            const float advance = font.glyph(nextCodepoint(text, i)).advance * scale;
+            if (width + advance > budget) break;
+            width += advance;
+            fitEnd = i;
+        }
+        while (fitEnd > 0 && text[fitEnd - 1] == ' ') --fitEnd;
+        std::string result(text.substr(0, fitEnd));
+        result.append(ellipsis);
+        return result;
+    }
+
     namespace {
         int hexDigit(char c) {
             if (c >= '0' && c <= '9') return c - '0';

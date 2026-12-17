@@ -222,7 +222,8 @@ namespace mge::ui {
 
         // --- Widgets ---
         void label(std::string_view text, const TextOptions& options = {});
-        bool button(std::string_view label);
+        bool button(std::string_view label,
+                    const TextOptions& options = TextOptions{false, Align::Center, false, glm::vec4(0.0f)});
         bool toggle(std::string_view label, bool& value);
         // step > 0: keyboard/gamepad left/right change the value by step (else by 1/20 of the range)
         bool slider(std::string_view label, float& value, float min, float max, float step = 0.0f);
@@ -340,6 +341,7 @@ namespace mge::ui {
         void advance(Container& c, const Rect& r);
         void beginLayout(Axis axis, Size width, Size height);
         float resolve(Size size, float content, float available, float remaining) const;
+        float availableWidth(const Container& c) const;
         WidgetId makeId(std::string_view label) const;
         static std::string_view visible(std::string_view label);
         // Mouse + keyboard behaviour of a clickable rect; returns true when activated

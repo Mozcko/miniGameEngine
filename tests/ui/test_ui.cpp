@@ -643,3 +643,116 @@ TEST_CASE("UI dialogue box: typewriter, confirm completes then advances, options
     CHECK_FALSE(box.draw(ui, runner));
     ui.end();
 }
+
+TEST_CASE("UI text: truncation with ellipsis respects width, spaces, UTF-8 and font glyphs") {
+    const Font font = Font::builtin(); // 8 px advance at scale 1, no U+2026 → "..."
+    CHECK(truncateText(font, "Short", 80.0f) == "Short");
+    CHECK(truncateText(font, "Hello world", 80.0f) == "Hello w..."); // 10 glyphs = 80 px
+    CHECK(truncateText(font, "Hello world", 72.0f) == "Hello...");   // Trailing space trimmed before "..."
+    CHECK(truncateText(font, "café latte", 56.0f) == "café...");     // 7 glyphs = 56 px, multi-byte é intact
+    CHECK(truncateText(font, "Hello", 16.0f).empty());               // Narrower than "..." (24 px)
+    CHECK(truncateText(font, "Hello", 0.0f).empty());
+    CHECK(lineWidth(font, truncateText(font, "A very long string", 60.0f, 2.0f), 2.0f) <= 60.0f);
+
+    // A font that provides U+2026 uses the single-character ellipsis "…"
+    Glyph ellipsisGlyph;
+    ellipsisGlyph.advance = 8.0f;
+    Font withEllipsis(font.atlas(), std::vector<Glyph>(Font::kGlyphCount, ellipsisGlyph), font.lineHeight(),
+                      true, {{U'\u2026', ellipsisGlyph}});
+    CHECK(truncateText(withEllipsis, "Hello world", 64.0f) == "Hello w\xE2\x80\xA6");
+}
+
+TEST_CASE("UI button: wraps when requested and truncates with ellipsis otherwise (#397)") {
+    const std::string longLabel = "A button label that is clearly much longer than three hundred pixels";
+
+    // Default button (no wrap): truncates with ellipsis so text never spills past the button or panel
+    Context clipped;
+    Rect btnRect, panelRect;
+    frame(clipped, {}, [&] {
+        clipped.beginPanel("p", Anchor::Center, {300.0f, 0.0f});
+        clipped.button(longLabel);
+        btnRect = clipped.lastRect();
+        clipped.endPanel();
+        panelRect = clipped.lastRect();
+    });
+    const float pad = clipped.style().framePadding * clipped.scale();
+    int textCmds = 0;
+    for (const DrawCommand& cmd : clipped.drawList()) {
+        if (cmd.kind != DrawCommand::Kind::Text) continue;
+        ++textCmds;
+        CHECK(cmd.text.size() >= 3);
+        CHECK(cmd.text.substr(cmd.text.size() - 3) == "...");
+        const float w = lineWidth(clipped.font(), cmd.text, cmd.scale);
+        CHECK(cmd.rect.pos.x >= btnRect.pos.x + pad - 1.0f);
+        CHECK(cmd.rect.pos.x + w <= btnRect.max().x - pad + 1.0f);
+        CHECK(cmd.rect.pos.x + w <= panelRect.max().x);
+    }
+    CHECK(textCmds == 1);
+    CHECK(btnRect.size.y == doctest::Approx(clipped.lineHeight() + 2.0f * pad));
+
+    // Wrapped button: wraps into multiple lines and grows vertically to fit
+    Context wrapped;
+    Rect wrappedBtn, wrappedPanel;
+    frame(wrapped, {}, [&] {
+        wrapped.beginPanel("p", Anchor::Center, {300.0f, 0.0f});
+        TextOptions opts;
+        opts.wrap = true;
+        opts.align = Align::Left;
+        wrapped.button(longLabel, opts);
+        wrappedBtn = wrapped.lastRect();
+        wrapped.endPanel();
+        wrappedPanel = wrapped.lastRect();
+    });
+    const float wPad = wrapped.style().framePadding * wrapped.scale();
+    std::vector<std::string> drawnLines;
+    for (const DrawCommand& cmd : wrapped.drawList()) {
+        if (cmd.kind != DrawCommand::Kind::Text) continue;
+        drawnLines.push_back(cmd.text);
+        const float w = lineWidth(wrapped.font(), cmd.text, cmd.scale);
+        CHECK(cmd.rect.pos.x == doctest::Approx(std::round(wrappedBtn.pos.x + wPad)));
+        CHECK(cmd.rect.pos.x + w <= wrappedBtn.max().x - wPad + 1.0f);
+        CHECK(cmd.rect.pos.x + w <= wrappedPanel.max().x);
+    }
+    REQUIRE(drawnLines.size() > 1);
+    CHECK(wrappedBtn.size.y ==
+          doctest::Approx(static_cast<float>(drawnLines.size()) * wrapped.lineHeight() + 2.0f * wPad));
+    CHECK(wrappedPanel.size.x == doctest::Approx(300.0f));
+
+    // Wrapped button with fixed height smaller than wrapped text pushes a clip to the button rect
+    Context constrained;
+    Rect fixedBtn;
+    frame(constrained, {}, [&] {
+        constrained.beginPanel("p", Rect{{0.0f, 0.0f}, {200.0f, 200.0f}});
+        constrained.nextSize(Size::fill(), Size::fixed(24.0f));
+        TextOptions opts;
+        opts.wrap = true;
+        opts.align = Align::Center;
+        constrained.button(longLabel, opts);
+        fixedBtn = constrained.lastRect();
+        constrained.endPanel();
+    });
+    int pushClips = 0, popClips = 0;
+    for (const DrawCommand& cmd : constrained.drawList()) {
+        if (cmd.kind == DrawCommand::Kind::PushClip) {
+            ++pushClips;
+            CHECK(cmd.rect == fixedBtn);
+        }
+        if (cmd.kind == DrawCommand::Kind::PopClip) ++popClips;
+    }
+    CHECK(pushClips == 1);
+    CHECK(popClips == 1);
+
+    // Auto-width panel with wrap enabled does not wrap unnecessarily
+    Context autoPanel;
+    frame(autoPanel, {}, [&] {
+        autoPanel.beginPanel("auto", Rect{{0.0f, 0.0f}, {0.0f, 0.0f}});
+        TextOptions opts;
+        opts.wrap = true;
+        autoPanel.button("Single line label", opts);
+        autoPanel.endPanel();
+    });
+    int autoLines = 0;
+    for (const DrawCommand& cmd : autoPanel.drawList())
+        if (cmd.kind == DrawCommand::Kind::Text) ++autoLines;
+    CHECK(autoLines == 1);
+}
