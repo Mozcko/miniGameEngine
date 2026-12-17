@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `ui::Context::textOverflows()`: the texts truncated or clipped in the current frame, with their rects, so games
+  can catch strings that outgrow their panels in tests (#403).
+
+### Fixed
+- `ui::label` without wrap, `toggle` and `slider` truncate text that doesn't fit with an ellipsis instead of
+  drawing past their container; a slider label no longer squeezes the track below half its width (#403).
+
 ## [1.2.0] - 2026-12-10
 
 The rest of M11 (#199) and most of M12 (#190):

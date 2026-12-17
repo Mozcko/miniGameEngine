@@ -756,3 +756,59 @@ TEST_CASE("UI button: wraps when requested and truncates with ellipsis otherwise
         if (cmd.kind == DrawCommand::Kind::Text) ++autoLines;
     CHECK(autoLines == 1);
 }
+
+TEST_CASE("UI labels, toggles and sliders truncate text that doesn't fit and report it (#403)") {
+    const std::string longText = "A label line that is clearly much longer than three hundred pixels";
+    Context ui;
+    Rect panel;
+    bool on = false;
+    float value = 0.5f;
+    frame(ui, {}, [&] {
+        ui.beginPanel("p", Anchor::Center, {300.0f, 0.0f});
+        TextOptions centered;
+        centered.align = Align::Center;
+        ui.label(longText, centered);
+        ui.label("Fits");
+        ui.toggle(longText + " (toggle)", on);
+        ui.slider(longText + " (slider)", value, 0.0f, 1.0f);
+        ui.endPanel();
+        panel = ui.lastRect();
+    });
+    int texts = 0;
+    for (const DrawCommand& cmd : ui.drawList()) {
+        if (cmd.kind != DrawCommand::Kind::Text) continue;
+        ++texts;
+        const float w = lineWidth(ui.font(), cmd.text, cmd.scale);
+        CHECK(cmd.rect.pos.x >= panel.pos.x - 1.0f);
+        CHECK(cmd.rect.pos.x + w <= panel.max().x + 1.0f);
+        if (cmd.text != "Fits") CHECK(cmd.text.substr(cmd.text.size() - 3) == "...");
+    }
+    CHECK(texts == 4);
+    // Every truncated text is reported with its full string; the one that fits is not
+    REQUIRE(ui.textOverflows().size() == 3);
+    CHECK(ui.textOverflows()[0].text == longText);
+    CHECK(ui.textOverflows()[1].text == longText + " (toggle)");
+    CHECK(ui.textOverflows()[2].text == longText + " (slider)");
+    // The slider keeps at least half its track (the widest thin rect is the track; the fill is half of it)
+    const float pad = ui.style().framePadding * ui.scale();
+    float track = 0.0f;
+    for (const DrawCommand& cmd : ui.drawList())
+        if (cmd.kind == DrawCommand::Kind::Rect && cmd.rect.size.y == doctest::Approx(pad))
+            track = std::max(track, cmd.rect.size.x);
+    CHECK(track >= ui.style().sliderWidth * ui.scale() * 0.5f - 1.0f);
+
+    // A button that has to truncate is reported too; the next frame starts clean
+    frame(ui, {}, [&] {
+        ui.beginPanel("p", Anchor::Center, {300.0f, 0.0f});
+        ui.button(longText);
+        ui.endPanel();
+    });
+    REQUIRE(ui.textOverflows().size() == 1);
+    CHECK(ui.textOverflows()[0].text == longText);
+    frame(ui, {}, [&] {
+        ui.beginPanel("p", Anchor::Center, {300.0f, 0.0f});
+        ui.label("Short");
+        ui.endPanel();
+    });
+    CHECK(ui.textOverflows().empty());
+}
