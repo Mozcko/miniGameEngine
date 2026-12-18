@@ -39,6 +39,7 @@
 #include <mge/core/ai/StateMachine.h>
 #include <mge/core/anim/AnimationClip.h>
 #include <mge/core/anim/Animator.h>
+#include <mge/core/anim/Ik.h>
 #include <mge/core/anim/RootMotion.h>
 #include <mge/core/anim/Skeleton.h>
 #include <mge/core/dialogue/Dialogue.h>
@@ -64,6 +65,7 @@
 
 // --- Procedural generation (headless) ---
 #ifdef MGE_HAS_PROCGEN
+#include <mge/procgen/Brdf.h>
 #include <mge/procgen/Font.h>
 #include <mge/procgen/Image.h>
 #include <mge/procgen/MeshData.h>

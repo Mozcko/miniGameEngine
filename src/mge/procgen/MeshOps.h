@@ -33,6 +33,12 @@ namespace mge {
     };
     void recomputeNormals(MeshData& mesh, NormalMode mode);
 
+    // Per-vertex tangents for normal mapping: xyz = unit tangent (along +U), w = handedness (+1 or -1;
+    // bitangent = w * cross(normal, tangent)). Per-triangle UV derivatives (Lengyel) are accumulated per
+    // vertex and Gram-Schmidt orthogonalized against the normal. Vertices with degenerate or missing UVs
+    // get any unit vector perpendicular to the normal (w = +1). One entry per vertex; never NaN.
+    std::vector<glm::vec4> computeTangents(const MeshData& mesh);
+
     // --- Build from 2D profiles ---
 
     // Triangulates a simple polygon (no self-intersections; concave allowed) via ear clipping.

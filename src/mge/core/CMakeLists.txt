@@ -8,6 +8,7 @@ add_library(mge_core STATIC
     2d/SpriteSheet.h 2d/SpriteSheet.cpp
     anim/AnimationClip.h anim/AnimationClip.cpp
     anim/Animator.h anim/Animator.cpp
+    anim/Ik.h anim/Ik.cpp
     anim/RootMotion.h anim/RootMotion.cpp
     anim/Skeleton.h anim/Skeleton.cpp
     2d/Tilemap.h 2d/Tilemap.cpp
@@ -106,6 +107,7 @@ mge_install_headers(core
     2d/Tilemap.h
     anim/AnimationClip.h
     anim/Animator.h
+    anim/Ik.h
     anim/RootMotion.h
     anim/Skeleton.h
     Json.h

@@ -28,6 +28,7 @@ add_executable(mge_core_tests
     core/test_tilemap.cpp
     core/test_animation.cpp
     core/test_animator.cpp
+    core/test_ik.cpp
     core/test_easing.cpp
     core/test_ecs.cpp
     core/test_geometry.cpp
@@ -70,6 +71,7 @@ doctest_discover_tests(mge_core_tests TEST_PREFIX "core: ")
 # --- Headless module tests (no SDL or GPU): always built ---
 add_executable(mge_procgen_tests
     test_main.cpp
+    procgen/test_brdf.cpp
     procgen/test_font.cpp
     procgen/test_image.cpp
     procgen/test_image_diff.cpp

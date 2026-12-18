@@ -323,4 +323,52 @@ namespace mge {
         }
         return mesh;
     }
+
+    std::vector<glm::vec4> computeTangents(const MeshData& mesh) {
+        const std::size_t n = mesh.vertexCount();
+        std::vector<glm::vec3> tan(n, glm::vec3(0.0f));
+        std::vector<glm::vec3> bitan(n, glm::vec3(0.0f));
+        const bool hasUvs = mesh.uvs.size() == n;
+        if (hasUvs) {
+            for (std::size_t t = 0; t + 2 < mesh.indices.size(); t += 3) {
+                const std::uint32_t i0 = mesh.indices[t], i1 = mesh.indices[t + 1], i2 = mesh.indices[t + 2];
+                if (i0 >= n || i1 >= n || i2 >= n) continue;
+                const glm::vec3 e1 = mesh.positions[i1] - mesh.positions[i0];
+                const glm::vec3 e2 = mesh.positions[i2] - mesh.positions[i0];
+                const glm::vec2 d1 = mesh.uvs[i1] - mesh.uvs[i0];
+                const glm::vec2 d2 = mesh.uvs[i2] - mesh.uvs[i0];
+                const float det = d1.x * d2.y - d2.x * d1.y;
+                if (std::abs(det) < 1e-12f) continue; // degenerate UVs: no contribution
+                const float r = 1.0f / det;
+                // Not normalized: larger triangles weigh more (area weighting)
+                const glm::vec3 sdir = (e1 * d2.y - e2 * d1.y) * r;
+                const glm::vec3 tdir = (e2 * d1.x - e1 * d2.x) * r;
+                if (!std::isfinite(sdir.x + sdir.y + sdir.z + tdir.x + tdir.y + tdir.z)) continue;
+                for (const std::uint32_t i : {i0, i1, i2}) {
+                    tan[i] += sdir;
+                    bitan[i] += tdir;
+                }
+            }
+        }
+
+        std::vector<glm::vec4> result(n);
+        for (std::size_t i = 0; i < n; i++) {
+            glm::vec3 normal = i < mesh.normals.size() ? mesh.normals[i] : glm::vec3(0.0f);
+            const float normalLength = glm::length(normal);
+            normal = normalLength > 1e-12f ? normal / normalLength : glm::vec3(0.0f, 1.0f, 0.0f);
+
+            glm::vec3 t = tan[i] - normal * glm::dot(normal, tan[i]);
+            const float length = glm::length(t);
+            if (length > 1e-12f && std::isfinite(length)) {
+                t /= length;
+                const float w = glm::dot(glm::cross(normal, t), bitan[i]) < 0.0f ? -1.0f : 1.0f;
+                result[i] = glm::vec4(t, w);
+            } else {
+                // Any vector perpendicular to the normal: cross with the least aligned axis
+                const glm::vec3 axis = std::abs(normal.x) < 0.9f ? glm::vec3(1, 0, 0) : glm::vec3(0, 1, 0);
+                result[i] = glm::vec4(glm::normalize(glm::cross(axis, normal)), 1.0f);
+            }
+        }
+        return result;
+    }
 }
