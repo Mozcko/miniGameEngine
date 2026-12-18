@@ -54,6 +54,8 @@ namespace mge {
                                       SDL_GPUTextureFormat format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM);
         // Depth buffer (depthFormat()) for a render pass of the given size
         GpuTexture createDepthTarget(std::uint32_t width, std::uint32_t height);
+        // sampled: also readable from shaders (post-processing, #366) when the depth format allows it
+        GpuTexture createDepthTarget(std::uint32_t width, std::uint32_t height, bool sampled);
         GpuSampler createSampler(const SDL_GPUSamplerCreateInfo& info);
         GpuShader createShader(const SDL_GPUShaderCreateInfo& info);
         // Embedded vertex or fragment shader (mge_add_shaders), with the resources it uses

@@ -107,6 +107,8 @@ No globbing: every target lists its sources explicitly – add new files to that
    per frame `post.beginScene(w, h)` → render into it at `sceneWidth/Height` (render scale) → `post.apply(cmd, swapchain, time)` → UI.
    `PostSettings` (bloom, `Tonemap::Aces/AgX` + exposure, `ColorGrade` → generated LUT, vignette, FXAA, `renderScale` nearest
    upscale, `quantizeLevels` + Bayer dither; presets `modern()`/`ps1()`); game passes: `addPass(fragment)` including `mge/post.glsl`.
+   SSAO (#366): `settings.ssao` + per frame `post.setDepth(renderer.depthTexture(), projection)` before `apply` (half-res, blurred,
+   multiplies the scene in linear light; no depth → off).
 
 ## Conventions
 - **One engine namespace `mge`** (game code: `sandbox`). Naming, enforced by
