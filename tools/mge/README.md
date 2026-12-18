@@ -12,6 +12,7 @@ The `mge` CLI tool is a cargo-like developer utility for `miniGameEngine`. It pr
 - `mge clean`: Deletes generated build directories.
 - `mge pack [<assets-dir>] [-o <file>]` / `mge pack --list <file>`: Packs the assets folder into one archive (`assets.pak`, #219).
 - `mge capture`: Runs the game offscreen and saves chosen frames as PNG + JSON (`MGE_CAPTURE`, #357).
+- `mge snapshot`: Compares captured frames with golden images listed in `snapshots.json` (#358).
 - `mge inspect`: Runs the game with `MGE_INSPECT` and summarizes its world, profiler and render stats (#360).
 - `mge doctor`: Verifies development environment prerequisites and tools.
 

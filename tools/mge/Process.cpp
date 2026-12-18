@@ -535,4 +535,12 @@ namespace mge::cli {
 #endif
     }
 
+    void unsetEnvironmentVariable(const std::string& name) {
+#if defined(_WIN32)
+        _putenv_s(name.c_str(), "");
+#else
+        unsetenv(name.c_str());
+#endif
+    }
+
 } // namespace mge::cli

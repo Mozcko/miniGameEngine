@@ -204,6 +204,34 @@ last frame) and `MGE_DETERMINISTIC=1` (`ManualClock(1/60)`). `frame_<n>.json`:
 `seed` is `MGE_SEED` when set (for games that read it). See `docs/GUIDE.md`, "Seeing what your game renders", for what
 is deterministic.
 
+### `mge snapshot`
+
+Visual tests (#358): runs the game with frame capture and compares every frame listed in `snapshots.json` (in the project
+root, or `--spec <file>`) with the golden image `snapshots/<name>.png` next to it.
+
+```json
+[
+  {"name": "title", "frame": 30, "tolerance": 3, "maxDifferentFraction": 0.002},
+  {"name": "playing", "frame": 90, "env": {"ACTION2D_START": "play"}}
+]
+```
+
+`tolerance` (default 2) is the per-channel difference (0–255) that still counts as equal; `maxDifferentFraction`
+(default 0.001) the share of pixels allowed to differ. Entries with the same `env` share one run of the game. The
+captured frame is written to `<out>/<name>.png` and a diff image to `<out>/<name>.diff.png` (changed pixels in red,
+the rest a dim grey copy of the golden); `--out` defaults to `snapshots/out`. The report:
+
+```json
+{"passed": false, "updated": false, "exitCode": 0, "snapshots": [{"name": "title", "frame": 30, "status": "failed",
+  "differentPixels": 24842, "differentFraction": 0.048, "maxChannelDelta": 153, "meanAbsoluteError": 1.9,
+  "golden": "…/snapshots/title.png", "actual": "…/out/title.png", "diff": "…/out/title.diff.png", …}]}
+```
+
+`status` is `passed`, `failed`, `missing-golden`, `missing-capture`, `size-mismatch` or `updated`. Exit code 1 if any
+snapshot is not `passed`/`updated`, 2 on a bad spec. `--update` (or `MGE_UPDATE_GOLDEN=1`) writes the captures as the
+new goldens; look at them before committing. Other options: `--preset <p>`, `--binary <exe>`, `-- <game arguments>`.
+Frames always use `MGE_DETERMINISTIC=1`. Goldens are compressed PNGs written by the engine's own encoder.
+
 ### `mge inspect`
 
 Runs the game and reports its state as an agent or a script can read it (#360): the ECS (entities and their

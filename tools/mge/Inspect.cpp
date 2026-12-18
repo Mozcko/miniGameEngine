@@ -11,6 +11,7 @@
 #include <cstdlib>
 #include <fstream>
 #include <iostream>
+#include <optional>
 #include <sstream>
 #include <string_view>
 #include <vector>
@@ -225,6 +226,69 @@ namespace mge::cli {
         return true;
     }
 
+    int prepareGameRun(const std::filesystem::path& binary, const std::string& preset,
+                       const std::vector<std::string>& gameArgs, GameRun& run) {
+        run = GameRun{};
+        run.workingDir = std::filesystem::current_path();
+        if (binary.empty()) {
+            const ProjectInfo proj = detectProject(std::filesystem::current_path());
+            if (proj.type == ProjectType::None) {
+                std::cerr << "Error: no miniGameEngine project detected (or pass --binary <exe>).\n";
+                return 1;
+            }
+            run.workingDir = proj.rootDir;
+            run.projectRoot = proj.rootDir;
+            if (proj.language == ProjectLanguage::Python) {
+                std::filesystem::path mainPy = proj.rootDir / "main.py";
+                if (!std::filesystem::is_regular_file(mainPy)) mainPy = proj.rootDir / "src" / "main.py";
+                run.args = {pythonExecutable(proj.rootDir), mainPy.string()};
+            } else {
+                std::filesystem::path built;
+                if (const int rc = buildProjectGame(proj, preset, built); rc != 0) return rc;
+                run.args = {built.string()};
+            }
+            run.defaultOutputBase = presetBuildDir(proj.rootDir, preset);
+        } else {
+            run.args = {binary.string()};
+            run.defaultOutputBase = std::filesystem::current_path();
+        }
+        run.args.insert(run.args.end(), gameArgs.begin(), gameArgs.end());
+        return 0;
+    }
+
+    CaptureRun runCapture(const GameRun& run, const std::string& frames, const std::filesystem::path& out,
+                          bool deterministic) {
+        CaptureRun result;
+        const std::optional<CaptureRequest> request = parseCaptureRequest(frames + ":" + out.string());
+        if (!request) {
+            result.exitCode = 1;
+            result.missing = true;
+            return result;
+        }
+        std::error_code ec;
+        for (const std::uint64_t frame : request->frames) { // Stale files must not pass for this run's
+            std::filesystem::remove(out / ("frame_" + std::to_string(frame) + ".png"), ec);
+            std::filesystem::remove(out / ("frame_" + std::to_string(frame) + ".json"), ec);
+        }
+        setEnvironmentVariable("MGE_CAPTURE", frames + ":" + out.string());
+        setEnvironmentVariable("MGE_CAPTURE_EXIT", "1");
+        if (deterministic) setEnvironmentVariable("MGE_DETERMINISTIC", "1");
+        if (!std::getenv("SDL_VIDEODRIVER")) setEnvironmentVariable("SDL_VIDEODRIVER", "offscreen");
+        if (!std::getenv("SDL_AUDIODRIVER")) setEnvironmentVariable("SDL_AUDIODRIVER", "dummy");
+        result.exitCode = runCommand(run.args, run.workingDir);
+
+        for (const std::uint64_t frame : request->frames) {
+            CapturedFrame captured;
+            captured.frame = frame;
+            captured.png = out / ("frame_" + std::to_string(frame) + ".png");
+            captured.info = out / ("frame_" + std::to_string(frame) + ".json");
+            captured.exists = std::filesystem::exists(captured.png) && std::filesystem::exists(captured.info);
+            result.missing = result.missing || !captured.exists;
+            result.frames.push_back(std::move(captured));
+        }
+        return result;
+    }
+
     int cmdCapture(int argc, char* argv[]) {
         CaptureArgs args;
         std::string error;
@@ -246,68 +310,30 @@ namespace mge::cli {
                 << "  -h, --help       Show this help message\n";
             return 0;
         }
-        std::filesystem::path workingDir = std::filesystem::current_path();
-        std::vector<std::string> runArgs;
-        if (args.binary.empty()) {
-            const ProjectInfo proj = detectProject(std::filesystem::current_path());
-            if (proj.type == ProjectType::None) {
-                std::cerr << "Error: no miniGameEngine project detected (or pass --binary <exe>).\n";
-                return 1;
-            }
-            workingDir = proj.rootDir;
-            if (proj.language == ProjectLanguage::Python) {
-                std::filesystem::path mainPy = proj.rootDir / "main.py";
-                if (!std::filesystem::is_regular_file(mainPy)) mainPy = proj.rootDir / "src" / "main.py";
-                runArgs = {pythonExecutable(proj.rootDir), mainPy.string()};
-            } else {
-                std::filesystem::path binary;
-                if (const int rc = buildProjectGame(proj, args.preset, binary); rc != 0) return rc;
-                runArgs = {binary.string()};
-            }
-            if (args.out.empty()) args.out = presetBuildDir(proj.rootDir, args.preset) / "capture";
-        } else {
-            runArgs = {args.binary.string()};
-            if (args.out.empty()) args.out = std::filesystem::current_path() / "capture";
-        }
-        runArgs.insert(runArgs.end(), args.gameArgs.begin(), args.gameArgs.end());
-        const std::filesystem::path out = std::filesystem::absolute(args.out);
-        const std::optional<CaptureRequest> request = parseCaptureRequest(args.frames + ":" + out.string());
-
-        std::error_code ec;
-        for (const std::uint64_t frame : request->frames) { // Stale files must not pass for this run's
-            std::filesystem::remove(out / ("frame_" + std::to_string(frame) + ".png"), ec);
-            std::filesystem::remove(out / ("frame_" + std::to_string(frame) + ".json"), ec);
-        }
-        setEnvironmentVariable("MGE_CAPTURE", args.frames + ":" + out.string());
-        setEnvironmentVariable("MGE_CAPTURE_EXIT", "1");
-        if (args.deterministic) setEnvironmentVariable("MGE_DETERMINISTIC", "1");
-        if (!std::getenv("SDL_VIDEODRIVER")) setEnvironmentVariable("SDL_VIDEODRIVER", "offscreen");
-        if (!std::getenv("SDL_AUDIODRIVER")) setEnvironmentVariable("SDL_AUDIODRIVER", "dummy");
-        const int rc = runCommand(runArgs, workingDir);
+        GameRun run;
+        if (const int rc = prepareGameRun(args.binary, args.preset, args.gameArgs, run); rc != 0) return rc;
+        if (args.out.empty()) args.out = run.defaultOutputBase / "capture";
+        const std::filesystem::path out = std::filesystem::absolute(args.out).lexically_normal();
+        const CaptureRun result = runCapture(run, args.frames, out, args.deterministic);
 
         json::Value::Array files;
-        bool missing = false;
-        for (const std::uint64_t frame : request->frames) {
-            const std::filesystem::path png = out / ("frame_" + std::to_string(frame) + ".png");
-            const std::filesystem::path info = out / ("frame_" + std::to_string(frame) + ".json");
+        for (const CapturedFrame& frame : result.frames) {
             json::Value::Object entry;
-            entry["frame"] = double(frame);
-            const bool exists = std::filesystem::exists(png) && std::filesystem::exists(info);
-            entry["png"] = exists ? json::Value(png.string()) : json::Value();
-            entry["json"] = exists ? json::Value(info.string()) : json::Value();
-            missing = missing || !exists;
+            entry["frame"] = double(frame.frame);
+            entry["png"] = frame.exists ? json::Value(frame.png.string()) : json::Value();
+            entry["json"] = frame.exists ? json::Value(frame.info.string()) : json::Value();
             files.emplace_back(std::move(entry));
         }
         json::Value::Object report;
         report["files"] = std::move(files);
-        report["exitCode"] = rc;
+        report["exitCode"] = result.exitCode;
         std::cout << json::write(report, 2) << '\n';
-        if (missing) {
+        if (result.missing) {
             std::cerr << "Error: some frames were not captured (did the game stop earlier, or does it lack "
                          "GpuModule?).\n";
-            return rc != 0 ? rc : 1;
+            return result.exitCode != 0 ? result.exitCode : 1;
         }
-        return rc;
+        return result.exitCode;
     }
 
 } // namespace mge::cli

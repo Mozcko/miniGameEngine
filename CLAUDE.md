@@ -315,7 +315,8 @@ default. `JoltWorld.cpp` is compiled with `-fno-rtti` (Jolt's interfaces). Examp
 with `MGE_PROFILE=0`, compiled out with `-DMGE_PROFILING=OFF`; optional Tracy `-DMGE_TRACY=ON` (scope names must be literals).
 No GPU timestamps (SDL GPU has none). Inspection (#360): `MGE_INSPECT=<frame>:<file>` / `mge inspect` → JSON (world, profiler,
 `addInspectSection` sections; `setReflection` names game components). Screenshots (#357): `MGE_CAPTURE=<frames>:<dir>` (+ `MGE_CAPTURE_EXIT=1`,
-`MGE_DETERMINISTIC=1`) or `mge capture --frames 90` – never add per-game capture code. Benchmarks: `bench/mge_bench [--json f] [--filter s] [--quick]` (noise, ECS, voxel, streaming,
+`MGE_DETERMINISTIC=1`) or `mge capture --frames 90` – never add per-game capture code. Visual tests (#358): `snapshots.json` +
+`snapshots/<name>.png` → `mge snapshot [--update]` (CTest `snapshot: <example>`). PNG I/O: `readPng`/`writePng(…, PngCompression::Deflate)`. Benchmarks: `bench/mge_bench [--json f] [--filter s] [--quick]` (noise, ECS, voxel, streaming,
 physics, profiler, GPU noise); CI compares with main and only warns; results < 1 ns/item are flagged "suspicious".
 Size: `minsize` preset (MinSizeRel, LTO, gc‑sections, strip) + `scripts/check-size.sh build-minsize`. LOD (#61):
 `StreamingSettings::lodRadius` rings (LOD 1/2 = 2×/4× downsampled meshes with skirts, water kept as flat quads) – `StreamMesh{coord,

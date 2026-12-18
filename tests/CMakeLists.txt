@@ -77,6 +77,7 @@ add_executable(mge_procgen_tests
     procgen/test_font.cpp
     procgen/test_image.cpp
     procgen/test_image_diff.cpp
+    procgen/test_png.cpp
     procgen/test_meshdata.cpp
     procgen/test_primitives.cpp
     procgen/test_mesh_ops.cpp
@@ -226,6 +227,21 @@ if(MGE_BUILD_MODULES)
             ENVIRONMENT "SDL_VIDEODRIVER=offscreen;SDL_AUDIODRIVER=dummy;ASAN_OPTIONS=detect_leaks=0:abort_on_error=1")
     endif()
 
+    # Visual snapshots (#358): `mge snapshot` per example with a snapshots.json (goldens in examples/<x>/snapshots/;
+    # diffs in <build>/snapshots/<x>/). MGE_UPDATE_GOLDEN=1 rewrites the goldens
+    foreach(example sdf_scene action2d action3d catapult)
+        if(TARGET mge AND TARGET ${example} AND EXISTS ${PROJECT_SOURCE_DIR}/examples/${example}/snapshots.json)
+            add_test(NAME "snapshot: ${example}"
+                     COMMAND $<TARGET_FILE:mge> snapshot --binary $<TARGET_FILE:${example}>
+                             --spec ${PROJECT_SOURCE_DIR}/examples/${example}/snapshots.json
+                             --out ${CMAKE_BINARY_DIR}/snapshots/${example}
+                     WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/smoke-cwd)
+            set_tests_properties("snapshot: ${example}" PROPERTIES
+                LABELS "gpu;snapshot" TIMEOUT 300
+                ENVIRONMENT "SDL_VIDEODRIVER=offscreen;SDL_AUDIODRIVER=dummy;ASAN_OPTIONS=detect_leaks=0:abort_on_error=1")
+        endif()
+    endforeach()
+
     # Render: scenes compared against reference images (tests/render/golden). MGE_UPDATE_GOLDEN=1 rewrites them
     add_executable(render_tests
         test_main.cpp
@@ -246,9 +262,6 @@ if(MGE_BUILD_MODULES)
         render/test_postfx.cpp
     )
     target_link_libraries(render_tests PRIVATE mge_graphics sandbox_world platformer2d_view doctest_header)
-    if(MGE_STB_INCLUDE_DIR AND NOT MGE_STB_INCLUDE_DIR STREQUAL "/usr/include")
-        target_include_directories(render_tests SYSTEM PRIVATE ${MGE_STB_INCLUDE_DIR})
-    endif()
     target_compile_definitions(render_tests PRIVATE
         MGE_TEST_ASSET_DIR="${PROJECT_SOURCE_DIR}/assets"
         MGE_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/render/golden"
@@ -342,6 +355,7 @@ if(MGE_BUILD_CLI)
         test_main.cpp
         cli/test_cli.cpp
         cli/test_wizard.cpp
+        cli/test_snapshot.cpp
     )
     target_link_libraries(mge_cli_tests PRIVATE mge_cli_core doctest_header)
     target_compile_definitions(mge_cli_tests PRIVATE
