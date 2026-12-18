@@ -10,6 +10,7 @@ add_library(mge_gpu STATIC
     GpuModule.h GpuModule.cpp
     GpuNoiseField.h GpuNoiseField.cpp
     GpuResourceTracker.h
+    ShaderHotReload.h ShaderHotReload.cpp
     Swapchain.h Swapchain.cpp
 )
 add_library(mge::gpu ALIAS mge_gpu)
@@ -25,6 +26,10 @@ target_compile_definitions(mge_gpu PRIVATE
     $<$<CONFIG:Debug>:MGE_GPU_DEBUG_DEFAULT=1>
     $<$<BOOL:${MGE_SHADERS_MSL}>:MGE_SHADERS_MSL=1>
 )
+if(MGE_SHADER_HOT_RELOAD)
+    # The glslang the build uses compiles edited shaders at runtime (#361); no library is linked
+    target_compile_definitions(mge_gpu PRIVATE "MGE_SHADER_COMPILER=\"${MGE_GLSLANG_COMMAND}\"")
+endif()
 mge_set_warnings(mge_gpu)
 
 # For <mge/mge.h>: anyone linking this module sees MGE_HAS_GPU
@@ -40,5 +45,6 @@ mge_install_headers(gpu
     Handles.h
     Pipeline.h
     Shader.h
+    ShaderHotReload.h
     Swapchain.h
 )

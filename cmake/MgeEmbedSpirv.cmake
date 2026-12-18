@@ -73,6 +73,19 @@ if(DEFINED MSL_INPUT AND EXISTS "${MSL_INPUT}")
     set(msl_init ", k${name}Msl, ${msl_byte_count}")
 endif()
 
+# Hot reload (#361): where the source lives (absolute path, include dirs separated by ';')
+set(source_init "")
+if(DEFINED SOURCE_PATH)
+    if(msl_init STREQUAL "")
+        set(source_init ", nullptr, 0")
+    endif()
+    set(include_dirs "")
+    if(DEFINED INCLUDE_DIRS)
+        string(REPLACE "|" ";" include_dirs "${INCLUDE_DIRS}")
+    endif()
+    string(APPEND source_init ", \"${SOURCE_PATH}\", \"${include_dirs}\"")
+endif()
+
 file(WRITE "${OUTPUT}" "// Generated from ${SOURCE_NAME} by cmake/MgeEmbedSpirv.cmake: do not edit.
 #pragma once
 
@@ -84,6 +97,6 @@ namespace mge::shaders {
     alignas(4) inline constexpr std::uint8_t k${name}Spirv[] = {
         ${bytes}
     };${msl_decl}
-    inline constexpr ShaderCode k${name}{k${name}Spirv, ${byte_count}, ShaderStage::${stage}${msl_init}};
+    inline constexpr ShaderCode k${name}{k${name}Spirv, ${byte_count}, ShaderStage::${stage}${msl_init}${source_init}};
 }
 ")

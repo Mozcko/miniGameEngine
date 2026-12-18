@@ -57,5 +57,6 @@ namespace mge {
         CommandBuffer m_cmd;
         GpuFrame m_frame;
         bool m_vsync = true;
+        std::uint64_t m_nextShaderPoll = 0; // SDL_GetTicks() ms
     };
 }

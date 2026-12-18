@@ -1,11 +1,20 @@
 #include <mge/gpu/GpuDevice.h>
 
 #include <mge/core/Log.h>
+#include <mge/gpu/ShaderHotReload.h>
 #include <mge/gpu/Swapchain.h>
 
 #include <algorithm>
+#include <cstdlib>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
 #include <limits>
+#include <map>
+#include <set>
+#include <sstream>
+#include <string>
+#include <unordered_map>
 
 namespace mge {
 
@@ -15,6 +24,78 @@ namespace mge {
             return Handle(device, raw);
         }
     }
+
+    // Shader hot reload (#361): which files the live shaders and pipelines came from
+    struct GpuDevice::HotReloadState {
+        struct SourceFile {
+            std::string includeDirs;
+            ShaderStage stage = ShaderStage::Vertex;
+            std::vector<std::uint8_t> spirv; // Latest good code
+            // The file and everything it #includes, with their write times when last compiled (or registered)
+            std::map<std::string, std::filesystem::file_time_type> stamps;
+        };
+        struct ShaderInfo {
+            std::string path;
+            ShaderResources resources;
+        };
+        struct Pipeline {
+            std::weak_ptr<GpuPipelineSlot> slot;
+            GraphicsPipelineDesc desc; // Shader pointers cleared: they are recreated from the files
+            ShaderInfo vertex, fragment;
+        };
+        std::map<std::string, SourceFile> files;
+        std::unordered_map<SDL_GPUShader*, ShaderInfo> shaders; // Live shaders with a source file
+        std::vector<Pipeline> pipelines;
+
+        static std::filesystem::file_time_type stampOf(const std::filesystem::path& path) {
+            std::error_code ec;
+            const auto time = std::filesystem::last_write_time(path, ec);
+            return ec ? std::filesystem::file_time_type::min() : time;
+        }
+        // `path` and the files it includes, recursively (#include "x" / <x>, resolved like glslang: the
+        // including file's directory first, then the include directories)
+        static void collectDependencies(const std::filesystem::path& path,
+                                        const std::vector<std::string>& dirs,
+                                        std::map<std::string, std::filesystem::file_time_type>& out) {
+            if (out.count(path.string()) || out.size() > 256) return;
+            out[path.string()] = stampOf(path);
+            std::ifstream in(path);
+            for (std::string line; std::getline(in, line);) {
+                const std::size_t hash = line.find_first_not_of(" \t");
+                if (hash == std::string::npos || line.compare(hash, 1, "#") != 0) continue;
+                const std::size_t directive = line.find_first_not_of(" \t", hash + 1);
+                if (directive == std::string::npos || line.compare(directive, 7, "include") != 0) continue;
+                const std::size_t open = line.find_first_of("\"<", directive + 7);
+                if (open == std::string::npos) continue;
+                const std::size_t close = line.find_first_of("\">", open + 1);
+                if (close == std::string::npos) continue;
+                const std::string name = line.substr(open + 1, close - open - 1);
+                std::vector<std::filesystem::path> candidates = {path.parent_path() / name};
+                for (const std::string& dir : dirs) candidates.push_back(std::filesystem::path(dir) / name);
+                for (const std::filesystem::path& candidate : candidates) {
+                    std::error_code ec;
+                    if (std::filesystem::is_regular_file(candidate, ec)) {
+                        collectDependencies(candidate.lexically_normal(), dirs, out);
+                        break;
+                    }
+                }
+            }
+        }
+        bool changed(const SourceFile& file) const {
+            for (const auto& [dependency, stamp] : file.stamps)
+                if (stampOf(dependency) != stamp) return true;
+            return false;
+        }
+        static std::vector<std::string> split(const std::string& dirs) {
+            std::vector<std::string> out;
+            std::stringstream in(dirs);
+            for (std::string dir; std::getline(in, dir, ';');)
+                if (!dir.empty()) out.push_back(dir);
+            return out;
+        }
+    };
+
+    GpuDevice::GpuDevice(SDL_GPUDevice* device) : m_device(device) {}
 
     std::unique_ptr<GpuDevice> GpuDevice::create(const GpuDeviceOptions& options) {
         SDL_GPUShaderFormat formats = SDL_GPU_SHADERFORMAT_SPIRV;
@@ -44,6 +125,15 @@ namespace mge {
                      : result->m_depthFormat == SDL_GPU_TEXTUREFORMAT_D24_UNORM ? "D24"
                                                                                 : "D16",
                      options.debug ? ", debug mode (validation if layers are installed)" : "");
+        const char* hotReloadEnv = std::getenv("MGE_SHADER_HOT_RELOAD");
+        const bool hotReloadWanted = !(hotReloadEnv && std::string(hotReloadEnv) == "0");
+        if (!shaderCompilerPath().empty() && hotReloadWanted) {
+            if (SDL_GetGPUShaderFormats(device) & SDL_GPU_SHADERFORMAT_SPIRV)
+                result->m_hotReload = std::make_unique<HotReloadState>();
+            else
+                MGE_LOG_INFO("Gpu", "Shader hot reload needs a SPIR-V driver; off on ",
+                             SDL_GetGPUDeviceDriver(device));
+        }
         return result;
     }
 
@@ -109,7 +199,24 @@ namespace mge {
     }
 
     GpuShader GpuDevice::createShader(const SDL_GPUShaderCreateInfo& info) {
-        return wrap<GpuShader>(m_device, SDL_CreateGPUShader(m_device, &info), "shader");
+        GpuShader shader = wrap<GpuShader>(m_device, SDL_CreateGPUShader(m_device, &info), "shader");
+        if (m_hotReload && shader) m_hotReload->shaders.erase(shader.get()); // A reused address has no source
+        return shader;
+    }
+
+    SDL_GPUShader* GpuDevice::createRawShader(const std::uint8_t* code, std::size_t size, ShaderStage stage,
+                                              const ShaderResources& resources) {
+        SDL_GPUShaderCreateInfo info{};
+        info.code = code;
+        info.code_size = size;
+        info.entrypoint = "main";
+        info.format = SDL_GPU_SHADERFORMAT_SPIRV;
+        info.stage = stage == ShaderStage::Vertex ? SDL_GPU_SHADERSTAGE_VERTEX : SDL_GPU_SHADERSTAGE_FRAGMENT;
+        info.num_samplers = resources.samplers;
+        info.num_storage_textures = resources.storageTextures;
+        info.num_storage_buffers = resources.storageBuffers;
+        info.num_uniform_buffers = resources.uniformBuffers;
+        return SDL_CreateGPUShader(m_device, &info);
     }
 
     GpuShader GpuDevice::createShader(const ShaderCode& code, const ShaderResources& resources) {
@@ -140,7 +247,20 @@ namespace mge {
         info.num_storage_textures = resources.storageTextures;
         info.num_storage_buffers = resources.storageBuffers;
         info.num_uniform_buffers = resources.uniformBuffers;
-        return createShader(info);
+        GpuShader shader = createShader(info);
+        if (m_hotReload && shader && code.sourcePath && info.format == SDL_GPU_SHADERFORMAT_SPIRV) {
+            HotReloadState& state = *m_hotReload;
+            auto [file, added] = state.files.try_emplace(code.sourcePath);
+            if (added) {
+                file->second.includeDirs = code.includeDirs ? code.includeDirs : "";
+                file->second.stage = code.stage;
+                file->second.spirv.assign(code.code, code.code + code.size);
+                HotReloadState::collectDependencies(
+                    code.sourcePath, HotReloadState::split(file->second.includeDirs), file->second.stamps);
+            }
+            state.shaders[shader.get()] = {code.sourcePath, resources};
+        }
+        return shader;
     }
 
     GpuGraphicsPipeline GpuDevice::createGraphicsPipeline(const GraphicsPipelineDesc& desc) {
@@ -148,6 +268,23 @@ namespace mge {
             MGE_LOG_ERROR("Gpu", "createGraphicsPipeline: missing shaders");
             return {};
         }
+        GpuGraphicsPipeline pipeline = wrap<GpuGraphicsPipeline>(
+            m_device, createRawPipeline(desc, desc.vertexShader->get(), desc.fragmentShader->get()),
+            "graphics pipeline");
+        if (m_hotReload && pipeline) {
+            const auto vertex = m_hotReload->shaders.find(desc.vertexShader->get());
+            const auto fragment = m_hotReload->shaders.find(desc.fragmentShader->get());
+            if (vertex != m_hotReload->shaders.end() && fragment != m_hotReload->shaders.end()) {
+                HotReloadState::Pipeline tracked{pipeline.slot(), desc, vertex->second, fragment->second};
+                tracked.desc.vertexShader = tracked.desc.fragmentShader = nullptr;
+                m_hotReload->pipelines.push_back(std::move(tracked));
+            }
+        }
+        return pipeline;
+    }
+
+    SDL_GPUGraphicsPipeline* GpuDevice::createRawPipeline(const GraphicsPipelineDesc& desc,
+                                                          SDL_GPUShader* vertex, SDL_GPUShader* fragment) {
         SDL_GPUColorTargetDescription color{};
         color.format = desc.colorFormat;
         if (desc.blend != BlendMode::None) {
@@ -164,8 +301,8 @@ namespace mge {
         }
 
         SDL_GPUGraphicsPipelineCreateInfo info{};
-        info.vertex_shader = desc.vertexShader->get();
-        info.fragment_shader = desc.fragmentShader->get();
+        info.vertex_shader = vertex;
+        info.fragment_shader = fragment;
         info.primitive_type = desc.primitive;
         info.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
         info.rasterizer_state.cull_mode = desc.cullMode;
@@ -206,7 +343,70 @@ namespace mge {
             info.depth_stencil_state.enable_depth_write = desc.depthWrite;
             info.depth_stencil_state.compare_op = desc.compareOp;
         }
-        return createGraphicsPipeline(info);
+        return SDL_CreateGPUGraphicsPipeline(m_device, &info);
+    }
+
+    std::size_t GpuDevice::hotReloadPipelineCount() const {
+        if (!m_hotReload) return 0;
+        return std::size_t(
+            std::count_if(m_hotReload->pipelines.begin(), m_hotReload->pipelines.end(),
+                          [](const HotReloadState::Pipeline& p) { return !p.slot.expired(); }));
+    }
+
+    ShaderReloadResult GpuDevice::reloadChangedShaders() {
+        ShaderReloadResult result;
+        if (!m_hotReload) return result;
+        HotReloadState& state = *m_hotReload;
+
+        std::set<std::string> recompiled;
+        for (auto& [path, file] : state.files) {
+            if (!state.changed(file)) continue;
+            // New stamps (and includes) right away: a broken edit is retried at the next save, not every poll
+            file.stamps.clear();
+            HotReloadState::collectDependencies(path, HotReloadState::split(file.includeDirs), file.stamps);
+            ShaderCompileResult compiled = compileShaderFile(path, file.stage, file.includeDirs);
+            if (!compiled.ok) {
+                result.failed++;
+                for (const std::string& line : compiled.errors) MGE_LOG_ERROR("Gpu", line);
+                MGE_LOG_ERROR("Gpu", "Shader ", path, " did not compile; keeping the previous version");
+                continue;
+            }
+            file.spirv = std::move(compiled.spirv);
+            recompiled.insert(path);
+            result.compiled++;
+        }
+        if (recompiled.empty()) return result;
+
+        state.pipelines.erase(
+            std::remove_if(state.pipelines.begin(), state.pipelines.end(),
+                           [](const HotReloadState::Pipeline& p) { return p.slot.expired(); }),
+            state.pipelines.end());
+        for (HotReloadState::Pipeline& tracked : state.pipelines) {
+            if (!recompiled.count(tracked.vertex.path) && !recompiled.count(tracked.fragment.path)) continue;
+            const HotReloadState::SourceFile& vs = state.files.at(tracked.vertex.path);
+            const HotReloadState::SourceFile& fs = state.files.at(tracked.fragment.path);
+            SDL_GPUShader* vertex = createRawShader(vs.spirv.data(), vs.spirv.size(), ShaderStage::Vertex,
+                                                    tracked.vertex.resources);
+            SDL_GPUShader* fragment = createRawShader(fs.spirv.data(), fs.spirv.size(), ShaderStage::Fragment,
+                                                      tracked.fragment.resources);
+            SDL_GPUGraphicsPipeline* pipeline =
+                vertex && fragment ? createRawPipeline(tracked.desc, vertex, fragment) : nullptr;
+            if (vertex) SDL_ReleaseGPUShader(m_device, vertex);
+            if (fragment) SDL_ReleaseGPUShader(m_device, fragment);
+            const std::shared_ptr<GpuPipelineSlot> slot = tracked.slot.lock();
+            if (!pipeline || !slot) {
+                if (pipeline) SDL_ReleaseGPUGraphicsPipeline(m_device, pipeline);
+                if (!pipeline)
+                    MGE_LOG_ERROR("Gpu", "Rebuilding the pipeline for ", tracked.vertex.path, " + ",
+                                  tracked.fragment.path, " failed: ", SDL_GetError());
+                continue;
+            }
+            SDL_ReleaseGPUGraphicsPipeline(m_device, slot->pipeline); // Freed once the GPU is done with it
+            slot->pipeline = pipeline;
+            result.pipelines++;
+        }
+        for (const std::string& path : recompiled) MGE_LOG_INFO("Gpu", "Shader reloaded: ", path);
+        return result;
     }
 
     GpuGraphicsPipeline GpuDevice::createGraphicsPipeline(const SDL_GPUGraphicsPipelineCreateInfo& info) {

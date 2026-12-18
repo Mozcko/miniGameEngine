@@ -33,6 +33,25 @@ mge_add_shaders(my_target
 
 ---
 
+## Hot Reload (#361)
+
+In builds configured with `MGE_SHADER_HOT_RELOAD=ON` (the `dev`, `ci` and `asan` presets; off for `release`, `minsize`
+and installed packages) every embedded shader also records its GLSL path and include directories. Run the game, edit
+and save a `.vert`/`.frag` (or a `.glsl` it includes) and the next frame draws with the new code:
+
+- `GpuModule` polls the files every 0.5 s and calls `GpuDevice::reloadChangedShaders()`. It recompiles with the same
+  glslang executable and flags as `mge_add_shaders` (no compiler library is linked; `MGE_GLSLANG=<exe>` overrides it).
+- Every pipeline made with `createGraphicsPipeline(GraphicsPipelineDesc)` from such shaders is rebuilt and swapped in
+  place: `GpuGraphicsPipeline::get()` returns the new one, so `MeshRenderer`, `PostProcess`, `SdfRenderer`, game
+  pipelines, etc. need no code for it. Bind with `get()` each frame instead of caching the raw pointer.
+- A compile error is logged with `file:line` (glslang's message) and the previous pipeline keeps drawing; the file is
+  tried again at its next save.
+- Not covered: compute pipelines, pipelines built from a raw `SDL_GPUGraphicsPipelineCreateInfo`, and Metal (MSL)
+  devices (hot reload needs a SPIR-V driver). `MGE_SHADER_HOT_RELOAD=0` in the environment turns it off at runtime.
+
+Release binaries don't change: with the option off the generated headers carry no paths and the device never
+creates its reload state.
+
 ## Available Shader Libraries (`include/mge/`)
 
 ### 1. `mge/lighting.glsl`

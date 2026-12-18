@@ -47,6 +47,9 @@ if(MGE_INSTALL AND MGE_SOURCE_ASSET_FALLBACK)
 endif()
 option(MGE_PROFILING "Enable profiler instrumentation (MGE_PROFILE_SCOPE)" ON)
 option(MGE_TRACY "Enable optional Tracy Profiler integration" OFF)
+# Shader hot reload (#361): embedded shaders remember their GLSL path and GpuModule recompiles edited files
+# with the build's glslang at runtime. On in the dev/ci/asan presets; off by default (release/minsize, packages)
+option(MGE_SHADER_HOT_RELOAD "Recompile edited shaders at runtime (development builds)" OFF)
 
 # Engine version (<mge/Version.h>)
 configure_file(

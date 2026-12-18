@@ -73,7 +73,8 @@ No globbing: every target lists its sources explicitly – add new files to that
 5. No static singletons left (input, time and audio are owned by the app/modules; `AudioManager` was removed in #46).
 6. Rendering = SDL3 GPU (`mge_gpu` + `mge_graphics`): `device.uploadMesh(MeshData)` → `GpuMesh` (`GpuVertex{pos, normal, color, uv}`),
    `MeshRenderer::begin/setCamera/draw/end` (opaque, then transparent).
-7. Shaders are GLSL compiled to SPIR‑V at build time and embedded (`mge_add_shaders`); no shader files at runtime.
+7. Shaders are GLSL compiled to SPIR‑V at build time and embedded (`mge_add_shaders`); no shader files at runtime, except
+   hot reload (#361, `MGE_SHADER_HOT_RELOAD`, on in dev/ci presets): saved shaders are recompiled and pipelines swapped in place.
 8. `Texture2D` (move‑only) from file or pixels; stored flipped so engine UVs stay GL‑style (v up, (0,0) = image bottom‑left).
 9. Cameras (core, #32): ECS `Camera` component + `Transform`; `cameraMatrices(world, camera, viewport())` (Z in [0,1], `.frustum` for culling);
    `CameraSystem` sets `autoAspect` from `Application::viewport()` (set by GpuModule) before the Render phase; `FlyController` = free‑fly

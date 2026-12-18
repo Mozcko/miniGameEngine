@@ -2,6 +2,7 @@
 
 #include <SDL3/SDL_gpu.h>
 
+#include <memory>
 #include <utility>
 
 namespace mge {
@@ -48,6 +49,48 @@ namespace mge {
     using GpuTexture = GpuHandle<SDL_GPUTexture, SDL_ReleaseGPUTexture>;
     using GpuSampler = GpuHandle<SDL_GPUSampler, SDL_ReleaseGPUSampler>;
     using GpuShader = GpuHandle<SDL_GPUShader, SDL_ReleaseGPUShader>;
-    using GpuGraphicsPipeline = GpuHandle<SDL_GPUGraphicsPipeline, SDL_ReleaseGPUGraphicsPipeline>;
     using GpuComputePipeline = GpuHandle<SDL_GPUComputePipeline, SDL_ReleaseGPUComputePipeline>;
+
+    // The SDL pipeline behind a GpuGraphicsPipeline. Shader hot reload (#361) swaps `pipeline` in place, so
+    // every owner draws with the new code at its next bind without being told.
+    struct GpuPipelineSlot {
+        SDL_GPUDevice* device = nullptr;
+        SDL_GPUGraphicsPipeline* pipeline = nullptr;
+    };
+
+    // Uniquely owned graphics pipeline, like GpuHandle (move-only, release before the device). Call get() at
+    // bind time rather than caching the raw pointer: hot reload may replace it between frames.
+    class GpuGraphicsPipeline {
+    public:
+        GpuGraphicsPipeline() = default;
+        GpuGraphicsPipeline(SDL_GPUDevice* device, SDL_GPUGraphicsPipeline* pipeline) {
+            if (pipeline) m_slot = std::make_shared<GpuPipelineSlot>(GpuPipelineSlot{device, pipeline});
+        }
+        ~GpuGraphicsPipeline() { reset(); }
+
+        GpuGraphicsPipeline(const GpuGraphicsPipeline&) = delete;
+        GpuGraphicsPipeline& operator=(const GpuGraphicsPipeline&) = delete;
+        GpuGraphicsPipeline(GpuGraphicsPipeline&& other) noexcept = default;
+        GpuGraphicsPipeline& operator=(GpuGraphicsPipeline&& other) noexcept {
+            if (this != &other) {
+                reset();
+                m_slot = std::move(other.m_slot);
+            }
+            return *this;
+        }
+
+        void reset() {
+            if (m_slot && m_slot->pipeline) SDL_ReleaseGPUGraphicsPipeline(m_slot->device, m_slot->pipeline);
+            if (m_slot) m_slot->pipeline = nullptr;
+            m_slot.reset();
+        }
+
+        SDL_GPUGraphicsPipeline* get() const { return m_slot ? m_slot->pipeline : nullptr; }
+        explicit operator bool() const { return get() != nullptr; }
+        // For GpuDevice's shader hot reload: the registry keeps a weak reference to the slot
+        const std::shared_ptr<GpuPipelineSlot>& slot() const { return m_slot; }
+
+    private:
+        std::shared_ptr<GpuPipelineSlot> m_slot;
+    };
 }
