@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- `computeTangents(mesh)` (procgen `MeshOps.h`): per-vertex tangents with glTF handedness for normal mapping,
+  from per-triangle UV derivatives, orthogonalized against the normals; no NaN for missing or degenerate UVs (#346).
 - **`TextureCache`** (`mge/graphics/TextureCache.h`): decodes and uploads each image file, or each embedded image
   (keyed by its bytes), once, and shares the texture between every model loaded through it:
   `uploadModel(device, model, baseDir, &cache)`. A game that loads many models from one pack (outfits, props) now
