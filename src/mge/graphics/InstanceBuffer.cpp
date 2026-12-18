@@ -44,6 +44,16 @@ namespace mge {
         return true;
     }
 
+    bool InstanceBuffer::addCulled(const Frustum& frustum, const OcclusionBuffer& occlusion,
+                                   const GpuMesh& mesh, const glm::mat4& model, const glm::vec4& tint) {
+        if (mesh.boundsRadius > 0.0f) {
+            const Sphere bounds = worldBounds(mesh, model);
+            if (!frustum.intersects(bounds) || !occlusion.isVisible(bounds)) return false;
+        }
+        m_instances.push_back({model, tint, glm::vec4(0.0f)});
+        return true;
+    }
+
     bool InstanceBuffer::upload() {
         if (m_instances.empty()) return true;
         const auto count = static_cast<std::uint32_t>(m_instances.size());

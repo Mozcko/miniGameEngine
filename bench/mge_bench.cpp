@@ -8,6 +8,8 @@
 #include <mge/core/ecs/Registry.h>
 #include <mge/core/ecs/Transform.h>
 #include <mge/core/math/Geometry.h>
+#include <mge/core/math/Lod.h>
+#include <mge/core/math/OcclusionBuffer.h>
 #include <mge/core/nav/FlowField.h>
 #include <mge/core/nav/GridPath.h>
 #include <mge/core/nav/NavAgent.h>
@@ -41,6 +43,8 @@
 #include <glm/gtc/matrix_transform.hpp>
 #include <SDL3/SDL.h>
 #endif
+
+#include <glm/gtc/matrix_transform.hpp>
 
 #include <array>
 #include <chrono>
@@ -667,6 +671,63 @@ namespace {
         });
     }
 
+    // City of 32×32 procedural buildings seen from street level (#367): occluder rasterization, frustum +
+    // occlusion tests per building, and LOD selection. Prints how many buildings each culling step leaves.
+    void registerCullingBenchmarks(BenchRunner& runner) {
+        constexpr int kSide = 32;
+        auto buildings = std::make_shared<std::vector<mge::Aabb>>();
+        mge::Pcg32 rng(367, 1);
+        for (int z = 0; z < kSide; ++z)
+            for (int x = 0; x < kSide; ++x) {
+                const glm::vec3 base(float(x) * 12.0f - 192.0f, 0.0f, -float(z) * 12.0f - 6.0f);
+                const float height = 6.0f + rng.nextFloat01() * 30.0f;
+                buildings->push_back(mge::Aabb(base, base + glm::vec3(8.0f, height, 8.0f)));
+            }
+        const glm::vec3 eye(-187.0f, 1.8f, 4.0f); // In a street, looking down it at an angle
+        const glm::mat4 viewProj = glm::perspectiveRH_ZO(glm::radians(70.0f), 16.0f / 9.0f, 0.1f, 600.0f) *
+                                   glm::lookAt(eye, eye + glm::vec3(0.35f, 0.0f, -1.0f), glm::vec3(0, 1, 0));
+        auto occlusion = std::make_shared<mge::OcclusionBuffer>();
+        const mge::Frustum frustum = mge::Frustum::fromViewProjection(viewProj);
+        const auto rasterize = [buildings, occlusion, viewProj] {
+            occlusion->begin(viewProj);
+            for (const mge::Aabb& b : *buildings) occlusion->addOccluder(b);
+            occlusion->finish();
+        };
+        rasterize();
+        int inFrustum = 0, visible = 0;
+        for (const mge::Aabb& b : *buildings)
+            if (frustum.intersects(b)) {
+                ++inFrustum;
+                if (occlusion->isVisible(b)) ++visible;
+            }
+        std::printf("culling: %d buildings, %d in the frustum, %d after occlusion\n", kSide * kSide,
+                    inFrustum, visible);
+
+        runner.add("culling: rasterize 1024 building occluders (256x128)", "ns/occluder", kSide * kSide,
+                   rasterize);
+        auto sink = std::make_shared<int>(0);
+        runner.add("culling: frustum + occlusion test 1024 buildings", "ns/box", kSide * kSide,
+                   [buildings, occlusion, frustum, sink] {
+                       for (const mge::Aabb& b : *buildings)
+                           *sink += frustum.intersects(b) && occlusion->isVisible(b) ? 1 : 0;
+                   });
+
+        auto registry = std::make_shared<mge::Registry>();
+        for (const mge::Aabb& b : *buildings) {
+            const mge::Entity e = registry->create();
+            registry->add<mge::WorldTransform>(
+                e, mge::WorldTransform{glm::translate(glm::mat4(1.0f), b.center())});
+            mge::LodGroup group;
+            group.screenSizes = {0.4f, 0.15f, 0.05f, 0.0f};
+            group.radius = glm::length(b.extents());
+            group.cullScreenSize = 0.01f;
+            registry->add<mge::LodGroup>(e, group);
+        }
+        runner.add(
+            "culling: LOD selection for 1024 groups", "ns/group", kSide * kSide,
+            [registry, eye, sink] { *sink += mge::updateLodGroups(*registry, eye, glm::radians(70.0f)); });
+    }
+
     // 50k particles (#213): one emitter at steady state (rate 25k/s, life 2 s), one fixed step
     void registerParticleBenchmarks(BenchRunner& runner) {
         mge::ParticleEmitterDesc d;
@@ -898,6 +959,7 @@ int main(int argc, char** argv) {
     registerParticleBenchmarks(runner);
     registerInstancingBenchmarks(runner);
     registerLightBenchmarks(runner);
+    registerCullingBenchmarks(runner);
 
     const int repeats = runner.isQuick() ? 3 : 7;
     runner.run(repeats);

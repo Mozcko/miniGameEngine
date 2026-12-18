@@ -1,6 +1,7 @@
 #include <mge/gltf/GltfLoader.h>
 
 #include <mge/core/Assets.h>
+#include <mge/core/Json.h>
 #include <mge/core/Log.h>
 #include <mge/procgen/MeshOps.h>
 
@@ -485,6 +486,26 @@ namespace mge {
             }
             outNode.meshIndex = indexOfPtr(n.mesh, gltf.meshes, gltf.meshes_count);
             outNode.skinIndex = indexOfPtr(n.skin, gltf.skins, gltf.skins_count);
+            // MSFT_lod (#367): {"ids": [node, …]} + extras {"MSFT_screencoverage": [c0, c1, …]}
+            for (cgltf_size x = 0; x < n.extensions_count; ++x) {
+                const cgltf_extension& ext = n.extensions[x];
+                if (!ext.name || !ext.data || std::strcmp(ext.name, "MSFT_lod") != 0) continue;
+                if (const json::ParseResult lod = json::parse(ext.data)) {
+                    const json::Value& ids = (*lod.value)["ids"];
+                    for (std::size_t k = 0; k < ids.size(); ++k) {
+                        const int id = static_cast<int>(ids[k].asNumber(-1.0));
+                        if (id >= 0 && static_cast<cgltf_size>(id) < gltf.nodes_count)
+                            outNode.lodNodes.push_back(id);
+                    }
+                }
+            }
+            if (!outNode.lodNodes.empty() && n.extras.data) {
+                if (const json::ParseResult extras = json::parse(n.extras.data)) {
+                    const json::Value& coverage = (*extras.value)["MSFT_screencoverage"];
+                    for (std::size_t k = 0; k < coverage.size(); ++k)
+                        outNode.lodScreenCoverage.push_back(static_cast<float>(coverage[k].asNumber(0.0)));
+                }
+            }
             outNode.children.reserve(n.children_count);
             for (cgltf_size c = 0; c < n.children_count; ++c) {
                 const int childIdx = indexOfPtr(n.children[c], gltf.nodes, gltf.nodes_count);

@@ -52,6 +52,8 @@ namespace mge {
         int skinIndex = -1;          // Into GpuModel::skins (#201)
         glm::mat4 modelMatrix{1.0f}; // The node's transform in model space (default scene)
         std::vector<int> children;
+        std::vector<int> lodNodes;            // MSFT_lod: nodes with the coarser levels (#367)
+        std::vector<float> lodScreenCoverage; // MSFT_screencoverage, one per level (may be empty)
     };
 
     // A glTF skin ready to animate (#201): its skeleton (joint order = the vertices' joint indices) and the
@@ -103,6 +105,9 @@ namespace mge {
         int meshIndex = -1;
         MeshMaterial material;
         bool useModelMaterial = true; // false: draw with `material` alone (Lambert, single-sided by default)
+        // Coarser levels (#367): with a LodGroup on the entity, level k > 0 draws lodMeshes[k - 1] (meshes of
+        // `model`); level -1 draws nothing. instantiateModel fills it from MSFT_lod.
+        std::vector<int> lodMeshes{};
     };
 
     // Entities created by instantiateModel(): `entities` is indexed 1-to-1 with `model.nodes`.
