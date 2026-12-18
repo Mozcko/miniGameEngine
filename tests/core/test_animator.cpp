@@ -3,8 +3,10 @@
 #include <mge/core/2d/SpriteSheet.h>
 #include <mge/core/anim/AnimationClip.h>
 #include <mge/core/anim/Animator.h>
+#include <mge/core/anim/AnimatorPose.h>
 #include <mge/core/ecs/World.h>
 
+#include <cmath>
 #include <memory>
 #include <string>
 #include <vector>
@@ -258,4 +260,113 @@ TEST_CASE("addAnimatorSystem updates Animator components in the Fixed phase") {
     CHECK(world.registry().get<Animator>(e).currentState() == 1);
     world.run(SystemPhase::Update, 0.1f); // Not in this phase
     CHECK(world.registry().get<Animator>(e).layer().fade == 0.0f);
+}
+
+namespace {
+    // One joint whose x translation goes 0 → `distance` over `duration` seconds (linear)
+    AnimationClip moveClip(float duration, float distance) {
+        AnimationClip clip;
+        AnimationChannel channel;
+        channel.joint = 0;
+        channel.path = AnimationPath::Translation;
+        channel.times = {0.0f, duration};
+        channel.values = {glm::vec4(0.0f), glm::vec4(distance, 0.0f, 0.0f, 0.0f)};
+        clip.channels.push_back(channel);
+        clip.computeDuration();
+        return clip;
+    }
+
+    Skeleton oneJoint() {
+        std::vector<Joint> joints(1);
+        joints[0].name = "root";
+        return Skeleton(std::move(joints));
+    }
+
+    // walk (clip 0, 1 s, x → 1) at speed 1, run (clip 1, 0.5 s, x → 4) at speed 3, in a blend space on
+    // "speed"
+    std::shared_ptr<AnimatorController> locomotionBlend() {
+        auto c = std::make_shared<AnimatorController>();
+        c->addParameter("speed", AnimatorParameterType::Float);
+        AnimatorLayer& base = c->layers[std::size_t(c->addLayer("base"))];
+        AnimatorState move = state("move", 1.0f, true);
+        move.blendSpace.parameter = "speed";
+        move.blendSpace.points = {{3.0f, 1}, {1.0f, 0}}; // any order
+        base.addState(move);
+        return c;
+    }
+
+    float rootX(const Animator& animator, const std::vector<AnimationClip>& clips) {
+        Pose pose;
+        evaluateAnimatorLayer(animator, 0, oneJoint(), clips, pose);
+        return pose.local[0].position.x;
+    }
+} // namespace
+
+TEST_CASE("blendSpaceSamples: neighbours of the value, clamped outside the points (#349)") {
+    BlendSpace1D space{"speed", {{2.0f, 7}, {0.0f, 5}, {1.0f, 6}}};
+    BlendSpaceSample s[2];
+    REQUIRE(blendSpaceSamples(space, 1.0f, s) == 1);
+    CHECK(s[0].clip == 6);
+    CHECK(s[0].weight == 1.0f);
+    REQUIRE(blendSpaceSamples(space, 1.25f, s) == 2);
+    CHECK(s[0].clip == 6);
+    CHECK(s[0].weight == doctest::Approx(0.75f));
+    CHECK(s[1].clip == 7);
+    CHECK(s[1].weight == doctest::Approx(0.25f));
+    REQUIRE(blendSpaceSamples(space, -3.0f, s) == 1);
+    CHECK(s[0].clip == 5);
+    REQUIRE(blendSpaceSamples(space, 9.0f, s) == 1);
+    CHECK(s[0].clip == 7);
+    CHECK(blendSpaceSamples(BlendSpace1D{}, 1.0f, s) == 0);
+}
+
+TEST_CASE("Animator blend space: exact points, halfway blends, clamping and phase matching (#349)") {
+    const std::vector<AnimationClip> clips = {moveClip(1.0f, 1.0f), moveClip(0.5f, 4.0f)};
+    Animator animator(locomotionBlend());
+    animator.update(0.25f); // phase 0.25 of the 1 s cycle
+
+    animator.setFloat("speed", 1.0f); // exactly walk: walk at 0.25 s
+    CHECK(rootX(animator, clips) == doctest::Approx(0.25f));
+    animator.setFloat("speed", 3.0f); // exactly run: phase-matched, run at 0.25 * 0.5 s → x = 1
+    CHECK(rootX(animator, clips) == doctest::Approx(1.0f));
+    animator.setFloat("speed", 2.0f); // halfway: 50/50
+    CHECK(rootX(animator, clips) == doctest::Approx(0.5f * 0.25f + 0.5f * 1.0f));
+    animator.setFloat("speed", 0.0f); // below the range: walk
+    CHECK(rootX(animator, clips) == doctest::Approx(0.25f));
+    animator.setFloat("speed", 10.0f); // above: run
+    CHECK(rootX(animator, clips) == doctest::Approx(1.0f));
+
+    // Both clips stay at the same normalised time as the state loops
+    animator.setFloat("speed", 2.0f);
+    animator.update(1.5f); // 1.75 s → phase 0.75
+    CHECK(animator.normalizedTime() == doctest::Approx(0.75f));
+    CHECK(rootX(animator, clips) == doctest::Approx(0.5f * 0.75f + 0.5f * 3.0f));
+}
+
+TEST_CASE("evaluateAnimatorLayer: single clips and crossfades between states") {
+    const std::vector<AnimationClip> clips = {moveClip(1.0f, 1.0f), moveClip(1.0f, -1.0f)};
+    auto c = std::make_shared<AnimatorController>();
+    c->addParameter("back", AnimatorParameterType::Bool);
+    AnimatorLayer& base = c->layers[std::size_t(c->addLayer("base"))];
+    AnimatorState forward = state("forward", 1.0f, true);
+    forward.clip = 0;
+    AnimatorState backward = state("backward", 1.0f, true);
+    backward.clip = 1;
+    const int f = base.addState(forward);
+    const int b = base.addState(backward);
+    base.addTransition(f, b, 0.5f).conditions = {{"back", AnimatorConditionOp::IsTrue, 0.0f}};
+    Animator animator(c);
+    animator.update(0.5f);
+    CHECK(rootX(animator, clips) == doctest::Approx(0.5f));
+    animator.setBool("back", true);
+    animator.update(0.25f); // transition starts this step
+    animator.update(0.25f); // halfway through the 0.5 s crossfade
+    REQUIRE(animator.layer().inTransition());
+    const float w = animator.layer().weight();
+    CHECK(w > 0.0f);
+    CHECK(w < 1.0f);
+    // Both clips loop over 1 s: forward at x = t, backward at x = -t
+    const float expected = (1.0f - w) * std::fmod(animator.layer().previousTime, 1.0f) +
+                           w * -std::fmod(animator.layer().time, 1.0f);
+    CHECK(rootX(animator, clips) == doctest::Approx(expected));
 }

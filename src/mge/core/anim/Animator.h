@@ -3,6 +3,7 @@
 #include <memory>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 // Animation state machine (#202): layers of states with crossfading transitions driven by float/bool/trigger
@@ -39,12 +40,34 @@ namespace mge {
         std::string name;
     };
 
+    // Clips placed on a float parameter axis (#349): the two neighbours of the parameter's value are blended
+    // (walk → jog → run by speed). Values outside the points clamp to the first/last clip.
+    struct BlendSpace1D {
+        std::string parameter;                     // A Float parameter of the controller
+        std::vector<std::pair<float, int>> points; // (parameter value, clip index), any order
+
+        bool empty() const { return points.empty(); }
+    };
+
+    struct BlendSpaceSample {
+        int clip = -1;
+        float weight = 0.0f;
+    };
+
+    // The (at most two) clips a 1D blend space plays at `value` and their weights (summing to 1). Returns the
+    // number of samples written to out: 0 for an empty space, 1 at or beyond an end point or on an exact
+    // point.
+    int blendSpaceSamples(const BlendSpace1D& space, float value, BlendSpaceSample out[2]);
+
     struct AnimatorState {
         std::string name;
         float duration = 1.0f; // Clip length in seconds (> 0)
         float speed = 1.0f;    // Playback rate (>= 0)
         bool loop = true;
         int clip = -1; // Free for the game: index of the clip/sprite animation this state plays
+        // Non-empty: the state plays these clips instead of `clip`, phase-matched: every clip runs at the
+        // state's normalised time (phase * its own duration), so feet stay in sync. `duration` is the cycle.
+        BlendSpace1D blendSpace;
         std::vector<AnimatorEventMarker> events;
     };
 
