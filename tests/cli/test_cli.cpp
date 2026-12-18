@@ -8,10 +8,14 @@
 
 #include <filesystem>
 #include <mge/core/AssetPack.h>
+#include <mge/core/Json.h>
 #include <fstream>
+#include <iostream>
+#include <sstream>
 #include <string>
 
 using namespace mge::cli;
+namespace json = mge::json;
 
 TEST_CASE("cli: project name validation") {
     std::string error;
@@ -218,6 +222,48 @@ TEST_CASE("cli: doctor diagnostics") {
     CHECK(foundGlslang);
     CHECK(foundVulkan);
     CHECK(foundGlm);
+}
+
+TEST_CASE("cli: doctor --json prints one parseable object with the text-mode checks (#345)") {
+    const auto items = runDoctorChecks();
+    const json::ParseResult parsed = json::parse(doctorJson(items));
+    REQUIRE(parsed);
+    const json::Value& report = *parsed.value;
+    CHECK(report["ok"].asBool() == doctorChecksPassed(items));
+    REQUIRE(report["checks"].size() == items.size());
+    for (std::size_t i = 0; i < items.size(); ++i) {
+        const json::Value& check = report["checks"][i];
+        CHECK(check["name"].asString() == items[i].name);
+        CHECK(check["ok"].asBool() == items[i].ok);
+        CHECK(check["required"].asBool() == items[i].required);
+        CHECK(check["detail"].asString() == items[i].detail);
+        CHECK(check["hint"].asString() == items[i].hint);
+    }
+
+    // The command itself: stdout holds the JSON only, and "ok" matches the exit code
+    std::ostringstream captured;
+    std::streambuf* old = std::cout.rdbuf(captured.rdbuf());
+    char doctor[] = "--json";
+    char* argv[] = {doctor};
+    const int rc = cmdDoctor(1, argv);
+    std::cout.rdbuf(old);
+    const json::ParseResult reparsed = json::parse(captured.str());
+    REQUIRE(reparsed); // nothing but the JSON object (and its newline) on stdout
+    const json::Value& printed = *reparsed.value;
+    CHECK(printed["ok"].asBool() == (rc == 0));
+    CHECK(printed["checks"].size() == items.size());
+}
+
+TEST_CASE("cli: doctorChecksPassed ignores optional failures") {
+    std::vector<DoctorItem> items(2);
+    items[0].ok = true;
+    items[1].required = false;
+    CHECK(doctorChecksPassed(items));
+    items[1].required = true;
+    CHECK_FALSE(doctorChecksPassed(items));
+    const json::ParseResult parsed = json::parse(doctorJson(items));
+    REQUIRE(parsed);
+    CHECK_FALSE((*parsed.value)["ok"].asBool(true));
 }
 
 TEST_CASE("cli: process execution and output capture") {
