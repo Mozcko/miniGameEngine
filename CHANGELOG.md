@@ -94,6 +94,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   uploads a shared texture once instead of once per model. On NVIDIA every upload buffer costs the process a file
   descriptor, so without the cache a large pack could exceed the default limit of 1024
   ("Failed to bind memory for buffer").
+- Compact replication snapshots (#375): `ReplicationConfig::compactTransforms` sends Transforms as a quantized
+  position inside a world cell (`compactCellSize`, `compactPositionBits`), a smallest-three rotation and no scale when
+  1 (`encodeCompactTransform`/`decodeCompactTransform`, 17 bytes); snapshot headers are binary and deltas omit the
+  unchanged owner. `ReplicationServer::stats()` reports per-client bytes/s down and up and per component. The
+  two-player walk sends 57 % fewer snapshot bytes than binary JSON (66 % fewer than before).
 - `dumpWorld(registry, reflection, {maxEntities, includeComponents})` (`serial/Scene.h`): a deterministic, read-only
   JSON dump of every alive entity (also those without reflected components) with per-type component counts, for
   inspection tools; `Registry::aliveEntities()` lists alive entities by index (#343).

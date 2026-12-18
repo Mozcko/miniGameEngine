@@ -4,6 +4,7 @@
 #include <mge/core/ecs/Transform.h>
 #include <mge/core/serial/SaveFile.h>
 #include <mge/core/serial/Scene.h>
+#include <mge/net/BitStream.h>
 
 #include <algorithm>
 #include <unordered_map>
@@ -33,6 +34,58 @@ namespace mge::net {
             return out;
         }
 
+        // Snapshot messages: kind byte, fixed binary header, binary JSON body {"e": entities, "r": removed}
+        struct SnapshotHeader {
+            std::uint32_t tick;
+            double serverTime;
+            std::uint32_t base;
+            std::uint32_t lastInput;
+            std::uint16_t part;
+            std::uint16_t parts;
+            bool complete;
+        };
+        constexpr std::size_t kSnapshotHeaderSize = 4 + 8 + 4 + 4 + 2 + 2 + 1;
+
+        std::vector<std::uint8_t> snapshotMessage(const SnapshotHeader& header, const json::Value& body) {
+            std::vector<std::uint8_t> out{kSnapshot};
+            put32(out, header.tick);
+            std::uint64_t time = 0;
+            std::memcpy(&time, &header.serverTime, 8);
+            put32(out, std::uint32_t(time));
+            put32(out, std::uint32_t(time >> 32));
+            put32(out, header.base);
+            put32(out, header.lastInput);
+            out.push_back(std::uint8_t(header.part));
+            out.push_back(std::uint8_t(header.part >> 8));
+            out.push_back(std::uint8_t(header.parts));
+            out.push_back(std::uint8_t(header.parts >> 8));
+            out.push_back(header.complete ? 0 : 1);
+            const std::vector<std::uint8_t> encoded = encodeBinary(body);
+            out.insert(out.end(), encoded.begin(), encoded.end());
+            return out;
+        }
+
+        // The body with the header's fields added back as JSON ("t", "st", "b", "li", "p", "n", "f")
+        std::optional<json::Value> readSnapshotMessage(const std::vector<std::uint8_t>& data) {
+            if (data.size() < 1 + kSnapshotHeaderSize) return std::nullopt;
+            const std::uint8_t* p = data.data() + 1;
+            std::optional<json::Value> part =
+                decodeBinary(p + kSnapshotHeaderSize, data.size() - 1 - kSnapshotHeaderSize);
+            if (!part || !part->isObject()) return std::nullopt;
+            const std::uint64_t time = std::uint64_t(get32(p + 4)) | (std::uint64_t(get32(p + 8)) << 32);
+            double serverTime = 0.0;
+            std::memcpy(&serverTime, &time, 8);
+            json::Value::Object& o = part->object();
+            o["t"] = double(get32(p));
+            o["st"] = serverTime;
+            o["b"] = double(get32(p + 12));
+            o["li"] = double(get32(p + 16));
+            o["p"] = double(p[20] | (p[21] << 8));
+            o["n"] = double(p[22] | (p[23] << 8));
+            if (p[24] & 1) o["f"] = 0.0;
+            return part;
+        }
+
         // Entity references inside replicated components travel as network ids
         SerialContext saveContext(const Registry& registry) {
             SerialContext ctx;
@@ -44,6 +97,48 @@ namespace mge::net {
             return ctx;
         }
     } // namespace
+
+    // ---- Compact Transforms (#375) ----
+
+    std::string encodeCompactTransform(const Transform& transform, float cellSize, int positionBits) {
+        const float size = std::max(cellSize, 1e-3f);
+        const int bits = std::clamp(positionBits, 1, 32);
+        BitWriter writer;
+        for (int axis = 0; axis < 3; ++axis) {
+            const float p = transform.position[axis];
+            const int cell =
+                std::isfinite(p) ? int(std::clamp(std::floor(p / size), -32768.0f, 32767.0f)) : 0;
+            writer.writeBits(std::uint32_t(cell + 32768), 16);
+            writer.writeQuantized(p - float(cell) * size, 0.0f, size, bits);
+        }
+        writer.writeQuat(transform.rotation);
+        const bool unitScale = transform.scale == glm::vec3(1.0f);
+        writer.writeBool(unitScale);
+        if (!unitScale)
+            for (int axis = 0; axis < 3; ++axis) writer.writeFloat(transform.scale[axis]);
+        const std::vector<std::uint8_t>& bytes = writer.bytes();
+        return std::string(bytes.begin(), bytes.end());
+    }
+
+    bool decodeCompactTransform(const std::string& bytes, float cellSize, int positionBits, Transform& out) {
+        const float size = std::max(cellSize, 1e-3f);
+        const int bits = std::clamp(positionBits, 1, 32);
+        BitReader reader(reinterpret_cast<const std::uint8_t*>(bytes.data()), bytes.size());
+        glm::vec3 position(0.0f);
+        for (int axis = 0; axis < 3; ++axis) {
+            const int cell = int(reader.readBits(16)) - 32768;
+            position[axis] = float(cell) * size + reader.readQuantized(0.0f, size, bits);
+        }
+        const glm::quat rotation = reader.readQuat();
+        glm::vec3 scale(1.0f);
+        if (!reader.readBool())
+            for (int axis = 0; axis < 3; ++axis) scale[axis] = reader.readFloat();
+        if (reader.error()) return false;
+        out.position = position;
+        out.rotation = rotation;
+        out.scale = scale;
+        return true;
+    }
 
     // ---- Server ----
 
@@ -85,6 +180,8 @@ namespace mge::net {
             if (e.type == NetEventType::Disconnected) m_clients.erase(e.client);
             if (e.type == NetEventType::Message && !e.message.data.empty() &&
                 e.message.data[0] >= kSnapshot && e.message.data[0] <= kEvent) {
+                if (const auto client = m_clients.find(e.client); client != m_clients.end())
+                    client->second.windowUp += e.message.data.size();
                 handleMessage(e.client, e.message.data);
                 continue;
             }
@@ -171,6 +268,12 @@ namespace mge::net {
         return it == m_clients.end() ? ReplicationClientStats{} : it->second.stats;
     }
 
+    std::map<ClientId, ReplicationBandwidth> ReplicationServer::stats() const {
+        std::map<ClientId, ReplicationBandwidth> result;
+        for (const auto& [id, client] : m_clients) result[id] = client.bandwidth;
+        return result;
+    }
+
     namespace {
         struct EntityInfo {
             NetworkId id;
@@ -196,7 +299,14 @@ namespace mge::net {
             for (const std::string& name : m_config.components) {
                 const ReflectedType* type = m_reflection.find(name);
                 if (!type) continue;
-                if (const void* c = type->find(m_registry, e)) components[name] = type->save(c, ctx);
+                const void* c = type->find(m_registry, e);
+                if (!c) continue;
+                if (m_config.compactTransforms && name == "Transform")
+                    components[name] =
+                        encodeCompactTransform(*static_cast<const Transform*>(c), m_config.compactCellSize,
+                                               m_config.compactPositionBits);
+                else
+                    components[name] = type->save(c, ctx);
             }
             state[id.id] = std::move(entry);
             EntityInfo& entity = info[id.id];
@@ -299,7 +409,7 @@ namespace mge::net {
                     if (old != base->end()) {
                         // Only the components that changed (null = removed)
                         json::Value delta;
-                        delta.object()["o"] = entry["o"];
+                        if (old->second["o"] != entry["o"]) delta.object()["o"] = entry["o"];
                         json::Value::Object& c = delta.object()["c"].object();
                         for (const auto& [name, value] : entry["c"].asObject())
                             if (old->second["c"][name] != value) c[name] = value;
@@ -348,18 +458,15 @@ namespace mge::net {
                 std::vector<std::vector<std::uint8_t>> messages;
                 for (std::size_t i = 0; i < parts.size(); ++i) {
                     json::Value& part = parts[i];
-                    part.object()["t"] = double(m_tick);
-                    part.object()["st"] = now; // Server time: snapshots aren't evenly spaced on a fixed step
-                    part.object()["b"] = double(baseTick);
-                    part.object()["li"] = double(client.lastInput);
-                    part.object()["p"] = double(i);
-                    part.object()["n"] = double(parts.size());
-                    if (i == 0) {
-                        part.object()["r"] = removed;
-                        // Only a complete snapshot without a base lets the client drop entities it lacks
-                        if (!complete) part.object()["f"] = 0.0;
-                    }
-                    messages.push_back(tagged(kSnapshot, part));
+                    if (i == 0) part.object()["r"] = removed;
+                    // Binary header (#375): tick, server time (snapshots aren't evenly spaced on a fixed
+                    // step), base tick, last input, part, parts, flags (bit 0: cut short by the byte budget –
+                    // only a complete snapshot without a base lets the client drop entities it lacks)
+                    SnapshotHeader header{m_tick,           now,
+                                          baseTick,         client.lastInput,
+                                          std::uint16_t(i), std::uint16_t(parts.size()),
+                                          complete};
+                    messages.push_back(snapshotMessage(header, part));
                 }
                 return messages;
             };
@@ -408,6 +515,23 @@ namespace mge::net {
             client.stats.snapshotBytes = bytesOf(messages);
             client.stats.totalBytes += client.stats.snapshotBytes;
 
+            // Bandwidth, averaged over windows of a second (#375)
+            client.windowDown += client.stats.snapshotBytes;
+            for (std::size_t k = 0; k < count; ++k)
+                for (const auto& [name, value] : changed[k].entry["c"].asObject())
+                    client.windowComponents[name] += encodeBinary(value).size() + name.size() + 4;
+            if (client.windowStart < 0.0) client.windowStart = now;
+            if (const double span = now - client.windowStart; span >= 1.0) {
+                client.bandwidth.downBytesPerSecond = double(client.windowDown) / span;
+                client.bandwidth.upBytesPerSecond = double(client.windowUp) / span;
+                client.bandwidth.componentBytesPerSecond.clear();
+                for (const auto& [name, bytes] : client.windowComponents)
+                    client.bandwidth.componentBytesPerSecond[name] = double(bytes) / span;
+                client.windowStart = now;
+                client.windowDown = client.windowUp = 0;
+                client.windowComponents.clear();
+            }
+
             client.sent[m_tick] = std::move(sentState);
             while (client.sent.size() > kHistory) client.sent.erase(client.sent.begin());
             for (auto it = client.sent.begin(); it != client.sent.end() && it->first < client.ackedTick;)
@@ -449,8 +573,7 @@ namespace mge::net {
         for (NetEvent& e : m_client.events()) {
             if (e.type == NetEventType::Message && !e.message.data.empty() &&
                 e.message.data[0] == kSnapshot) {
-                if (std::optional<json::Value> part =
-                        decodeBinary(e.message.data.data() + 1, e.message.data.size() - 1))
+                if (std::optional<json::Value> part = readSnapshotMessage(e.message.data))
                     parts[std::uint32_t(part->number("t"))].push_back(std::move(*part));
                 continue;
             }
@@ -555,11 +678,8 @@ namespace mge::net {
                     continue;
                 }
                 baseline[name] = value;
-                if (const ReflectedType* type = m_reflection.find(name)) {
-                    // Remote Transforms go through interpolation; everything else applies at once
-                    void* component = type->getOrAdd(m_registry, e);
-                    if (component) type->load(component, value, ctx);
-                }
+                // Remote Transforms go through interpolation; everything else applies at once
+                loadComponent(e, name, value, ctx);
             }
         }
         // Interpolation samples for remote entities, at the server's time of the snapshot
@@ -589,10 +709,7 @@ namespace mge::net {
             // it didn't change on the server), then replay
             for (const auto& [id, e] : m_entities) {
                 if (e != owned) continue;
-                for (const auto& [name, value] : m_baseline[id])
-                    if (const ReflectedType* type = m_reflection.find(name))
-                        if (void* component = type->getOrAdd(m_registry, e))
-                            type->load(component, value, ctx);
+                for (const auto& [name, value] : m_baseline[id]) loadComponent(e, name, value, ctx);
             }
             for (const PendingInput& p : m_pending) m_input(m_registry, owned, p.data, p.dt);
             if (const Transform* t = m_registry.tryGet<Transform>(owned))
@@ -604,6 +721,25 @@ namespace mge::net {
             put32(ack, tick);
             return ack;
         }());
+    }
+
+    void ReplicationClient::loadComponent(Entity entity, const std::string& name, const json::Value& value,
+                                          const SerialContext& ctx) {
+        if (value.isString() && name == "Transform") {
+            // Compact encoding (#375)
+            Transform decoded;
+            if (!decodeCompactTransform(value.asString(), m_config.compactCellSize,
+                                        m_config.compactPositionBits, decoded))
+                return;
+            Transform& t = m_registry.has<Transform>(entity) ? m_registry.get<Transform>(entity)
+                                                             : m_registry.add<Transform>(entity);
+            t.position = decoded.position;
+            t.rotation = decoded.rotation;
+            t.scale = decoded.scale;
+            return;
+        }
+        if (const ReflectedType* type = m_reflection.find(name))
+            if (void* component = type->getOrAdd(m_registry, entity)) type->load(component, value, ctx);
     }
 
     void ReplicationClient::interpolate(double now) {
