@@ -20,6 +20,7 @@ include(${doctest_SOURCE_DIR}/scripts/cmake/doctest.cmake)
 add_executable(mge_core_tests
     test_main.cpp
     core/test_application.cpp
+    core/test_inspect.cpp
     core/test_assets.cpp
     core/test_camera.cpp
     core/test_camera2d.cpp
@@ -99,9 +100,11 @@ add_executable(mge_synth_tests
     synth/test_mixer.cpp
     synth/test_synth.cpp
     synth/test_offline.cpp
+    synth/test_reverb.cpp
     synth/test_sfx.cpp
     synth/test_music.cpp
     synth/test_spatial.cpp
+    synth/test_buses.cpp
     synth/test_stream.cpp
 )
 target_link_libraries(mge_synth_tests PRIVATE mge_synth doctest_header)
@@ -137,6 +140,7 @@ add_executable(mge_physics_tests
     test_main.cpp
     physics/test_collision.cpp
     physics/test_character.cpp
+    physics/test_root_motion.cpp
     physics/test_mesh_collider.cpp
     physics/test_voxel_nav.cpp
     physics/test_collision_world.cpp
@@ -338,6 +342,16 @@ if(MGE_BUILD_CLI)
     )
     mge_set_warnings(mge_cli_tests)
     doctest_discover_tests(mge_cli_tests TEST_PREFIX "cli: ")
+endif()
+
+# mge inspect end to end (#360): runs the headless smoke game and summarizes its inspection file
+if(MGE_BUILD_CLI AND TARGET headless_smoke)
+    add_test(NAME "cli: mge inspect headless_smoke"
+             COMMAND mge inspect --binary $<TARGET_FILE:headless_smoke> --frame 10
+                     --out ${CMAKE_CURRENT_BINARY_DIR}/inspect-headless.json
+             WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/smoke-cwd)
+    set_tests_properties("cli: mge inspect headless_smoke" PROPERTIES
+        TIMEOUT 120 PASS_REGULAR_EXPRESSION "Frame 10 \\| headless.*Entities: [0-9]+.*Profiler")
 endif()
 
 # --- C API (mge_c) tests in pure C99 (no doctest) ---

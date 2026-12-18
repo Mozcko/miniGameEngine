@@ -28,6 +28,21 @@ namespace mge {
             return false;
         }
         setVsync(app.getConfig().vsync);
+        // Inspection files (MGE_INSPECT, #360): driver, swapchain and live GPU resources
+        app.addInspectSection("gpu", [this] {
+            json::Value::Object gpu;
+            if (!m_device) return json::Value(std::move(gpu));
+            gpu["driver"] = std::string(m_device->driverName() ? m_device->driverName() : "");
+            gpu["vsync"] = m_vsync;
+            gpu["width"] = double(m_frame.width);
+            gpu["height"] = double(m_frame.height);
+            json::Value::Object resources;
+            for (const auto& [kind, count] : m_device->tracker().countsByKind())
+                resources[kind] = double(count);
+            gpu["trackedResources"] = std::move(resources);
+            gpu["trackedTotal"] = double(m_device->tracker().trackedCount());
+            return json::Value(std::move(gpu));
+        });
         if (m_device->shaderHotReload())
             MGE_LOG_INFO(
                 "Gpu",

@@ -10,6 +10,7 @@ add_library(mge_core STATIC
     anim/Animator.h anim/Animator.cpp
     anim/Ik.h anim/Ik.cpp
     anim/AnimatorPose.h anim/AnimatorPose.cpp
+    anim/RootMotion.h anim/RootMotion.cpp
     anim/Skeleton.h anim/Skeleton.cpp
     2d/Tilemap.h 2d/Tilemap.cpp
     Json.h Json.cpp
@@ -36,6 +37,7 @@ add_library(mge_core STATIC
     Log.h Log.cpp
     Module.h
     Profiler.h Profiler.cpp
+    Inspect.h Inspect.cpp
     Random.h
     SpscQueue.h
     Clock.h Clock.cpp
@@ -113,6 +115,7 @@ mge_install_headers(core
     anim/Animator.h
     anim/Ik.h
     anim/AnimatorPose.h
+    anim/RootMotion.h
     anim/Skeleton.h
     Json.h
     Input.h
@@ -121,6 +124,7 @@ mge_install_headers(core
     Log.h
     Module.h
     Profiler.h
+    Inspect.h
     Random.h
     SpscQueue.h
     Clock.h

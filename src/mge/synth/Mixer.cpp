@@ -30,8 +30,15 @@ namespace mge {
           m_samples(std::make_unique<Sample[]>(kMaxSamples)),
           m_songs(std::make_unique<CompiledSong[]>(kMaxSongs)),
           m_voices(std::make_unique<std::array<Voice, kMaxVoices>>()),
-          m_delay(kMaxDelaySeconds, m_sampleRate) {
+          m_delay(kMaxDelaySeconds, m_sampleRate),
+          m_busBuffers(std::make_unique<std::array<std::array<float, kBlockFrames * 2>, kMaxBuses>>()) {
         for (auto& volume : m_busVolume) volume.store(1.0f, std::memory_order_relaxed);
+        for (auto& muted : m_busMuted) muted.store(false, std::memory_order_relaxed);
+        m_busParent.fill(std::uint8_t(kNoBus));
+        m_busNames[std::size_t(AudioBus::Effects)] = "effects";
+        m_busNames[std::size_t(AudioBus::Music)] = "music";
+        m_busNames[std::size_t(AudioBus::Voice)] = "voice";
+        m_busNames[std::size_t(AudioBus::Ui)] = "ui";
     }
 
     Mixer::~Mixer() = default;
@@ -116,13 +123,14 @@ namespace mge {
         command.startFrame = desc.startFrame;
         command.priority = desc.priority;
         command.lowpassHz = desc.lowpassHz;
+        command.pitch = desc.pitch;
         command.noteId = m_nextNoteId++;
         if (m_nextNoteId == 0) m_nextNoteId = 1;
         if (!enqueue(command)) return {};
         return VoiceHandle{command.noteId};
     }
 
-    bool Mixer::setVoiceParams(VoiceHandle voice, float gain, float pan, float lowpassHz) {
+    bool Mixer::setVoiceParams(VoiceHandle voice, float gain, float pan, float lowpassHz, float pitch) {
         if (!voice) return false;
         Command command;
         command.type = CommandType::SetVoice;
@@ -130,6 +138,7 @@ namespace mge {
         command.gain = gain;
         command.pan = pan;
         command.lowpassHz = lowpassHz;
+        command.pitch = pitch;
         return enqueue(command);
     }
 
@@ -149,7 +158,67 @@ namespace mge {
     }
 
     void Mixer::setBusVolume(AudioBus bus, float volume) {
+        if (std::size_t(bus) >= busCount()) return;
         m_busVolume[std::size_t(bus)].store(std::clamp(volume, 0.0f, 1.0f), std::memory_order_relaxed);
+    }
+
+    float Mixer::busVolume(AudioBus bus) const {
+        if (std::size_t(bus) >= busCount()) return 0.0f;
+        return m_busVolume[std::size_t(bus)].load(std::memory_order_relaxed);
+    }
+
+    AudioBus Mixer::addBus(std::string_view name, AudioBus parent) {
+        const std::size_t index = m_busCount.load(std::memory_order_relaxed);
+        if (index >= kMaxBuses || name.empty() || findBus(name) != kNoBus) return kNoBus;
+        if (parent != kNoBus && std::size_t(parent) >= index) return kNoBus;
+        m_busNames[index] = std::string(name);
+        m_busParent[index] = std::uint8_t(parent);
+        m_busVolume[index].store(1.0f, std::memory_order_relaxed);
+        m_busMuted[index].store(false, std::memory_order_relaxed);
+        m_busCount.store(index + 1, std::memory_order_release); // Publish the bus after its routing
+        return static_cast<AudioBus>(index);
+    }
+
+    AudioBus Mixer::findBus(std::string_view name) const {
+        const std::size_t count = busCount();
+        for (std::size_t b = 0; b < count; b++)
+            if (m_busNames[b] == name) return static_cast<AudioBus>(b);
+        return kNoBus;
+    }
+
+    AudioBus Mixer::busParent(AudioBus bus) const {
+        if (std::size_t(bus) >= busCount()) return kNoBus;
+        return static_cast<AudioBus>(m_busParent[std::size_t(bus)]);
+    }
+
+    void Mixer::setBusMuted(AudioBus bus, bool muted) {
+        if (std::size_t(bus) >= busCount()) return;
+        m_busMuted[std::size_t(bus)].store(muted, std::memory_order_relaxed);
+    }
+
+    bool Mixer::busMuted(AudioBus bus) const {
+        if (std::size_t(bus) >= busCount()) return false;
+        return m_busMuted[std::size_t(bus)].load(std::memory_order_relaxed);
+    }
+
+    bool Mixer::setBusEffect(AudioBus bus, const BusEffect& effect) {
+        const std::size_t index = std::size_t(bus);
+        if (index >= busCount()) return false;
+        // DSP state lives as long as the mixer; the queue's release/acquire publishes it with the command
+        if (effect.type == BusEffectType::Reverb && !m_busReverb[index])
+            m_busReverb[index] = std::make_unique<Reverb>(m_sampleRate);
+        if (effect.type == BusEffectType::Delay && !m_busDelay[index])
+            m_busDelay[index] = std::make_unique<Delay>(kMaxBusDelaySeconds, m_sampleRate);
+        Command command;
+        command.type = CommandType::SetBusEffect;
+        command.bus = bus;
+        command.effect = effect;
+        return enqueue(command);
+    }
+
+    std::size_t Mixer::busIndex(AudioBus bus) const {
+        const std::size_t index = std::size_t(bus);
+        return index < m_busCount.load(std::memory_order_acquire) ? index : std::size_t(AudioBus::Effects);
     }
 
     MixerStats Mixer::stats() const {
@@ -415,8 +484,25 @@ namespace mge {
                     voice.targetLeft *= command.gain * kSqrt2;
                     voice.targetRight *= command.gain * kSqrt2;
                     voice.lowpass = lowpassCoefficient(command.lowpassHz);
+                    voice.pitch = std::clamp(command.pitch, 0.01f, 16.0f);
                 }
                 break;
+            case CommandType::SetBusEffect: {
+                const std::size_t b = std::size_t(command.bus);
+                BusState& state = m_busState[b];
+                const BusEffect& effect = command.effect;
+                if (effect.type != state.effect) { // A new effect starts from silence
+                    state.lowLeft = state.lowRight = state.lowLeft2 = state.lowRight2 = 0.0f;
+                    if (effect.type == BusEffectType::Reverb) m_busReverb[b]->clear();
+                    if (effect.type == BusEffectType::Delay) m_busDelay[b]->clear();
+                }
+                state.effect = effect.type;
+                if (effect.type == BusEffectType::Reverb) m_busReverb[b]->setSettings(effect.reverb);
+                if (effect.type == BusEffectType::Delay) m_busDelay[b]->setSettings(effect.delay);
+                if (effect.type == BusEffectType::LowPass)
+                    state.lowpass = lowpassCoefficient(effect.lowpassHz);
+                break;
+            }
             case CommandType::PlayTone: {
                 const ToneDesc& tone = command.tone;
                 if (tone.duration <= 0.0f || tone.frequency <= 0.0f) break;
@@ -461,6 +547,8 @@ namespace mge {
                     voice.kind = VoiceKind::Free;
                     break;
                 }
+                voice.position = double(voice.frame);
+                voice.pitch = std::clamp(command.pitch, 0.01f, 16.0f);
                 voice.delaySend = 0.0f;
                 voice.lowpass = lowpassCoefficient(command.lowpassHz);
                 voice.lowLeft = voice.lowRight = voice.lowLeft2 = voice.lowRight2 = 0.0f;
@@ -477,7 +565,7 @@ namespace mge {
         }
     }
 
-    void Mixer::mixVoice(Voice& voice, float* out, std::size_t frames, float busGain) {
+    void Mixer::mixVoice(Voice& voice, float* out, std::size_t frames, float busGain, float sendGain) {
         const float left = voice.gainLeft * busGain;
         const float right = voice.gainRight * busGain;
         switch (voice.kind) {
@@ -508,13 +596,36 @@ namespace mge {
             const float stepRight = (voice.targetRight - voice.gainRight) * busGain / float(frames);
             float gl = left, gr = right;
             const float a = voice.lowpass;
-            for (std::size_t i = 0; i < frames; i++, voice.frame++) {
-                if (voice.frame >= voice.totalFrames) {
-                    if (!voice.loop) break;
-                    voice.frame = 0;
+            const std::size_t channels = std::size_t(s.channels);
+            // Pitch 1 on a whole frame reads samples exactly; otherwise linear interpolation at a fractional
+            // rate
+            const bool resample = voice.pitch != 1.0f || voice.position != double(voice.frame);
+            const double total = double(voice.totalFrames);
+            for (std::size_t i = 0; i < frames; i++) {
+                float l = 0.0f, r = 0.0f;
+                if (!resample) {
+                    if (voice.frame >= voice.totalFrames) {
+                        if (!voice.loop) break;
+                        voice.frame = 0;
+                    }
+                    l = data[voice.frame * channels];
+                    r = channels == 2 ? data[voice.frame * 2 + 1] : l;
+                    voice.frame++;
+                } else {
+                    if (voice.position >= total) {
+                        if (!voice.loop) break;
+                        voice.position = std::fmod(voice.position, total);
+                    }
+                    const std::size_t index = std::size_t(voice.position);
+                    std::size_t next = index + 1;
+                    if (next >= voice.totalFrames) next = voice.loop ? 0 : index;
+                    const float t = float(voice.position - double(index));
+                    l = data[index * channels] + (data[next * channels] - data[index * channels]) * t;
+                    r = channels == 2 ? data[index * 2 + 1] + (data[next * 2 + 1] - data[index * 2 + 1]) * t
+                                      : l;
+                    voice.position += double(voice.pitch);
+                    voice.frame = std::min(voice.totalFrames, std::size_t(voice.position));
                 }
-                float l = data[voice.frame * std::size_t(s.channels)];
-                float r = s.channels == 2 ? data[voice.frame * 2 + 1] : l;
                 if (a > 0.0f) {
                     voice.lowLeft += a * (l - voice.lowLeft);
                     voice.lowRight += a * (r - voice.lowRight);
@@ -528,6 +639,7 @@ namespace mge {
                 out[i * 2] += l * gl;
                 out[i * 2 + 1] += r * gr;
             }
+            if (!resample) voice.position = double(voice.frame);
             voice.gainLeft = voice.targetLeft;
             voice.gainRight = voice.targetRight;
             if (!voice.loop && voice.frame >= voice.totalFrames) voice.kind = VoiceKind::Free;
@@ -549,8 +661,8 @@ namespace mge {
                 out[i * 2] += value * left;
                 out[i * 2 + 1] += value * right;
                 if (voice.delaySend > 0.0f) {
-                    m_send[i * 2] += value * left * voice.delaySend;
-                    m_send[i * 2 + 1] += value * right * voice.delaySend;
+                    m_send[i * 2] += value * voice.gainLeft * sendGain * voice.delaySend;
+                    m_send[i * 2 + 1] += value * voice.gainRight * sendGain * voice.delaySend;
                 }
                 if (voice.envelope.finished()) {
                     voice.kind = VoiceKind::Free;
@@ -562,23 +674,76 @@ namespace mge {
         }
     }
 
+    void Mixer::processBusEffect(std::size_t bus, float* buffer, std::size_t frames) {
+        BusState& state = m_busState[bus];
+        switch (state.effect) {
+        case BusEffectType::None: return;
+        case BusEffectType::Reverb: m_busReverb[bus]->process(buffer, frames); return;
+        case BusEffectType::LowPass: {
+            const float a = state.lowpass;
+            if (a <= 0.0f) return;
+            for (std::size_t i = 0; i < frames; i++) {
+                state.lowLeft += a * (buffer[i * 2] - state.lowLeft);
+                state.lowRight += a * (buffer[i * 2 + 1] - state.lowRight);
+                state.lowLeft2 += a * (state.lowLeft - state.lowLeft2);
+                state.lowRight2 += a * (state.lowRight - state.lowRight2);
+                buffer[i * 2] = state.lowLeft2;
+                buffer[i * 2 + 1] = state.lowRight2;
+            }
+            return;
+        }
+        case BusEffectType::Delay: {
+            Delay& delay = *m_busDelay[bus];
+            for (std::size_t i = 0; i < frames; i++) {
+                float echoLeft = 0.0f, echoRight = 0.0f;
+                delay.process(buffer[i * 2], buffer[i * 2 + 1], echoLeft, echoRight);
+                buffer[i * 2] += echoLeft;
+                buffer[i * 2 + 1] += echoRight;
+            }
+            return;
+        }
+        }
+    }
+
     void Mixer::renderBlock(float* out, std::size_t frames) {
         std::fill(out, out + frames * kAudioChannels, 0.0f);
         std::fill(m_send.begin(), m_send.begin() + std::ptrdiff_t(frames * 2), 0.0f);
-        std::array<float, kAudioBusCount> busGain{};
-        for (std::size_t b = 0; b < kAudioBusCount; b++)
-            busGain[b] = m_busVolume[b].load(std::memory_order_relaxed);
+        const std::size_t busTotal = m_busCount.load(std::memory_order_acquire);
+        auto& buffers = *m_busBuffers;
+        // Volume of each bus and the product down to the master (for the echo send, which bypasses buses).
+        // Parents always have lower indices, so one forward pass resolves every chain.
+        std::array<float, kMaxBuses> busGain{};
+        std::array<float, kMaxBuses> chainGain{};
+        for (std::size_t b = 0; b < busTotal; b++) {
+            busGain[b] = m_busMuted[b].load(std::memory_order_relaxed)
+                             ? 0.0f
+                             : m_busVolume[b].load(std::memory_order_relaxed);
+            const std::uint8_t parent = m_busParent[b];
+            chainGain[b] = busGain[b] * (parent < b ? chainGain[parent] : 1.0f);
+            std::fill(buffers[b].begin(), buffers[b].begin() + std::ptrdiff_t(frames * 2), 0.0f);
+        }
         for (Voice& voice : *m_voices)
             if (voice.kind != VoiceKind::Free) {
+                const std::size_t bus = busIndex(voice.bus);
                 const float fade = voice.player >= 0 ? m_players[std::size_t(voice.player)].gain : 1.0f;
-                mixVoice(voice, out, frames, busGain[std::size_t(voice.bus)] * fade);
+                mixVoice(voice, buffers[bus].data(), frames, fade, chainGain[bus] * fade);
             }
         // Streamed music: already decoded by a worker, only copied here
         for (MusicPlayer& player : m_players) {
             if (!player.active || !player.stream) continue;
             const std::size_t got = player.stream->read(m_streamBuffer.data(), frames);
-            const float gain = player.gain * busGain[std::size_t(AudioBus::Music)];
-            for (std::size_t i = 0; i < got * 2; i++) out[i] += m_streamBuffer[i] * gain;
+            float* music = buffers[std::size_t(AudioBus::Music)].data();
+            for (std::size_t i = 0; i < got * 2; i++) music[i] += m_streamBuffer[i] * player.gain;
+        }
+        // Children before parents: effect, volume, then into the parent (or the master)
+        for (std::size_t b = busTotal; b-- > 0;) {
+            float* buffer = buffers[b].data();
+            processBusEffect(b, buffer, frames);
+            const std::uint8_t parent = m_busParent[b];
+            float* target = parent < b ? buffers[parent].data() : out;
+            const float gain = busGain[b];
+            if (gain == 0.0f) continue;
+            for (std::size_t i = 0; i < frames * 2; i++) target[i] += buffer[i] * gain;
         }
 
         // Echo: send goes in, wet echo comes out (even with no new send, the echo tail keeps ringing)

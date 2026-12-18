@@ -26,6 +26,7 @@
 #include <mge/core/Log.h>
 #include <mge/core/Module.h>
 #include <mge/core/Particles.h>
+#include <mge/core/Inspect.h>
 #include <mge/core/Profiler.h>
 #include <mge/core/Random.h>
 #include <mge/core/Sequence.h>
@@ -41,6 +42,7 @@
 #include <mge/core/anim/Animator.h>
 #include <mge/core/anim/Ik.h>
 #include <mge/core/anim/AnimatorPose.h>
+#include <mge/core/anim/RootMotion.h>
 #include <mge/core/anim/Skeleton.h>
 #include <mge/core/dialogue/Dialogue.h>
 #include <mge/core/dialogue/DialogueAsset.h>
@@ -98,6 +100,7 @@
 // --- Procedural audio (headless): mixer, synthesis ---
 #ifdef MGE_HAS_SYNTH
 #include <mge/synth/Delay.h>
+#include <mge/synth/Reverb.h>
 #include <mge/synth/Envelope.h>
 #include <mge/synth/Filter.h>
 #include <mge/synth/Instrument.h>
@@ -120,6 +123,7 @@
 #include <mge/physics/PhysicsWorld.h>
 #include <mge/physics/Rebase.h>
 #include <mge/physics/RigidBody.h>
+#include <mge/physics/RootMotionSystem.h>
 #include <mge/physics/SpatialHash.h>
 #include <mge/physics/VoxelCollision.h>
 #include <mge/physics/VoxelRaycast.h>

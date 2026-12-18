@@ -3,6 +3,7 @@
 #include "Colors.h"
 #include "Commands.h"
 #include "Doctor.h"
+#include "Inspect.h"
 #include "Process.h"
 #include "Project.h"
 
@@ -306,4 +307,29 @@ TEST_CASE("cli: mge pack writes an archive and lists it (#219)") {
         CHECK(mge::cli::cmdPack(1, argv) == 1);
     }
     std::filesystem::remove_all(dir);
+}
+
+TEST_CASE("cli: inspect summary of an inspection file (#360)") {
+    const mge::json::ParseResult parsed = mge::json::parse(R"({
+        "format": "mge-inspect", "version": 1, "frame": 120,
+        "world": {"entityCount": 4, "truncated": false, "componentCounts": {"Transform": 4, "Camera": 1}},
+        "profiler": [
+            {"name": "frame", "depth": 0, "lastMs": 2, "meanMs": 2.5, "maxMs": 4, "calls": 1},
+            {"name": "update", "depth": 1, "lastMs": 1, "meanMs": 1.25, "maxMs": 2, "calls": 1},
+            {"name": "render", "depth": 1, "lastMs": 0.5, "meanMs": 0.75, "maxMs": 1, "calls": 1}],
+        "modules": ["Platform", "Gpu"],
+        "sections": {"render": {"drawCalls": 12}}})");
+    REQUIRE(parsed);
+    const std::string summary = inspectSummary(*parsed.value, 2);
+    CHECK(summary.find("Frame 120 | modules: Platform Gpu") != std::string::npos);
+    CHECK(summary.find("Entities: 4") != std::string::npos);
+    CHECK(summary.find("  Camera: 1") != std::string::npos);
+    CHECK(summary.find("  frame: 2.500 / 4.000, 1") != std::string::npos);
+    CHECK(summary.find("  update: 1.250") != std::string::npos);
+    CHECK(summary.find("render: 0.750") == std::string::npos); // Only the top 2 scopes
+    CHECK(summary.find("  render: {\"drawCalls\":12}") != std::string::npos);
+
+    const mge::json::ParseResult headless = mge::json::parse(R"({"frame": 3, "modules": [], "world": {}})");
+    REQUIRE(headless);
+    CHECK(inspectSummary(*headless.value).find("Frame 3 | headless (no modules)") != std::string::npos);
 }
