@@ -41,6 +41,16 @@ namespace mge {
         return entity.index < m_generations.size() && m_generations[entity.index] == entity.generation;
     }
 
+    std::vector<Entity> Registry::aliveEntities() const {
+        std::vector<bool> free(m_generations.size(), false);
+        for (const std::uint32_t index : m_freeIndices) free[index] = true;
+        std::vector<Entity> entities;
+        entities.reserve(m_alive);
+        for (std::uint32_t i = 0; i < m_generations.size(); ++i)
+            if (!free[i]) entities.push_back(Entity{i, m_generations[i]});
+        return entities;
+    }
+
     ComponentTypeId Registry::findRuntimeComponent(std::string_view name) const {
         const auto it = m_runtimeComponentNames.find(std::string(name));
         return it == m_runtimeComponentNames.end() ? kInvalidComponentType : it->second;
