@@ -100,6 +100,7 @@ add_executable(mge_synth_tests
     synth/test_sfx.cpp
     synth/test_music.cpp
     synth/test_spatial.cpp
+    synth/test_buses.cpp
     synth/test_stream.cpp
 )
 target_link_libraries(mge_synth_tests PRIVATE mge_synth doctest_header)

@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Audio bus graph, Doppler and reverb zones** (#373): `Mixer::addBus(name, parent)` with per-bus volume, mute and an
+  insert effect (`setBusEffect`: reverb, low-pass or delay); sample voices get a playback rate (`pitch`), which
+  `SpatialAudio` drives with Doppler from listener and source velocities; `ReverbZone` components (sphere or box,
+  `reverbs::` presets, blend distance) ease `SpatialAudio::reverbBus`'s reverb as the listener moves between them.
 - `Reverb` (`mge/synth/Reverb.h`): Freeverb-style stereo reverb with `roomSize`, `damping`, `wet`, `dry` and `width`;
   buffers are allocated up front, so `process` is safe on the audio thread (#352).
 - **Mesh flash:** `MeshMaterial::flash` (rgb colour, a amount) mixes a mesh's lit colour toward a solid colour,
