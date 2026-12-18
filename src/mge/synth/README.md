@@ -12,6 +12,7 @@ core‑only and ThreadSanitizer CI jobs, so everything here is tested without a 
 | `Envelope.h/.cpp` | `Adsr`, `Envelope` (linear ADSR) |
 | `Filter.h/.cpp` | `FilterMode`, `Filter` (state‑variable low/high/band‑pass with resonance) |
 | `Delay.h/.cpp` | `DelaySettings`, `Delay` (stereo echo, buffer reserved up front) |
+| `Reverb.h/.cpp` | `ReverbSettings` (roomSize, damping, wet, dry, width), `Reverb` (Freeverb-style: 8 combs + 4 all-passes per channel, scaled to the sample rate; `process(stereo, frames)` in place, no allocations) |
 | `Instrument.h` | `Instrument`: how a note sounds (wave, ADSR, filter, gain, pan, vibrato, pitch slide, delay send) |
 | `Mixer.h/.cpp` | `Mixer`, `ToneDesc`, `AudioBus`, `VoiceHandle`, `MixerStats`, `panGains`, `softClip` |
 | `Sfx.h/.cpp` | `SfxParams`, `renderSfx`, `sfx::` presets (jump, coin, hurt, explosion, powerUp, click), `randomize`, `mutate` |

@@ -21,6 +21,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - 1D blend spaces for Animator states (#349): `AnimatorState::blendSpace` places clips on a float parameter (walk →
   run by speed); the two neighbours are blended phase-matched. `evaluateAnimatorLayer` (`anim/AnimatorPose.h`) turns
   a layer into a skeletal pose, and glTF models driven by an `Animator` play blend spaces.
+- `Reverb` (`mge/synth/Reverb.h`): Freeverb-style stereo reverb with `roomSize`, `damping`, `wet`, `dry` and `width`;
+  buffers are allocated up front, so `process` is safe on the audio thread (#352).
 - **Mesh flash:** `MeshMaterial::flash` (rgb colour, a amount) mixes a mesh's lit colour toward a solid colour,
   ignoring lighting and fog. It is for hit flashes and highlights, works for static, skinned and instanced draws
   (instanced batches keep different flashes apart), and is off by default (#399).
