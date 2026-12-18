@@ -672,7 +672,8 @@ namespace mge::net {
         if (m_client.state() == NetClient::State::Connected && !input.empty()) {
             const Entity owned = ownedEntity();
             if (!owned.isNull() && m_input) m_input(m_registry, owned, input, dt);
-            m_pending.push_back(PendingInput{m_nextInput++, input, dt, m_haveClock ? std::min(m_renderTime, m_latestServerTime) : 0.0});
+            m_pending.push_back(PendingInput{m_nextInput++, input, dt,
+                                             m_haveClock ? std::min(m_renderTime, m_latestServerTime) : 0.0});
             while (m_pending.size() > 256) m_pending.pop_front();
             std::vector<std::uint8_t> message{kInput, 0};
             const std::size_t first = m_pending.size() > std::size_t(m_config.inputRedundancy)
