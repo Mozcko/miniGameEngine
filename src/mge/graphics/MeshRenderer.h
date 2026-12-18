@@ -7,6 +7,7 @@
 #include <mge/gpu/GpuMesh.h>
 #include <mge/graphics/InstanceBuffer.h>
 #include <mge/graphics/JointPalette.h>
+#include <mge/graphics/MorphTargets.h>
 #include <mge/graphics/Lighting.h>
 #include <mge/graphics/RenderQueue.h>
 #include <mge/graphics/ShadowMap.h>
@@ -97,6 +98,16 @@ namespace mge {
                          std::uint32_t firstJoint, std::uint32_t jointCount, const glm::mat4& model,
                          const Texture2D* texture = nullptr, MeshPass pass = MeshPass::Opaque,
                          const MeshMaterial& material = {});
+        // Morph targets (#368): the mesh with morph.count weighted target deltas (MorphDraw::select); a draw
+        // with no active target is a plain draw()
+        void drawMorphed(const GpuMesh& mesh, const MorphDraw& morph, const glm::mat4& model,
+                         const Texture2D* texture = nullptr, MeshPass pass = MeshPass::Opaque,
+                         const MeshMaterial& material = {});
+        // Skinned + morphed: deltas in bind space, then skinning (as glTF)
+        void drawSkinnedMorphed(const GpuMesh& mesh, const GpuBuffer& skin, const JointPalette& palette,
+                                std::uint32_t firstJoint, std::uint32_t jointCount, const MorphDraw& morph,
+                                const glm::mat4& model, const Texture2D* texture = nullptr,
+                                MeshPass pass = MeshPass::Opaque, const MeshMaterial& material = {});
         // Draws an already sorted queue (RenderQueue::sort)
         void submit(const RenderQueue& queue);
         // Instancing (#214): `count` copies of mesh from instances[first…] (InstanceBuffer uploaded before
@@ -148,9 +159,12 @@ namespace mge {
             Static,
             Skinned,
             Instanced,
-            SkinnedInstanced
+            SkinnedInstanced,
+            Morphed,       // #368; pipelines created on first use
+            SkinnedMorphed // #368
         };
-        static constexpr std::size_t kMeshKindCount = 4;
+        static constexpr std::size_t kMeshKindCount = 6;
+        static constexpr std::size_t kEagerMeshKinds = 4; // Pipelines created up front
 
         GpuDevice& m_device;
         SDL_GPUTextureFormat m_colorFormat;

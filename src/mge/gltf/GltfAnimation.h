@@ -1,6 +1,7 @@
 #pragma once
 
 #include <mge/core/anim/AnimationClip.h>
+#include <mge/core/anim/Morph.h>
 #include <mge/core/anim/Skeleton.h>
 #include <mge/gltf/GltfModel.h>
 
@@ -20,5 +21,11 @@ namespace mge {
     AnimationClip buildAnimationClip(const GltfModel& model, int animationIndex, int skinIndex);
     // Every animation of the model for one skin, in file order
     std::vector<AnimationClip> buildAnimationClips(const GltfModel& model, int skinIndex);
+
+    // Morph-target weight channels of animations[animationIndex] (#368), one MorphChannel per animated node
+    // (MorphChannel::node = glTF node index). Duration = last key.
+    MorphClip buildMorphClip(const GltfModel& model, int animationIndex);
+    // Every animation's weights, in file order (same indices as buildAnimationClips)
+    std::vector<MorphClip> buildMorphClips(const GltfModel& model);
 
 } // namespace mge

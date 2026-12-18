@@ -9,6 +9,7 @@ add_library(mge_core STATIC
     anim/AnimationClip.h anim/AnimationClip.cpp
     anim/Animator.h anim/Animator.cpp
     anim/Ik.h anim/Ik.cpp
+    anim/Morph.h anim/Morph.cpp
     anim/AnimatorPose.h anim/AnimatorPose.cpp
     anim/RootMotion.h anim/RootMotion.cpp
     anim/Skeleton.h anim/Skeleton.cpp
@@ -117,6 +118,7 @@ mge_install_headers(core
     anim/AnimationClip.h
     anim/Animator.h
     anim/Ik.h
+    anim/Morph.h
     anim/AnimatorPose.h
     anim/RootMotion.h
     anim/Skeleton.h

@@ -60,6 +60,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   CTest `snapshot: <example>` on lavapipe; CI uploads the diffs on failure. Dependency-free PNG reader and compressing
   writer (`readPng`/`decodePng`, `encodePng`, `PngCompression::Deflate`, `mge/procgen/Deflate.h`); captures and the
   render-test goldens now use them (render tests no longer need stb).
+- **Morph targets** (#368): glTF primitives load their POSITION/NORMAL/TANGENT target deltas, the mesh's default
+  weights and `extras.targetNames`; weight animation channels become `MorphClip`s (`buildMorphClip(s)`,
+  `GpuModel::morphClips`). GPU blending of the 8 largest weights per draw from a storage buffer of deltas
+  (`uploadMorphTargets`, `MorphDraw::select`, `MeshRenderer::drawMorphed` / `drawSkinnedMorphed`; new
+  `mesh_morph.vert` and `mesh_skinned_morph.vert`, morph before skinning). Core: `MorphWeights` component,
+  `setMorphWeight(registry, entity, name, value)`, `sampleMorphChannel`, `evaluateMorphAnimator`, CPU reference
+  `applyMorphTargets`. `instantiateModel` adds `MorphWeights`; `updateSkinnedModels` drives them from an
+  `AnimationPlayer` or the Animator's base layer; `enqueueModelEntities`, `RenderQueue` (`DrawItem::morph`),
+  `batchQueue` and `drawSkinnedModels` draw them. Golden `morph_bulge`. Shadows use the base shape.
 - **`mge inspect` and `MGE_INSPECT`** (#360): `MGE_INSPECT=<frame>:<file.json>` makes any game write its world
   (`dumpWorld` with `Application::setReflection`), profiler scopes and extra sections (`addInspectSection`; `gpu` from
   `GpuModule`, `render` via `renderStatsJson`) after that frame. `mge inspect [--frame N] [--out f] [--json]` builds,

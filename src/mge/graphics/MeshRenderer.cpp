@@ -10,6 +10,8 @@
 #include <shaders/mesh_instanced_vert.h>
 #include <shaders/mesh_skinned_instanced_vert.h>
 #include <shaders/mesh_skinned_vert.h>
+#include <shaders/mesh_morph_vert.h>
+#include <shaders/mesh_skinned_morph_vert.h>
 #include <shaders/mesh_vert.h>
 
 #include <algorithm>
@@ -51,6 +53,37 @@ namespace mge {
             glm::vec4 material;
             glm::uvec4 skin; // x: first joint, y: joint count
             glm::vec4 flash;
+        };
+
+        // mesh_morph.vert / mesh_skinned_morph.vert: the morph part of their Transforms blocks (#368)
+        struct MorphUniform {
+            glm::uvec4 morph{0u}; // x: active targets, y: vertex count
+            std::array<glm::uvec4, 2> targets{};
+            std::array<glm::vec4, 2> weights{};
+        };
+        MorphUniform toUniform(const MorphDraw& draw) {
+            MorphUniform u;
+            u.morph = glm::uvec4(draw.count, draw.targets ? draw.targets->vertexCount : 0u, 0u, 0u);
+            for (std::uint32_t i = 0; i < draw.count && i < std::uint32_t(kMaxMorphTargetsPerDraw); ++i) {
+                u.targets[i / 4][int(i % 4)] = draw.indices[i];
+                u.weights[i / 4][int(i % 4)] = draw.weights[i];
+            }
+            return u;
+        }
+        struct MorphTransforms {
+            glm::mat4 viewProjection;
+            glm::mat4 model;
+            glm::vec4 material;
+            glm::vec4 flash;
+            MorphUniform morph;
+        };
+        struct SkinnedMorphTransforms {
+            glm::mat4 viewProjection;
+            glm::mat4 model;
+            glm::vec4 material;
+            glm::uvec4 skin;
+            glm::vec4 flash;
+            MorphUniform morph;
         };
 
         // Matches the Lighting block in mesh.frag (all vec4: no std140 alignment surprises)
@@ -146,8 +179,19 @@ namespace mge {
         skinnedInstancedResources.uniformBuffers = 1;
         m_vertexShaders[std::size_t(MeshKind::SkinnedInstanced)] =
             device.createShader(shaders::kMeshSkinnedInstancedVert, skinnedInstancedResources);
+        // Morph targets (#368): the deltas (+ the joint palette)
+        ShaderResources morphResources;
+        morphResources.storageBuffers = 1;
+        morphResources.uniformBuffers = 1;
+        m_vertexShaders[std::size_t(MeshKind::Morphed)] =
+            device.createShader(shaders::kMeshMorphVert, morphResources);
+        ShaderResources skinnedMorphResources;
+        skinnedMorphResources.storageBuffers = 2; // JointPalette, morph deltas
+        skinnedMorphResources.uniformBuffers = 1;
+        m_vertexShaders[std::size_t(MeshKind::SkinnedMorphed)] =
+            device.createShader(shaders::kMeshSkinnedMorphVert, skinnedMorphResources);
 
-        for (std::size_t kind = 0; kind < kMeshKindCount; ++kind)
+        for (std::size_t kind = 0; kind < kEagerMeshKinds; ++kind)
             for (std::size_t pass = 0; pass < kMeshPassCount; ++pass)
                 m_pipelines[(kind * kMeshPassCount + pass) * 2] =
                     createPipeline(MeshKind(kind), MeshPass(pass), false);
@@ -271,7 +315,7 @@ namespace mge {
     }
 
     bool MeshRenderer::valid() const {
-        for (std::size_t i = 0; i < m_pipelines.size(); i += 2) // The back-face culled ones
+        for (std::size_t i = 0; i < kEagerMeshKinds * kMeshPassCount * 2; i += 2) // The back-face culled ones
             if (!m_pipelines[i]) return false;
         return m_lines && m_sampler && m_materialSampler && m_white && m_noShadows && m_shadowSampler &&
                m_noEnvironment;
@@ -285,7 +329,8 @@ namespace mge {
         desc.fragmentShader = pass == MeshPass::Cutout ? &m_cutoutFragment : &m_fragment;
         desc.colorFormat = m_colorFormat;
         desc.depthFormat = m_device.depthFormat();
-        desc.skinnedVertexInput = kind == MeshKind::Skinned || kind == MeshKind::SkinnedInstanced;
+        desc.skinnedVertexInput = kind == MeshKind::Skinned || kind == MeshKind::SkinnedInstanced ||
+                                  kind == MeshKind::SkinnedMorphed;
         desc.cullMode = doubleSided ? SDL_GPU_CULLMODE_NONE : SDL_GPU_CULLMODE_BACK;
         if (pass == MeshPass::Transparent) {
             desc.blend = BlendMode::Alpha;
@@ -297,9 +342,9 @@ namespace mge {
     SDL_GPUGraphicsPipeline* MeshRenderer::pipelineFor(MeshKind kind, MeshPass pass, bool doubleSided) {
         GpuGraphicsPipeline& pipeline =
             m_pipelines[(std::size_t(kind) * kMeshPassCount + std::size_t(pass)) * 2 + (doubleSided ? 1 : 0)];
-        if (!pipeline && doubleSided) {
-            pipeline = createPipeline(kind, pass, true);
-            if (!pipeline) return pipelineFor(kind, pass, false);
+        if (!pipeline) { // Double-sided and morph pipelines are created on first use
+            pipeline = createPipeline(kind, pass, doubleSided);
+            if (!pipeline && doubleSided) return pipelineFor(kind, pass, false);
         }
         return pipeline.get();
     }
@@ -486,9 +531,71 @@ namespace mge {
         countDraw(pass, mesh.indexCount);
     }
 
+    void MeshRenderer::drawMorphed(const GpuMesh& mesh, const MorphDraw& morph, const glm::mat4& model,
+                                   const Texture2D* texture, MeshPass pass, const MeshMaterial& material) {
+        if (morph.count == 0 || !morph.targets || !morph.targets->valid()) {
+            draw(mesh, model, texture, pass, material);
+            return;
+        }
+        if (!m_pass || mesh.empty()) return;
+        SDL_GPUGraphicsPipeline* pipeline = pipelineFor(MeshKind::Morphed, pass, material.doubleSided);
+        if (!pipeline) return;
+        prepareDraw(pipeline, texture, material);
+        pushLocalLights(mesh, model);
+        const MorphTransforms transforms{m_viewProjection, model,
+                                         glm::vec4(material.detailScale, material.detailStrength, 0.0f, 0.0f),
+                                         material.flash, toUniform(morph)};
+        SDL_PushGPUVertexUniformData(m_cmd->get(), 0, &transforms, sizeof(transforms));
+        SDL_GPUBuffer* storage = morph.targets->deltas.get();
+        SDL_BindGPUVertexStorageBuffers(m_pass.get(), 0, &storage, 1);
+        SDL_GPUBufferBinding vertices{mesh.vertices.get(), 0};
+        SDL_GPUBufferBinding indices{mesh.indices.get(), 0};
+        SDL_BindGPUVertexBuffers(m_pass.get(), 0, &vertices, 1);
+        SDL_BindGPUIndexBuffer(m_pass.get(), &indices, SDL_GPU_INDEXELEMENTSIZE_32BIT);
+        SDL_DrawGPUIndexedPrimitives(m_pass.get(), mesh.indexCount, 1, 0, 0, 0);
+        countDraw(pass, mesh.indexCount);
+    }
+
+    void MeshRenderer::drawSkinnedMorphed(const GpuMesh& mesh, const GpuBuffer& skin,
+                                          const JointPalette& palette, std::uint32_t firstJoint,
+                                          std::uint32_t jointCount, const MorphDraw& morph,
+                                          const glm::mat4& model, const Texture2D* texture, MeshPass pass,
+                                          const MeshMaterial& material) {
+        if (morph.count == 0 || !morph.targets || !morph.targets->valid()) {
+            drawSkinned(mesh, skin, palette, firstJoint, jointCount, model, texture, pass, material);
+            return;
+        }
+        if (!m_pass || mesh.empty() || !skin || !palette.valid() || jointCount == 0) return;
+        if (std::uint64_t(firstJoint) + jointCount > palette.capacity()) {
+            MGE_LOG_ERROR("Graphics", "drawSkinnedMorphed: joints [", firstJoint, ", ",
+                          firstJoint + jointCount, ") outside the palette (", palette.capacity(), ")");
+            return;
+        }
+        SDL_GPUGraphicsPipeline* pipeline = pipelineFor(MeshKind::SkinnedMorphed, pass, material.doubleSided);
+        if (!pipeline) return;
+        prepareDraw(pipeline, texture, material);
+        pushLocalLights(mesh, model);
+        const SkinnedMorphTransforms transforms{
+            m_viewProjection,
+            model,
+            glm::vec4(material.detailScale, material.detailStrength, 0.0f, 0.0f),
+            glm::uvec4(firstJoint, jointCount, 0u, 0u),
+            material.flash,
+            toUniform(morph)};
+        SDL_PushGPUVertexUniformData(m_cmd->get(), 0, &transforms, sizeof(transforms));
+        SDL_GPUBuffer* storage[2] = {palette.buffer().get(), morph.targets->deltas.get()};
+        SDL_BindGPUVertexStorageBuffers(m_pass.get(), 0, storage, 2);
+        const SDL_GPUBufferBinding vertices[2] = {{mesh.vertices.get(), 0}, {skin.get(), 0}};
+        SDL_GPUBufferBinding indices{mesh.indices.get(), 0};
+        SDL_BindGPUVertexBuffers(m_pass.get(), 0, vertices, 2);
+        SDL_BindGPUIndexBuffer(m_pass.get(), &indices, SDL_GPU_INDEXELEMENTSIZE_32BIT);
+        SDL_DrawGPUIndexedPrimitives(m_pass.get(), mesh.indexCount, 1, 0, 0, 0);
+        countDraw(pass, mesh.indexCount);
+    }
+
     void MeshRenderer::submit(const RenderQueue& queue) {
         for (const DrawItem& item : queue.items())
-            draw(*item.mesh, item.model, item.texture, item.pass, item.material);
+            drawMorphed(*item.mesh, item.morph, item.model, item.texture, item.pass, item.material);
     }
 
     // Local lights for the bounding sphere of all the instances
@@ -587,7 +694,7 @@ namespace mge {
             if (b.instanced)
                 drawInstanced(*b.mesh, instances, b.first, b.count, b.texture, b.pass, b.material);
             else
-                draw(*b.mesh, b.model, b.texture, b.pass, b.material);
+                drawMorphed(*b.mesh, b.morph, b.model, b.texture, b.pass, b.material);
         }
     }
 

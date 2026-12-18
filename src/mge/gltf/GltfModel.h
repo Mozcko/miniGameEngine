@@ -1,5 +1,6 @@
 #pragma once
 
+#include <mge/core/anim/Morph.h>
 #include <mge/core/ecs/Transform.h>
 #include <mge/core/math/Geometry.h>
 #include <mge/procgen/MeshData.h>
@@ -88,11 +89,14 @@ namespace mge {
         std::vector<glm::vec4> tangents;
         std::vector<glm::u16vec4> joints;
         std::vector<glm::vec4> weights;
+        std::vector<MorphTarget> targets; // Morph targets (#368), same vertex order as `mesh`
     };
 
     struct GltfMesh {
         std::string name;
         std::vector<GltfPrimitive> primitives;
+        std::vector<float> weights;           // Default morph weights (one per target; may be empty)
+        std::vector<std::string> targetNames; // extras.targetNames (may be empty)
     };
 
     // Node in the glTF scene graph
@@ -120,7 +124,7 @@ namespace mge {
         Translation,
         Rotation,
         Scale,
-        Weights // Morph targets: kept, not played
+        Weights // Morph target weights (#368): one value per target per key, see buildMorphClip
     };
 
     enum class GltfInterpolation {

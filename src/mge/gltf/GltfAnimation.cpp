@@ -2,6 +2,8 @@
 
 #include <mge/core/Log.h>
 
+#include <algorithm>
+
 namespace mge {
 
     namespace {
@@ -114,6 +116,50 @@ namespace mge {
         clips.reserve(model.animations.size());
         for (std::size_t i = 0; i < model.animations.size(); ++i)
             clips.push_back(buildAnimationClip(model, int(i), skinIndex));
+        return clips;
+    }
+
+    MorphClip buildMorphClip(const GltfModel& model, int animationIndex) {
+        MorphClip clip;
+        if (animationIndex < 0 || std::size_t(animationIndex) >= model.animations.size()) {
+            MGE_LOG_ERROR("Gltf", "Animation index ", animationIndex, " out of range");
+            return clip;
+        }
+        const GltfAnimation& anim = model.animations[std::size_t(animationIndex)];
+        clip.name = anim.name;
+        for (const GltfAnimationChannel& src : anim.channels) {
+            if (src.path != GltfAnimationPath::Weights || src.times.empty()) continue;
+            MorphChannel out;
+            out.node = src.node;
+            switch (src.interpolation) {
+            case GltfInterpolation::Step: out.interpolation = AnimationInterpolation::Step; break;
+            case GltfInterpolation::Linear: out.interpolation = AnimationInterpolation::Linear; break;
+            case GltfInterpolation::CubicSpline:
+                out.interpolation = AnimationInterpolation::CubicSpline;
+                break;
+            }
+            const std::size_t perKey = out.interpolation == AnimationInterpolation::CubicSpline ? 3 : 1;
+            const std::size_t elements = src.values.size();
+            if (elements == 0 || elements % (src.times.size() * perKey) != 0) {
+                MGE_LOG_WARN("Gltf", "Animation ", animationIndex,
+                             ": weights output does not match its keys");
+                continue;
+            }
+            out.targetCount = static_cast<int>(elements / (src.times.size() * perKey));
+            out.times = src.times;
+            out.values.reserve(elements);
+            for (const glm::vec4& v : src.values) out.values.push_back(v.x);
+            clip.duration = std::max(clip.duration, out.times.back());
+            clip.channels.push_back(std::move(out));
+        }
+        return clip;
+    }
+
+    std::vector<MorphClip> buildMorphClips(const GltfModel& model) {
+        std::vector<MorphClip> clips;
+        clips.reserve(model.animations.size());
+        for (std::size_t i = 0; i < model.animations.size(); ++i)
+            clips.push_back(buildMorphClip(model, int(i)));
         return clips;
     }
 

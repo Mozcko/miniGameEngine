@@ -5,6 +5,8 @@
 #include <mge/core/anim/Ik.h>
 #include <mge/core/anim/RootMotion.h>
 #include <mge/core/math/Lod.h>
+#include <mge/core/anim/Morph.h>
+#include <string>
 #include <mge/gltf/GltfAnimation.h>
 #include <mge/graphics/MeshRenderer.h>
 #include <mge/graphics/ShadowMap.h>
@@ -129,10 +131,16 @@ namespace mge {
                     dstPrim.skin = device.uploadSkinAttributes(srcPrim.joints, srcPrim.weights);
                 }
 
+                // Morph targets (#368)
+                if (!dstPrim.mesh.empty() && !srcPrim.targets.empty())
+                    dstPrim.morph = uploadMorphTargets(device, srcPrim.targets, vertices);
+
                 if (!dstPrim.mesh.empty()) {
                     dstMesh.primitives.push_back(std::move(dstPrim));
                 }
             }
+            dstMesh.morphWeights = srcMesh.weights;
+            dstMesh.targetNames = srcMesh.targetNames;
             out.meshes.push_back(std::move(dstMesh));
         }
 
@@ -160,6 +168,7 @@ namespace mge {
         }
 
         // 4. Skins and their animation clips (#201)
+        out.morphClips = buildMorphClips(model);
         out.skins.resize(model.skins.size());
         for (std::size_t s = 0; s < model.skins.size(); ++s) {
             if (std::optional<Skeleton> skeleton = buildSkeleton(model, static_cast<int>(s))) {
@@ -252,6 +261,19 @@ namespace mge {
                     if (!node.lodNodes.empty()) addModelLodGroup(registry, e, model, node, comp);
                     registry.add<ModelMeshComponent>(e, std::move(comp));
                 }
+                // Morph targets (#368): weights start at the mesh's defaults
+                if (const std::size_t targets = mesh.morphTargetCount(); targets > 0) {
+                    MorphWeights morph;
+                    morph.node = static_cast<int>(i);
+                    morph.weights.assign(targets, 0.0f);
+                    for (std::size_t t = 0; t < targets && t < mesh.morphWeights.size(); ++t)
+                        morph.weights[t] = mesh.morphWeights[t];
+                    for (std::size_t t = 0; t < targets; ++t)
+                        morph.names.push_back(t < mesh.targetNames.size() && !mesh.targetNames[t].empty()
+                                                  ? mesh.targetNames[t]
+                                                  : "target" + std::to_string(t));
+                    registry.add<MorphWeights>(e, std::move(morph));
+                }
             }
             instance.entities[i] = e;
         }
@@ -308,6 +330,9 @@ namespace mge {
                     return;
                 }
                 const GpuModelMesh& gpuMesh = comp.model->meshes[static_cast<std::size_t>(meshIndex)];
+                // Morph weights apply to the full-detail mesh only (LOD levels have their own vertices)
+                const MorphWeights* morph =
+                    meshIndex == comp.meshIndex ? registry.tryGet<MorphWeights>(e) : nullptr;
                 for (const GpuModelPrimitive& prim : gpuMesh.primitives) {
                     if (prim.mesh.empty()) continue;
                     const Texture2D* tex = nullptr;
@@ -317,14 +342,25 @@ namespace mge {
                     }
                     const glm::vec3 center =
                         glm::vec3(worldTf.matrix * glm::vec4(prim.localBounds.center(), 1.0f));
-                    queue.add(DrawItem{&prim.mesh, worldTf.matrix, tex, prim.pass, center,
-                                       modelMaterial(prim, comp.material, comp.useModelMaterial)});
+                    DrawItem item{&prim.mesh, worldTf.matrix,
+                                  tex,        prim.pass,
+                                  center,     modelMaterial(prim, comp.material, comp.useModelMaterial)};
+                    if (morph && prim.morph.valid())
+                        item.morph = MorphDraw::select(prim.morph, morph->weights);
+                    queue.add(item);
                 }
             });
     }
 
     void enqueueModelEntities(World& world, RenderQueue& queue) {
         enqueueModelEntities(world.registry(), queue);
+    }
+
+    std::size_t GpuModelMesh::morphTargetCount() const {
+        std::size_t count = 0;
+        for (const GpuModelPrimitive& prim : primitives)
+            count = std::max<std::size_t>(count, prim.morph.targetCount);
+        return count;
     }
 
     int GpuModelSkin::findClip(std::string_view name) const {
@@ -375,6 +411,22 @@ namespace mge {
             }
             computeSkinMatrices(skin.skeleton, comp.pose, comp.skin);
         });
+        // Morph weights (#368): the clip of the entity's Animator (base layer) or AnimationPlayer
+        registry.each<MorphWeights>([&](Entity e, MorphWeights& morph) {
+            const SkinnedModelComponent* skinned = registry.tryGet<SkinnedModelComponent>(e);
+            const ModelMeshComponent* mesh = registry.tryGet<ModelMeshComponent>(e);
+            const GpuModel* model = skinned ? skinned->model : (mesh ? mesh->model : nullptr);
+            if (!model || model->morphClips.empty()) return;
+            if (const Animator* animator = registry.tryGet<Animator>(e);
+                animator && animator->valid() && animator->layerCount() > 0) {
+                evaluateMorphAnimator(*animator, model->morphClips, morph.node, morph.weights);
+            } else if (AnimationPlayer* player = registry.tryGet<AnimationPlayer>(e)) {
+                if (!skinned) player->time += dt * player->speed; // Skinned entities advanced above
+                if (player->clip >= 0 && static_cast<std::size_t>(player->clip) < model->morphClips.size())
+                    sampleMorphClip(model->morphClips[static_cast<std::size_t>(player->clip)], morph.node,
+                                    player->time, player->loop, morph.weights);
+            }
+        });
     }
 
     bool prepareSkinnedModels(Registry& registry, JointPalette& palette) {
@@ -385,25 +437,28 @@ namespace mge {
     }
 
     void drawSkinnedModels(Registry& registry, MeshRenderer& renderer, const JointPalette& palette) {
-        registry.each<WorldTransform, SkinnedModelComponent>([&](Entity, const WorldTransform& world,
+        registry.each<WorldTransform, SkinnedModelComponent>([&](Entity e, const WorldTransform& world,
                                                                  const SkinnedModelComponent& comp) {
             if (!comp.model || comp.meshIndex < 0 ||
                 static_cast<std::size_t>(comp.meshIndex) >= comp.model->meshes.size() || comp.skin.empty())
                 return;
             const glm::mat4 placement = world.matrix * comp.inverseNodeMatrix;
+            const MorphWeights* morph = registry.tryGet<MorphWeights>(e);
             for (const GpuModelPrimitive& prim :
                  comp.model->meshes[static_cast<std::size_t>(comp.meshIndex)].primitives) {
+                const MorphDraw morphDraw =
+                    morph && prim.morph.valid() ? MorphDraw::select(prim.morph, morph->weights) : MorphDraw{};
                 const Texture2D* tex = nullptr;
                 if (prim.textureIndex >= 0 &&
                     static_cast<std::size_t>(prim.textureIndex) < comp.model->textures.size())
                     tex = comp.model->textures[static_cast<std::size_t>(prim.textureIndex)].get();
                 const MeshMaterial material = modelMaterial(prim, comp.material, comp.useModelMaterial);
                 if (prim.skin) {
-                    renderer.drawSkinned(prim.mesh, prim.skin, palette, comp.firstJoint,
-                                         static_cast<std::uint32_t>(comp.skin.size()), placement, tex,
-                                         prim.pass, material);
+                    renderer.drawSkinnedMorphed(prim.mesh, prim.skin, palette, comp.firstJoint,
+                                                static_cast<std::uint32_t>(comp.skin.size()), morphDraw,
+                                                placement, tex, prim.pass, material);
                 } else {
-                    renderer.draw(prim.mesh, world.matrix, tex, prim.pass, material);
+                    renderer.drawMorphed(prim.mesh, morphDraw, world.matrix, tex, prim.pass, material);
                 }
             }
         });

@@ -298,6 +298,9 @@ GPU: `device.uploadSkinnedMesh(mesh, joints, weights)` → `GpuSkinnedMesh` (`Gp
 glTF models: `uploadModel` keeps `GpuModel::skins` (skeleton + clips); `instantiateModel` puts a `SkinnedModelComponent` on skinned
 nodes; add an `AnimationPlayer` or an `Animator` (`state.clip` = clip index, crossfades blended), then per frame
 `updateSkinnedModels(world, dt)` → `prepareSkinnedModels(world, palette)` (before `begin`) → `drawSkinnedModels(world, renderer, palette)`.
+Morph targets (#368): `GltfPrimitive::targets` → `GpuModelPrimitive::morph` (`uploadMorphTargets`); `MorphWeights` component
+(`setMorphWeight(registry, e, name, w)`, animated by `updateSkinnedModels` from `GpuModel::morphClips`); draws pick the 8 largest
+weights (`MorphDraw::select`) → `renderer.drawMorphed` / `drawSkinnedMorphed` (`mge/morph.glsl`); `DrawItem::morph` in queues.
 Animator (#202): `AnimatorController` (parameters + layers of states/transitions) shared by `Animator` components; `setFloat/
 setBool/setTrigger`, `update(dt)` (Fixed phase via `addAnimatorSystem`) → `events()` (markers, once per crossing), crossfade
 `layer().weight()`; `AnimatorState::clip` maps a state to the game's clip/sprite animation; `rootMotionDelta(clip, joint, t0, t1, loop)`.

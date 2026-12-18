@@ -6,6 +6,7 @@ add_library(mge_graphics STATIC
     AssetLoaders.h AssetLoaders.cpp
     MeshRenderer.h MeshRenderer.cpp
     JointPalette.h JointPalette.cpp
+    MorphTargets.h MorphTargets.cpp
     InstanceBuffer.h InstanceBuffer.cpp
     ShadowMap.h ShadowMap.cpp
     PostProcess.h PostProcess.cpp
@@ -38,7 +39,7 @@ if(MGE_STB_INCLUDE_DIR AND NOT MGE_STB_INCLUDE_DIR STREQUAL "/usr/include")
 endif()
 target_link_libraries(mge_graphics PUBLIC mge_gpu mge_procgen mge_gltf mge_ui)
 mge_set_warnings(mge_graphics)
-mge_add_shaders(mge_graphics SHADERS shaders/mesh.vert shaders/mesh_skinned.vert shaders/mesh.frag shaders/mesh_cutout.frag
+mge_add_shaders(mge_graphics SHADERS shaders/mesh.vert shaders/mesh_skinned.vert shaders/mesh_morph.vert shaders/mesh_skinned_morph.vert shaders/mesh.frag shaders/mesh_cutout.frag
     shaders/debug_lines.vert shaders/debug_lines.frag shaders/ui.vert shaders/ui.frag
     shaders/sky.vert shaders/sky.frag shaders/mesh_instanced.vert shaders/mesh_skinned_instanced.vert shaders/particle.vert shaders/particle.frag
     shaders/shadow.frag shaders/shadow_cutout.frag
@@ -55,6 +56,7 @@ mge_install_headers(graphics
     AssetLoaders.h
     Batch2D.h
     JointPalette.h
+    MorphTargets.h
     DayNight.h
     DebugDraw.h
     DebugOverlay.h

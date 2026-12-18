@@ -41,6 +41,7 @@ add_executable(mge_core_tests
     core/test_particles.cpp
     core/test_local_lights.cpp
     core/test_lod_occlusion.cpp
+    core/test_morph.cpp
     core/test_localization.cpp
     core/test_dialogue.cpp
     core/test_world.cpp
@@ -261,6 +262,7 @@ if(MGE_BUILD_MODULES)
         render/test_particles2d.cpp
         render/test_local_lights.cpp
         render/test_occlusion.cpp
+        render/test_morph.cpp
         render/test_pbr.cpp
         render/test_environment.cpp
         render/test_ssao.cpp

@@ -271,6 +271,33 @@ namespace mge {
                 }
             }
 
+            // Morph targets (#368): POSITION / NORMAL / TANGENT deltas per target
+            outPrim.targets.resize(src.targets_count);
+            for (cgltf_size t = 0; t < src.targets_count; ++t) {
+                const cgltf_morph_target& target = src.targets[t];
+                MorphTarget& out = outPrim.targets[t];
+                for (cgltf_size a = 0; a < target.attributes_count; ++a) {
+                    const cgltf_attribute& attr = target.attributes[a];
+                    if (!attr.data || attr.data->count != posAcc->count || attr.data->type != cgltf_type_vec3)
+                        continue;
+                    std::vector<glm::vec3>* dst = nullptr;
+                    switch (attr.type) {
+                    case cgltf_attribute_type_position: dst = &out.positions; break;
+                    case cgltf_attribute_type_normal: dst = &out.normals; break;
+                    case cgltf_attribute_type_tangent: dst = &out.tangents; break;
+                    default: break;
+                    }
+                    if (!dst) continue;
+                    if (cgltf_accessor_unpack_floats(attr.data, tmp.data(), vertCount * 3) != vertCount * 3) {
+                        MGE_LOG_WARN("Gltf", "Unreadable morph target ", t, ", attribute skipped");
+                        continue;
+                    }
+                    dst->resize(vertCount);
+                    for (std::size_t i = 0; i < vertCount; ++i)
+                        (*dst)[i] = {tmp[i * 3 + 0], tmp[i * 3 + 1], tmp[i * 3 + 2]};
+                }
+            }
+
             if (src.indices) {
                 const std::size_t idxCount = static_cast<std::size_t>(src.indices->count);
                 if (idxCount == 0 || idxCount % 3 != 0) {
@@ -453,6 +480,9 @@ namespace mge {
             const cgltf_mesh& m = gltf.meshes[i];
             GltfMesh outMesh;
             if (m.name) outMesh.name = m.name;
+            outMesh.weights.assign(m.weights, m.weights + m.weights_count);
+            for (cgltf_size t = 0; t < m.target_names_count; ++t)
+                outMesh.targetNames.emplace_back(m.target_names[t] ? m.target_names[t] : "");
             outMesh.primitives.reserve(m.primitives_count);
             for (cgltf_size p = 0; p < m.primitives_count; ++p) {
                 GltfPrimitive outPrim;

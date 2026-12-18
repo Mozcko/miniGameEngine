@@ -80,10 +80,15 @@ namespace mge {
         std::map<Key, std::size_t> groupOf;
         std::vector<std::vector<const DrawItem*>> groups;
         std::vector<const DrawItem*> transparent;
+        std::vector<const DrawItem*> morphed; // Opaque/cutout with morph targets: single draws
         for (const DrawItem& item : queue.items()) {
             if (!item.mesh || item.mesh->empty()) continue;
             if (item.pass == MeshPass::Transparent) {
                 transparent.push_back(&item);
+                continue;
+            }
+            if (item.morph.count > 0) {
+                morphed.push_back(&item);
                 continue;
             }
             const auto material = std::find(materials.begin(), materials.end(), item.material);
@@ -110,17 +115,21 @@ namespace mge {
                 batches.push_back(b);
             }
         }
-        for (const DrawItem* item : transparent) {
-            InstanceBatch b;
-            b.mesh = item->mesh;
-            b.texture = item->texture;
-            b.pass = item->pass;
-            b.material = item->material;
-            b.instanced = false;
-            b.count = 1;
-            b.model = item->model;
-            batches.push_back(b);
-        }
+        std::stable_sort(morphed.begin(), morphed.end(),
+                         [](const DrawItem* a, const DrawItem* b) { return a->pass < b->pass; });
+        for (const std::vector<const DrawItem*>* singles : {&morphed, &transparent})
+            for (const DrawItem* item : *singles) {
+                InstanceBatch b;
+                b.mesh = item->mesh;
+                b.texture = item->texture;
+                b.pass = item->pass;
+                b.material = item->material;
+                b.instanced = false;
+                b.count = 1;
+                b.model = item->model;
+                b.morph = item->morph;
+                batches.push_back(b);
+            }
         return batches;
     }
 
