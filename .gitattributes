@@ -1,2 +1,5 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+# Validator fixtures and their golden JSON lines are compared byte for byte (#359)
+tools/mge/tests/validate/** text eol=lf
+docs/schemas/*.json text eol=lf

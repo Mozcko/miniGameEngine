@@ -1,0 +1,1 @@
+{"code":"scene.unknown-component","column":30,"file":"typo.scene.json","line":5,"message":"unknown component \"Transfrom\" (did you mean \"Transform\"?)","path":"/entities/0/components/Transfrom","severity":"error"}

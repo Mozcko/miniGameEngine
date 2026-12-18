@@ -1,0 +1,4 @@
+{"code":"localization.placeholder-mismatch","column":0,"file":"broken.csv","line":2,"message":"\"greet\" (es) uses {nombre} but en uses {name}","path":"","severity":"error"}
+{"code":"localization.duplicate-key","column":0,"file":"broken.csv","line":3,"message":"duplicate key \"greet\" (first on line 2)","path":"","severity":"error"}
+{"code":"localization.missing-translation","column":0,"file":"broken.csv","line":4,"message":"\"bye\" has no es text","path":"","severity":"warning"}
+{"code":"localization.placeholder","column":0,"file":"broken.csv","line":5,"message":"\"odd\" (en): unbalanced { } in \"Hi {x\"","path":"","severity":"error"}

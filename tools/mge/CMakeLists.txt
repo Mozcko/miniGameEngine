@@ -6,6 +6,7 @@ add_library(mge_cli_core STATIC
     Project.h Project.cpp
     Doctor.h Doctor.cpp
     Inspect.h Inspect.cpp
+    Validate.h Validate.cpp
     Snapshot.h Snapshot.cpp
     Commands.h Commands.cpp
     wizard/WizardModel.h wizard/WizardModel.cpp
@@ -27,6 +28,7 @@ if(MSVC)
     target_compile_options(mge_cli_core PUBLIC /utf-8)
 endif()
 
+target_link_libraries(mge_cli_core PUBLIC mge_core mge_physics) # physics: its components for mge validate
 target_link_libraries(mge_cli_core PUBLIC mge_core mge_procgen)
 mge_set_warnings(mge_cli_core)
 
