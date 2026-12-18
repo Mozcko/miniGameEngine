@@ -470,6 +470,7 @@ TEST_CASE("Animator 2D blend space: phase-matched poses and triangulation in add
     animator.setFloat("x", 1.0f);
     animator.setFloat("y", 0.0f);
     CHECK(rootX(animator, clips) == doctest::Approx(0.5f));
+}
 
 namespace {
     // hips (0) → spine (1) → arm (2), hips → leg (3)
