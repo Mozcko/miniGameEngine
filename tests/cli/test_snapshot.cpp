@@ -66,7 +66,9 @@ TEST_CASE("mge snapshot: spec parsing with defaults and errors") {
         {R"([{"name": "a", "frame": 2, "env": {"X": 1}}])", "\"env\""},
         {R"([{"name": "a", "frame": 2, "env": "X=1"}])", "\"env\""},
     };
-    for (const auto& [text, message] : bad) {
+    for (const auto& entry : bad) {
+        const char* text = entry.first;
+        const char* message = entry.second;
         error.clear();
         CHECK_MESSAGE(parse(text, error).empty(), text);
         CHECK_MESSAGE(error.find(message) != std::string::npos, text << " -> " << error);
