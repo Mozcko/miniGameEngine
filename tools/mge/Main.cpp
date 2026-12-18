@@ -54,6 +54,9 @@ int main(int argc, char* argv[]) {
     if (cmd == "pack") {
         return mge::cli::cmdPack(argc - 2, argv + 2);
     }
+    if (cmd == "capture") {
+        return mge::cli::cmdCapture(argc - 2, argv + 2);
+    }
     if (cmd == "inspect") {
         return mge::cli::cmdInspect(argc - 2, argv + 2);
     }

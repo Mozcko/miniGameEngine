@@ -179,6 +179,31 @@ Every regular file is packed (uncompressed), with paths relative to the folder; 
 [ASSETS.md](ASSETS.md#asset-packs)). Don't put the pack next to a development build: it takes priority over the loose
 files (and hot reload).
 
+### `mge capture`
+
+Builds the game, runs it offscreen (`SDL_VIDEODRIVER=offscreen` unless set) with deterministic 1/60 s frames, and saves
+the requested frames (#357):
+
+```bash
+mge capture --frames 60,120 --out shots
+```
+```json
+{"exitCode": 0, "files": [{"frame": 60, "json": "/abs/shots/frame_60.json", "png": "/abs/shots/frame_60.png"}, ...]}
+```
+
+Options: `--frames <list>` (default 90), `--out <dir>` (default `<build dir>/capture`), `--realtime` (no
+`MGE_DETERMINISTIC`), `--preset <p>`, `--binary <exe>`, `-- <game arguments>`. Exit code 1 when a frame is missing.
+Without the CLI: `MGE_CAPTURE=<frame>[,<frame>…]:<dir>` (handled by `GpuModule`), `MGE_CAPTURE_EXIT=1` (stop after the
+last frame) and `MGE_DETERMINISTIC=1` (`ManualClock(1/60)`). `frame_<n>.json`:
+
+```json
+{"frame": 60, "image": "frame_60.png", "width": 960, "height": 540, "time": 1.0, "fixedDelta": 0.0167,
+ "deterministic": true, "seed": null, "engineVersion": "1.2.0", "driver": "vulkan", "sections": {"gpu": {...}}}
+```
+
+`seed` is `MGE_SEED` when set (for games that read it). See `docs/GUIDE.md`, "Seeing what your game renders", for what
+is deterministic.
+
 ### `mge inspect`
 Runs the game and reports its state as an agent or a script can read it (#360): the ECS (entities and their
 components), the profiler, and the sections the game and modules add. Nothing needs a window to be looked at.

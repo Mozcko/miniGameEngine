@@ -10,5 +10,5 @@ checkpoint with saves and the corpse run. Procedural content: no asset files. Wa
 | `Action3DApp.cpp` | The view: third-person camera with lock-on, shadows, bonfire light, particles, sounds, HUD, death screen, pause / settings. |
 
 Controls: WASD / left stick move, mouse / right stick look, Space / East roll, LMB·J / RB light, RMB·K / LB heavy,
-E / South rest, Q·MMB / R3 lock-on, Esc / Start pause. `ACTION3D_DEMO=1` plays itself; `ACTION3D_CAPTURE=shot.png`
-(`ACTION3D_CAPTURE_FRAME=n`) saves a frame and quits.
+E / South rest, Q·MMB / R3 lock-on, Esc / Start pause. `ACTION3D_DEMO=1` plays itself; `mge capture --frames n`
+(`MGE_CAPTURE=n:dir MGE_CAPTURE_EXIT=1`) saves a frame and quits.

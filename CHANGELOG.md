@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Frame capture** (#357): `MGE_CAPTURE=<frame>[,<frame>…]:<dir>` makes `GpuModule` render those frames into a
+  readable offscreen copy of the swapchain and write `frame_<n>.png` + `.json`; `MGE_CAPTURE_EXIT=1` stops after the
+  last one, `MGE_DETERMINISTIC=1` runs on `ManualClock(1/60)`. `mge capture [--frames 60,120]` builds, runs offscreen and
+  lists the files. `downloadImage` (`mge/gpu/FrameCapture.h`). The examples' own `ACTION2D_CAPTURE`,
+  `ACTION3D_CAPTURE` and `CATAPULT_CAPTURE` variables are replaced by it.
 - **`mge validate`** (#359): checks scenes/prefabs (generated JSON Schema `docs/schemas/scene.schema.json`, unknown or
   misspelled components, field types, duplicate ids, dangling entity references), Yarn dialogue, localization CSVs
   (duplicate keys, missing translations, broken or mismatched placeholders) and asset packs; JSON-lines output with
@@ -38,6 +43,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `reverbs::` presets, blend distance) ease `SpatialAudio::reverbBus`'s reverb as the listener moves between them.
 - `Reverb` (`mge/synth/Reverb.h`): Freeverb-style stereo reverb with `roomSize`, `damping`, `wet`, `dry` and `width`;
   buffers are allocated up front, so `process` is safe on the audio thread (#352).
+- Root motion (#371): a `RootMotion` component next to an `Animator` extracts the root joint's movement every fixed
+  step, and `addRootMotionSystem` (mge_physics) feeds it to `CharacterController` / `CapsuleCharacterController`
+  through the new `CharacterInput::rootMotion`, so collisions still apply; `TranslationAndRotation` also turns the
+  character. glTF models with root motion keep their root joint in place horizontally.
 - **Mesh flash:** `MeshMaterial::flash` (rgb colour, a amount) mixes a mesh's lit colour toward a solid colour,
   ignoring lighting and fog. It is for hit flashes and highlights, works for static, skinned and instanced draws
   (instanced batches keep different flashes apart), and is off by default (#399).

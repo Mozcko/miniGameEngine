@@ -10,6 +10,7 @@ add_library(mge_core STATIC
     anim/Animator.h anim/Animator.cpp
     anim/Ik.h anim/Ik.cpp
     anim/AnimatorPose.h anim/AnimatorPose.cpp
+    anim/RootMotion.h anim/RootMotion.cpp
     anim/Skeleton.h anim/Skeleton.cpp
     2d/Tilemap.h 2d/Tilemap.cpp
     Json.h Json.cpp
@@ -114,6 +115,7 @@ mge_install_headers(core
     anim/Animator.h
     anim/Ik.h
     anim/AnimatorPose.h
+    anim/RootMotion.h
     anim/Skeleton.h
     Json.h
     Input.h

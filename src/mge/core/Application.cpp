@@ -180,7 +180,16 @@ namespace mge {
             return 1;
         }
 
-        if (!m_clock) m_clock = std::make_unique<SteadyClock>();
+        if (!m_clock) {
+            // MGE_DETERMINISTIC=1 (#357): fixed 1/60 s frames whatever the real time, for captures and
+            // replays
+            if (envFlag("MGE_DETERMINISTIC")) {
+                m_clock = std::make_unique<ManualClock>(1.0 / 60.0);
+                MGE_LOG_INFO("App", "MGE_DETERMINISTIC=1: every frame advances exactly 1/60 s");
+            } else {
+                m_clock = std::make_unique<SteadyClock>();
+            }
+        }
         m_fixedDeltaSeconds = 1.0 / (m_config.tickRate > 0.0 ? m_config.tickRate : 60.0);
         m_time.m_fixedDelta = static_cast<float>(m_fixedDeltaSeconds);
 
