@@ -13,14 +13,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   re-apply it when `AssetManager` reloads the file, `DialogueRunner::reload(program)` keeps variables and visits and
   restarts the current node, and `DialogueAsset` loads Yarn scripts. `examples/dialogue` plays and live-reloads
   `DIALOGUE_FILE=path`.
+- **`mge inspect` and `MGE_INSPECT`** (#360): `MGE_INSPECT=<frame>:<file.json>` makes any game write its world
+  (`dumpWorld` with `Application::setReflection`), profiler scopes and extra sections (`addInspectSection`; `gpu` from
+  `GpuModule`, `render` via `renderStatsJson`) after that frame. `mge inspect [--frame N] [--out f] [--json]` builds,
+  runs and summarizes it. Format in `docs/CLI.md`.
 - `computeTangents(mesh)` (procgen `MeshOps.h`): per-vertex tangents with glTF handedness for normal mapping,
   from per-triangle UV derivatives, orthogonalized against the normals; no NaN for missing or degenerate UVs (#346).
 - Per-joint layer masks (#350): `AnimatorLayer::jointWeights` (empty = whole skeleton) and `maskFromJoint(skeleton,
   joint)`; `evaluateAnimator` blends every layer over the ones below by layer weight × joint weight, so upper-body
   actions can play over locomotion.
+- 2D blend spaces (#370): `AnimatorState::blendSpace2D` places clips on two float parameters (strafing), Delaunay-
+  triangulated in `AnimatorLayer::addState`; barycentric weights inside, nearest hull edge outside, collinear points
+  fall back to 1D; phase-matched like 1D blend spaces.
 - 1D blend spaces for Animator states (#349): `AnimatorState::blendSpace` places clips on a float parameter (walk →
   run by speed); the two neighbours are blended phase-matched. `evaluateAnimatorLayer` (`anim/AnimatorPose.h`) turns
   a layer into a skeletal pose, and glTF models driven by an `Animator` play blend spaces.
+- **Audio bus graph, Doppler and reverb zones** (#373): `Mixer::addBus(name, parent)` with per-bus volume, mute and an
+  insert effect (`setBusEffect`: reverb, low-pass or delay); sample voices get a playback rate (`pitch`), which
+  `SpatialAudio` drives with Doppler from listener and source velocities; `ReverbZone` components (sphere or box,
+  `reverbs::` presets, blend distance) ease `SpatialAudio::reverbBus`'s reverb as the listener moves between them.
+- `Reverb` (`mge/synth/Reverb.h`): Freeverb-style stereo reverb with `roomSize`, `damping`, `wet`, `dry` and `width`;
+  buffers are allocated up front, so `process` is safe on the audio thread (#352).
 - Procedural IK (`mge/core/anim/Ik.h`, #372): `applyLookAt` with angle limits, FABRIK chains (`solveFabrik`,
   `applyFabrik`) with a bend limit, `applyFootPlacement` (feet probed through a game `GroundProbe`, pelvis lowered,
   two-bone legs, ankles aligned to the slope) and an `IkConstraints` component that `updateSkinnedModels` applies

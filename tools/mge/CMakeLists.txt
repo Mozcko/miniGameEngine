@@ -5,6 +5,7 @@ add_library(mge_cli_core STATIC
     Colors.h
     Project.h Project.cpp
     Doctor.h Doctor.cpp
+    Inspect.h Inspect.cpp
     Commands.h Commands.cpp
     wizard/WizardModel.h wizard/WizardModel.cpp
     wizard/TerminalView.h wizard/TerminalView.cpp

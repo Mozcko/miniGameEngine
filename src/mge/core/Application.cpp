@@ -1,5 +1,6 @@
 #include <mge/core/Application.h>
 #include <mge/Version.h>
+#include <mge/core/Inspect.h>
 #include <mge/core/Log.h>
 #include <mge/core/ecs/Camera.h>
 
@@ -52,6 +53,39 @@ namespace mge {
         }
         m_profiler.setEnabled(m_config.profiling);
         m_world.setProfiler(&m_profiler);
+        // Inspection file for agents and tools (#360): MGE_INSPECT=<frame>:<file.json>
+        if (const char* env = std::getenv("MGE_INSPECT"); env && *env) {
+            if (const std::optional<InspectRequest> request = parseInspectRequest(env)) {
+                m_inspectFrame = request->frame;
+                m_inspectFile = request->file;
+                m_inspectPending = true;
+                MGE_LOG_INFO("App", "MGE_INSPECT: writing ", m_inspectFile.string(), " after frame ",
+                             m_inspectFrame == 0 ? std::string("the last one")
+                                                 : std::to_string(m_inspectFrame));
+            } else {
+                MGE_LOG_WARN("App", "Invalid MGE_INSPECT ('", env, "'): use <frame>:<file.json>; ignored");
+            }
+        }
+    }
+
+    void Application::addInspectSection(std::string name, std::function<json::Value()> section) {
+        for (auto& [existing, fn] : m_inspectSections)
+            if (existing == name) {
+                fn = std::move(section);
+                return;
+            }
+        m_inspectSections.emplace_back(std::move(name), std::move(section));
+    }
+
+    std::vector<std::string> Application::moduleNames() const {
+        std::vector<std::string> names;
+        for (const auto& module : m_modules) names.emplace_back(module->name());
+        return names;
+    }
+
+    void Application::writeInspection() {
+        m_inspectPending = false;
+        writeInspectFile(*this, m_inspectFile);
     }
 
     Application::~Application() = default;
@@ -203,11 +237,19 @@ namespace mge {
             if (frameAborted) break;
 
             m_time.m_frameCount++;
+            if (m_inspectPending && m_inspectFrame > 0 && m_time.m_frameCount == m_inspectFrame)
+                writeInspection();
             if (m_config.maxFrames > 0 && m_time.m_frameCount >= m_config.maxFrames) m_running = false;
         }
 
         // Running jobs may reference game data: finish them before the game frees anything
         if (m_jobs) m_jobs->waitIdle();
+        if (m_inspectPending) { // Frame 0, or the run ended before the requested frame
+            if (m_inspectFrame > 0)
+                MGE_LOG_WARN("App", "MGE_INSPECT: the run ended at frame ", m_time.m_frameCount,
+                             " before frame ", m_inspectFrame, "; writing the last state");
+            writeInspection();
+        }
         onShutdown();
         // Callbacks may capture game objects: drop them before the modules go away
         m_tweens.clear();
