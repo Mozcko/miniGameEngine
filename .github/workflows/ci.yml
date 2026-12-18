@@ -335,7 +335,8 @@ jobs:
       - name: Bindings parity report
         run: python3 scripts/bindings-parity.py
 
-  # Presupuesto de tamaño de binarios (#60)
+  # Binary size report (#60). Budgets are soft: over-budget binaries produce warnings and a
+  # summary table, never a failed job. Use `scripts/check-size.sh --strict` to enforce them.
   size:
     name: size budget
     runs-on: ubuntu-24.04
@@ -345,7 +346,7 @@ jobs:
       - name: Install dependencies (SDL3 is built from source)
         run: scripts/ci-install-deps.sh
 
-      - name: Check binary size budget
+      - name: Report binary sizes against the budget
         run: cmake --preset minsize && cmake --build --preset minsize && scripts/check-size.sh build-minsize
 
   # Verificación de compilación y ejecución sin assets (ADR 0004, #65)

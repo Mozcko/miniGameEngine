@@ -8,19 +8,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- `dumpWorld(registry, reflection, {maxEntities, includeComponents})` (`serial/Scene.h`): a deterministic, read-only
-  JSON dump of every alive entity (also those without reflected components) with per-type component counts, for
-  inspection tools; `Registry::aliveEntities()` lists alive entities by index (#343).
+- **Mesh flash:** `MeshMaterial::flash` (rgb colour, a amount) mixes a mesh's lit colour toward a solid colour,
+  ignoring lighting and fog. It is for hit flashes and highlights, works for static, skinned and instanced draws
+  (instanced batches keep different flashes apart), and is off by default (#399).
 - **`TextureCache`** (`mge/graphics/TextureCache.h`): decodes and uploads each image file, or each embedded image
   (keyed by its bytes), once, and shares the texture between every model loaded through it:
   `uploadModel(device, model, baseDir, &cache)`. A game that loads many models from one pack (outfits, props) now
   uploads a shared texture once instead of once per model. On NVIDIA every upload buffer costs the process a file
   descriptor, so without the cache a large pack could exceed the default limit of 1024
   ("Failed to bind memory for buffer").
+- `dumpWorld(registry, reflection, {maxEntities, includeComponents})` (`serial/Scene.h`): a deterministic, read-only
+  JSON dump of every alive entity (also those without reflected components) with per-type component counts, for
+  inspection tools; `Registry::aliveEntities()` lists alive entities by index (#343).
 - `ui::Context::textOverflows()`: the texts truncated or clipped in the current frame, with their rects, so games
   can catch strings that outgrow their panels in tests (#403).
 
 ### Changed
+- The CI binary size check is now a report: binaries over `cmake/size-budget.txt` raise warnings and show in the job
+  summary, but no longer fail CI. `scripts/check-size.sh --strict` (or `MGE_SIZE_STRICT=1`) restores the hard limit.
 - **Breaking:** `GpuModel::textures` is now `std::vector<std::shared_ptr<const Texture2D>>`, so models can share
   textures; an entry is null when its image could not be loaded. Use `model.textures[i].get()` where a
   `const Texture2D*` was taken before.

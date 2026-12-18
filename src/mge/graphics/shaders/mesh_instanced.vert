@@ -19,6 +19,7 @@ layout(set = 1, binding = 0) uniform Transforms {
     mat4 viewProjection;
     vec4 material; // x: procedural detail scale, y: intensity
     uvec4 range;   // x: first instance of this draw
+    vec4 flash;    // rgb: colour, a: amount (0 = off)
 };
 
 layout(location = 0) out vec4 outColor;
@@ -26,6 +27,7 @@ layout(location = 1) out vec2 outUv;
 layout(location = 2) out vec3 outWorldPosition;
 layout(location = 3) out vec3 outWorldNormal;
 layout(location = 4) flat out vec2 outDetail;
+layout(location = 5) flat out vec4 outFlash;
 
 void main() {
     Instance instance = instances[range.x + uint(gl_InstanceIndex)];
@@ -36,4 +38,5 @@ void main() {
     outWorldPosition = world.xyz;
     outWorldNormal = mat3(instance.model) * inNormal; // Uniform scale, like mesh.vert
     outDetail = material.xy;
+    outFlash = flash;
 }
