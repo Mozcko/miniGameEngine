@@ -7,6 +7,8 @@
 #include <shaders/post_bloom_up_frag.h>
 #include <shaders/post_composite_frag.h>
 #include <shaders/post_fxaa_frag.h>
+#include <shaders/post_ssao_blur_frag.h>
+#include <shaders/post_ssao_frag.h>
 #include <shaders/post_vert.h>
 
 #include <algorithm>
@@ -27,7 +29,19 @@ namespace mge {
             glm::vec4 vignette;
             glm::vec4 quantize;
             glm::vec4 scene;
+            glm::vec4 ao;
         };
+        struct SsaoUniforms {
+            glm::mat4 projection;
+            glm::mat4 inverseProjection;
+            glm::vec4 params;
+            glm::vec4 texel;
+        };
+        struct SsaoBlurUniforms {
+            glm::mat4 inverseProjection;
+            glm::vec4 texel;
+        };
+        constexpr SDL_GPUTextureFormat kAoFormat = SDL_GPU_TEXTUREFORMAT_R8_UNORM;
         struct FxaaUniforms {
             glm::vec4 texel;
         };
@@ -111,6 +125,7 @@ namespace mge {
         s.grade.saturation = 1.1f;
         s.vignette = 0.35f;
         s.fxaa = true;
+        s.ssao = true; // Only with setDepth()
         return s;
     }
 
@@ -131,7 +146,10 @@ namespace mge {
         m_bloomUp =
             makePipeline(device, m_vertex, shaders::kPostBloomUpFrag, 1, kSceneFormat, BlendMode::Additive);
         m_composite =
-            makePipeline(device, m_vertex, shaders::kPostCompositeFrag, 3, outputFormat, BlendMode::None);
+            makePipeline(device, m_vertex, shaders::kPostCompositeFrag, 4, outputFormat, BlendMode::None);
+        m_ssao = makePipeline(device, m_vertex, shaders::kPostSsaoFrag, 1, kAoFormat, BlendMode::None);
+        m_ssaoBlur =
+            makePipeline(device, m_vertex, shaders::kPostSsaoBlurFrag, 2, kAoFormat, BlendMode::None);
         m_fxaa = makePipeline(device, m_vertex, shaders::kPostFxaaFrag, 1, outputFormat, BlendMode::None);
         m_linear = makeSampler(device, SDL_GPU_FILTER_LINEAR);
         m_nearest = makeSampler(device, SDL_GPU_FILTER_NEAREST);
@@ -147,7 +165,8 @@ namespace mge {
                 cmd.submit();
             }
         }
-        m_valid = m_bloomDown && m_bloomUp && m_composite && m_fxaa && m_linear && m_nearest && m_black;
+        m_valid = m_bloomDown && m_bloomUp && m_composite && m_fxaa && m_ssao && m_ssaoBlur && m_linear &&
+                  m_nearest && m_black;
         if (!m_valid) MGE_LOG_ERROR("Graphics", "Failed to create PostProcess");
     }
 
@@ -161,6 +180,13 @@ namespace mge {
         m_settings = settings;
         m_settings.renderScale = std::clamp(m_settings.renderScale, 0.05f, 1.0f);
         m_settings.bloomLevels = std::clamp(m_settings.bloomLevels, 1, 8);
+        m_settings.ssaoSamples = std::clamp(m_settings.ssaoSamples, 4, 32);
+        m_settings.ssaoRadius = std::max(m_settings.ssaoRadius, 1e-4f);
+    }
+
+    void PostProcess::setDepth(SDL_GPUTexture* depth, const glm::mat4& projection) {
+        m_depth = depth;
+        m_projection = projection;
     }
 
     int PostProcess::addPass(const ShaderCode& fragment) {
@@ -200,6 +226,8 @@ namespace mge {
             m_bloom.push_back(m_device.createRenderTarget(size.x, size.y, kSceneFormat));
             m_bloomSizes.push_back(size);
         }
+        m_aoSize = glm::max(glm::uvec2(m_sceneWidth, m_sceneHeight) / 2u, glm::uvec2(1u));
+        for (GpuTexture& ao : m_ao) ao = m_device.createRenderTarget(m_aoSize.x, m_aoSize.y, kAoFormat);
         for (GpuTexture& ping : m_ping)
             ping = m_device.createRenderTarget(outputWidth, outputHeight, m_outputFormat);
     }
@@ -278,6 +306,20 @@ namespace mge {
         }
 
         // Remaining passes: composite, FXAA, custom; the last one writes the output
+        const bool ssao = s.ssao && m_depth && m_ao[0] && m_ao[1];
+        if (ssao) {
+            const glm::mat4 inverse = glm::inverse(m_projection);
+            const SDL_GPUTextureSamplerBinding depth{m_depth, m_nearest.get()};
+            const SsaoUniforms u{m_projection, inverse,
+                                 glm::vec4(s.ssaoRadius, s.ssaoIntensity, s.ssaoBias, float(s.ssaoSamples)),
+                                 glm::vec4(1.0f / float(m_sceneWidth), 1.0f / float(m_sceneHeight),
+                                           float(m_aoSize.x), float(m_aoSize.y))};
+            fullscreen(cmd, m_ao[0].get(), true, m_ssao, &depth, 1, &u, sizeof(u));
+            const SDL_GPUTextureSamplerBinding blur[2] = {{m_ao[0].get(), m_nearest.get()}, depth};
+            const SsaoBlurUniforms b{inverse, glm::vec4(1.0f / glm::vec2(m_aoSize), s.ssaoSharpness, 0.0f)};
+            fullscreen(cmd, m_ao[1].get(), true, m_ssaoBlur, blur, 2, &b, sizeof(b));
+        }
+
         std::vector<int> customs;
         for (int i = 0; i < passCount(); ++i)
             if (m_custom[std::size_t(i)].enabled) customs.push_back(i);
@@ -292,18 +334,20 @@ namespace mge {
 
         // 2. Composite
         SDL_GPUTexture* lut = (s.colorGrading && m_lutSize > 0) ? m_lut.get() : m_black.get();
-        const SDL_GPUTextureSamplerBinding composite[3] = {
+        const SDL_GPUTextureSamplerBinding composite[4] = {
             {m_scene.get(), (s.renderScale < 1.0f ? m_nearest : m_linear).get()},
             {bloom ? m_bloom[0].get() : m_black.get(), m_linear.get()},
-            {lut, m_linear.get()}};
+            {lut, m_linear.get()},
+            {ssao ? m_ao[1].get() : m_black.get(), m_linear.get()}};
         const CompositeUniforms cu{
             glm::vec4(s.exposure, static_cast<float>(s.tonemap), bloom ? s.bloomIntensity : 0.0f,
                       (s.colorGrading && m_lutSize > 0) ? static_cast<float>(m_lutSize) : 0.0f),
             glm::vec4(s.vignette, s.vignetteRadius, s.vignetteSoftness, 0.0f),
             glm::vec4(static_cast<float>(s.quantizeLevels), s.dither ? 1.0f : 0.0f, 0.0f, 0.0f),
-            glm::vec4(float(m_sceneWidth), float(m_sceneHeight), 0.0f, 0.0f)};
+            glm::vec4(float(m_sceneWidth), float(m_sceneHeight), 0.0f, 0.0f),
+            glm::vec4(ssao ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f)};
         SDL_GPUTexture* target = nextTarget();
-        fullscreen(cmd, target, true, m_composite, composite, 3, &cu, sizeof(cu));
+        fullscreen(cmd, target, true, m_composite, composite, 4, &cu, sizeof(cu));
         SDL_GPUTexture* previous = target;
         advance();
 

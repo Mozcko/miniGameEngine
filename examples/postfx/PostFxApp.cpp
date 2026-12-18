@@ -1,7 +1,7 @@
 // Post-processing demo (#215): the scene renders into PostProcess's HDR target, then the chain runs into the
-// swapchain and the HUD is drawn on top. 1: off, 2: modern (bloom, ACES, grading, vignette, FXAA), 3: PS1
-// (low-res, 15-bit colour, dithering), 4: PS1 + a custom CRT pass. POSTFX_PRESET=off|modern|ps1|crt picks the
-// starting one. Zero assets.
+// swapchain and the HUD is drawn on top. 1: off, 2: modern (SSAO, bloom, ACES, grading, vignette, FXAA), 3:
+// PS1 (low-res, 15-bit colour, dithering), 4: PS1 + a custom CRT pass. POSTFX_PRESET=off|modern|ps1|crt picks
+// the starting one. Zero assets.
 #include <mge/core/Particles.h>
 #include <mge/graphics/ParticleDraw.h>
 #include <mge/mge.h>
@@ -147,6 +147,7 @@ namespace {
             }
             {
                 MGE_PROFILE_SCOPE(profiler(), "postfx");
+                m_post->setDepth(m_renderer->depthTexture(), proj); // SSAO (#366, in the modern preset)
                 m_post->apply(*frame->cmd, frame->swapchain, m_time);
             }
 
