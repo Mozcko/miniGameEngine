@@ -96,6 +96,7 @@ add_executable(mge_synth_tests
     synth/test_mixer.cpp
     synth/test_synth.cpp
     synth/test_offline.cpp
+    synth/test_reverb.cpp
     synth/test_sfx.cpp
     synth/test_music.cpp
     synth/test_spatial.cpp

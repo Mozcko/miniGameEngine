@@ -2,6 +2,7 @@
 // allocations made while Mixer::render runs
 #include <doctest/doctest.h>
 #include <mge/synth/Mixer.h>
+#include <mge/synth/Reverb.h>
 
 #include <atomic>
 #include <cstdlib>
@@ -84,5 +85,17 @@ TEST_CASE(
         mixer.render(out.data(), 1024);
         tCounting = false;
     }
+    CHECK(gAllocations.load() == 0);
+}
+
+TEST_CASE("Reverb::process does not allocate memory (#352)") {
+    mge::Reverb reverb(48000);
+    reverb.setSettings({0.8f, 0.3f, 0.5f, 1.0f, 0.7f});
+    std::vector<float> block(1024, 0.0f);
+    block[0] = 1.0f;
+    gAllocations = 0;
+    tCounting = true;
+    for (int i = 0; i < 100; i++) reverb.process(block.data(), block.size() / 2);
+    tCounting = false;
     CHECK(gAllocations.load() == 0);
 }
