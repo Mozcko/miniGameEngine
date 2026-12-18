@@ -31,6 +31,9 @@ namespace mge {
         int textureIndex = -1; // Index into GpuModel::textures (-1 = untextured)
         MeshPass pass = MeshPass::Opaque;
         bool doubleSided = false;
+        // The glTF material as PBR shading (#363): factors, maps (owned by GpuModel::textures) and
+        // doubleSided
+        MeshMaterial material;
         Aabb localBounds;
         GpuBuffer skin; // Skinning attributes (JOINTS_0/WEIGHTS_0) when the primitive has them (#201)
     };
@@ -82,9 +85,16 @@ namespace mge {
     // baseDir is empty, so a .gltf with its textures next to it (e.g. KayKit packs) works without arguments.
     // Images go through `cache` when given, so models that share texture files share one GPU texture; without
     // it, a model only shares textures among its own images.
-    // Limitation: materials marked doubleSided are still back-face culled by MeshRenderer.
+    // Materials become PBR MeshMaterials (#363): metallic/roughness, normal, occlusion and emissive maps,
+    // doubleSided. Draws combine them with the component's material (modelMaterial()).
     GpuModel uploadModel(GpuDevice& device, const GltfModel& model, const std::filesystem::path& baseDir = {},
                          TextureCache* cache = nullptr);
+
+    // The material a model primitive is drawn with: the primitive's glTF material (#363), with the procedural
+    // detail and flash of `entity` (the component's MeshMaterial); useModelMaterial = false → `entity` alone
+    // (the pre-PBR look). Primitives without a glTF material keep Lambert shading
+    MeshMaterial modelMaterial(const GpuModelPrimitive& primitive, const MeshMaterial& entity,
+                               bool useModelMaterial = true);
 
     // ECS drawable component referencing one mesh inside a GpuModel.
     // The GpuModel must outlive entities that reference it and be released before GpuDevice shuts down.
@@ -92,6 +102,7 @@ namespace mge {
         const GpuModel* model = nullptr;
         int meshIndex = -1;
         MeshMaterial material;
+        bool useModelMaterial = true; // false: draw with `material` alone (Lambert, single-sided by default)
     };
 
     // Entities created by instantiateModel(): `entities` is indexed 1-to-1 with `model.nodes`.
@@ -111,6 +122,7 @@ namespace mge {
         std::vector<glm::mat4> skin;  // Skin matrices of the current pose
         std::uint32_t firstJoint = 0; // In the JointPalette (prepareSkinnedModels)
         MeshMaterial material;
+        bool useModelMaterial = true; // As ModelMeshComponent::useModelMaterial
     };
 
     // Plays one clip of the entity's skin when there is no Animator (#201)

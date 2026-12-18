@@ -70,6 +70,8 @@ namespace mge {
         int metallicRoughnessTexture = -1;
         int normalTexture = -1;
         float normalScale = 1.0f;
+        int occlusionTexture = -1; // R channel (#363)
+        float occlusionStrength = 1.0f;
         glm::vec3 emissiveFactor{0.0f, 0.0f, 0.0f};
         int emissiveTexture = -1;
         GltfAlphaMode alphaMode = GltfAlphaMode::Opaque;
