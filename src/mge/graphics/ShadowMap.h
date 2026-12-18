@@ -1,6 +1,7 @@
 #pragma once
 
 #include <mge/core/LocalLights.h>
+#include <mge/core/ShadowAtlas.h>
 #include <mge/core/math/Geometry.h>
 #include <mge/core/math/ShadowCascades.h>
 #include <mge/gpu/CommandBuffer.h>
@@ -12,6 +13,7 @@
 
 #include <functional>
 #include <optional>
+#include <vector>
 
 // Sun shadows (#211), the GPU part: a depth texture array with one layer per cascade, filled by a depth-only
 // pass per cascade before the main pass. Per frame, before renderer.begin():
@@ -20,18 +22,33 @@
 //         computeShadowCascades(view, fovY, aspect, near, lighting.sunDirection, settings);
 //     shadows.render(cmd, cascades, [&](ShadowPass& pass) { pass.draw(mesh, model); });
 //     renderer.setShadows(&shadows); // MeshRenderer samples it
+//
+// Local lights (#365): pass the frame's light list (and the camera position) to render(); the shadow-casting
+// ones (LocalLight::castsShadow) that matter most get tiles in an atlas layer after the cascades (a spot one
+// tile, a point light six: a cube), and MeshRenderer shadows the same lights in its setLocalLights() list.
 namespace mge {
 
     class ShadowMap;
 
-    // The shadow map layer used by the shadowed spot light (#212); the sun keeps the layers before it
-    inline constexpr int kSpotShadowLayer = kMaxShadowCascades - 1;
+    // Texture layer of the local-light shadow atlas; the sun's cascades use the layers before it
+    inline constexpr int kShadowAtlasLayer = kMaxShadowCascades;
+    // #212's name for the layer local-light shadows go to (now the atlas)
+    inline constexpr int kSpotShadowLayer = kShadowAtlasLayer;
+
+    // A light that got shadow tiles in the last ShadowMap::render()
+    struct ShadowedLight {
+        LocalLight light;
+        int firstSlot = 0; // Into ShadowMap::slotViewProjection/slotRect: tileCount consecutive slots
+        int tileCount = 0; // 1 (spot) or 6 (point: +X, −X, +Y, −Y, +Z, −Z)
+    };
 
     // The casters of one cascade (valid inside ShadowMap::render's callback)
     class ShadowPass {
     public:
-        int cascade() const { return m_cascade; } // Layer: a sun cascade, or kSpotShadowLayer
-        bool spot() const { return m_cascade == kSpotShadowLayer; } // Drawing for the shadowed spot light
+        int cascade() const { return m_cascade; }  // Layer: a sun cascade, or kShadowAtlasLayer
+        bool spot() const { return m_light >= 0; } // Drawing for a local light's shadow (#212 name)
+        int light() const { return m_light; }      // Index into render()'s light list; −1 for the sun
+        int face() const { return m_face; }        // Cube face of a point light (0–5), 0 for a spot
         // Culls casters that can't reach this cascade (e.g. instance lists)
         const Frustum& frustum() const { return m_frustum; }
 
@@ -55,6 +72,8 @@ namespace mge {
         CommandBuffer* m_cmd = nullptr;
         SDL_GPURenderPass* m_pass = nullptr;
         int m_cascade = 0;
+        int m_light = -1;
+        int m_face = 0;
         glm::mat4 m_viewProjection{1.0f};
         Frustum m_frustum;
         SDL_GPUGraphicsPipeline* m_bound = nullptr;
@@ -70,14 +89,31 @@ namespace mge {
         void setSettings(const ShadowSettings& settings);
         const ShadowSettings& settings() const { return m_settings; }
 
-        // Records one depth pass per cascade; drawCasters runs once per cascade. Call before the main pass.
-        // spot (#212, optional): one shadowed spot light (a flashlight, a lamp) rendered into the last layer
-        // – drawCasters runs once more with pass.spot() true, and the sun is limited to kSpotShadowLayer
-        // cascades. MeshRenderer shadows the light in its setLocalLights() list equal to it (same position,
-        // direction and range). Point lights (no cone) are ignored here.
+        // Records one depth pass per cascade (drawCasters runs once per cascade), then the local-light atlas
+        // (#365): up to settings().localLights lights of `lights` with castsShadow get tiles
+        // (ShadowAtlasAllocator: by priority from `camera`, stable across frames) and drawCasters runs once
+        // per tile with pass.spot() true. MeshRenderer shadows the lights of its setLocalLights() list equal
+        // to them (same id, or same position, direction and range). Call before the main pass.
+        void render(CommandBuffer& cmd, const ShadowCascades& cascades,
+                    const std::function<void(ShadowPass&)>& drawCasters,
+                    const std::vector<LocalLight>& lights, const glm::vec3& camera);
+        // The sun only, or the sun and one shadowed spot light (#212; a point light is shadowed too)
         void render(CommandBuffer& cmd, const ShadowCascades& cascades,
                     const std::function<void(ShadowPass&)>& drawCasters, const LocalLight* spot = nullptr);
-        const std::optional<LocalLight>& spotLight() const { return m_spot; } // Of the last render()
+
+        // Of the last render()
+        const std::vector<ShadowedLight>& shadowedLights() const { return m_shadowed; }
+        // The shadowed light matching a light of the frame's list, or nullptr
+        const ShadowedLight* findShadowed(const LocalLight& light) const;
+        int slotCount() const { return int(m_slotViewProjection.size()); }
+        const glm::mat4& slotViewProjection(int slot) const {
+            return m_slotViewProjection[std::size_t(slot)];
+        }
+        // Atlas tile of a slot in texture coordinates: xy offset, zw size (row 0 at the top)
+        const glm::vec4& slotRect(int slot) const { return m_slotRect[std::size_t(slot)]; }
+        const ShadowAtlasAllocator& atlas() const { return m_atlas; }
+        // #212 compatibility: the first shadowed spot light and its view-projection
+        const std::optional<LocalLight>& spotLight() const { return m_spot; }
         const glm::mat4& spotViewProjection() const { return m_spotViewProjection; }
 
         const ShadowCascades& cascades() const { return m_cascades; } // Of the last render()
@@ -90,6 +126,9 @@ namespace mge {
         void createTexture();
         void renderLayer(CommandBuffer& cmd, int layer, const glm::mat4& viewProjection, bool cycle,
                          const std::function<void(ShadowPass&)>& drawCasters);
+        void renderAtlas(CommandBuffer& cmd, bool cycle, const std::function<void(ShadowPass&)>& drawCasters);
+        void beginPass(ShadowPass& pass, CommandBuffer& cmd, SDL_GPURenderPass* gpuPass, int layer,
+                       const glm::mat4& viewProjection);
 
         GpuDevice& m_device;
         ShadowSettings m_settings;
@@ -103,6 +142,11 @@ namespace mge {
         std::uint32_t m_lastDrawCalls = 0;
         std::optional<LocalLight> m_spot;
         glm::mat4 m_spotViewProjection{1.0f};
+        ShadowAtlasAllocator m_atlas;
+        std::vector<ShadowedLight> m_shadowed;
+        std::vector<int> m_slotLight; // Index into render()'s light list, per slot
+        std::vector<glm::mat4> m_slotViewProjection;
+        std::vector<glm::vec4> m_slotRect;
     };
 
 } // namespace mge

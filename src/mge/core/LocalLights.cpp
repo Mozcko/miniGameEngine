@@ -62,16 +62,23 @@ namespace mge {
         };
         std::vector<Keyed> keyed;
         registry.each<Transform, PointLight>([&](Entity e, Transform& t, PointLight& p) {
-            if (p.enabled && p.intensity > 0.0f)
-                keyed.push_back({key(e), LocalLight::point(worldPosition(registry, e, t), p.color,
-                                                           p.intensity, p.range)});
+            if (p.enabled && p.intensity > 0.0f) {
+                LocalLight light =
+                    LocalLight::point(worldPosition(registry, e, t), p.color, p.intensity, p.range);
+                light.castsShadow = p.castsShadow;
+                light.id = (e.index + 1u) * 2u;
+                keyed.push_back({key(e), light});
+            }
         });
         registry.each<Transform, SpotLight>([&](Entity e, Transform& t, SpotLight& s) {
-            if (s.enabled && s.intensity > 0.0f)
-                keyed.push_back(
-                    {key(e) | (1ull << 63), // Spots after points of the same entity
-                     LocalLight::spot(worldPosition(registry, e, t), worldForward(registry, e, t), s.color,
-                                      s.intensity, s.range, s.innerAngle, s.outerAngle)});
+            if (s.enabled && s.intensity > 0.0f) {
+                LocalLight light =
+                    LocalLight::spot(worldPosition(registry, e, t), worldForward(registry, e, t), s.color,
+                                     s.intensity, s.range, s.innerAngle, s.outerAngle);
+                light.castsShadow = s.castsShadow;
+                light.id = (e.index + 1u) * 2u + 1u;
+                keyed.push_back({key(e) | (1ull << 63), light}); // Spots after points of the same entity
+            }
         });
         std::stable_sort(keyed.begin(), keyed.end(),
                          [](const Keyed& a, const Keyed& b) { return a.key < b.key; });

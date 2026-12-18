@@ -27,8 +27,10 @@ layout(set = 3, binding = 2) uniform Shadows {
     vec4 shadowTexel;     // World size of one texel per cascade
     vec4 shadowParams;    // x: cascade count, y: depth bias, z: normal offset (texels), w: max distance
     vec4 shadowCamera;    // xyz: camera forward (for the view depth), w: 1 / resolution
-    mat4 spotShadowViewProjection; // Shadowed spot light (#212)
-    vec4 spotShadowParams;         // x: layer (< 0: none), y: depth bias, z: normal offset (world units)
+    // Local-light shadow atlas (#365): per slot (a spot's tile, or one cube face of a point light)
+    mat4 shadowSlotViewProjection[16];
+    vec4 shadowSlotRect[16];  // xy: tile offset, zw: tile size (texture coordinates)
+    vec4 localShadowParams;   // x: atlas layer (< 0: none), y: depth bias, z: normal offset (world units)
 };
 
 float sampleCascade(int c, vec3 worldPosition, vec3 n) {
@@ -46,19 +48,25 @@ float sampleCascade(int c, vec3 worldPosition, vec3 n) {
     return lit / 9.0;
 }
 
-// Shadowed spot light (#212): 1 = lit, 0 = in its shadow. Perspective depth in the spot layer, 3×3 PCF
-float calculateSpotShadow(vec3 worldPosition, vec3 n) {
-    if (spotShadowParams.x < 0.0) return 1.0;
-    vec4 p = spotShadowViewProjection * vec4(worldPosition + n * spotShadowParams.z, 1.0);
+// Local-light shadow (#365) from atlas slot `slot`: 1 = lit, 0 = in shadow. Perspective depth, 3×3 PCF kept
+// inside the slot's tile
+float sampleShadowSlot(int slot, vec3 worldPosition, vec3 n) {
+    if (localShadowParams.x < 0.0) return 1.0;
+    vec4 p = shadowSlotViewProjection[slot] * vec4(worldPosition + n * localShadowParams.z, 1.0);
     if (p.w <= 0.0) return 1.0;
     p.xyz /= p.w;
     vec2 uv = vec2(p.x * 0.5 + 0.5, 0.5 - p.y * 0.5);
     if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0))) || p.z > 1.0) return 1.0;
-    float depth = p.z - spotShadowParams.y;
+    vec4 rect = shadowSlotRect[slot];
+    float texel = shadowCamera.w;
+    vec2 lo = rect.xy + vec2(texel * 0.5);
+    vec2 hi = rect.xy + rect.zw - vec2(texel * 0.5);
+    vec2 atlasUv = rect.xy + uv * rect.zw;
+    float depth = p.z - localShadowParams.y;
     float lit = 0.0;
     for (int y = -1; y <= 1; ++y)
         for (int x = -1; x <= 1; ++x)
-            lit += texture(shadowMap, vec4(uv + vec2(x, y) * shadowCamera.w, spotShadowParams.x, depth));
+            lit += texture(shadowMap, vec4(clamp(atlasUv + vec2(x, y) * texel, lo, hi), localShadowParams.x, depth));
     return lit / 9.0;
 }
 
@@ -82,10 +90,11 @@ float calculateShadow(vec3 worldPosition, vec3 n) {
 // Fragment: set 3, binding 1.
 #define MGE_MAX_LOCAL_LIGHTS 8u
 layout(set = 3, binding = 1) uniform LocalLights {
-    uvec4 localLightCount;                      // x: lights in use, y: shadowed spot light index + 1 (0: none)
+    uvec4 localLightCount;                      // x: lights in use
     vec4 localPositionRange[MGE_MAX_LOCAL_LIGHTS]; // xyz: position, w: range
     vec4 localColor[MGE_MAX_LOCAL_LIGHTS];         // rgb: color × intensity, w: cos(inner angle)
     vec4 localDirection[MGE_MAX_LOCAL_LIGHTS];     // xyz: spot direction, w: cos(outer angle), ≤ -1 = point light
+    vec4 localShadow[MGE_MAX_LOCAL_LIGHTS];        // x: first shadow atlas slot (< 0: unshadowed), y: slots (1 or 6)
 };
 
 // Light reaching worldPosition from local light i (colour × range falloff × spot cone × shadow), and the
@@ -101,7 +110,17 @@ vec3 localLightRadiance(uint i, vec3 worldPosition, vec3 n, out vec3 l) {
         cone = smoothstep(localDirection[i].w, localColor[i].w, dot(-l, localDirection[i].xyz));
     float shadow = 1.0;
 #ifdef MGE_SHADOWS
-    if (localLightCount.y == i + 1u) shadow = calculateSpotShadow(worldPosition, n);
+    int slot = int(localShadow[i].x);
+    if (slot >= 0) {
+        if (localShadow[i].y > 1.5) { // Point light: the cube face along the major axis of light → point
+            vec3 d = -toLight;
+            vec3 a = abs(d);
+            if (a.x >= a.y && a.x >= a.z) slot += d.x > 0.0 ? 0 : 1;
+            else if (a.y >= a.z) slot += d.y > 0.0 ? 2 : 3;
+            else slot += d.z > 0.0 ? 4 : 5;
+        }
+        shadow = sampleShadowSlot(slot, worldPosition, n);
+    }
 #endif
     return localColor[i].rgb * (x * x) * cone * shadow;
 }

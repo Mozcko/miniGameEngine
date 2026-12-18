@@ -17,6 +17,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   misspelled components, field types, duplicate ids, dangling entity references), Yarn dialogue, localization CSVs
   (duplicate keys, missing translations, broken or mismatched placeholders) and asset packs; JSON-lines output with
   file, line, column and JSON pointer (`--human` for text). Small built-in schema validator, no new dependency.
+- **Shadow atlas for local lights** (#365): `PointLight`/`SpotLight::castsShadow`; `ShadowMap::render(cmd, cascades,
+  casters, lights, camera)` shadows up to `ShadowSettings::localLights` lights (default 4) in one extra array layer split
+  into `atlasTiles`² tiles (default 4×4 = 16): a spot takes one tile, a point light six (cube faces, picked by the major
+  axis in the shader). `ShadowAtlasAllocator` ranks lights by range / distance with hysteresis and keeps tiles stable
+  across frames; PCF is clamped to the tile. The single-spot overload (#212) still works. Golden `local_shadow_atlas`.
 - **Hot reload for scenes and dialogue** (#362): `SceneInstance` (re)loads a scene by file id (edited entries update in
   place, new ones are created, removed ones destroyed, game-created entities untouched), `LiveScene` + `SceneAsset`
   re-apply it when `AssetManager` reloads the file, `DialogueRunner::reload(program)` keeps variables and visits and
