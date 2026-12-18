@@ -22,23 +22,27 @@ namespace mge {
             glm::mat4 viewProjection;
             glm::mat4 model;
             glm::vec4 material;
+            glm::vec4 flash; // Unused by the shadow pass
         };
         struct SkinnedTransforms {
             glm::mat4 viewProjection;
             glm::mat4 model;
             glm::vec4 material;
             glm::uvec4 skin;
+            glm::vec4 flash;
         };
         struct InstancedTransforms {
             glm::mat4 viewProjection;
             glm::vec4 material;
             glm::uvec4 range;
+            glm::vec4 flash;
         };
         struct SkinnedInstancedTransforms {
             glm::mat4 viewProjection;
             glm::vec4 material;
             glm::uvec4 range;
             glm::uvec4 skin;
+            glm::vec4 flash;
         };
 
         SDL_GPUTextureFormat pickShadowFormat(GpuDevice& device) {
@@ -66,7 +70,7 @@ namespace mge {
             SDL_GPUTextureSamplerBinding binding{albedo.gpu().get(), m_owner->m_albedoSampler.get()};
             SDL_BindGPUFragmentSamplers(m_pass, 0, &binding, 1);
         }
-        const Transforms transforms{m_viewProjection, model, glm::vec4(0.0f)};
+        const Transforms transforms{m_viewProjection, model, glm::vec4(0.0f), glm::vec4(0.0f)};
         SDL_PushGPUVertexUniformData(m_cmd->get(), 0, &transforms, sizeof(transforms));
         SDL_GPUBufferBinding vertices{mesh.vertices.get(), 0};
         SDL_GPUBufferBinding indices{mesh.indices.get(), 0};
@@ -86,7 +90,7 @@ namespace mge {
             m_bound = pipeline;
         }
         const SkinnedTransforms transforms{m_viewProjection, model, glm::vec4(0.0f),
-                                           glm::uvec4(firstJoint, jointCount, 0u, 0u)};
+                                           glm::uvec4(firstJoint, jointCount, 0u, 0u), glm::vec4(0.0f)};
         SDL_PushGPUVertexUniformData(m_cmd->get(), 0, &transforms, sizeof(transforms));
         SDL_GPUBuffer* storage = palette.buffer().get();
         SDL_BindGPUVertexStorageBuffers(m_pass, 0, &storage, 1);
@@ -108,7 +112,7 @@ namespace mge {
             m_bound = pipeline;
         }
         const InstancedTransforms transforms{m_viewProjection, glm::vec4(0.0f),
-                                             glm::uvec4(first, count, 0u, 0u)};
+                                             glm::uvec4(first, count, 0u, 0u), glm::vec4(0.0f)};
         SDL_PushGPUVertexUniformData(m_cmd->get(), 0, &transforms, sizeof(transforms));
         SDL_GPUBuffer* storage = instances.buffer().get();
         SDL_BindGPUVertexStorageBuffers(m_pass, 0, &storage, 1);
@@ -135,9 +139,9 @@ namespace mge {
             SDL_BindGPUGraphicsPipeline(m_pass, pipeline);
             m_bound = pipeline;
         }
-        const SkinnedInstancedTransforms transforms{m_viewProjection, glm::vec4(0.0f),
-                                                    glm::uvec4(first, count, 0u, 0u),
-                                                    glm::uvec4(firstJoint, jointCount, 0u, 0u)};
+        const SkinnedInstancedTransforms transforms{
+            m_viewProjection, glm::vec4(0.0f), glm::uvec4(first, count, 0u, 0u),
+            glm::uvec4(firstJoint, jointCount, 0u, 0u), glm::vec4(0.0f)};
         SDL_PushGPUVertexUniformData(m_cmd->get(), 0, &transforms, sizeof(transforms));
         SDL_GPUBuffer* storage[2] = {palette.buffer().get(), instances.buffer().get()};
         SDL_BindGPUVertexStorageBuffers(m_pass, 0, storage, 2);

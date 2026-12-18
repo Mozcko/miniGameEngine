@@ -13,6 +13,7 @@ layout(location = 1) in vec2 inUv;
 layout(location = 2) in vec3 inWorldPosition;
 layout(location = 3) in vec3 inWorldNormal;
 layout(location = 4) flat in vec2 inDetail; // x: scale, y: procedural detail intensity
+layout(location = 5) flat in vec4 inFlash;  // rgb: colour, a: amount (MeshMaterial::flash)
 layout(location = 0) out vec4 outColor;
 
 // 3D value noise (integer hash + smooth interpolation), in [0, 1]
@@ -40,5 +41,6 @@ void main() {
         float detail = valueNoise(p) * 0.6 + valueNoise(p * 2.7) * 0.4;
         base.rgb *= 1.0 + (detail - 0.5) * 2.0 * inDetail.y;
     }
-    outColor = vec4(applyLightingAndFog(base.rgb, inWorldNormal, inWorldPosition), base.a);
+    vec3 lit = applyLightingAndFog(base.rgb, inWorldNormal, inWorldPosition);
+    outColor = vec4(mix(lit, inFlash.rgb, clamp(inFlash.a, 0.0, 1.0)), base.a);
 }
