@@ -58,6 +58,34 @@ namespace mge {
         return static_cast<int>(layers.size()) - 1;
     }
 
+    int blendSpaceSamples(const BlendSpace1D& space, float value, BlendSpaceSample out[2]) {
+        if (space.points.empty()) return 0;
+        // Nearest point at or below the value and nearest above it (independent of the points' order)
+        const std::pair<float, int>* below = nullptr;
+        const std::pair<float, int>* above = nullptr;
+        const std::pair<float, int>* lowest = &space.points.front();
+        const std::pair<float, int>* highest = &space.points.front();
+        for (const auto& point : space.points) {
+            if (point.first < lowest->first) lowest = &point;
+            if (point.first > highest->first) highest = &point;
+            if (point.first <= value && (!below || point.first > below->first)) below = &point;
+            if (point.first > value && (!above || point.first < above->first)) above = &point;
+        }
+        if (!below) below = lowest; // Under the range: clamp
+        if (!above || below->first == value || below == highest) {
+            out[0] = {below->second, 1.0f}; // Exact point or above the range
+            return 1;
+        }
+        if (value <= below->first) { // Under the range
+            out[0] = {lowest->second, 1.0f};
+            return 1;
+        }
+        const float t = (value - below->first) / (above->first - below->first);
+        out[0] = {below->second, 1.0f - t};
+        out[1] = {above->second, t};
+        return 2;
+    }
+
     float animatorNormalizedTime(const AnimatorState& state, float time) {
         if (state.duration <= 0.0f) return 1.0f;
         const float n = time / state.duration;
