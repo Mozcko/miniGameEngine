@@ -22,6 +22,7 @@
 #include <mge/core/Jobs.h>
 #include <mge/core/Json.h>
 #include <mge/core/LocalLights.h>
+#include <mge/core/ShadowAtlas.h>
 #include <mge/core/Localization.h>
 #include <mge/core/Log.h>
 #include <mge/core/Module.h>

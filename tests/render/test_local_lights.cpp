@@ -145,3 +145,77 @@ TEST_CASE("Render: a shadowed spot light (flashlight) through the shadow map's s
     const mge_test::GoldenResult golden = mge_test::compareWithGolden("local_spot_shadow", shadowed);
     CHECK_MESSAGE(golden.passed, golden.message);
 }
+
+TEST_CASE("Render: two shadowed spots and a shadowed point light share the shadow atlas (#365)") {
+    GpuTestContext gpu;
+    if (!gpu.available()) return;
+    GpuDevice& device = gpu.device();
+    MeshRenderer renderer(device, SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM);
+    ShadowSettings settings;
+    settings.enabled = true;
+    settings.resolution = 1024;
+    ShadowMap shadows(device, settings);
+    REQUIRE(renderer.valid());
+    REQUIRE(shadows.valid());
+    const GpuMesh floor =
+        device.uploadMesh(primitives::plane(12.0f, 12.0f, 24, 24, {0.8f, 0.8f, 0.8f, 1.0f}));
+    const GpuMesh box = device.uploadMesh(primitives::box(glm::vec3(0.6f), {0.8f, 0.3f, 0.2f, 1.0f}));
+    // A box under each spot, and a box lit from the front (+z) by a low point light
+    const std::vector<glm::vec3> boxes = {{-2.5f, 1.2f, -1.0f}, {2.5f, 1.2f, -1.0f}, {0.0f, 0.3f, 1.8f}};
+    std::vector<LocalLight> lights = {
+        LocalLight::spot({-2.5f, 3.5f, -1.0f}, {0, -1, 0}, {1.0f, 0.8f, 0.6f}, 2.0f, 8.0f, 30.0f, 40.0f),
+        LocalLight::spot({2.5f, 3.5f, -1.0f}, {0, -1, 0}, {0.6f, 0.8f, 1.0f}, 2.0f, 8.0f, 30.0f, 40.0f),
+        LocalLight::point({0.0f, 1.0f, 2.8f}, {1.0f, 1.0f, 0.9f}, 1.6f, 5.0f)};
+
+    auto renderScene = [&](bool shadowed) {
+        for (LocalLight& l : lights) l.castsShadow = shadowed;
+        GpuTexture target = device.createRenderTarget(kSize, kSize);
+        CommandBuffer cmd = device.acquireCommandBuffer();
+        const glm::vec3 eye(0.0f, 7.0f, 7.0f);
+        int passes = 0;
+        shadows.render(
+            cmd, ShadowCascades{},
+            [&](ShadowPass& pass) {
+                ++passes;
+                CHECK(pass.spot());
+                for (const glm::vec3& b : boxes) pass.draw(box, glm::translate(glm::mat4(1.0f), b));
+                pass.draw(floor, glm::mat4(1.0f));
+            },
+            lights, eye);
+        CHECK(passes == (shadowed ? 1 + 1 + 6 : 0));
+        renderer.setShadows(&shadows);
+        if (renderer.begin(cmd, target.get(), kSize, kSize, {0.0f, 0.0f, 0.0f, 1.0f})) {
+            const glm::mat4 proj = glm::perspectiveRH_ZO(glm::radians(50.0f), 1.0f, 0.1f, 50.0f);
+            renderer.setCamera(proj * glm::lookAt(eye, glm::vec3(0.0f), glm::vec3(0, 1, 0)), eye);
+            Lighting lighting = Lighting::unlit();
+            lighting.sunColor = glm::vec3(0.0f);
+            lighting.skyAmbient = lighting.groundAmbient = glm::vec3(0.05f);
+            renderer.setLighting(lighting);
+            renderer.setLocalLights(lights);
+            renderer.draw(floor, glm::mat4(1.0f));
+            for (const glm::vec3& b : boxes) renderer.draw(box, glm::translate(glm::mat4(1.0f), b));
+            renderer.end();
+        }
+        cmd.submitAndWait();
+        return mge_test::Image{kSize, kSize, device.downloadTexture(target, kSize, kSize)};
+    };
+
+    const mge_test::Image unshadowed = renderScene(false);
+    CHECK(shadows.shadowedLights().empty());
+    const mge_test::Image shadowed = renderScene(true);
+    REQUIRE(shadows.shadowedLights().size() == 3u);
+    CHECK(shadows.slotCount() == 8);
+    // Straight under each spot's box: lit without shadows, dark with them
+    for (const glm::vec3 under : {glm::vec3(-2.5f, 0, -1.0f), glm::vec3(2.5f, 0, -1.0f)}) {
+        CHECK(pixelAt(unshadowed, under) > 100);
+        CHECK(pixelAt(shadowed, under) < 40);
+    }
+    // The point light's box throws a shadow away from the light onto the floor behind it (toward −z)…
+    const glm::vec3 behind(0.0f, 0.0f, 0.3f);
+    CHECK(pixelAt(shadowed, behind) < pixelAt(unshadowed, behind) - 40);
+    // …and leaves the floor to its side lit
+    const glm::vec3 side(1.4f, 0.0f, 1.8f);
+    CHECK(std::abs(pixelAt(shadowed, side) - pixelAt(unshadowed, side)) < 10);
+    const mge_test::GoldenResult golden = mge_test::compareWithGolden("local_shadow_atlas", shadowed);
+    CHECK_MESSAGE(golden.passed, golden.message);
+}

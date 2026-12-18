@@ -24,6 +24,7 @@ add_library(mge_core STATIC
     Jobs.h Jobs.cpp
     Particles.h Particles.cpp
     LocalLights.h LocalLights.cpp
+    ShadowAtlas.h ShadowAtlas.cpp
     ai/BehaviorTree.h ai/BehaviorTree.cpp
     ai/Perception.h ai/Perception.cpp
     ai/StateMachine.h
@@ -152,6 +153,7 @@ mge_install_headers(core
     ecs/World.h
     Particles.h
     LocalLights.h
+    ShadowAtlas.h
     ai/BehaviorTree.h
     ai/Perception.h
     ai/StateMachine.h

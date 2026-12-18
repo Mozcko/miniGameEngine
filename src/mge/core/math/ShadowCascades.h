@@ -26,6 +26,11 @@ namespace mge {
         // (world units)
         float spotDepthBias = 0.00015f;
         float spotNormalOffset = 0.03f;
+        // Local light shadows (#365): at most this many shadow-casting point/spot lights get tiles in the
+        // shadow atlas (an extra layer of `resolution`², split into atlasTiles × atlasTiles tiles; a spot
+        // takes 1, a point 6). 0 = none
+        int localLights = 4;
+        int atlasTiles = 4; // Per side, 1–4 (16 tiles of resolution / 4 at most)
     };
 
     struct ShadowCascade {

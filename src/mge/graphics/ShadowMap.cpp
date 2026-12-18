@@ -242,7 +242,7 @@ namespace mge {
         info.usage = SDL_GPU_TEXTUREUSAGE_SAMPLER | SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET;
         info.width = std::max<std::uint32_t>(m_settings.resolution, 16);
         info.height = info.width;
-        info.layer_count_or_depth = std::uint32_t(kMaxShadowCascades);
+        info.layer_count_or_depth = std::uint32_t(kMaxShadowCascades + 1); // Cascades + local-light atlas
         info.num_levels = 1;
         m_texture = m_device.createTexture(info);
     }
@@ -253,29 +253,138 @@ namespace mge {
         if (resize && m_format != SDL_GPU_TEXTUREFORMAT_INVALID) createTexture();
     }
 
+    namespace {
+        glm::mat4 spotLightViewProjection(const LocalLight& spot) {
+            // Perspective from the light, the cone's full angle (+ a little, for the PCF border) as the fov
+            const glm::vec3 direction = glm::normalize(spot.direction);
+            const glm::vec3 up = std::abs(direction.y) > 0.99f ? glm::vec3(1, 0, 0) : glm::vec3(0, 1, 0);
+            const float fov =
+                std::min(2.0f * std::acos(std::clamp(spot.cosOuter, -1.0f, 1.0f)) + 0.05f, 3.0f);
+            const float nearPlane = std::max(spot.range * 0.005f, 0.02f);
+            return glm::perspectiveRH_ZO(fov, 1.0f, nearPlane, spot.range) *
+                   glm::lookAt(spot.position, spot.position + direction, up);
+        }
+
+        // Cube face f of a point light (+X, −X, +Y, −Y, +Z, −Z): a little over 90° so the shader's 3×3 PCF
+        // around a point picked by the major axis stays inside the tile
+        glm::mat4 pointFaceViewProjection(const LocalLight& point, int face, float tileTexels) {
+            static const glm::vec3 kDirections[6] = {{1, 0, 0},  {-1, 0, 0}, {0, 1, 0},
+                                                     {0, -1, 0}, {0, 0, 1},  {0, 0, -1}};
+            static const glm::vec3 kUps[6] = {{0, 1, 0},  {0, 1, 0}, {0, 0, 1},
+                                              {0, 0, -1}, {0, 1, 0}, {0, 1, 0}};
+            const float pad = 2.5f; // Texels kept free on each side
+            const float tanHalf = tileTexels / std::max(tileTexels - 2.0f * pad, 1.0f);
+            const float nearPlane = std::max(point.range * 0.005f, 0.02f);
+            return glm::perspectiveRH_ZO(2.0f * std::atan(tanHalf), 1.0f, nearPlane, point.range) *
+                   glm::lookAt(point.position, point.position + kDirections[face], kUps[face]);
+        }
+
+        bool sameLight(const LocalLight& a, const LocalLight& b) {
+            if (a.id != 0 || b.id != 0) return a.id == b.id;
+            return a.position == b.position && a.direction == b.direction && a.range == b.range &&
+                   a.cosOuter == b.cosOuter;
+        }
+    } // namespace
+
     void ShadowMap::render(CommandBuffer& cmd, const ShadowCascades& cascades,
                            const std::function<void(ShadowPass&)>& drawCasters, const LocalLight* spot) {
+        std::vector<LocalLight> lights;
+        if (spot && spot->range > 0.0f) {
+            lights.push_back(*spot);
+            lights.back().castsShadow = true;
+        }
+        render(cmd, cascades, drawCasters, lights, spot ? spot->position : glm::vec3(0.0f));
+    }
+
+    void ShadowMap::render(CommandBuffer& cmd, const ShadowCascades& cascades,
+                           const std::function<void(ShadowPass&)>& drawCasters,
+                           const std::vector<LocalLight>& lights, const glm::vec3& camera) {
         m_cascades = cascades;
         m_lastDrawCalls = 0;
         m_spot.reset();
+        m_shadowed.clear();
+        m_slotLight.clear();
+        m_slotViewProjection.clear();
+        m_slotRect.clear();
         if (!valid()) return;
-        const bool hasSpot = spot && spot->cosOuter > -1.0f && spot->range > 0.0f;
-        if (hasSpot) m_cascades.count = std::min(m_cascades.count, kSpotShadowLayer);
-        m_cascades.count = std::min(m_cascades.count, kMaxShadowCascades);
+        m_cascades.count = std::clamp(m_cascades.count, 0, kMaxShadowCascades);
         for (int c = 0; c < m_cascades.count; ++c)
             renderLayer(cmd, c, m_cascades.cascades[std::size_t(c)].viewProjection, c == 0, drawCasters);
-        if (hasSpot) {
-            // Perspective from the light, the cone's full angle (+ a little, for the PCF border) as the fov
-            const glm::vec3 direction = glm::normalize(spot->direction);
-            const glm::vec3 up = std::abs(direction.y) > 0.99f ? glm::vec3(1, 0, 0) : glm::vec3(0, 1, 0);
-            const float fov =
-                std::min(2.0f * std::acos(std::clamp(spot->cosOuter, -1.0f, 1.0f)) + 0.05f, 3.0f);
-            const float nearPlane = std::max(spot->range * 0.005f, 0.02f);
-            m_spotViewProjection = glm::perspectiveRH_ZO(fov, 1.0f, nearPlane, spot->range) *
-                                   glm::lookAt(spot->position, spot->position + direction, up);
-            m_spot = *spot;
-            renderLayer(cmd, kSpotShadowLayer, m_spotViewProjection, m_cascades.count == 0, drawCasters);
+
+        const int tilesPerSide = std::clamp(m_settings.atlasTiles, 1, 4);
+        const float tileTexels =
+            float(std::max<std::uint32_t>(m_settings.resolution, 16)) / float(tilesPerSide);
+        m_atlas.allocate(lights, camera, m_settings.localLights, tilesPerSide * tilesPerSide);
+        for (const ShadowAtlasEntry& entry : m_atlas.entries()) {
+            const LocalLight& light = lights[entry.light];
+            ShadowedLight shadowed{light, int(m_slotViewProjection.size()), entry.tileCount};
+            for (int t = 0; t < entry.tileCount; ++t) {
+                const int tile = entry.tiles[std::size_t(t)];
+                m_slotLight.push_back(int(entry.light));
+                m_slotViewProjection.push_back(light.isSpot()
+                                                   ? spotLightViewProjection(light)
+                                                   : pointFaceViewProjection(light, t, tileTexels));
+                const float size = 1.0f / float(tilesPerSide);
+                m_slotRect.emplace_back(float(tile % tilesPerSide) * size, float(tile / tilesPerSide) * size,
+                                        size, size);
+            }
+            if (light.isSpot() && !m_spot) {
+                m_spot = light;
+                m_spotViewProjection = m_slotViewProjection[std::size_t(shadowed.firstSlot)];
+            }
+            m_shadowed.push_back(shadowed);
         }
+        if (!m_slotViewProjection.empty()) renderAtlas(cmd, m_cascades.count == 0, drawCasters);
+    }
+
+    const ShadowedLight* ShadowMap::findShadowed(const LocalLight& light) const {
+        for (const ShadowedLight& s : m_shadowed)
+            if (sameLight(s.light, light)) return &s;
+        return nullptr;
+    }
+
+    void ShadowMap::renderAtlas(CommandBuffer& cmd, bool cycle,
+                                const std::function<void(ShadowPass&)>& drawCasters) {
+        SDL_GPUDepthStencilTargetInfo depth{};
+        depth.texture = m_texture.get();
+        depth.clear_depth = 1.0f;
+        depth.load_op = SDL_GPU_LOADOP_CLEAR;
+        depth.store_op = SDL_GPU_STOREOP_STORE;
+        depth.stencil_load_op = SDL_GPU_LOADOP_DONT_CARE;
+        depth.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
+        depth.cycle = cycle;
+        depth.layer = std::uint8_t(kShadowAtlasLayer);
+        SDL_GPURenderPass* pass = SDL_BeginGPURenderPass(cmd.get(), nullptr, 0, &depth);
+        if (!pass) return;
+        const float size = float(std::max<std::uint32_t>(m_settings.resolution, 16));
+        for (std::size_t slot = 0; slot < m_slotViewProjection.size(); ++slot) {
+            const glm::vec4& rect = m_slotRect[slot];
+            const SDL_GPUViewport viewport{rect.x * size, rect.y * size, rect.z * size,
+                                           rect.w * size, 0.0f,          1.0f};
+            SDL_SetGPUViewport(pass, &viewport);
+            const SDL_Rect scissor{int(std::lround(rect.x * size)), int(std::lround(rect.y * size)),
+                                   int(std::lround(rect.z * size)), int(std::lround(rect.w * size))};
+            SDL_SetGPUScissor(pass, &scissor);
+            ShadowPass shadowPass;
+            beginPass(shadowPass, cmd, pass, kShadowAtlasLayer, m_slotViewProjection[slot]);
+            shadowPass.m_light = m_slotLight[slot];
+            int face = 0;
+            for (std::size_t s = slot; s > 0 && m_slotLight[s - 1] == m_slotLight[slot]; --s) ++face;
+            shadowPass.m_face = face;
+            if (drawCasters) drawCasters(shadowPass);
+            m_lastDrawCalls += shadowPass.m_drawCalls;
+        }
+        SDL_EndGPURenderPass(pass);
+    }
+
+    void ShadowMap::beginPass(ShadowPass& shadowPass, CommandBuffer& cmd, SDL_GPURenderPass* pass, int layer,
+                              const glm::mat4& viewProjection) {
+        shadowPass.m_owner = this;
+        shadowPass.m_cmd = &cmd;
+        shadowPass.m_pass = pass;
+        shadowPass.m_cascade = layer;
+        shadowPass.m_viewProjection = viewProjection;
+        shadowPass.m_frustum = Frustum::fromViewProjection(viewProjection);
     }
 
     void ShadowMap::renderLayer(CommandBuffer& cmd, int layer, const glm::mat4& viewProjection, bool cycle,
