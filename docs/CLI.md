@@ -179,6 +179,37 @@ Every regular file is packed (uncompressed), with paths relative to the folder; 
 [ASSETS.md](ASSETS.md#asset-packs)). Don't put the pack next to a development build: it takes priority over the loose
 files (and hot reload).
 
+### `mge validate`
+
+Checks engine data files before anything runs (#359) and prints one JSON object per problem, so an agent can fix
+files without reading logs:
+
+```bash
+mge validate levels/*.scene.json dialogue/*.yarn text/strings.csv build/assets.pak
+mge validate --human level.scene.json            # file:line:column: error: message [code] (at /json/pointer)
+mge validate --component Health --component Inventory level.scene.json
+mge validate --print-schema scene > docs/schemas/scene.schema.json
+```
+
+```json
+{"code":"scene.unknown-component","column":30,"file":"level.scene.json","line":5,"message":"unknown component \"Transfrom\" (did you mean \"Transform\"?)","path":"/entities/0/components/Transfrom","severity":"error"}
+```
+
+Exit code 1 if there is any error, 0 with warnings only, 2 for bad arguments. The type comes from the name
+(`.scene.json`, `.prefab.json`, `.yarn`, `.csv`, `.pak`) or, for other `.json` files, `"format": "mge-scene"`.
+
+| Kind | Checks (codes) |
+|------|----------------|
+| Scene / prefab | JSON syntax (`json.syntax`); the JSON Schema `docs/schemas/scene.schema.json` (`schema.*`: shapes of core and physics components, unknown fields); component names against the engine's reflection (`scene.unknown-component`: an error when it looks like a typo of a known or `--component` name, otherwise a warning, or an error with `--strict`); field types (`scene.field-type`); duplicate ids (`scene.duplicate-id`); entity references to ids not in the file (`scene.dangling-reference`) |
+| Yarn dialogue | `DialogueProgram::parse` errors with their line (`dialogue.syntax`), no nodes (`dialogue.empty`) |
+| Localization CSV | header `key,<lang>,…` (`localization.header`), duplicate keys, empty keys, missing translations (warning), more cells than languages, unbalanced `{ }`, placeholders that differ between languages (`localization.placeholder-mismatch`) |
+| Asset pack | opens with `AssetPack` (`pack.invalid`) and reads every entry (`pack.entry`) |
+
+The scene schema is generated from the reflection (`--print-schema scene`); a test fails when the checked-in file is
+out of date (regenerate with `MGE_UPDATE_GOLDEN=1`). The validator implements the subset of draft 2020-12 it uses
+(type, const, enum, properties, required, additionalProperties, items, prefixItems, min/maxItems, minimum, maximum,
+minLength, anyOf, `$ref` to `$defs`), with no extra dependency.
+
 ### `mge doctor`
 
 Audits your system environment and dependencies required to build and run games with `miniGameEngine`:

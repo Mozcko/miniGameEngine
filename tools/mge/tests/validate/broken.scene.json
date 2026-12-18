@@ -1,0 +1,7 @@
+{
+  "format": "mge-scene",
+  "entities": [
+    {"id": 0, "components": {"Transform": {"position": [1, 2]}, "Parent": {"entity": 7}, "Health": {"hp": 3}}},
+    {"id": 0, "components": {"Transform": {"scale": "big"}}, "extra": true}
+  ]
+}

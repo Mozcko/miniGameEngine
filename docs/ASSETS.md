@@ -116,6 +116,12 @@ void onShutdown() override { m_crate = {}; m_knight = {}; } // GPU assets go bef
 - **Your own types**: `assets().registerLoader(mge::AssetLoader<MyLevel, std::string>{read, create})`. `read` must be
   thread-safe; leave `create` empty when `read` already returns the final type.
 
+## Checking data files
+
+`mge validate <files…>` (#359, `docs/CLI.md`) checks scenes and prefabs (against `docs/schemas/scene.schema.json` and the
+engine's reflection), Yarn scripts, localization CSVs and packs, and reports errors as JSON lines with the file, line,
+column and JSON pointer, before the game runs.
+
 ## Asset Packs
 
 A shipped game can carry one archive instead of a loose `assets/` folder (#219):

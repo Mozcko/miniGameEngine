@@ -11,6 +11,7 @@ The `mge` CLI tool is a cargo-like developer utility for `miniGameEngine`. It pr
 - `mge check [--fix]`: Checks source file formatting (exits 1 on errors; pass `--fix` to format in place with `clang-format`).
 - `mge clean`: Deletes generated build directories.
 - `mge pack [<assets-dir>] [-o <file>]` / `mge pack --list <file>`: Packs the assets folder into one archive (`assets.pak`, #219).
+- `mge validate`: Checks scenes, prefabs, Yarn dialogue, localization CSVs and asset packs; JSON-lines errors (#359).
 - `mge doctor`: Verifies development environment prerequisites and tools.
 
 ## Architecture

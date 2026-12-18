@@ -748,6 +748,7 @@ namespace mge::cli {
                   << "  check     Check code formatting (use --fix to auto-format)\n"
                   << "  clean     Remove generated build directories (build*)\n"
                   << "  pack      Pack the assets folder into one archive (assets.pak)\n"
+                  << "  validate  Check scenes, prefabs, dialogue, localization CSVs and packs\n"
                   << "  doctor    Check status and versions of system tools\n\n"
                   << "Global options:\n"
                   << "  -h, --help       Show this help message\n"

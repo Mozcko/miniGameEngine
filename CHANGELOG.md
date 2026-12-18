@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **`mge validate`** (#359): checks scenes/prefabs (generated JSON Schema `docs/schemas/scene.schema.json`, unknown or
+  misspelled components, field types, duplicate ids, dangling entity references), Yarn dialogue, localization CSVs
+  (duplicate keys, missing translations, broken or mismatched placeholders) and asset packs; JSON-lines output with
+  file, line, column and JSON pointer (`--human` for text). Small built-in schema validator, no new dependency.
 - `computeTangents(mesh)` (procgen `MeshOps.h`): per-vertex tangents with glTF handedness for normal mapping,
   from per-triangle UV derivatives, orthogonalized against the normals; no NaN for missing or degenerate UVs (#346).
 - **Mesh flash:** `MeshMaterial::flash` (rgb colour, a amount) mixes a mesh's lit colour toward a solid colour,

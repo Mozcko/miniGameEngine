@@ -7,6 +7,7 @@
 #include "Commands.h"
 #include "Doctor.h"
 #include "Process.h"
+#include "Validate.h"
 
 #include <iostream>
 #include <string_view>
@@ -51,6 +52,9 @@ int main(int argc, char* argv[]) {
     }
     if (cmd == "pack") {
         return mge::cli::cmdPack(argc - 2, argv + 2);
+    }
+    if (cmd == "validate") {
+        return mge::cli::cmdValidate(argc - 2, argv + 2);
     }
     if (cmd == "doctor") {
         return mge::cli::cmdDoctor(argc - 2, argv + 2);
