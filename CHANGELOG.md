@@ -18,6 +18,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Per-joint layer masks (#350): `AnimatorLayer::jointWeights` (empty = whole skeleton) and `maskFromJoint(skeleton,
   joint)`; `evaluateAnimator` blends every layer over the ones below by layer weight × joint weight, so upper-body
   actions can play over locomotion.
+- 2D blend spaces (#370): `AnimatorState::blendSpace2D` places clips on two float parameters (strafing), Delaunay-
+  triangulated in `AnimatorLayer::addState`; barycentric weights inside, nearest hull edge outside, collinear points
+  fall back to 1D; phase-matched like 1D blend spaces.
 - 1D blend spaces for Animator states (#349): `AnimatorState::blendSpace` places clips on a float parameter (walk →
   run by speed); the two neighbours are blended phase-matched. `evaluateAnimatorLayer` (`anim/AnimatorPose.h`) turns
   a layer into a skeletal pose, and glTF models driven by an `Animator` play blend spaces.
