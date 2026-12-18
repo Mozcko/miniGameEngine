@@ -8,8 +8,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Hot reload for scenes and dialogue** (#362): `SceneInstance` (re)loads a scene by file id (edited entries update in
+  place, new ones are created, removed ones destroyed, game-created entities untouched), `LiveScene` + `SceneAsset`
+  re-apply it when `AssetManager` reloads the file, `DialogueRunner::reload(program)` keeps variables and visits and
+  restarts the current node, and `DialogueAsset` loads Yarn scripts. `examples/dialogue` plays and live-reloads
+  `DIALOGUE_FILE=path`.
 - `computeTangents(mesh)` (procgen `MeshOps.h`): per-vertex tangents with glTF handedness for normal mapping,
   from per-triangle UV derivatives, orthogonalized against the normals; no NaN for missing or degenerate UVs (#346).
+- Per-joint layer masks (#350): `AnimatorLayer::jointWeights` (empty = whole skeleton) and `maskFromJoint(skeleton,
+  joint)`; `evaluateAnimator` blends every layer over the ones below by layer weight × joint weight, so upper-body
+  actions can play over locomotion.
+- 1D blend spaces for Animator states (#349): `AnimatorState::blendSpace` places clips on a float parameter (walk →
+  run by speed); the two neighbours are blended phase-matched. `evaluateAnimatorLayer` (`anim/AnimatorPose.h`) turns
+  a layer into a skeletal pose, and glTF models driven by an `Animator` play blend spaces.
 - Procedural IK (`mge/core/anim/Ik.h`, #372): `applyLookAt` with angle limits, FABRIK chains (`solveFabrik`,
   `applyFabrik`) with a bend limit, `applyFootPlacement` (feet probed through a game `GroundProbe`, pelvis lowered,
   two-bone legs, ankles aligned to the slope) and an `IkConstraints` component that `updateSkinnedModels` applies
@@ -34,6 +45,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   integral for image-based lighting (Karis 2013); `examples/procgen_gallery` writes `gallery/brdf_lut.png` (#347).
 
 ### Changed
+- `updateSkinnedModels` now plays every Animator layer (through `evaluateAnimator`), not only layer 0. Give extra
+  layers `weight = 0` to keep the old result.
 - The CI binary size check is now a report: binaries over `cmake/size-budget.txt` raise warnings and show in the job
   summary, but no longer fail CI. `scripts/check-size.sh --strict` (or `MGE_SIZE_STRICT=1`) restores the hard limit.
 - **Breaking:** `GpuModel::textures` is now `std::vector<std::shared_ptr<const Texture2D>>`, so models can share
