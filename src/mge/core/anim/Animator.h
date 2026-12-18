@@ -112,6 +112,10 @@ namespace mge {
         std::vector<AnimatorTransition> transitions; // Checked in order; the first that fires wins
         int defaultState = 0;
         float weight = 1.0f; // For the game's blending of layers
+        // Per-joint mask (#350): how much this layer writes each joint, multiplied by `weight` (index =
+        // joint). Empty = every joint at 1; joints past the end count as 0. See maskFromJoint
+        // (AnimatorPose.h).
+        std::vector<float> jointWeights;
 
         int addState(AnimatorState state);
         AnimatorTransition& addTransition(int from, int to, float duration = 0.1f);

@@ -262,8 +262,8 @@ namespace mge {
             comp.pose = skin.skeleton.restPose();
             if (const Animator* animator = registry.tryGet<Animator>(e);
                 animator && animator->valid() && animator->layerCount() > 0) {
-                // Layer 0: the current state's clip or blend space, blended with the fading-out state
-                evaluateAnimatorLayer(*animator, 0, skin.skeleton, skin.clips, comp.pose);
+                // Every layer: clips or blend spaces with crossfades, upper layers through their joint masks
+                evaluateAnimator(*animator, skin.skeleton, skin.clips, comp.pose);
             } else if (AnimationPlayer* player = registry.tryGet<AnimationPlayer>(e)) {
                 player->time += dt * player->speed;
                 if (const AnimationClip* clip = clipAt(skin, player->clip))
