@@ -64,8 +64,17 @@ namespace mge {
         int quantizeLevels = 0; // Levels per channel (e.g. 32 = 15-bit colour); 0 = off
         bool dither = true;     // Ordered 4×4 Bayer dithering before quantizing (in scene pixels)
         bool fxaa = false;
+        // Screen-space ambient occlusion (#366): needs setDepth() each frame. Half resolution + depth-aware
+        // blur; darkens the scene in linear light (all light, not only ambient: post-processing can't
+        // separate them)
+        bool ssao = false;
+        float ssaoRadius = 0.5f;     // Sampling hemisphere radius (view/world units)
+        float ssaoIntensity = 1.5f;  // Occlusion scale (1: a fully enclosed point goes black)
+        float ssaoBias = 0.02f;      // Depth bias (view units) against self-occlusion
+        int ssaoSamples = 12;        // 4–32
+        float ssaoSharpness = 20.0f; // Blur: falloff with the relative depth difference
 
-        // "Modern": bloom + ACES + slight grade + FXAA + soft vignette
+        // "Modern": SSAO (when given depth) + bloom + ACES + slight grade + FXAA + soft vignette
         static PostSettings modern();
         // "PS1": quarter-ish render scale (nearest upscale), 15-bit colour with dithering
         static PostSettings ps1();
@@ -88,6 +97,15 @@ namespace mge {
         void setPassEnabled(int pass, bool enabled);
         void setPassParams(int pass, const std::array<glm::vec4, 4>& params);
         int passCount() const { return static_cast<int>(m_custom.size()); }
+
+        // Scene depth for SSAO (#366): the depth buffer the scene was drawn with
+        // (MeshRenderer::depthTexture(), sampleable, sceneWidth × sceneHeight) and the camera's projection
+        // (not view-projection). Per frame; nullptr turns SSAO off
+        void setDepth(SDL_GPUTexture* depth, const glm::mat4& projection);
+        // Ambient visibility from the last apply() with SSAO (R8, half the scene size); for tests and
+        // debugging
+        const GpuTexture& ambientOcclusion() const { return m_ao[1]; }
+        glm::uvec2 ambientOcclusionSize() const { return m_aoSize; }
 
         // Scene target for this frame's output size ((re)created on size or render-scale changes)
         SDL_GPUTexture* beginScene(std::uint32_t outputWidth, std::uint32_t outputHeight);
@@ -122,6 +140,8 @@ namespace mge {
         GpuGraphicsPipeline m_bloomUp;
         GpuGraphicsPipeline m_composite;
         GpuGraphicsPipeline m_fxaa;
+        GpuGraphicsPipeline m_ssao;
+        GpuGraphicsPipeline m_ssaoBlur;
         std::vector<CustomPass> m_custom;
         GpuSampler m_linear;
         GpuSampler m_nearest;
@@ -131,6 +151,10 @@ namespace mge {
         std::vector<glm::uvec2> m_bloomSizes;
         std::array<GpuTexture, 2> m_ping; // Output-size LDR targets (ping-pong)
         GpuTexture m_black;               // 1×1, for bloom off
+        std::array<GpuTexture, 2> m_ao;   // SSAO raw, blurred (half scene size)
+        glm::uvec2 m_aoSize{0u};
+        SDL_GPUTexture* m_depth = nullptr;
+        glm::mat4 m_projection{1.0f};
         GpuTexture m_lut;
         int m_lutSize = 0;
         bool m_lutDirty = true;

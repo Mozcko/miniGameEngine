@@ -35,6 +35,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Lighting::environment` (+ `environmentIntensity`): MeshRenderer's Lambert and PBR ambient then come from it
   instead of the hemisphere. The sky shader lives in `mge/sky.glsl`; `GpuDevice::uploadTextureLayer`,
   `downloadTexture(…, bytesPerPixel, layer, mip)` and `ComputePass::bindSamplers` are new. Golden: `ibl_spheres`.
+- **SSAO** (#366): `PostSettings::ssao` (+ radius, intensity, bias, samples, blur sharpness; on in `modern()`) with
+  `PostProcess::setDepth(renderer.depthTexture(), projection)` per frame: hemisphere-sampled ambient occlusion from the
+  scene depth (normals reconstructed from depth) at half resolution, a depth-aware blur, applied in linear light in
+  the composite. `MeshRenderer::depthTexture()` (now sampleable, `createDepthTarget(w, h, sampled)`),
+  `PostProcess::ambientOcclusion()`. `examples/postfx` uses it. Golden: `ssao_contact`.
 - **Visual snapshot tests** (#358): `mge snapshot` captures the frames listed in `snapshots.json` (`name`, `frame`,
   `tolerance`, `maxDifferentFraction`, optional `env`), compares them with `snapshots/<name>.png` via `diffImages`,
   writes the captures and red diff images, prints a JSON report and exits 1 on a mismatch; `--update` /

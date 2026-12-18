@@ -66,6 +66,9 @@ namespace mge {
             m_lightingDirty = true;
         }
         const Lighting& lighting() const { return m_lighting; }
+        // The depth buffer of the last begin() (sampleable where the format allows): for
+        // PostProcess::setDepth (SSAO, #366). Valid after end(), until the next begin() with another size
+        SDL_GPUTexture* depthTexture() const { return m_depth.get(); }
         // Point/spot lights for this frame (#212; e.g. gatherLocalLights(world.registry(), lights)). Each
         // draw uses the up to 8 that reach its bounding sphere. Kept until changed; empty = none.
         void setLocalLights(const std::vector<LocalLight>& lights) {
