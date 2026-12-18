@@ -99,3 +99,46 @@ TEST_CASE("Reverb::process does not allocate memory (#352)") {
     tCounting = false;
     CHECK(gAllocations.load() == 0);
 }
+
+TEST_CASE("Mixer::render does not allocate with bus effects and pitched voices (#373)") {
+    using namespace mge;
+    Mixer mixer(48000);
+    Sample s;
+    s.data.assign(3000, 0.25f);
+    const SampleId id = mixer.addSample(std::move(s));
+    const AudioBus reverbBus = mixer.addBus("reverb", AudioBus::Effects);
+    const AudioBus delayBus = mixer.addBus("delay", reverbBus);
+    const AudioBus lowBus = mixer.addBus("low", AudioBus::Music);
+    BusEffect reverb;
+    reverb.type = BusEffectType::Reverb;
+    BusEffect delay;
+    delay.type = BusEffectType::Delay;
+    delay.delay.mix = 0.5f;
+    BusEffect low;
+    low.type = BusEffectType::LowPass;
+    mixer.setBusEffect(reverbBus, reverb); // Allocates the DSP here, on the game thread
+    mixer.setBusEffect(delayBus, delay);
+    mixer.setBusEffect(lowBus, low);
+    std::vector<VoiceHandle> voices;
+    const AudioBus buses[] = {reverbBus, delayBus, lowBus, AudioBus::Effects};
+    for (int i = 0; i < 12; i++) {
+        SampleVoiceDesc desc;
+        desc.loop = true;
+        desc.bus = buses[i % 4];
+        desc.pitch = 0.5f + float(i) * 0.1f;
+        voices.push_back(mixer.playSampleVoice(id, desc));
+    }
+    std::vector<float> out(4096 * 2);
+    gAllocations = 0;
+    for (int frame = 0; frame < 50; frame++) {
+        for (std::size_t v = 0; v < voices.size(); v++)
+            mixer.setVoiceParams(voices[v], 0.5f, 0.0f, 0.0f, 0.8f + float(frame % 5) * 0.1f);
+        reverb.reverb.roomSize = float(frame % 10) * 0.1f;
+        mixer.setBusEffect(reverbBus, reverb);
+        mixer.setBusMuted(lowBus, frame % 2 == 0);
+        tCounting = true;
+        mixer.render(out.data(), 1024);
+        tCounting = false;
+    }
+    CHECK(gAllocations.load() == 0);
+}
