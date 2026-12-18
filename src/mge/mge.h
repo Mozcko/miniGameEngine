@@ -40,9 +40,11 @@
 #include <mge/core/anim/AnimationClip.h>
 #include <mge/core/anim/Animator.h>
 #include <mge/core/anim/Ik.h>
+#include <mge/core/anim/AnimatorPose.h>
 #include <mge/core/anim/RootMotion.h>
 #include <mge/core/anim/Skeleton.h>
 #include <mge/core/dialogue/Dialogue.h>
+#include <mge/core/dialogue/DialogueAsset.h>
 #include <mge/core/ecs/Camera.h>
 #include <mge/core/ecs/Entity.h>
 #include <mge/core/ecs/Registry.h>
@@ -60,6 +62,7 @@
 #include <mge/core/serial/Reflection.h>
 #include <mge/core/serial/SaveFile.h>
 #include <mge/core/serial/Scene.h>
+#include <mge/core/serial/SceneInstance.h>
 #include <mge/core/world/FloatingOrigin.h>
 #include <mge/core/world/WorldPartition.h>
 

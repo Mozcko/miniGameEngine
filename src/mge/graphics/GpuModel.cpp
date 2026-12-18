@@ -1,7 +1,7 @@
 #include <mge/graphics/GpuModel.h>
 
 #include <mge/core/Log.h>
-#include <mge/core/anim/Animator.h>
+#include <mge/core/anim/AnimatorPose.h>
 #include <mge/core/anim/RootMotion.h>
 #include <mge/gltf/GltfAnimation.h>
 #include <mge/graphics/MeshRenderer.h>
@@ -263,20 +263,8 @@ namespace mge {
             comp.pose = skin.skeleton.restPose();
             if (const Animator* animator = registry.tryGet<Animator>(e);
                 animator && animator->valid() && animator->layerCount() > 0) {
-                // Layer 0: the current state's clip, blended with the fading-out state during a crossfade
-                const AnimatorLayerState& layer = animator->layer(0);
-                const AnimatorLayer& desc = animator->controller().layers[0];
-                const AnimatorState& current = desc.states[static_cast<std::size_t>(layer.state)];
-                if (const AnimationClip* clip = clipAt(skin, current.clip))
-                    samplePose(*clip, layer.time, current.loop, comp.pose);
-                if (layer.inTransition()) {
-                    const AnimatorState& previous =
-                        desc.states[static_cast<std::size_t>(layer.previousState)];
-                    Pose from = skin.skeleton.restPose();
-                    if (const AnimationClip* clip = clipAt(skin, previous.clip))
-                        samplePose(*clip, layer.previousTime, previous.loop, from);
-                    blendPoses(from, comp.pose, layer.weight(), comp.pose);
-                }
+                // Every layer: clips or blend spaces with crossfades, upper layers through their joint masks
+                evaluateAnimator(*animator, skin.skeleton, skin.clips, comp.pose);
             } else if (AnimationPlayer* player = registry.tryGet<AnimationPlayer>(e)) {
                 player->time += dt * player->speed;
                 if (const AnimationClip* clip = clipAt(skin, player->clip))
