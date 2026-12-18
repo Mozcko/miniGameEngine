@@ -61,6 +61,11 @@ namespace mge {
             gpu["trackedTotal"] = double(m_device->tracker().trackedCount());
             return json::Value(std::move(gpu));
         });
+        if (m_device->shaderHotReload())
+            MGE_LOG_INFO(
+                "Gpu",
+                "Shader hot reload on: saved .vert/.frag files are recompiled (MGE_SHADER_HOT_RELOAD=0 "
+                "turns it off)");
         return true;
     }
 
@@ -81,6 +86,11 @@ namespace mge {
     }
 
     void GpuModule::onFrameBegin(Application& app) {
+        // Shader hot reload (#361): poll the shader files twice a second, before any pipeline is bound
+        if (m_device->shaderHotReload() && SDL_GetTicks() >= m_nextShaderPoll) {
+            m_nextShaderPoll = SDL_GetTicks() + 500;
+            m_device->reloadChangedShaders();
+        }
         m_frame = {};
         m_cmd = m_device->acquireCommandBuffer();
         if (!m_cmd) return;

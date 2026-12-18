@@ -19,7 +19,8 @@
       "inherits": "base",
       "binaryDir": "${sourceDir}/build",
       "cacheVariables": {
-        "CMAKE_BUILD_TYPE": "Debug"
+        "CMAKE_BUILD_TYPE": "Debug",
+        "MGE_SHADER_HOT_RELOAD": "ON"
       }
     },
     {
@@ -38,7 +39,8 @@
       "binaryDir": "${sourceDir}/build-ci",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
-        "MGE_WERROR": "ON"
+        "MGE_WERROR": "ON",
+        "MGE_SHADER_HOT_RELOAD": "ON"
       }
     },
     {
@@ -48,7 +50,8 @@
       "binaryDir": "${sourceDir}/build-asan",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
-        "MGE_SANITIZERS": "ON"
+        "MGE_SANITIZERS": "ON",
+        "MGE_SHADER_HOT_RELOAD": "ON"
       }
     },
     {

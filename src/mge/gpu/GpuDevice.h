@@ -23,6 +23,13 @@ namespace mge {
         const char* driver = nullptr; // nullptr = best available ("vulkan", "metal", "direct3d12")
     };
 
+    // What GpuDevice::reloadChangedShaders did (#361)
+    struct ShaderReloadResult {
+        int compiled = 0;  // Changed shader files recompiled successfully
+        int failed = 0;    // Changed files that did not compile (their pipelines keep the previous code)
+        int pipelines = 0; // Pipelines rebuilt with the new code
+    };
+
     // Owner of SDL_GPUDevice and resource factory. All resources it creates must be destroyed before
     // the device. Requires the SDL video subsystem to be initialized (to load Vulkan).
     class GpuDevice {
@@ -86,12 +93,30 @@ namespace mge {
         std::vector<std::uint8_t> downloadBuffer(const GpuBuffer& buffer, std::size_t size);
         void waitIdle();
 
+        // --- Shader hot reload (#361) ---
+        // On in MGE_SHADER_HOT_RELOAD builds with a SPIR-V driver, unless MGE_SHADER_HOT_RELOAD=0 at runtime.
+        // Pipelines made with createGraphicsPipeline(GraphicsPipelineDesc) from shaders that carry a source
+        // path (ShaderCode::sourcePath) are tracked; GpuModule calls reloadChangedShaders every 0.5 s.
+        bool shaderHotReload() const { return m_hotReload != nullptr; }
+        // Recompiles tracked shader files whose source (or a file in their include directories) changed since
+        // the last call and swaps the new pipelines in (GpuGraphicsPipeline::get() returns them). Compile
+        // errors are logged with file:line and the old pipeline stays.
+        ShaderReloadResult reloadChangedShaders();
+        std::size_t hotReloadPipelineCount() const; // Live tracked pipelines
+
         // GPU resource tracker (for bindings and preventing hangs on shutdown)
         GpuResourceTracker& tracker() { return m_tracker; }
         const GpuResourceTracker& tracker() const { return m_tracker; }
 
     private:
-        explicit GpuDevice(SDL_GPUDevice* device) : m_device(device) {}
+        explicit GpuDevice(SDL_GPUDevice* device);
+        SDL_GPUGraphicsPipeline* createRawPipeline(const GraphicsPipelineDesc& desc, SDL_GPUShader* vertex,
+                                                   SDL_GPUShader* fragment);
+        SDL_GPUShader* createRawShader(const std::uint8_t* code, std::size_t size, ShaderStage stage,
+                                       const ShaderResources& resources);
+
+        struct HotReloadState;
+        std::unique_ptr<HotReloadState> m_hotReload;
 
         SDL_GPUDevice* m_device = nullptr;
         SDL_GPUTextureFormat m_depthFormat = SDL_GPU_TEXTUREFORMAT_D16_UNORM;

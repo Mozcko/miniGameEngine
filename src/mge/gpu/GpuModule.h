@@ -75,5 +75,6 @@ namespace mge {
         GpuTexture m_captureTarget;
         std::uint32_t m_captureWidth = 0, m_captureHeight = 0;
         SDL_GPUTexture* m_realSwapchain = nullptr;
+        std::uint64_t m_nextShaderPoll = 0; // SDL_GetTicks() ms
     };
 }

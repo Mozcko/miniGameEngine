@@ -66,6 +66,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `applyFabrik`) with a bend limit, `applyFootPlacement` (feet probed through a game `GroundProbe`, pelvis lowered,
   two-bone legs, ankles aligned to the slope) and an `IkConstraints` component that `updateSkinnedModels` applies
   after animation sampling and before skinning.
+- **Shader hot reload** (#361): with `MGE_SHADER_HOT_RELOAD=ON` (dev/ci/asan presets) embedded shaders keep their GLSL
+  path; `GpuModule` polls them every 0.5 s and `GpuDevice::reloadChangedShaders()` recompiles edited files (and files
+  whose `#include`s changed) with the build's glslang, swapping every dependent pipeline in place
+  (`GpuGraphicsPipeline` is now a slot that hot reload can update). Errors are logged with file:line and the old
+  pipeline keeps running. `compileShaderFile` (`mge/gpu/ShaderHotReload.h`). Off in release/minsize builds.
 - **Mesh flash:** `MeshMaterial::flash` (rgb colour, a amount) mixes a mesh's lit colour toward a solid colour,
   ignoring lighting and fog. It is for hit flashes and highlights, works for static, skinned and instanced draws
   (instanced batches keep different flashes apart), and is off by default (#399).
