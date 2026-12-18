@@ -22,6 +22,7 @@
 #include <mge/core/Jobs.h>
 #include <mge/core/Json.h>
 #include <mge/core/LocalLights.h>
+#include <mge/core/ShadowAtlas.h>
 #include <mge/core/Localization.h>
 #include <mge/core/Log.h>
 #include <mge/core/Module.h>
@@ -53,6 +54,8 @@
 #include <mge/core/ecs/World.h>
 #include <mge/core/math/Easing.h>
 #include <mge/core/math/Geometry.h>
+#include <mge/core/math/Lod.h>
+#include <mge/core/math/OcclusionBuffer.h>
 #include <mge/core/math/ShadowCascades.h>
 #include <mge/core/math/Smoothing.h>
 #include <mge/core/nav/FlowField.h>

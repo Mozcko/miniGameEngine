@@ -335,7 +335,10 @@ namespace mge::net {
         const float elapsed = float(std::clamp(now - m_previousSnapshot, 0.0, 1.0));
         m_previousSnapshot = now;
 
-        for (auto& [clientId, client] : m_clients) {
+        for (auto& clientEntry : m_clients) {
+            // (No structured bindings: lambdas below capture them, a C++20 feature)
+            const ClientId clientId = clientEntry.first;
+            ClientState& client = clientEntry.second;
             // Interest centre: setFocus, else the client's first owned entity with a Transform
             bool hasFocus = client.hasFocus;
             glm::vec3 focus = client.focus;

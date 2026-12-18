@@ -1,5 +1,9 @@
 #include <mge/graphics/RenderQueue.h>
 
+#include <mge/core/math/Geometry.h>
+#include <mge/core/math/OcclusionBuffer.h>
+#include <mge/graphics/InstanceBuffer.h>
+
 #include <algorithm>
 
 namespace mge {
@@ -17,5 +21,18 @@ namespace mge {
             if (a.pass == MeshPass::Transparent) return depth(a) > depth(b); // Back -> front
             return depth(a) < depth(b);                                      // Front -> back
         });
+    }
+
+    std::size_t RenderQueue::cull(const Frustum* frustum, const OcclusionBuffer* occlusion) {
+        const std::size_t before = m_items.size();
+        m_items.erase(std::remove_if(m_items.begin(), m_items.end(),
+                                     [&](const DrawItem& item) {
+                                         if (item.mesh->boundsRadius <= 0.0f) return false; // Unknown bounds
+                                         const Sphere bounds = worldBounds(*item.mesh, item.model);
+                                         if (frustum && !frustum->intersects(bounds)) return true;
+                                         return occlusion && !occlusion->isVisible(bounds);
+                                     }),
+                      m_items.end());
+        return before - m_items.size();
     }
 }

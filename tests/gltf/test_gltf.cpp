@@ -497,3 +497,35 @@ TEST_CASE("Skins and animations: parsed, then built into a Skeleton and Animatio
     CHECK_FALSE(buildSkeleton(*model, 3).has_value());
     CHECK(buildAnimationClip(*model, 5, 0).channels.empty());
 }
+
+TEST_CASE("loadGltfFromMemory reads MSFT_lod levels and MSFT_screencoverage (#367)") {
+    std::vector<std::uint8_t> bin;
+    const float verts[9] = {0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f};
+    for (float v : verts) appendBytes(bin, v);
+    const std::string json = R"({
+        "asset": {"version": "2.0"},
+        "extensionsUsed": ["MSFT_lod"],
+        "buffers": [{"byteLength": 36}],
+        "bufferViews": [{"buffer": 0, "byteOffset": 0, "byteLength": 36}],
+        "accessors": [{"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3"}],
+        "meshes": [{"primitives": [{"attributes": {"POSITION": 0}}]},
+                   {"primitives": [{"attributes": {"POSITION": 0}}]},
+                   {"primitives": [{"attributes": {"POSITION": 0}}]}],
+        "nodes": [
+            {"name": "High", "mesh": 0, "extensions": {"MSFT_lod": {"ids": [1, 2]}},
+             "extras": {"MSFT_screencoverage": [0.5, 0.2, 0.01]}},
+            {"name": "Mid", "mesh": 1},
+            {"name": "Low", "mesh": 2}
+        ],
+        "scenes": [{"nodes": [0]}],
+        "scene": 0
+    })";
+    const std::vector<std::uint8_t> glb = buildGlb(json, bin);
+    const auto model = loadGltfFromMemory(glb.data(), glb.size());
+    REQUIRE(model.has_value());
+    REQUIRE(model->nodes.size() == 3);
+    CHECK(model->nodes[0].lodNodes == std::vector<int>{1, 2});
+    REQUIRE(model->nodes[0].lodScreenCoverage.size() == 3);
+    CHECK(model->nodes[0].lodScreenCoverage[1] == doctest::Approx(0.2f));
+    CHECK(model->nodes[1].lodNodes.empty());
+}

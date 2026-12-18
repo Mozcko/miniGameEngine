@@ -89,8 +89,10 @@ namespace mge {
             glm::vec4 texel{0.0f};
             glm::vec4 params{0.0f}; // count, depth bias, normal offset (texels), max distance
             glm::vec4 camera{0.0f}; // forward, 1 / resolution
-            glm::mat4 spotViewProjection{1.0f};
-            glm::vec4 spotParams{-1.0f, 0.0f, 0.0f, 0.0f}; // layer (< 0: none), depth bias, normal offset
+            // Local-light atlas (#365): per slot, then layer (< 0: none), depth bias, normal offset
+            std::array<glm::mat4, kMaxShadowTiles> slotViewProjection{};
+            std::array<glm::vec4, kMaxShadowTiles> slotRect{};
+            glm::vec4 localParams{-1.0f, 0.0f, 0.0f, 0.0f};
         };
 
         // Matches the LocalLights block in lighting.glsl (MGE_LOCAL_LIGHTS)
@@ -99,6 +101,8 @@ namespace mge {
             std::array<glm::vec4, kMaxLightsPerDraw> positionRange{};
             std::array<glm::vec4, kMaxLightsPerDraw> color{};
             std::array<glm::vec4, kMaxLightsPerDraw> direction{};
+            std::array<glm::vec4, kMaxLightsPerDraw>
+                shadow{}; // x: first atlas slot (< 0: unshadowed), y: count
         };
 
         LightingUniform toUniform(const Lighting& l, const glm::vec3& cameraPosition) {
@@ -377,14 +381,13 @@ namespace mge {
             return;
         LocalLightsUniform data;
         data.count.x = std::uint32_t(count);
-        const std::optional<LocalLight>* spot =
-            m_shadows && m_shadows->valid() && m_shadows->settings().enabled ? &m_shadows->spotLight()
-                                                                             : nullptr;
+        const bool shadows = m_shadows && m_shadows->valid() && m_shadows->settings().enabled;
         for (std::size_t i = 0; i < count; ++i) {
             const LocalLight& l = m_localLights[chosen[i]];
-            if (spot && spot->has_value() && data.count.y == 0 && (*spot)->position == l.position &&
-                (*spot)->direction == l.direction && (*spot)->range == l.range)
-                data.count.y = std::uint32_t(i + 1); // This light gets the spot shadow
+            const ShadowedLight* shadowed = shadows ? m_shadows->findShadowed(l) : nullptr;
+            data.shadow[i] = shadowed
+                                 ? glm::vec4(float(shadowed->firstSlot), float(shadowed->tileCount), 0, 0)
+                                 : glm::vec4(-1.0f, 0.0f, 0.0f, 0.0f);
             data.positionRange[i] = glm::vec4(l.position, l.range);
             data.color[i] = glm::vec4(l.color, l.cosInner);
             data.direction[i] = glm::vec4(l.direction, l.cosOuter);
@@ -414,10 +417,13 @@ namespace mge {
             const glm::vec3 forward =
                 glm::normalize(glm::vec3(farPoint) / farPoint.w - glm::vec3(nearPoint) / nearPoint.w);
             data.camera = glm::vec4(forward, 1.0f / float(std::max<std::uint32_t>(s.resolution, 1)));
-            if (m_shadows->spotLight()) {
-                data.spotViewProjection = m_shadows->spotViewProjection();
-                data.spotParams =
-                    glm::vec4(float(kSpotShadowLayer), s.spotDepthBias, s.spotNormalOffset, 0.0f);
+            if (m_shadows->slotCount() > 0) {
+                for (int i = 0; i < m_shadows->slotCount() && i < kMaxShadowTiles; ++i) {
+                    data.slotViewProjection[std::size_t(i)] = m_shadows->slotViewProjection(i);
+                    data.slotRect[std::size_t(i)] = m_shadows->slotRect(i);
+                }
+                data.localParams =
+                    glm::vec4(float(kShadowAtlasLayer), s.spotDepthBias, s.spotNormalOffset, 0.0f);
             }
         }
         SDL_PushGPUFragmentUniformData(m_cmd->get(), 2, &data, sizeof(data));

@@ -17,6 +17,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   misspelled components, field types, duplicate ids, dangling entity references), Yarn dialogue, localization CSVs
   (duplicate keys, missing translations, broken or mismatched placeholders) and asset packs; JSON-lines output with
   file, line, column and JSON pointer (`--human` for text). Small built-in schema validator, no new dependency.
+- **Shadow atlas for local lights** (#365): `PointLight`/`SpotLight::castsShadow`; `ShadowMap::render(cmd, cascades,
+  casters, lights, camera)` shadows up to `ShadowSettings::localLights` lights (default 4) in one extra array layer split
+  into `atlasTiles`² tiles (default 4×4 = 16): a spot takes one tile, a point light six (cube faces, picked by the major
+  axis in the shader). `ShadowAtlasAllocator` ranks lights by range / distance with hysteresis and keeps tiles stable
+  across frames; PCF is clamped to the tile. The single-spot overload (#212) still works. Golden `local_shadow_atlas`.
 - **Hot reload for scenes and dialogue** (#362): `SceneInstance` (re)loads a scene by file id (edited entries update in
   place, new ones are created, removed ones destroyed, game-created entities untouched), `LiveScene` + `SceneAsset`
   re-apply it when `AssetManager` reloads the file, `DialogueRunner::reload(program)` keeps variables and visits and
@@ -40,6 +45,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   scene depth (normals reconstructed from depth) at half resolution, a depth-aware blur, applied in linear light in
   the composite. `MeshRenderer::depthTexture()` (now sampleable, `createDepthTarget(w, h, sampled)`),
   `PostProcess::ambientOcclusion()`. `examples/postfx` uses it. Golden: `ssao_contact`.
+- **LOD groups and occlusion culling** (#367): `LodGroup` (core, reflected) picks a detail level by screen size
+  (`lodScreenSize`, `selectLod` with hysteresis, `cullScreenSize`; `updateLodGroups(registry, camera, fovY, bias)`);
+  `ModelMeshComponent::lodMeshes` draws the coarser meshes, and `instantiateModel` builds both from glTF `MSFT_lod` +
+  `MSFT_screencoverage`. `OcclusionBuffer` (core): occluders rasterized on the CPU into a 256×128 depth buffer with a
+  max-depth pyramid, `isVisible(box)`; used by `RenderQueue::cull(frustum, occlusion)` and
+  `InstanceBuffer::addCulled(frustum, occlusion, …)`. CPU instead of a previous-frame GPU Hi-Z: SDL GPU has no indirect
+  draw count, so GPU culling would still need a read-back. Bench: a 32×32 procedural city (864 buildings in the frustum,
+  20 after occlusion).
 - **Visual snapshot tests** (#358): `mge snapshot` captures the frames listed in `snapshots.json` (`name`, `frame`,
   `tolerance`, `maxDifferentFraction`, optional `env`), compares them with `snapshots/<name>.png` via `diffImages`,
   writes the captures and red diff images, prints a JSON report and exits 1 on a mismatch; `--update` /

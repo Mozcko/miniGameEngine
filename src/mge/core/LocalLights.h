@@ -19,6 +19,7 @@ namespace mge {
         float intensity = 1.0f;
         float range = 6.0f;
         bool enabled = true;
+        bool castsShadow = false; // Shadowed through ShadowMap's atlas (#365; 6 tiles: one per cube face)
     };
 
     // Component (with a Transform: position, and it shines along the rotation's −Z)
@@ -29,6 +30,7 @@ namespace mge {
         float innerAngle = 20.0f; // Degrees from the axis: full intensity inside
         float outerAngle = 30.0f; // Fades to 0 here
         bool enabled = true;
+        bool castsShadow = false; // Shadowed through ShadowMap's atlas (#365; 1 tile)
     };
 
     // One light in world space, ready for the renderer
@@ -39,6 +41,9 @@ namespace mge {
         glm::vec3 direction{0.0f, 0.0f, -1.0f};
         float cosInner = -2.0f; // ≤ −1: point light (no cone)
         float cosOuter = -2.0f;
+        bool castsShadow =
+            false;            // Wants a shadow (#365): ShadowMap gives the most important ones atlas tiles
+        std::uint32_t id = 0; // Stable identity across frames (gatherLocalLights: from the entity); 0 = none
 
         bool isSpot() const { return cosOuter > -1.0f; }
         static LocalLight point(const glm::vec3& position, const glm::vec3& color, float intensity,

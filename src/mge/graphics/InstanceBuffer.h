@@ -1,6 +1,7 @@
 #pragma once
 
 #include <mge/core/math/Geometry.h>
+#include <mge/core/math/OcclusionBuffer.h>
 #include <mge/gpu/GpuDevice.h>
 #include <mge/graphics/RenderQueue.h>
 
@@ -38,6 +39,9 @@ namespace mge {
         // Adds only when the mesh's bounds at `model` intersect the frustum; returns whether it was added
         bool addCulled(const Frustum& frustum, const GpuMesh& mesh, const glm::mat4& model,
                        const glm::vec4& tint = glm::vec4(1.0f));
+        // Also skips instances hidden behind the occluders of `occlusion` (#367)
+        bool addCulled(const Frustum& frustum, const OcclusionBuffer& occlusion, const GpuMesh& mesh,
+                       const glm::mat4& model, const glm::vec4& tint = glm::vec4(1.0f));
         bool upload(); // Copy pass: call before MeshRenderer::begin
 
         std::uint32_t size() const { return static_cast<std::uint32_t>(m_instances.size()); }

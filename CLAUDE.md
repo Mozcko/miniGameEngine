@@ -95,8 +95,9 @@ No globbing: every target lists its sources explicitly – add new files to that
    sphere-fitted, texel-snapped) → `ShadowMap::render(cmd, cascades, [&](ShadowPass& p){ p.draw/drawSkinned/drawInstanced/submit })`
    before `renderer.begin` (glTF: `pass.submit(queue)` + `drawSkinnedModels(registry, pass, palette)`), then
    `renderer.setShadows(&shadowMap)`; mesh shaders do 3×3 PCF (`MGE_SHADOWS` in `lighting.glsl`; SDF unshadowed). Sandbox: F5.
-   Spot shadow (#212): `render(cmd, cascades, casters, &spotLight)` adds one shadowed spot (layer 3, `pass.spot()`); the identical
-   light in `setLocalLights` is shadowed.
+   Local shadows (#212, #365): `render(cmd, cascades, casters, localLights, cameraPos)` shadows the `castsShadow` lights (best
+   `ShadowSettings::localLights` by range/distance, `ShadowAtlasAllocator`) in an atlas layer of `atlasTiles`² tiles (spot 1 tile,
+   point 6 cube faces; `pass.spot()`, `pass.light()`, `pass.face()`); the same lights in `setLocalLights` are shadowed.
    PBR (#363, ADR 0013): `MeshMaterial::pbr(metallic, roughness, emissive)` or `shading = Shading::Pbr` (default Lambert = the
    procedural look) + optional `metallicRoughness/normal/occlusion/emissiveTexture` maps and `doubleSided`; GGX in `lighting.glsl`,
    fragment body in `mge/mesh_shading.glsl`; no vertex tangents (derivative frames). `uploadModel` maps glTF materials onto it.
@@ -332,6 +333,10 @@ physics, profiler, GPU noise); CI compares with main and only warns; results < 1
 Size: `minsize` preset (MinSizeRel, LTO, gc‑sections, strip) + `scripts/check-size.sh build-minsize`. LOD (#61):
 `StreamingSettings::lodRadius` rings (LOD 1/2 = 2×/4× downsampled meshes with skirts, water kept as flat quads) – `StreamMesh{coord,
 mesh, lod}`; discarded/LOD‑changed meshes are re‑marked dirty; `setSettings`/`remeshAll` re‑mesh everything. Sandbox: F2, `MGE_LOD=0`.
+
+Model LOD + occlusion (#367): `LodGroup{screenSizes, radius, hysteresis, cullScreenSize}` → `updateLodGroups(registry, camPos, fovY)`
+→ `current` (-1 = culled); `ModelMeshComponent::lodMeshes` (glTF `MSFT_lod` via `instantiateModel`). `OcclusionBuffer` (CPU, core):
+`begin(viewProj)` → `addOccluder(box)`/`addTriangles` (conservative) → `finish()` → `isVisible(box)`; `queue.cull(&frustum, &occlusion)`.
 
 ## Sky and SDF rendering (M8)
 `DayNight{hour, dayLengthSeconds}` (headless math): `advance(dt)`, `sky()` → `SkySettings`, `lighting(base)` (fog = horizon colour).
