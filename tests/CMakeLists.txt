@@ -215,13 +215,14 @@ if(MGE_BUILD_MODULES)
         LABELS gpu SKIP_RETURN_CODE 77 ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0:abort_on_error=1"
         PASS_REGULAR_EXPRESSION "VUID-VkGraphicsPipelineCreateInfo-layout-07988")
 
-    # Engine frame capture (#357): MGE_CAPTURE on the SDF demo, twice, bit-identical
+    # Engine frame capture (#357): MGE_CAPTURE on the SDF demo, twice, bit-identical. Not "gpu:" so the macOS job
+    # (which runs "^gpu:" tests without SDL_VIDEODRIVER=offscreen) skips it, like the smoke tests
     if(TARGET sdf_scene)
-        add_test(NAME "gpu: MGE_CAPTURE writes PNG + JSON, identical across runs"
+        add_test(NAME "capture: MGE_CAPTURE writes PNG + JSON, identical across runs"
                  COMMAND ${CMAKE_COMMAND} -DGAME=$<TARGET_FILE:sdf_scene> -DOUT=${CMAKE_CURRENT_BINARY_DIR}/capture
                          -DFRAMES=30,60 -P ${CMAKE_CURRENT_SOURCE_DIR}/scripts/CheckCapture.cmake
                  WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/smoke-cwd)
-        set_tests_properties("gpu: MGE_CAPTURE writes PNG + JSON, identical across runs" PROPERTIES
+        set_tests_properties("capture: MGE_CAPTURE writes PNG + JSON, identical across runs" PROPERTIES
             LABELS gpu TIMEOUT 180
             ENVIRONMENT "SDL_VIDEODRIVER=offscreen;SDL_AUDIODRIVER=dummy;ASAN_OPTIONS=detect_leaks=0:abort_on_error=1")
     endif()
