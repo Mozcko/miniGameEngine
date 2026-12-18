@@ -2,6 +2,7 @@
 
 #include <mge/core/Log.h>
 #include <mge/core/anim/Animator.h>
+#include <mge/core/anim/RootMotion.h>
 #include <mge/gltf/GltfAnimation.h>
 #include <mge/graphics/MeshRenderer.h>
 #include <mge/graphics/ShadowMap.h>
@@ -280,6 +281,16 @@ namespace mge {
                 player->time += dt * player->speed;
                 if (const AnimationClip* clip = clipAt(skin, player->clip))
                     samplePose(*clip, player->time, player->loop, comp.pose);
+            }
+            // Root motion moves the entity (#371): keep the root joint's horizontal position at rest so the
+            // model doesn't move twice (vertical bob stays)
+            if (const RootMotion* rootMotion = registry.tryGet<RootMotion>(e);
+                rootMotion && rootMotion->mode != RootMotionMode::Off && rootMotion->joint >= 0 &&
+                static_cast<std::size_t>(rootMotion->joint) < comp.pose.local.size()) {
+                const glm::vec3 rest = skin.skeleton.joint(rootMotion->joint).rest.position;
+                glm::vec3& position = comp.pose.local[static_cast<std::size_t>(rootMotion->joint)].position;
+                position.x = rest.x;
+                position.z = rest.z;
             }
             computeSkinMatrices(skin.skeleton, comp.pose, comp.skin);
         });

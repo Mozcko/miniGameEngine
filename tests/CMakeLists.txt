@@ -134,6 +134,7 @@ add_executable(mge_physics_tests
     test_main.cpp
     physics/test_collision.cpp
     physics/test_character.cpp
+    physics/test_root_motion.cpp
     physics/test_mesh_collider.cpp
     physics/test_voxel_nav.cpp
     physics/test_collision_world.cpp

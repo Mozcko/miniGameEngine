@@ -39,6 +39,7 @@
 #include <mge/core/ai/StateMachine.h>
 #include <mge/core/anim/AnimationClip.h>
 #include <mge/core/anim/Animator.h>
+#include <mge/core/anim/RootMotion.h>
 #include <mge/core/anim/Skeleton.h>
 #include <mge/core/dialogue/Dialogue.h>
 #include <mge/core/ecs/Camera.h>
@@ -115,6 +116,7 @@
 #include <mge/physics/PhysicsWorld.h>
 #include <mge/physics/Rebase.h>
 #include <mge/physics/RigidBody.h>
+#include <mge/physics/RootMotionSystem.h>
 #include <mge/physics/SpatialHash.h>
 #include <mge/physics/VoxelCollision.h>
 #include <mge/physics/VoxelRaycast.h>

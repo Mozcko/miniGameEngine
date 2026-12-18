@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Root motion (#371): a `RootMotion` component next to an `Animator` extracts the root joint's movement every fixed
+  step, and `addRootMotionSystem` (mge_physics) feeds it to `CharacterController` / `CapsuleCharacterController`
+  through the new `CharacterInput::rootMotion`, so collisions still apply; `TranslationAndRotation` also turns the
+  character. glTF models with root motion keep their root joint in place horizontally.
 - **Mesh flash:** `MeshMaterial::flash` (rgb colour, a amount) mixes a mesh's lit colour toward a solid colour,
   ignoring lighting and fog. It is for hit flashes and highlights, works for static, skinned and instanced draws
   (instanced batches keep different flashes apart), and is off by default (#399).

@@ -23,6 +23,12 @@ namespace mge {
         float moveUp = 0.0f;      // -1..1, Fly mode only
         bool jump = false;        // Walk: jumps when grounded (holding = jump on landing)
         bool sprint = false;
+        // Root motion (#371): world-space displacement wanted this fixed step. While active (Walk mode), it
+        // sets the horizontal velocity directly (no acceleration; gravity, steps and collisions still apply).
+        // The step consumes it (resets both). Written by the RootMotion system (RootMotionSystem.h) or the
+        // game.
+        glm::vec3 rootMotion{0.0f};
+        bool rootMotionActive = false;
     };
 
     // ECS component. Transform::position = character's feet (center of the box base).
