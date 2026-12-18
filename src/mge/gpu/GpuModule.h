@@ -5,7 +5,9 @@
 #include <mge/gpu/GpuDevice.h>
 
 #include <cstdint>
+#include <filesystem>
 #include <memory>
+#include <vector>
 
 namespace mge {
 
@@ -50,12 +52,28 @@ namespace mge {
         SDL_GPUPresentMode setVsync(bool vsync);
         bool vsync() const { return m_vsync; }
 
+        // Frame capture (#357): MGE_CAPTURE=<frame>[,<frame>…]:<dir> (see <mge/core/Inspect.h>). On a listed
+        // frame the game renders into an offscreen copy of the swapchain (frame()->swapchain points at it),
+        // which is then shown in the window and written as <dir>/frame_<n>.png + .json. MGE_CAPTURE_EXIT=1
+        // stops after the last.
+        bool capturing() const { return m_capturing; }
+
     private:
+        void finishCapture(Application& app);
+
         GpuDeviceOptions m_options;
         std::unique_ptr<GpuDevice> m_device;
         PlatformModule* m_platform = nullptr;
         CommandBuffer m_cmd;
         GpuFrame m_frame;
         bool m_vsync = true;
+        // Capture
+        std::vector<std::uint64_t> m_captureFrames;
+        std::filesystem::path m_captureDir;
+        bool m_captureExit = false;
+        bool m_capturing = false;
+        GpuTexture m_captureTarget;
+        std::uint32_t m_captureWidth = 0, m_captureHeight = 0;
+        SDL_GPUTexture* m_realSwapchain = nullptr;
     };
 }

@@ -4,8 +4,8 @@
 // sounds, HUD, death screen and a pause / settings menu. No asset files. Keyboard + mouse: WASD move, mouse
 // look, Space roll, LMB / J light, RMB / K heavy, E rest at the bonfire, Q / MMB lock-on, Esc pause. Gamepad:
 // left stick move, right stick look, East roll, RB light, LB heavy, South rest, R3 lock-on, Start pause.
-// Debug: ACTION3D_CAPTURE=file.png saves frame 90 (ACTION3D_CAPTURE_FRAME=n) and quits; ACTION3D_DEMO=1 walks
-// to the skeletons and fights.
+// Screenshots: MGE_CAPTURE=90:dir MGE_CAPTURE_EXIT=1 (or `mge capture`) – no save loaded, no cursor lock;
+// ACTION3D_DEMO=1 walks to the skeletons and fights.
 #include <examples/action3d/Action3D.h>
 #include <examples/action3d/Humanoid.h>
 #include <mge/mge.h>
@@ -55,11 +55,10 @@ namespace {
             if (!m_platform || !m_gpu) return false;
             bindInput();
             m_demo = std::getenv("ACTION3D_DEMO") != nullptr;
-            if (const char* capture = std::getenv("ACTION3D_CAPTURE")) m_capturePath = capture;
-            if (const char* frame = std::getenv("ACTION3D_CAPTURE_FRAME")) m_captureFrame = std::atoi(frame);
+            m_capturing = std::getenv("MGE_CAPTURE") != nullptr; // Engine frame capture (#357)
 
             m_game.setSaveFile(mge::userDataPath("miniGameEngine", "action3d") / "save.json");
-            if (!m_demo && m_capturePath.empty() && m_game.loadFromFile())
+            if (!m_demo && !m_capturing && m_game.loadFromFile())
                 MGE_LOG_INFO("Action3D", "Continued from the last bonfire (", m_game.souls(), " souls)");
 
             mge::GpuDevice& device = m_gpu->device();
@@ -122,7 +121,7 @@ namespace {
                 m_sndRoll = m_audio->addSfx(mge::sfx::jump(6));
                 m_sndClick = m_audio->addSfx(mge::sfx::click(1));
             }
-            m_platform->setCursorLocked(!m_demo && m_capturePath.empty());
+            m_platform->setCursorLocked(!m_demo && !m_capturing);
             return true;
         }
 
@@ -193,8 +192,6 @@ namespace {
             const mge::GpuFrame* frame = m_gpu->frame();
             if (!frame) return;
             renderTo(*frame->cmd, frame->swapchain, frame->width, frame->height);
-            if (!m_capturePath.empty() && time().frameCount() == std::uint64_t(m_captureFrame))
-                capture(frame->width, frame->height);
         }
 
         void onShutdown() override {
@@ -623,28 +620,6 @@ namespace {
             m_platform->setCursorLocked(!m_demo);
         }
 
-        void capture(std::uint32_t width, std::uint32_t height) {
-            mge::GpuDevice& device = m_gpu->device();
-            const SDL_GPUTextureFormat format = m_gpu->swapchainFormat();
-            mge::GpuTexture target = device.createRenderTarget(width, height, format);
-            mge::CommandBuffer cmd = device.acquireCommandBuffer();
-            renderTo(cmd, target.get(), width, height);
-            cmd.submitAndWait();
-            std::vector<std::uint8_t> pixels = device.downloadTexture(target, width, height);
-            mge::Image image(width, height);
-            const bool bgra = format == SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM ||
-                              format == SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM_SRGB;
-            for (std::uint32_t y = 0; y < height; ++y)
-                for (std::uint32_t x = 0; x < width; ++x) {
-                    const std::uint8_t* p = &pixels[(std::size_t(y) * width + x) * 4];
-                    image.set(int(x), int(y),
-                              {p[bgra ? 2 : 0] / 255.0f, p[1] / 255.0f, p[bgra ? 0 : 2] / 255.0f, 1.0f});
-                }
-            mge::writePng(image, m_capturePath);
-            MGE_LOG_INFO("Action3D", "Captured ", m_capturePath);
-            requestStop();
-        }
-
         mge::PlatformModule* m_platform = nullptr;
         mge::GpuModule* m_gpu = nullptr;
         mge::AudioModule* m_audio = nullptr;
@@ -683,8 +658,7 @@ namespace {
         bool m_shadowsOn = true;
         bool m_demo = false;
         int m_demoTick = 0;
-        std::string m_capturePath;
-        int m_captureFrame = 90;
+        bool m_capturing = false;
     };
 
 } // namespace

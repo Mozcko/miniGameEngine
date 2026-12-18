@@ -706,6 +706,25 @@ m_overlay.setCounter("Chunks Loaded", std::to_string(chunkCount));
 m_overlay.draw(*m_ui);
 ```
 
+### Seeing what your game renders
+
+Any game with `GpuModule` can save frames without a window and without code of its own (#357):
+
+```bash
+mge capture --frames 60,120            # builds, runs offscreen, prints the files as JSON
+MGE_CAPTURE=60,120:shots MGE_CAPTURE_EXIT=1 MGE_DETERMINISTIC=1 SDL_VIDEODRIVER=offscreen ./build/my_game
+```
+
+Each listed frame becomes `shots/frame_<n>.png` plus `frame_<n>.json` (size, frame, simulated time, driver, engine
+version and the inspection sections such as render stats). On those frames `frame()->swapchain` is an offscreen
+texture with the swapchain's size and format, shown in the window afterwards, so nothing changes for the game.
+
+`MGE_DETERMINISTIC=1` makes every frame advance exactly 1/60 s. With it, the same build on the same machine renders
+the same pixels every run, as long as the game itself is deterministic: seeded `Pcg32` instead of time-based seeds, no
+results from worker threads that land on different frames (the sandbox's chunk streaming), and no on-screen real-time
+numbers (the F1 overlay's milliseconds). Other GPUs or drivers may differ by a few LSB, so compare captures from
+different machines with a tolerance (`diffImages`). `mge inspect` (#360) does the same for the ECS and profiler.
+
 ---
 
 ## 12. Assets: Code vs Files
