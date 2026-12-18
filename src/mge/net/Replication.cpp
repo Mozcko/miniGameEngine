@@ -188,6 +188,7 @@ namespace mge::net {
             unhandled.push_back(std::move(e));
         }
         applyInputs();
+        recordHistory(now);
         (void)dt;
         if (now - m_lastSnapshot >= 1.0 / std::max(m_config.snapshotRate, 1.0) - 1e-9) {
             m_lastSnapshot = now;
@@ -204,15 +205,16 @@ namespace mge::net {
         if (kind == kSnapshotAck && data.size() >= 5) {
             client->second.ackedTick = std::max(client->second.ackedTick, get32(data.data() + 1));
         } else if (kind == kInput) {
-            // count u8, then [sequence u32, dt f32, size u16, bytes] oldest first
+            // count u8, then [sequence u32, dt f32, view time u32 ms, size u16, bytes] oldest first
             std::size_t offset = 2;
             const int count = data.size() > 1 ? data[1] : 0;
-            for (int i = 0; i < count && offset + 10 <= data.size(); ++i) {
+            for (int i = 0; i < count && offset + 14 <= data.size(); ++i) {
                 const std::uint32_t sequence = get32(data.data() + offset);
                 float inputDt = 0.0f;
                 std::memcpy(&inputDt, data.data() + offset + 4, 4);
-                const std::size_t size = std::size_t(data[offset + 8] | (data[offset + 9] << 8));
-                offset += 10;
+                const double inputView = double(get32(data.data() + offset + 8)) / 1000.0;
+                const std::size_t size = std::size_t(data[offset + 12] | (data[offset + 13] << 8));
+                offset += 14;
                 if (offset + size > data.size()) break;
                 if (sequence > client->second.lastQueued && std::isfinite(inputDt) && inputDt > 0.0f &&
                     inputDt < 0.5f) {
@@ -222,7 +224,7 @@ namespace mge::net {
                         {sequence,
                          std::vector<std::uint8_t>(data.begin() + std::ptrdiff_t(offset),
                                                    data.begin() + std::ptrdiff_t(offset + size)),
-                         inputDt});
+                         inputDt, inputView});
                 }
                 offset += size;
             }
@@ -245,11 +247,76 @@ namespace mge::net {
             const int steps = client.inputs.size() > m_config.inputBuffer * 2 ? 2 : 1;
             for (int i = 0; i < steps && !client.inputs.empty(); ++i) {
                 const ClientState::QueuedInput& input = client.inputs.front();
+                client.viewTime = input.viewTime;
                 if (m_input && !owned.isNull()) m_input(m_registry, owned, input.data, input.dt);
                 client.lastInput = input.sequence;
                 client.inputs.pop_front();
             }
         }
+    }
+
+    // ---- Lag compensation (#376) ----
+
+    void ReplicationServer::recordHistory(double now) {
+        HistoryFrame frame{now, {}};
+        m_registry.each<NetworkId, Transform>(
+            [&](Entity, NetworkId& id, Transform& t) { frame.transforms.emplace_back(id.id, t); });
+        std::sort(frame.transforms.begin(), frame.transforms.end(),
+                  [](const auto& a, const auto& b) { return a.first < b.first; });
+        m_history.push_back(std::move(frame));
+        while (m_history.size() > 1 && m_history.front().time < now - m_config.historySeconds)
+            m_history.pop_front();
+    }
+
+    double ReplicationServer::viewTime(ClientId client) const {
+        const auto it = m_clients.find(client);
+        return it == m_clients.end() ? 0.0 : it->second.viewTime;
+    }
+
+    void ReplicationServer::rewind(double serverTime, ClientId except) {
+        restore();
+        if (m_history.empty()) return;
+        // The two frames around serverTime
+        const HistoryFrame* a = &m_history.front();
+        const HistoryFrame* b = &m_history.back();
+        if (serverTime <= a->time)
+            b = a;
+        else if (serverTime >= b->time)
+            a = b;
+        else
+            for (std::size_t i = 1; i < m_history.size(); ++i)
+                if (m_history[i].time >= serverTime) {
+                    a = &m_history[i - 1];
+                    b = &m_history[i];
+                    break;
+                }
+        const double span = b->time - a->time;
+        const float f = span > 1e-9 ? float((serverTime - a->time) / span) : 0.0f;
+        const auto find = [](const HistoryFrame& frame, std::uint32_t id) -> const Transform* {
+            const auto it =
+                std::lower_bound(frame.transforms.begin(), frame.transforms.end(), id,
+                                 [](const auto& entry, std::uint32_t v) { return entry.first < v; });
+            return it != frame.transforms.end() && it->first == id ? &it->second : nullptr;
+        };
+        m_registry.each<NetworkId, Transform>([&](Entity e, NetworkId& id, Transform& t) {
+            if (except != kNoClient && id.owner == except) return;
+            const Transform* ta = find(*a, id.id);
+            const Transform* tb = find(*b, id.id);
+            if (!ta && !tb) return; // Didn't exist yet
+            m_rewound.emplace_back(e, t);
+            if (!ta) ta = tb;
+            if (!tb) tb = ta;
+            t.position = glm::mix(ta->position, tb->position, f);
+            t.rotation = glm::slerp(ta->rotation, tb->rotation, f);
+            t.scale = glm::mix(ta->scale, tb->scale, f);
+        });
+    }
+
+    void ReplicationServer::restore() {
+        for (const auto& [entity, transform] : m_rewound)
+            if (Transform* t = m_registry.valid(entity) ? m_registry.tryGet<Transform>(entity) : nullptr)
+                *t = transform;
+        m_rewound.clear();
     }
 
     void ReplicationServer::setFocus(ClientId client, const glm::vec3& position) {
@@ -605,7 +672,7 @@ namespace mge::net {
         if (m_client.state() == NetClient::State::Connected && !input.empty()) {
             const Entity owned = ownedEntity();
             if (!owned.isNull() && m_input) m_input(m_registry, owned, input, dt);
-            m_pending.push_back(PendingInput{m_nextInput++, input, dt});
+            m_pending.push_back(PendingInput{m_nextInput++, input, dt, m_haveClock ? std::min(m_renderTime, m_latestServerTime) : 0.0});
             while (m_pending.size() > 256) m_pending.pop_front();
             std::vector<std::uint8_t> message{kInput, 0};
             const std::size_t first = m_pending.size() > std::size_t(m_config.inputRedundancy)
@@ -617,6 +684,7 @@ namespace mge::net {
                 std::uint8_t dtBytes[4];
                 std::memcpy(dtBytes, &p.dt, 4);
                 message.insert(message.end(), dtBytes, dtBytes + 4);
+                put32(message, std::uint32_t(std::max(0.0, p.viewTime) * 1000.0 + 0.5)); // #376
                 message.push_back(std::uint8_t(p.data.size()));
                 message.push_back(std::uint8_t(p.data.size() >> 8));
                 message.insert(message.end(), p.data.begin(), p.data.end());
