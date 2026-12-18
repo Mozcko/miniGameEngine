@@ -8,3 +8,5 @@ Dialogue demo (#221), zero assets: a gate guard conversation written in the Yarn
   **Enter** restarts at the end, **Esc** quits.
 - `<<give_gold -10>>` and `<<mood happy>>` are commands handled by the game (gold counter, guard colour).
 - `DIALOGUE_LANG=es` starts in Spanish (a smoke test uses it).
+- `DIALOGUE_FILE=path/to/script.yarn` plays that script (starting at `Gate`, else its first node) and reloads it
+  live when the file is saved: the current node restarts at its first line, variables are kept (#362).

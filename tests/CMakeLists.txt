@@ -43,6 +43,7 @@ add_executable(mge_core_tests
     core/test_dialogue.cpp
     core/test_world.cpp
     core/test_serialization.cpp
+    core/test_hot_reload.cpp
     core/test_asset_manager.cpp
     core/test_asset_pack.cpp
     core/test_ai.cpp

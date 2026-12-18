@@ -113,6 +113,12 @@ void onShutdown() override { m_crate = {}; m_knight = {}; } // GPU assets go bef
 - **Hot reload**: with `setHotReload(true, interval)` the manager polls file modification times; a changed file is read
   again and swapped in behind the same handle (pointers to the asset stay valid). A reload that fails keeps the
   previous version and logs a warning.
+- **Scenes and dialogue** (#362): `registerSceneAssetLoader` (`SceneAsset`, parsed JSON) + `LiveScene level(assets().load<
+  SceneAsset>(path))`; call `level.update(registry, reflection)` every frame. Each (re)load goes through `SceneInstance`,
+  which keeps the entity of every file id: edited entries update in place, new ids are created, removed ids destroyed,
+  and entities the game created are untouched. `registerDialogueAssetLoader` (`DialogueAsset`, a parsed Yarn program):
+  when the handle's `version()` changes, call `runner.reload(handle->program)` (variables and visits kept, the current
+  node restarts at its first line). A script with a syntax error keeps the previous program.
 - **Your own types**: `assets().registerLoader(mge::AssetLoader<MyLevel, std::string>{read, create})`. `read` must be
   thread-safe; leave `create` empty when `read` already returns the final type.
 

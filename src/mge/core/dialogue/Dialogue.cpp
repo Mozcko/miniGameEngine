@@ -786,6 +786,22 @@ namespace mge {
         return true;
     }
 
+    DialogueRunner::Step DialogueRunner::reload(const DialogueProgram& program) {
+        m_program = program.m_program.get();
+        for (const auto& [name, value] : m_program->declarations) m_variables.try_emplace(name, value);
+        m_options.clear();
+        m_optionTargets.clear();
+        m_pc = 0;
+        m_current = 0;
+        m_step = Step::End;
+        if (!m_started) return m_step;
+        if (!m_program->find(m_node)) {
+            m_started = false;
+            return m_step;
+        }
+        return advance();
+    }
+
     DialogueValue DialogueRunner::get(const std::string& variable) const {
         const auto it = m_variables.find(variable);
         return it == m_variables.end() ? DialogueValue() : it->second;
