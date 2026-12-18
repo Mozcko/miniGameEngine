@@ -185,3 +185,63 @@ TEST_CASE("sweep along a curve and along a closed path (ring)") {
     CHECK(donut.validate().empty());
     CHECK(isWatertight(donut)); // Closed path: no caps and still watertight
 }
+
+// glTF convention: bitangent = w * cross(normal, tangent). The plane's V grows along +Z while
+// cross(+Y, +X) = -Z, so its handedness is -1.
+TEST_CASE("computeTangents: a plane's tangents point along +X (+U) with the glTF handedness") {
+    const MeshData mesh = primitives::plane(2.0f, 2.0f, 2, 2);
+    const std::vector<glm::vec4> tangents = computeTangents(mesh);
+    REQUIRE(tangents.size() == mesh.vertexCount());
+    for (const glm::vec4& t : tangents) {
+        CHECK(t.x == doctest::Approx(1.0f).epsilon(1e-4));
+        CHECK(t.y == doctest::Approx(0.0f).epsilon(1e-4));
+        CHECK(t.z == doctest::Approx(0.0f).epsilon(1e-4));
+        CHECK(t.w == -1.0f);
+    }
+}
+
+TEST_CASE("computeTangents: box tangents are unit length and perpendicular to the normals") {
+    const MeshData mesh = primitives::box({1.0f, 2.0f, 3.0f});
+    const std::vector<glm::vec4> tangents = computeTangents(mesh);
+    REQUIRE(tangents.size() == mesh.vertexCount());
+    for (std::size_t i = 0; i < tangents.size(); i++) {
+        const glm::vec3 t(tangents[i]);
+        CHECK(glm::length(t) == doctest::Approx(1.0f).epsilon(1e-4));
+        CHECK(std::abs(glm::dot(t, mesh.normals[i])) < 1e-4f);
+        CHECK(std::abs(tangents[i].w) == 1.0f);
+    }
+}
+
+TEST_CASE("computeTangents: mirrored UVs flip the handedness") {
+    MeshData mesh = primitives::plane(2.0f, 2.0f);
+    for (glm::vec2& uv : mesh.uvs) uv.x = 1.0f - uv.x;
+    const std::vector<glm::vec4> tangents = computeTangents(mesh);
+    for (const glm::vec4& t : tangents) {
+        CHECK(t.x == doctest::Approx(-1.0f).epsilon(1e-4));
+        CHECK(t.w == 1.0f);
+    }
+    // Flipping V instead makes the plane right-handed too
+    MeshData flippedV = primitives::plane(2.0f, 2.0f);
+    for (glm::vec2& uv : flippedV.uvs) uv.y = 1.0f - uv.y;
+    for (const glm::vec4& t : computeTangents(flippedV)) {
+        CHECK(t.x == doctest::Approx(1.0f).epsilon(1e-4));
+        CHECK(t.w == 1.0f);
+    }
+}
+
+TEST_CASE("computeTangents: missing or degenerate UVs fall back to a perpendicular vector without NaN") {
+    MeshData noUvs = primitives::box({1.0f, 1.0f, 1.0f});
+    noUvs.uvs.clear();
+    MeshData flatUvs = primitives::box({1.0f, 1.0f, 1.0f});
+    for (glm::vec2& uv : flatUvs.uvs) uv = glm::vec2(0.5f);
+    for (const MeshData* mesh : {&noUvs, &flatUvs}) {
+        const std::vector<glm::vec4> tangents = computeTangents(*mesh);
+        REQUIRE(tangents.size() == mesh->vertexCount());
+        for (std::size_t i = 0; i < tangents.size(); i++) {
+            const glm::vec3 t(tangents[i]);
+            CHECK_FALSE(std::isnan(t.x + t.y + t.z + tangents[i].w));
+            CHECK(glm::length(t) == doctest::Approx(1.0f).epsilon(1e-4));
+            CHECK(std::abs(glm::dot(t, mesh->normals[i])) < 1e-4f);
+        }
+    }
+}

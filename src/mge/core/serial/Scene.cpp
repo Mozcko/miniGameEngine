@@ -138,6 +138,38 @@ namespace mge {
         return warnings;
     }
 
+    json::Value dumpWorld(Registry& registry, const Reflection& reflection, const WorldDumpOptions& options) {
+        const std::vector<Entity> entities = registry.aliveEntities();
+        SerialContext ctx;
+        ctx.idOf = [&registry](Entity e) { return registry.valid(e) ? static_cast<double>(e.index) : -1.0; };
+
+        json::Value::Object counts;
+        for (const auto& type : reflection.types()) {
+            double count = 0.0;
+            type->each(registry, [&count](Entity, const void*) { count += 1.0; });
+            if (count > 0.0) counts[type->name] = count;
+        }
+
+        const std::size_t listed = std::min(entities.size(), options.maxEntities);
+        json::Value::Array list;
+        list.reserve(listed);
+        for (std::size_t i = 0; i < listed; ++i) {
+            json::Value::Object entry;
+            entry["id"] = static_cast<double>(entities[i].index);
+            entry["generation"] = static_cast<double>(entities[i].generation);
+            if (options.includeComponents)
+                entry["components"] = saveComponents(registry, reflection, entities[i], ctx);
+            list.emplace_back(std::move(entry));
+        }
+
+        json::Value::Object dump;
+        dump["entityCount"] = static_cast<double>(entities.size());
+        dump["truncated"] = listed < entities.size();
+        dump["componentCounts"] = std::move(counts);
+        dump["entities"] = std::move(list);
+        return dump;
+    }
+
     SceneLoadResult instantiatePrefab(Registry& registry, const Reflection& reflection,
                                       const json::Value& prefab, const json::Value& overrides) {
         if (!overrides.isObject() || overrides.size() == 0) return loadScene(registry, reflection, prefab);

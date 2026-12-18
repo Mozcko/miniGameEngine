@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- `computeTangents(mesh)` (procgen `MeshOps.h`): per-vertex tangents with glTF handedness for normal mapping,
+  from per-triangle UV derivatives, orthogonalized against the normals; no NaN for missing or degenerate UVs (#346).
 - Procedural IK (`mge/core/anim/Ik.h`, #372): `applyLookAt` with angle limits, FABRIK chains (`solveFabrik`,
   `applyFabrik`) with a bend limit, `applyFootPlacement` (feet probed through a game `GroundProbe`, pelvis lowered,
   two-bone legs, ankles aligned to the slope) and an `IkConstraints` component that `updateSkinnedModels` applies
@@ -23,8 +25,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   uploads a shared texture once instead of once per model. On NVIDIA every upload buffer costs the process a file
   descriptor, so without the cache a large pack could exceed the default limit of 1024
   ("Failed to bind memory for buffer").
+- `dumpWorld(registry, reflection, {maxEntities, includeComponents})` (`serial/Scene.h`): a deterministic, read-only
+  JSON dump of every alive entity (also those without reflected components) with per-type component counts, for
+  inspection tools; `Registry::aliveEntities()` lists alive entities by index (#343).
 - `ui::Context::textOverflows()`: the texts truncated or clipped in the current frame, with their rects, so games
   can catch strings that outgrow their panels in tests (#403).
+- `integrateBrdf(nDotV, roughness)` and `brdfLut(size)` (procgen `Brdf.h`): CPU reference of the split-sum GGX BRDF
+  integral for image-based lighting (Karis 2013); `examples/procgen_gallery` writes `gallery/brdf_lut.png` (#347).
 
 ### Changed
 - The CI binary size check is now a report: binaries over `cmake/size-budget.txt` raise warnings and show in the job
