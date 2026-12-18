@@ -157,4 +157,209 @@ namespace mge {
         return applyTwoBoneIk(skeleton, pose, rootJoint, midJoint, endJoint, target, pole, weight);
     }
 
+    // --- Look-at ---
+
+    bool applyLookAt(const Skeleton& skeleton, Pose& pose, int joint, glm::vec3 target,
+                     const LookAtSettings& settings) {
+        if (joint < 0 || joint >= skeleton.jointCount() ||
+            pose.local.size() != std::size_t(skeleton.jointCount()))
+            return false;
+        if (!(settings.weight > 0.0f) || glm::length(settings.forward) < kEpsilon) return true;
+        std::vector<glm::mat4> globals;
+        computeGlobalMatrices(skeleton, pose, globals);
+        const glm::mat4& global = globals[std::size_t(joint)];
+        const glm::vec3 toTarget = target - glm::vec3(global[3]);
+        if (glm::length(toTarget) < kEpsilon) return true;
+        const glm::quat rotation = rotationOf(global);
+        const glm::vec3 facing = glm::normalize(rotation * glm::normalize(settings.forward));
+        const glm::vec3 desired = glm::normalize(toTarget);
+        glm::quat delta = rotationBetween(facing, desired);
+        const float angle = std::acos(std::clamp(glm::dot(facing, desired), -1.0f, 1.0f));
+        const float maxAngle = std::max(settings.maxAngle, 0.0f);
+        if (angle > maxAngle) {
+            const glm::vec3 axis = glm::cross(facing, desired);
+            const float axisLength = glm::length(axis);
+            delta = glm::angleAxis(maxAngle,
+                                   axisLength > kEpsilon ? axis / axisLength : anyPerpendicular(facing));
+        }
+        setGlobalRotation(skeleton, pose, globals, joint, delta * rotation, std::min(settings.weight, 1.0f));
+        return true;
+    }
+
+    // --- FABRIK ---
+
+    bool solveFabrik(std::vector<glm::vec3>& positions, glm::vec3 target, const FabrikSettings& settings) {
+        const std::size_t n = positions.size();
+        if (n < 2) return false;
+        std::vector<float> lengths(n - 1);
+        float total = 0.0f;
+        for (std::size_t i = 0; i + 1 < n; ++i)
+            total += lengths[i] = glm::length(positions[i + 1] - positions[i]);
+        const glm::vec3 root = positions[0];
+        const float tolerance = std::max(settings.tolerance, 0.0f);
+
+        auto direction = [](const glm::vec3& v, const glm::vec3& fallback) {
+            const float length = glm::length(v);
+            return length > kEpsilon ? v / length : fallback;
+        };
+
+        if (glm::length(target - root) >= total) {
+            // Out of reach: straight towards the target
+            const glm::vec3 dir =
+                direction(target - root, direction(positions[n - 1] - root, glm::vec3(0, 1, 0)));
+            for (std::size_t i = 1; i < n; ++i) positions[i] = positions[i - 1] + dir * lengths[i - 1];
+            return glm::length(positions[n - 1] - target) <= tolerance;
+        }
+
+        const float maxBend = std::clamp(settings.maxBendAngle, 0.0f, glm::pi<float>());
+        for (int iteration = 0; iteration < std::max(settings.maxIterations, 1); ++iteration) {
+            if (glm::length(positions[n - 1] - target) <= tolerance) return true;
+            // Backward: from the target to the root
+            positions[n - 1] = target;
+            for (std::size_t i = n - 1; i-- > 0;) {
+                const glm::vec3 dir = direction(positions[i] - positions[i + 1], glm::vec3(0, -1, 0));
+                positions[i] = positions[i + 1] + dir * lengths[i];
+            }
+            // Forward: from the root back out, applying the bend limit
+            positions[0] = root;
+            for (std::size_t i = 1; i < n; ++i) {
+                glm::vec3 dir = direction(positions[i] - positions[i - 1], glm::vec3(0, 1, 0));
+                if (i >= 2 && maxBend < glm::pi<float>()) {
+                    const glm::vec3 previous = direction(positions[i - 1] - positions[i - 2], dir);
+                    const float bend = std::acos(std::clamp(glm::dot(previous, dir), -1.0f, 1.0f));
+                    if (bend > maxBend) {
+                        const glm::vec3 axis = glm::cross(previous, dir);
+                        const float axisLength = glm::length(axis);
+                        dir = glm::angleAxis(maxBend, axisLength > kEpsilon ? axis / axisLength
+                                                                            : anyPerpendicular(previous)) *
+                              previous;
+                    }
+                }
+                positions[i] = positions[i - 1] + dir * lengths[i - 1];
+            }
+        }
+        return glm::length(positions[n - 1] - target) <= tolerance;
+    }
+
+    bool applyFabrik(const Skeleton& skeleton, Pose& pose, const std::vector<int>& chain, glm::vec3 target,
+                     float weight, const FabrikSettings& settings) {
+        const int count = skeleton.jointCount();
+        if (chain.size() < 2 || pose.local.size() != std::size_t(count)) return false;
+        for (std::size_t i = 0; i < chain.size(); ++i) {
+            if (chain[i] < 0 || chain[i] >= count) return false;
+            if (i > 0 && !isDescendant(skeleton, chain[i], chain[i - 1])) return false;
+        }
+        if (!(weight > 0.0f)) return true;
+        weight = std::min(weight, 1.0f);
+
+        std::vector<glm::mat4> globals;
+        computeGlobalMatrices(skeleton, pose, globals);
+        std::vector<glm::vec3> solved(chain.size());
+        for (std::size_t i = 0; i < chain.size(); ++i)
+            solved[i] = glm::vec3(globals[std::size_t(chain[i])][3]);
+        solveFabrik(solved, target, settings);
+
+        // Rotate each bone onto its solved direction, root first (children move with their parents)
+        for (std::size_t i = 0; i + 1 < chain.size(); ++i) {
+            const glm::vec3 from(globals[std::size_t(chain[i])][3]);
+            const glm::vec3 to(globals[std::size_t(chain[i + 1])][3]);
+            const glm::quat delta = rotationBetween(to - from, solved[i + 1] - solved[i]);
+            setGlobalRotation(skeleton, pose, globals, chain[i],
+                              delta * rotationOf(globals[std::size_t(chain[i])]), weight);
+            computeGlobalMatrices(skeleton, pose, globals);
+        }
+        return true;
+    }
+
+    // --- Foot placement ---
+
+    FootPlacementResult applyFootPlacement(const Skeleton& skeleton, Pose& pose, int pelvis,
+                                           const std::vector<FootIkLeg>& legs, const GroundProbe& probe,
+                                           const glm::mat4& modelToWorld,
+                                           const FootPlacementSettings& settings) {
+        FootPlacementResult result;
+        const int count = skeleton.jointCount();
+        auto valid = [count](int j) { return j >= 0 && j < count; };
+        if (!probe || !valid(pelvis) || pose.local.size() != std::size_t(count) || !(settings.weight > 0.0f))
+            return result;
+        const float weight = std::min(settings.weight, 1.0f);
+        const glm::vec3 up(0.0f, 1.0f, 0.0f);
+        const glm::mat4 worldToModel = glm::inverse(modelToWorld);
+
+        std::vector<glm::mat4> globals;
+        computeGlobalMatrices(skeleton, pose, globals);
+
+        struct Plant {
+            const FootIkLeg* leg;
+            glm::vec3 ankle; // Animated, model space
+            glm::quat ankleRotation;
+            float offset;     // Along up, to put the sole on the ground
+            glm::vec3 normal; // Model space
+        };
+        std::vector<Plant> plants;
+        float lowest = 0.0f;
+        for (const FootIkLeg& leg : legs) {
+            if (!valid(leg.hip) || !valid(leg.knee) || !valid(leg.ankle)) continue;
+            const glm::vec3 ankle(globals[std::size_t(leg.ankle)][3]);
+            const glm::vec3 sole = ankle - up * settings.footHeight;
+            const glm::vec3 from(modelToWorld * glm::vec4(sole + up * settings.probeAbove, 1.0f));
+            const glm::vec3 to(modelToWorld * glm::vec4(sole - up * settings.probeBelow, 1.0f));
+            glm::vec3 hit(0.0f), normal(0.0f, 1.0f, 0.0f);
+            if (!probe(from, to, hit, normal)) continue;
+            const glm::vec3 hitModel(worldToModel * glm::vec4(hit, 1.0f));
+            glm::vec3 normalModel = glm::mat3(worldToModel) * normal;
+            normalModel = glm::length(normalModel) > kEpsilon ? glm::normalize(normalModel) : up;
+            const float offset = glm::dot(hitModel - sole, up);
+            plants.push_back({&leg, ankle, rotationOf(globals[std::size_t(leg.ankle)]), offset, normalModel});
+            lowest = std::min(lowest, offset);
+        }
+        result.grounded = static_cast<int>(plants.size());
+        if (plants.empty()) return result;
+
+        // Lower the pelvis so the lowest foot can reach its ground
+        result.pelvisOffset = std::max(lowest, -std::max(settings.maxPelvisDrop, 0.0f)) * weight;
+        if (result.pelvisOffset < 0.0f) {
+            const int parent = skeleton.joint(pelvis).parent;
+            const glm::mat4& parentGlobal =
+                parent >= 0 ? globals[std::size_t(parent)] : skeleton.rootTransform;
+            pose.local[std::size_t(pelvis)].position +=
+                glm::vec3(glm::inverse(parentGlobal) * glm::vec4(up * result.pelvisOffset, 0.0f));
+        }
+
+        for (const Plant& plant : plants) {
+            computeGlobalMatrices(skeleton, pose, globals);
+            const glm::vec3 knee(globals[std::size_t(plant.leg->knee)][3]);
+            const glm::vec3 target = plant.ankle + up * plant.offset;
+            applyTwoBoneIk(skeleton, pose, plant.leg->hip, plant.leg->knee, plant.leg->ankle, target,
+                           knee + settings.pole, weight);
+            if (settings.alignToNormal) {
+                computeGlobalMatrices(skeleton, pose, globals);
+                const glm::quat tilt = rotationBetween(up, plant.normal);
+                setGlobalRotation(skeleton, pose, globals, plant.leg->ankle, tilt * plant.ankleRotation,
+                                  weight);
+            }
+        }
+        return result;
+    }
+
+    // --- IK system ---
+
+    void applyIkConstraints(const Skeleton& skeleton, Pose& pose, const IkConstraints& constraints,
+                            const glm::mat4& modelToWorld) {
+        if (!constraints.enabled) return;
+        const glm::mat4 worldToModel = glm::inverse(modelToWorld);
+        auto toModel = [&worldToModel](const glm::vec3& p) {
+            return glm::vec3(worldToModel * glm::vec4(p, 1.0f));
+        };
+        for (const FootPlacementConstraint& c : constraints.feet)
+            applyFootPlacement(skeleton, pose, c.pelvis, c.legs, c.probe, modelToWorld, c.settings);
+        for (const TwoBoneIkConstraint& c : constraints.twoBone)
+            applyTwoBoneIk(skeleton, pose, c.root, c.mid, c.end, toModel(c.target), toModel(c.pole),
+                           c.weight);
+        for (const FabrikConstraint& c : constraints.fabrik)
+            applyFabrik(skeleton, pose, c.chain, toModel(c.target), c.weight, c.settings);
+        for (const LookAtConstraint& c : constraints.lookAt)
+            applyLookAt(skeleton, pose, c.joint, toModel(c.target), c.settings);
+    }
+
 } // namespace mge
