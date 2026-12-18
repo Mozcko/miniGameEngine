@@ -392,6 +392,51 @@ namespace mge::cli {
         return runCommand(buildArgs, proj.rootDir);
     }
 
+    std::filesystem::path presetBuildDir(const std::filesystem::path& rootDir, const std::string& preset) {
+        return resolvePresetBuildDir(rootDir, preset);
+    }
+
+    std::string pythonExecutable(const std::filesystem::path& rootDir) {
+        return findPythonExecutable(rootDir);
+    }
+
+    int buildProjectGame(const ProjectInfo& proj, const std::string& preset, std::filesystem::path& binary) {
+        std::string target = (proj.type == ProjectType::EngineRepo) ? "sandbox" : proj.name;
+        if (target.empty()) {
+            target = "sandbox";
+        }
+
+        // Configure if the CMake cache has not been generated yet
+        std::filesystem::path cacheA = proj.rootDir / "build" / "CMakeCache.txt";
+        std::filesystem::path cacheB = proj.rootDir / ("build-" + preset) / "CMakeCache.txt";
+        if (!std::filesystem::exists(cacheA) && !std::filesystem::exists(cacheB)) {
+            int cfgRc = runCommand({"cmake", "--preset", preset}, proj.rootDir);
+            if (cfgRc != 0) {
+                return cfgRc;
+            }
+        }
+
+        // Build the specific target
+        std::vector<std::string> buildArgs = {"cmake", "--build", "--preset", preset, "--target", target};
+        if (isMultiConfigBuildDir(resolvePresetBuildDir(proj.rootDir, preset))) {
+            buildArgs.push_back("--config");
+            buildArgs.push_back(presetBuildConfig(preset));
+        }
+        int buildRc = runCommand(buildArgs, proj.rootDir);
+        if (buildRc != 0) {
+            return buildRc;
+        }
+
+        // Locate the compiled binary
+        binary = findExecutableBinary(proj.rootDir, target, preset);
+        if (binary.empty() || !std::filesystem::exists(binary)) {
+            std::cerr << "Error: could not find executable '" << target << "' in build directories.\n";
+            return 1;
+        }
+
+        return 0;
+    }
+
     int cmdRun(int argc, char* argv[]) {
         std::string preset = "dev";
         std::vector<std::string> gameArgs;
@@ -456,38 +501,8 @@ namespace mge::cli {
             return runCommand(runArgs, proj.rootDir);
         }
 
-        std::string target = (proj.type == ProjectType::EngineRepo) ? "sandbox" : proj.name;
-        if (target.empty()) {
-            target = "sandbox";
-        }
-
-        // Configure if the CMake cache has not been generated yet
-        std::filesystem::path cacheA = proj.rootDir / "build" / "CMakeCache.txt";
-        std::filesystem::path cacheB = proj.rootDir / ("build-" + preset) / "CMakeCache.txt";
-        if (!std::filesystem::exists(cacheA) && !std::filesystem::exists(cacheB)) {
-            int cfgRc = runCommand({"cmake", "--preset", preset}, proj.rootDir);
-            if (cfgRc != 0) {
-                return cfgRc;
-            }
-        }
-
-        // Build the specific target
-        std::vector<std::string> buildArgs = {"cmake", "--build", "--preset", preset, "--target", target};
-        if (isMultiConfigBuildDir(resolvePresetBuildDir(proj.rootDir, preset))) {
-            buildArgs.push_back("--config");
-            buildArgs.push_back(presetBuildConfig(preset));
-        }
-        int buildRc = runCommand(buildArgs, proj.rootDir);
-        if (buildRc != 0) {
-            return buildRc;
-        }
-
-        // Locate the compiled binary
-        std::filesystem::path binary = findExecutableBinary(proj.rootDir, target, preset);
-        if (binary.empty() || !std::filesystem::exists(binary)) {
-            std::cerr << "Error: could not find executable '" << target << "' in build directories.\n";
-            return 1;
-        }
+        std::filesystem::path binary;
+        if (const int rc = buildProjectGame(proj, preset, binary); rc != 0) return rc;
 
         std::vector<std::string> runArgs = {binary.string()};
         runArgs.insert(runArgs.end(), gameArgs.begin(), gameArgs.end());
@@ -748,6 +763,7 @@ namespace mge::cli {
                   << "  check     Check code formatting (use --fix to auto-format)\n"
                   << "  clean     Remove generated build directories (build*)\n"
                   << "  pack      Pack the assets folder into one archive (assets.pak)\n"
+                  << "  inspect   Run the game and summarize its state (ECS, profiler, render) as JSON\n"
                   << "  doctor    Check status and versions of system tools\n\n"
                   << "Global options:\n"
                   << "  -h, --help       Show this help message\n"
