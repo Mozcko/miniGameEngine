@@ -434,6 +434,9 @@ namespace mge {
             }
             out.normalTexture = indexOfPtr(mat.normal_texture.texture, gltf.textures, gltf.textures_count);
             out.normalScale = mat.normal_texture.scale;
+            out.occlusionTexture =
+                indexOfPtr(mat.occlusion_texture.texture, gltf.textures, gltf.textures_count);
+            out.occlusionStrength = mat.occlusion_texture.scale; // cgltf stores "strength" here
             out.emissiveFactor = {mat.emissive_factor[0], mat.emissive_factor[1], mat.emissive_factor[2]};
             out.emissiveTexture =
                 indexOfPtr(mat.emissive_texture.texture, gltf.textures, gltf.textures_count);

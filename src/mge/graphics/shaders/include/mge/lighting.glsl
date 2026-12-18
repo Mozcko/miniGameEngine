@@ -1,5 +1,5 @@
-// Directional lighting (sun), hemispheric ambient, and linear distance fog.
-// Used by mesh.frag and mesh_cutout.frag.
+// Directional lighting (sun), hemispheric ambient, linear distance fog, and PBR shading (#363).
+// Used by mesh_shading.glsl (mesh.frag, mesh_cutout.frag) and sdf_pass.glsl.
 #ifndef MGE_LIGHTING_GLSL
 #define MGE_LIGHTING_GLSL
 
@@ -85,36 +85,56 @@ layout(set = 3, binding = 1) uniform LocalLights {
     vec4 localDirection[MGE_MAX_LOCAL_LIGHTS];     // xyz: spot direction, w: cos(outer angle), ≤ -1 = point light
 };
 
-// Lambert from each local light with a smooth range falloff (1 − (d/range)²)² and a soft spot cone
+// Light reaching worldPosition from local light i (colour × range falloff × spot cone × shadow), and the
+// direction toward it in l. Falloff (1 − (d/range)²)², soft spot cone
+vec3 localLightRadiance(uint i, vec3 worldPosition, vec3 n, out vec3 l) {
+    vec3 toLight = localPositionRange[i].xyz - worldPosition;
+    float d = length(toLight);
+    float range = localPositionRange[i].w;
+    float x = clamp(1.0 - (d * d) / (range * range), 0.0, 1.0);
+    l = toLight / max(d, 1e-4);
+    float cone = 1.0;
+    if (localDirection[i].w > -1.0)
+        cone = smoothstep(localDirection[i].w, localColor[i].w, dot(-l, localDirection[i].xyz));
+    float shadow = 1.0;
+#ifdef MGE_SHADOWS
+    if (localLightCount.y == i + 1u) shadow = calculateSpotShadow(worldPosition, n);
+#endif
+    return localColor[i].rgb * (x * x) * cone * shadow;
+}
+
+// Lambert from each local light
 vec3 calculateLocalLights(vec3 n, vec3 worldPosition) {
     vec3 sum = vec3(0.0);
     for (uint i = 0u; i < min(localLightCount.x, MGE_MAX_LOCAL_LIGHTS); ++i) {
-        vec3 toLight = localPositionRange[i].xyz - worldPosition;
-        float d = length(toLight);
-        float range = localPositionRange[i].w;
-        float x = clamp(1.0 - (d * d) / (range * range), 0.0, 1.0);
-        vec3 l = toLight / max(d, 1e-4);
-        float cone = 1.0;
-        if (localDirection[i].w > -1.0)
-            cone = smoothstep(localDirection[i].w, localColor[i].w, dot(-l, localDirection[i].xyz));
-        float shadow = 1.0;
-#ifdef MGE_SHADOWS
-        if (localLightCount.y == i + 1u) shadow = calculateSpotShadow(worldPosition, n);
-#endif
-        sum += localColor[i].rgb * (x * x) * cone * shadow * max(dot(n, l), 0.0);
+        vec3 l;
+        vec3 radiance = localLightRadiance(i, worldPosition, n, l);
+        sum += radiance * max(dot(n, l), 0.0);
     }
     return sum;
 }
 #endif
 
-// Computes hemispheric ambient + diffuse sunlight (Lambert) [+ local lights]
-vec3 calculateLighting(vec3 albedo, vec3 normal, vec3 worldPosition) {
-    vec3 n = normalize(normal);
-    vec3 ambient = mix(groundAmbient.rgb, skyAmbient.rgb, n.y * 0.5 + 0.5);
-    float sunAmount = max(dot(n, toSun.xyz), 0.0);
+// Hemisphere ambient for a direction (sky above, ground below)
+vec3 hemisphereAmbient(vec3 direction) {
+    return mix(groundAmbient.rgb, skyAmbient.rgb, direction.y * 0.5 + 0.5);
+}
+
+// Fraction of sunlight reaching worldPosition (1 = lit, 0 = in shadow)
+float sunVisibility(vec3 worldPosition, vec3 n) {
 #ifdef MGE_SHADOWS
-    if (sunAmount > 0.0) sunAmount *= calculateShadow(worldPosition, n);
+    return calculateShadow(worldPosition, n);
+#else
+    return 1.0;
 #endif
+}
+
+// Computes hemispheric ambient (× occlusion) + diffuse sunlight (Lambert) [+ local lights]
+vec3 calculateLighting(vec3 albedo, vec3 normal, vec3 worldPosition, float occlusion) {
+    vec3 n = normalize(normal);
+    vec3 ambient = hemisphereAmbient(n) * occlusion;
+    float sunAmount = max(dot(n, toSun.xyz), 0.0);
+    if (sunAmount > 0.0) sunAmount *= sunVisibility(worldPosition, n);
     vec3 light = ambient + sunColor.rgb * sunAmount;
 #ifdef MGE_LOCAL_LIGHTS
     light += calculateLocalLights(n, worldPosition);
@@ -122,8 +142,97 @@ vec3 calculateLighting(vec3 albedo, vec3 normal, vec3 worldPosition) {
     return albedo * light;
 }
 
+vec3 calculateLighting(vec3 albedo, vec3 normal, vec3 worldPosition) {
+    return calculateLighting(albedo, normal, worldPosition, 1.0);
+}
+
 vec3 calculateLighting(vec3 albedo, vec3 normal) {
-    return calculateLighting(albedo, normal, vec3(0.0));
+    return calculateLighting(albedo, normal, vec3(0.0), 1.0);
+}
+
+// --- PBR (#363): glTF metallic-roughness, Cook-Torrance with GGX, height-correlated Smith and Schlick ---
+// Light colours keep the Lambert convention (a white dielectric lit by colour c at normal incidence
+// reflects about c), so the same Lighting works for both shading models.
+#define MGE_PI 3.14159265359
+
+struct PbrSurface {
+    vec3 albedo;     // Base colour
+    vec3 normal;     // Normalized, world space
+    float metallic;  // [0, 1]
+    float roughness; // Perceptual roughness [0, 1]
+    float occlusion; // Ambient occlusion [0, 1]
+};
+
+float distributionGgx(float nh, float a) {
+    float a2 = a * a;
+    float d = nh * nh * (a2 - 1.0) + 1.0;
+    return a2 / (MGE_PI * d * d);
+}
+
+// Height-correlated Smith visibility, V = G / (4 (n·l)(n·v))
+float visibilitySmithGgx(float nl, float nv, float a) {
+    float a2 = a * a;
+    float gv = nl * sqrt(nv * nv * (1.0 - a2) + a2);
+    float gl = nv * sqrt(nl * nl * (1.0 - a2) + a2);
+    return 0.5 / max(gv + gl, 1e-5);
+}
+
+vec3 fresnelSchlick(float cosTheta, vec3 f0) {
+    return f0 + (1.0 - f0) * pow(1.0 - cosTheta, 5.0);
+}
+
+// Diffuse + specular reflected toward v from a light of `radiance` in direction l
+vec3 pbrDirect(PbrSurface s, vec3 v, vec3 l, vec3 radiance) {
+    float nl = dot(s.normal, l);
+    if (nl <= 0.0) return vec3(0.0);
+    vec3 h = normalize(v + l);
+    float nv = max(dot(s.normal, v), 1e-4);
+    float nh = max(dot(s.normal, h), 0.0);
+    float a = max(s.roughness * s.roughness, 0.002);
+    vec3 f0 = mix(vec3(0.04), s.albedo, s.metallic);
+    vec3 f = fresnelSchlick(max(dot(v, h), 0.0), f0);
+    vec3 specular = f * (distributionGgx(nh, a) * visibilitySmithGgx(nl, nv, a));
+    vec3 diffuse = (1.0 - f) * (1.0 - s.metallic) * s.albedo / MGE_PI;
+    return (diffuse + specular) * radiance * (nl * MGE_PI);
+}
+
+// Split-sum environment BRDF, analytic fit (Karis, "Physically Based Shading on Mobile")
+vec3 environmentBrdf(vec3 f0, float roughness, float nv) {
+    const vec4 c0 = vec4(-1.0, -0.0275, -0.572, 0.022);
+    const vec4 c1 = vec4(1.0, 0.0425, 1.04, -0.04);
+    vec4 r = roughness * c0 + c1;
+    float a004 = min(r.x * r.x, exp2(-9.28 * nv)) * r.x + r.y;
+    vec2 ab = vec2(-1.04, 1.04) * a004 + r.zw;
+    return f0 * ab.x + ab.y;
+}
+
+// Ambient light: the hemisphere for diffuse and, along the (roughness-bent) reflection, for specular.
+// Image-based lighting (#364) replaces these two lookups
+vec3 pbrAmbient(PbrSurface s, vec3 v) {
+    float nv = max(dot(s.normal, v), 1e-4);
+    vec3 f0 = mix(vec3(0.04), s.albedo, s.metallic);
+    vec3 specularColor = environmentBrdf(f0, s.roughness, nv);
+    vec3 r = reflect(-v, s.normal);
+    vec3 specularDirection = normalize(mix(r, s.normal, s.roughness * s.roughness));
+    vec3 diffuse = (1.0 - specularColor) * (1.0 - s.metallic) * s.albedo * hemisphereAmbient(s.normal);
+    vec3 specular = specularColor * hemisphereAmbient(specularDirection);
+    return (diffuse + specular) * s.occlusion;
+}
+
+// Sun (shadowed) + hemisphere ambient [+ local lights] for a PBR surface seen from the camera
+vec3 calculatePbrLighting(PbrSurface s, vec3 worldPosition) {
+    vec3 v = normalize(cameraPosition.xyz - worldPosition);
+    vec3 color = pbrAmbient(s, v);
+    if (dot(s.normal, toSun.xyz) > 0.0)
+        color += pbrDirect(s, v, toSun.xyz, sunColor.rgb * sunVisibility(worldPosition, s.normal));
+#ifdef MGE_LOCAL_LIGHTS
+    for (uint i = 0u; i < min(localLightCount.x, MGE_MAX_LOCAL_LIGHTS); ++i) {
+        vec3 l;
+        vec3 radiance = localLightRadiance(i, worldPosition, s.normal, l);
+        color += pbrDirect(s, v, l, radiance);
+    }
+#endif
+    return color;
 }
 
 // Fog factor in [0, 1] based on distance to camera

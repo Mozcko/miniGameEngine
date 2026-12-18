@@ -280,7 +280,7 @@ frame, the last state is written (with a warning). Format, version 1:
 Audits your system environment and dependencies required to build and run games with `miniGameEngine`:
 
 ```bash
-mge doctor [--lang <cpp|c|python>]
+mge doctor [--lang <cpp|c|python>] [--json]
 ```
 
 - **C / C++ Environment** (default):
@@ -298,6 +298,13 @@ mge doctor [--lang <cpp|c|python>]
   4. **mge (Python bindings)**: Verifies `import mge` and reports the installed engine version.
 
 Outputs clear `[✓]`, `[✗]`, or `[!]` indicators with installation suggestions on failure. Exits with return code `0` on success or `1` if any required dependency is missing.
+
+With `--json`, it prints one JSON object on a single line and nothing else on stdout, for scripts, CI and agents. The exit code is the same as in text mode, and `ok` is `true` exactly when it is `0`:
+
+```json
+{"ok": false, "checks": [{"name": "CMake", "ok": true, "required": true, "detail": "cmake version 3.30.2", "hint": ""},
+                         {"name": "SDL3", "ok": false, "required": true, "detail": "Not found", "hint": "Install libsdl3-dev ..."}]}
+```
 
 ## Project Detection
 
