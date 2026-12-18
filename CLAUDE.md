@@ -173,10 +173,12 @@ Offline (#50): `renderOffline(mixer, seconds)`, `writeWav`, `mge::analysis::` (r
 `AudioModule` (mge_audio): SDL3 device stream + callback; `loadWav` (→ `assetPath`, converted to float32), `play(id, gain, pan)`,
 `playTone`, `setMasterVolume`, `setMuted` (`MGE_MUTE=1`). No device / `SDL_AUDIODRIVER=dummy` → silent, never an error.
 Spatial (#218, headless): `mixer.playSampleVoice(id, SampleVoiceDesc{gain, pan, bus, loop, startFrame, priority, lowpassHz})` →
-`VoiceHandle` (`setVoiceParams` ramps, `stopNote` stops); stealing never takes a higher-priority voice. Buses Effects/Music/Voice/Ui.
+`VoiceHandle` (`setVoiceParams` ramps, `stopNote` stops); stealing never takes a higher-priority voice. Buses Effects/Music/Voice/Ui
++ `addBus(name, parent)` (graph; volume, mute, `setBusEffect` reverb/low-pass/delay, #373); `SampleVoiceDesc::pitch`.
 `SpatialAudio` + `AudioListener` (camera entity) + `AudioSource` (sample, loop, priority, `AudioAttenuation` inverse/linear, occlusion):
 `update(world.registry(), audio->mixer(), dt)` after TransformSystem → pan, distance, rear/occlusion low-pass, virtualizes beyond
-`maxVoices` and resumes in place.
+`maxVoices` and resumes in place. Doppler from position deltas (`settings.dopplerFactor`); `ReverbZone` components
+blend onto `SpatialAudio::reverbBus` (#373).
 Streaming (#218): `AudioStream(decoder, capacityFrames, loop)` = SPSC ring filled by `pump()` on a worker, read by the audio thread;
 `mixer.addStream(&stream)` + `playStream(id, fade)` share the two music players with songs (crossfades both ways). `AudioModule::
 loadMusicStream("music/x.ogg")` (`VorbisStreamDecoder`: stb_vorbis block decode + linear resample; module-owned worker thread),

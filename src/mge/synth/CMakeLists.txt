@@ -6,6 +6,7 @@ add_library(mge_synth STATIC
     Envelope.h Envelope.cpp
     Filter.h Filter.cpp
     Delay.h Delay.cpp
+    Reverb.h Reverb.cpp
     Instrument.h
     Mixer.h Mixer.cpp
     Offline.h Offline.cpp
@@ -36,6 +37,7 @@ mge_install_headers(synth
     Music.h
     Offline.h
     Oscillator.h
+    Reverb.h
     Sample.h
     Sfx.h
     SpatialAudio.h

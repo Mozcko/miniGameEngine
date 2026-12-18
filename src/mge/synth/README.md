@@ -12,6 +12,7 @@ core‑only and ThreadSanitizer CI jobs, so everything here is tested without a 
 | `Envelope.h/.cpp` | `Adsr`, `Envelope` (linear ADSR) |
 | `Filter.h/.cpp` | `FilterMode`, `Filter` (state‑variable low/high/band‑pass with resonance) |
 | `Delay.h/.cpp` | `DelaySettings`, `Delay` (stereo echo, buffer reserved up front) |
+| `Reverb.h/.cpp` | `ReverbSettings` (roomSize, damping, wet, dry, width), `Reverb` (Freeverb-style: 8 combs + 4 all-passes per channel, scaled to the sample rate; `process(stereo, frames)` in place, no allocations) |
 | `Instrument.h` | `Instrument`: how a note sounds (wave, ADSR, filter, gain, pan, vibrato, pitch slide, delay send) |
 | `Mixer.h/.cpp` | `Mixer`, `ToneDesc`, `AudioBus`, `VoiceHandle`, `MixerStats`, `panGains`, `softClip` |
 | `Sfx.h/.cpp` | `SfxParams`, `renderSfx`, `sfx::` presets (jump, coin, hurt, explosion, powerUp, click), `randomize`, `mutate` |
@@ -187,9 +188,29 @@ m_spatial.update(world.registry(), audio->mixer(), dt);
 - Streaming: `AudioStream` wraps a `StreamDecoder` in a lock-free stereo ring buffer. A worker calls `pump()`; the audio
   thread only copies (`Mixer::addStream` + `playStream(id, fade)`, which shares the music players with songs, so they
   crossfade). `restart()` skips stale audio. Underruns are counted. `AudioModule::loadMusicStream` does all of this for OGG.
-- Doppler pitch: `dopplerPitch` gives the `(c + vl) / (c - vs)` shift along the source → listener
-  axis, scaled by `factor` (0 = off) and clamped to [0.5, 2.0]. Wiring it into the mixer is a later
-  step (#373).
+- Doppler pitch (#373): `dopplerPitch` gives the `(c + vl) / (c - vs)` shift along the source → listener axis, clamped to
+  [0.5, 2.0]. `SpatialAudio` applies it to every voice from the velocities of the listener and sources (world position
+  changes between updates; `AudioSource::velocity`); `settings.dopplerFactor` (0 = off) and `speedOfSound`. Voices take
+  a playback rate: `SampleVoiceDesc::pitch` / `setVoiceParams(..., pitch)` (linear interpolation; pitch 1 stays exact).
+- Reverb zones (#373): `ReverbZone` (sphere or axis-aligned box around the entity, `ReverbSettings` from `reverbs::room/
+  hall/cave/outdoor`, `blendDistance`). Set `spatial.reverbBus = mixer.addBus("world", AudioBus::Effects)` and route
+  sources to it: the zones around the listener are blended by weight and eased in (`reverbSmoothing` seconds) onto
+  that bus's reverb; `outsideReverb` (dry by default) applies outside them.
+
+## Bus graph (#373)
+
+`Effects`, `Music`, `Voice` and `Ui` are built-in top-level buses. `mixer.addBus(name, parent)` adds more (up to
+`Mixer::kMaxBuses` = 16), usable anywhere an `AudioBus` goes; `findBus(name)`. Each bus mixes its voices and child buses,
+runs its insert effect, then applies its volume (`setBusVolume`, `setBusMuted`) and feeds its parent or the master.
+Effects: `setBusEffect(bus, BusEffect{BusEffectType::Reverb | LowPass | Delay, ...})`; the DSP is allocated on the game
+thread on first use, so the audio thread still never allocates or locks.
+
+```cpp
+const AudioBus world = mixer.addBus("world", AudioBus::Effects);
+const AudioBus steps = mixer.addBus("footsteps", world);
+mixer.setBusVolume(steps, 0.6f);                 // Footsteps × world × effects × master
+mixer.setBusEffect(world, {BusEffectType::Reverb, mge::reverbs::hall()});
+```
 
 ## Offline rendering and analysis (#50)
 Audio can be produced and checked without a device:

@@ -99,6 +99,7 @@
 // --- Procedural audio (headless): mixer, synthesis ---
 #ifdef MGE_HAS_SYNTH
 #include <mge/synth/Delay.h>
+#include <mge/synth/Reverb.h>
 #include <mge/synth/Envelope.h>
 #include <mge/synth/Filter.h>
 #include <mge/synth/Instrument.h>

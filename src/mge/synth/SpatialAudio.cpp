@@ -95,6 +95,94 @@ namespace mge {
         return std::clamp(1.0f + (ratio - 1.0f) * factor, 0.5f, 2.0f);
     }
 
+    float reverbZoneWeight(const ReverbZone& zone, const glm::vec3& center, const glm::vec3& position) {
+        float outside = 0.0f; // Distance outside the shape
+        if (zone.shape == ReverbZone::Shape::Sphere) {
+            outside = glm::length(position - center) - std::max(zone.radius, 0.0f);
+        } else {
+            const glm::vec3 d = glm::max(
+                glm::abs(position - center) - glm::max(zone.halfExtents, glm::vec3(0.0f)), glm::vec3(0.0f));
+            outside = glm::length(d);
+        }
+        if (outside <= 0.0f) return 1.0f;
+        if (zone.blendDistance <= 0.0f) return 0.0f;
+        return std::clamp(1.0f - outside / zone.blendDistance, 0.0f, 1.0f);
+    }
+
+    ReverbSettings lerpReverb(const ReverbSettings& a, const ReverbSettings& b, float t) {
+        auto mix = [t](float x, float y) { return x + (y - x) * t; };
+        ReverbSettings r;
+        r.roomSize = mix(a.roomSize, b.roomSize);
+        r.damping = mix(a.damping, b.damping);
+        r.wet = mix(a.wet, b.wet);
+        r.dry = mix(a.dry, b.dry);
+        r.width = mix(a.width, b.width);
+        return r;
+    }
+
+    namespace reverbs {
+        ReverbSettings none() {
+            return {0.5f, 0.5f, 0.0f, 1.0f, 1.0f};
+        }
+        ReverbSettings room() {
+            return {0.45f, 0.6f, 0.25f, 1.0f, 1.0f};
+        }
+        ReverbSettings hall() {
+            return {0.8f, 0.4f, 0.35f, 0.9f, 1.0f};
+        }
+        ReverbSettings cave() {
+            return {0.93f, 0.7f, 0.45f, 0.85f, 1.0f};
+        }
+        ReverbSettings outdoor() {
+            return {0.2f, 0.8f, 0.08f, 1.0f, 1.0f};
+        }
+    } // namespace reverbs
+
+    void SpatialAudio::updateReverb(Registry& registry, Mixer& mixer, const glm::vec3& listener, float dt) {
+        if (reverbBus == kNoBus) return;
+        // Weighted blend of the zones around the listener, filled up with outsideReverb
+        ReverbSettings sum{0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
+        float total = 0.0f;
+        registry.each<Transform, ReverbZone>([&](Entity e, Transform& t, ReverbZone& zone) {
+            const float w = reverbZoneWeight(zone, worldPosition(registry, e, t), listener);
+            if (w <= 0.0f) return;
+            sum.roomSize += zone.reverb.roomSize * w;
+            sum.damping += zone.reverb.damping * w;
+            sum.wet += zone.reverb.wet * w;
+            sum.dry += zone.reverb.dry * w;
+            sum.width += zone.reverb.width * w;
+            total += w;
+        });
+        ReverbSettings target = outsideReverb;
+        if (total > 0.0f) {
+            const float scale = 1.0f / total;
+            const ReverbSettings zones{sum.roomSize * scale, sum.damping * scale, sum.wet * scale,
+                                       sum.dry * scale, sum.width * scale};
+            target = lerpReverb(outsideReverb, zones, std::min(total, 1.0f));
+        }
+        if (!m_reverbStarted) {
+            m_reverb = target;
+        } else {
+            const float k =
+                reverbSmoothing > 0.0f ? 1.0f - std::exp(-std::max(dt, 0.0f) / reverbSmoothing) : 1.0f;
+            m_reverb = lerpReverb(m_reverb, target, k);
+        }
+        const auto differs = [](const ReverbSettings& a, const ReverbSettings& b) {
+            return std::abs(a.roomSize - b.roomSize) > 1e-3f || std::abs(a.damping - b.damping) > 1e-3f ||
+                   std::abs(a.wet - b.wet) > 1e-3f || std::abs(a.dry - b.dry) > 1e-3f ||
+                   std::abs(a.width - b.width) > 1e-3f;
+        };
+        if (!m_reverbStarted || differs(m_reverb, m_reverbSent)) {
+            BusEffect effect;
+            effect.type = BusEffectType::Reverb;
+            effect.reverb = m_reverb;
+            if (mixer.setBusEffect(reverbBus, effect)) {
+                m_reverbSent = m_reverb;
+                m_reverbStarted = true;
+            }
+        }
+    }
+
     void SpatialAudio::update(Registry& registry, Mixer& mixer, float dt) {
         // Listener: the first one in entity order (identity pose when there is none)
         ListenerPose listener;
@@ -106,6 +194,14 @@ namespace mge {
             listener = listenerPose(registry, e, t);
             listenerGain = l.gain;
         });
+        const float step = std::max(dt, 0.0f);
+        if (listenerKey != ~0ull) {
+            if (m_listenerTracked && step > 0.0f)
+                m_listenerVelocity = (listener.position - m_listenerLast) / step;
+            m_listenerLast = listener.position;
+            m_listenerTracked = true;
+        }
+        updateReverb(registry, mixer, listener.position, dt);
 
         m_candidates.clear();
         m_stats = {};
@@ -128,8 +224,13 @@ namespace mge {
             Candidate c{e, &s, {}, 0.0f};
             if (s.spatial) {
                 const glm::vec3 position = worldPosition(registry, e, t);
+                if (s.tracked && step > 0.0f) s.velocity = (position - s.lastPosition) / step;
+                s.lastPosition = position;
+                s.tracked = true;
                 if (occlusion) s.occlusion = occlusion(listener.position, position);
                 c.params = spatialize(listener, position, s.attenuation, s.occlusion, settings);
+                c.params.pitch = dopplerPitch(listener.position, m_listenerVelocity, position, s.velocity,
+                                              settings.speedOfSound, settings.dopplerFactor);
             }
             c.params.gain *= s.gain * listenerGain;
             c.audibility = c.params.gain * mixer.busVolume(s.bus);
@@ -156,6 +257,7 @@ namespace mge {
                     desc.loop = s.loop;
                     desc.priority = s.priority;
                     desc.lowpassHz = c.params.lowpassHz;
+                    desc.pitch = c.params.pitch;
                     const std::size_t frames = mixer.sample(s.sample)->frameCount();
                     const std::size_t start = std::size_t(s.time * rate);
                     desc.startFrame = s.loop ? start % frames : start;
@@ -163,8 +265,10 @@ namespace mge {
                     s.sent = c.params;
                 } else if (std::abs(c.params.gain - s.sent.gain) > 1e-4f ||
                            std::abs(c.params.pan - s.sent.pan) > 1e-4f ||
-                           std::abs(c.params.lowpassHz - s.sent.lowpassHz) > 1.0f) {
-                    if (mixer.setVoiceParams(s.voice, c.params.gain, c.params.pan, c.params.lowpassHz))
+                           std::abs(c.params.lowpassHz - s.sent.lowpassHz) > 1.0f ||
+                           std::abs(c.params.pitch - s.sent.pitch) > 1e-4f) {
+                    if (mixer.setVoiceParams(s.voice, c.params.gain, c.params.pan, c.params.lowpassHz,
+                                             c.params.pitch))
                         s.sent = c.params;
                 }
             } else if (s.voice) {
@@ -172,7 +276,8 @@ namespace mge {
                 s.voice = {};
             }
             if (s.voice) ++real;
-            s.time += double(std::max(dt, 0.0f));
+            s.time +=
+                double(step) * double(c.params.pitch); // The voice reads the sample faster when pitched up
         }
         m_stats.sources = int(m_candidates.size());
         m_stats.real = real;
