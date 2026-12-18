@@ -12,6 +12,7 @@ core‑only CI job. Programs that link it see `MGE_HAS_PROCGEN`, and `<mge/mge.h
 | `Font.h/.cpp`, `BitmapFont8x8.cpp` | `Font` (glyph atlas + metrics), `Font::builtin()` (embedded 8×8 font), `nextCodepoint` (UTF‑8) |
 | `TextureGen.h/.cpp` | `mge::texgen::`: palettes and texture generators (noise, speckle, bricks, planks, ore, stripes, rings, plant, leaves, frame), `tileRect` |
 | `MeshOps.h/.cpp` | transform, append/merge, weld, flip, recompute normals, polygon triangulation, extrude, lathe, sweep |
+| `Brdf.h/.cpp` | CPU reference of the split-sum GGX BRDF integral for IBL: `integrateBrdf(nDotV, roughness)` → (scale, bias), `brdfLut(size)` image (R scale, G bias) |
 | `Noise.h/.cpp` | `mge::Noise`: value, Perlin, simplex, Worley (2D/3D), fbm, ridged, billow, domain warp, batch sampling |
 | `Sdf.h/.cpp` | `mge::sdf::`: signed distance primitives and operators, gradient normals, `surfaceNets` (SDF → MeshData) |
 | `detail/MeshBuilding.h/.cpp` | Internal helpers (oriented triangles, `revolve`), not public API |
@@ -81,6 +82,7 @@ Tests (`tests/procgen/test_primitives.cpp`, with helpers in `tests/procgen/MeshC
 | `weldVertices(mesh, eps)` | Merges vertices with **all** attributes equal (position, normal, colour, UV), so hard edges and UV seams are kept |
 | `flipWinding(mesh)` | Reverses triangles **and** normals |
 | `recomputeNormals(mesh, Smooth / Flat)` | Smooth: area‑weighted face normals summed per **position**, so seams don't show. Flat: unwelds; every triangle gets 3 vertices with the face normal |
+| `computeTangents(mesh)` | One `vec4` per vertex for normal mapping: xyz = tangent along +U, w = handedness (glTF: bitangent = w · cross(N, T)). Lengyel's per-triangle UV derivatives, Gram–Schmidt against the normal; missing or degenerate UVs → any perpendicular vector |
 | `triangulatePolygon(poly)` | Ear clipping for simple polygons (concave OK, CW or CCW input), CCW output |
 | `extrude(poly, depth)` | Polygon in XY extruded along Z ∈ [−d/2, d/2]: caps + flat sides; watertight |
 | `lathe(profile, segments)` | Profile (x = radius, y = height) revolved around Y. Order it **bottom → top** for outward normals; x = 0 points are poles that close the shape |
