@@ -26,6 +26,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   inspection tools; `Registry::aliveEntities()` lists alive entities by index (#343).
 - `ui::Context::textOverflows()`: the texts truncated or clipped in the current frame, with their rects, so games
   can catch strings that outgrow their panels in tests (#403).
+- `integrateBrdf(nDotV, roughness)` and `brdfLut(size)` (procgen `Brdf.h`): CPU reference of the split-sum GGX BRDF
+  integral for image-based lighting (Karis 2013); `examples/procgen_gallery` writes `gallery/brdf_lut.png` (#347).
 
 ### Changed
 - The CI binary size check is now a report: binaries over `cmake/size-budget.txt` raise warnings and show in the job

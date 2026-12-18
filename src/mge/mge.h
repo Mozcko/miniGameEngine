@@ -64,6 +64,7 @@
 
 // --- Procedural generation (headless) ---
 #ifdef MGE_HAS_PROCGEN
+#include <mge/procgen/Brdf.h>
 #include <mge/procgen/Font.h>
 #include <mge/procgen/Image.h>
 #include <mge/procgen/MeshData.h>
