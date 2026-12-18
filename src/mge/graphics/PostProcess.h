@@ -30,6 +30,21 @@ namespace mge {
         AgX
     };
 
+    enum class Antialiasing {
+        None,
+        Fxaa, // Luma edges + a short search, one pass
+        Smaa  // SMAA 1x (#369): edges, blending weights from an area texture, neighbourhood blending
+    };
+
+    // SMAA area texture (#369), generated in code: the orthogonal patterns of SMAA 1x (Jimenez et al. 2012)
+    // as an 80 × 80 RG8 image, rows top-down. Texel (16·e1 + √left, 16·e2 + √right) holds the coverage areas
+    // for a pixel `left` pixels from the left end of an edge `left + right + 1` pixels long whose ends have
+    // the crossing edges e1, e2 (0 none, 1 on the far side, 3 on the near side, 4 both).
+    constexpr int kSmaaAreaSize = 80;
+    std::vector<std::uint8_t> buildSmaaAreaTexture();
+    // The two areas (into the pixel that owns the edge, into its neighbour) for one pattern entry
+    glm::vec2 smaaOrthoArea(int e1, int e2, float left, float right);
+
     // Colour grading (CPU reference + generated LUT). Defaults = identity.
     struct ColorGrade {
         float contrast = 1.0f;    // Around mid-grey 0.5
@@ -63,7 +78,9 @@ namespace mge {
         float vignetteSoftness = 0.6f;
         int quantizeLevels = 0; // Levels per channel (e.g. 32 = 15-bit colour); 0 = off
         bool dither = true;     // Ordered 4×4 Bayer dithering before quantizing (in scene pixels)
-        bool fxaa = false;
+        Antialiasing antialiasing = Antialiasing::None;
+        float smaaThreshold = 0.1f; // SMAA luma edge threshold (0.05 catches more, 0.15 fewer)
+        bool fxaa = false;          // Legacy: same as antialiasing = Fxaa (when antialiasing is None)
         // Screen-space ambient occlusion (#366): needs setDepth() each frame. Half resolution + depth-aware
         // blur; darkens the scene in linear light (all light, not only ambient: post-processing can't
         // separate them)
@@ -140,6 +157,11 @@ namespace mge {
         GpuGraphicsPipeline m_bloomUp;
         GpuGraphicsPipeline m_composite;
         GpuGraphicsPipeline m_fxaa;
+        GpuGraphicsPipeline m_smaaEdges;
+        GpuGraphicsPipeline m_smaaWeights;
+        GpuGraphicsPipeline m_smaaBlend;
+        GpuTexture m_smaaArea;
+        std::array<GpuTexture, 2> m_smaaTargets; // Edges (RG8), blending weights (RGBA8), output size
         GpuGraphicsPipeline m_ssao;
         GpuGraphicsPipeline m_ssaoBlur;
         std::vector<CustomPass> m_custom;

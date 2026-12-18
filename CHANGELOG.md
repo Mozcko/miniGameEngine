@@ -131,6 +131,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   entities leaving the area are destroyed on the client.
 - `ui::Context::textOverflows()`: the texts truncated or clipped in the current frame, with their rects, so games
   can catch strings that outgrow their panels in tests (#403).
+- SMAA 1x antialiasing (#369): `PostSettings::antialiasing = Antialiasing::None | Fxaa | Smaa` (+ `smaaThreshold`);
+  luma edges with local contrast adaptation, blending weights from an area texture generated in code
+  (`buildSmaaAreaTexture`, the orthogonal patterns of SMAA's AreaTex; no diagonal or corner detection) and
+  neighbourhood blending. Against 4×4 supersampling the test scene's mean edge error drops from 30 to 11 (FXAA: 30).
+  `PostSettings::fxaa` still works.
 - `integrateBrdf(nDotV, roughness)` and `brdfLut(size)` (procgen `Brdf.h`): CPU reference of the split-sum GGX BRDF
   integral for image-based lighting (Karis 2013); `examples/procgen_gallery` writes `gallery/brdf_lut.png` (#347).
 

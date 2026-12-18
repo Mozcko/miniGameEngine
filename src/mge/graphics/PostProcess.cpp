@@ -7,6 +7,9 @@
 #include <shaders/post_bloom_up_frag.h>
 #include <shaders/post_composite_frag.h>
 #include <shaders/post_fxaa_frag.h>
+#include <shaders/post_smaa_blend_frag.h>
+#include <shaders/post_smaa_edges_frag.h>
+#include <shaders/post_smaa_weights_frag.h>
 #include <shaders/post_ssao_blur_frag.h>
 #include <shaders/post_ssao_frag.h>
 #include <shaders/post_vert.h>
@@ -45,6 +48,45 @@ namespace mge {
         struct FxaaUniforms {
             glm::vec4 texel;
         };
+        struct SmaaUniforms {
+            glm::vec4 size;
+            glm::vec4 params;
+        };
+        constexpr int kSmaaSearchSteps = 32;
+        constexpr SDL_GPUTextureFormat kSmaaEdgesFormat = SDL_GPU_TEXTUREFORMAT_R8G8_UNORM;
+        constexpr SDL_GPUTextureFormat kSmaaWeightsFormat = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
+
+        // ---- SMAA area texture (#369): a port of the orthogonal part of SMAA's AreaTex.py ----
+
+        // Area under the segment p1→p2 over the pixel [x, x + 1]: (below zero, above zero)
+        glm::vec2 segmentArea(glm::vec2 p1, glm::vec2 p2, float x) {
+            const float x1 = std::max(x, p1.x), x2 = std::min(x + 1.0f, p2.x);
+            if (x2 <= x1) return glm::vec2(0.0f);
+            const auto yAt = [&](float t) { return p1.y + (p2.y - p1.y) * (t - p1.x) / (p2.x - p1.x); };
+            const float y1 = yAt(x1), y2 = yAt(x2);
+            glm::vec2 result(0.0f);
+            const auto add = [&](float a) {
+                if (a < 0.0f)
+                    result.x += -a;
+                else
+                    result.y += a;
+            };
+            if ((y1 >= 0.0f) == (y2 >= 0.0f) || std::abs(y1) < 1e-6f || std::abs(y2) < 1e-6f) {
+                add((y1 + y2) * 0.5f * (x2 - x1)); // Trapezoid
+            } else {
+                const float xc = x1 + (x2 - x1) * y1 / (y1 - y2); // Zero crossing: two triangles
+                add(y1 * (xc - x1) * 0.5f);
+                add(y2 * (x2 - xc) * 0.5f);
+            }
+            return result;
+        }
+
+        // Rounder ends for short U shapes (SMAA's smootharea, SMOOTH_MAX_DISTANCE 32)
+        glm::vec2 smoothArea(float d, glm::vec2 a1, glm::vec2 a2) {
+            const glm::vec2 b1 = glm::sqrt(a1 * 2.0f) * 0.5f, b2 = glm::sqrt(a2 * 2.0f) * 0.5f;
+            const float p = std::clamp(d / 32.0f, 0.0f, 1.0f);
+            return glm::mix(b1, a1, p) + glm::mix(b2, a2, p);
+        }
         struct CustomUniforms {
             glm::vec4 resolution;
             glm::vec4 time;
@@ -84,6 +126,50 @@ namespace mge {
             return std::clamp(v, 0.0f, 1.0f);
         }
     } // namespace
+
+    glm::vec2 smaaOrthoArea(int e1, int e2, float left, float right) {
+        // Crossing edges at an end: 1 = on the far side (+y), 3 = on the near side (−y), 4 = both
+        const float d = left + right + 1.0f;
+        const float o1 = 0.5f, o2 = -0.5f; // Line ends half a pixel into the far / near side (offset 0)
+        const glm::vec2 middle(d * 0.5f, 0.0f), zero(0.0f);
+        const auto area = [&](glm::vec2 a, glm::vec2 b) { return segmentArea(a, b, left); };
+        const auto code = [](int e1v, int e2v) { return e1v * 10 + e2v; };
+        switch (code(e1, e2)) {
+        // L shapes: only the half on the crossing side is revectorized
+        case 30: return left <= right ? area({0.0f, o2}, middle) : zero;
+        case 10: return left <= right ? area({0.0f, o1}, middle) : zero;
+        case 3: return left >= right ? area(middle, {d, o2}) : zero;
+        case 1: return left >= right ? area(middle, {d, o1}) : zero;
+        // U shapes
+        case 33: return smoothArea(d, area({0.0f, o2}, middle), area(middle, {d, o2}));
+        case 11: return smoothArea(d, area({0.0f, o1}, middle), area(middle, {d, o1}));
+        // Z shapes (an end with crossings on both sides takes the other end's direction)
+        case 13:
+        case 43:
+        case 14: return area({0.0f, o1}, {d, o2});
+        case 31:
+        case 34:
+        case 41: return area({0.0f, o2}, {d, o1});
+        default: return zero; // No crossings, or both sides at an end with nothing (or both) at the other
+        }
+    }
+
+    std::vector<std::uint8_t> buildSmaaAreaTexture() {
+        std::vector<std::uint8_t> rg(std::size_t(kSmaaAreaSize) * std::size_t(kSmaaAreaSize) * 2, 0);
+        for (const int e1 : {0, 1, 3, 4})
+            for (const int e2 : {0, 1, 3, 4})
+                for (int y = 0; y < 16; ++y)
+                    for (int x = 0; x < 16; ++x) {
+                        // Distances are stored quadratically: texel x covers left = x²
+                        const glm::vec2 a = smaaOrthoArea(e1, e2, float(x * x), float(y * y));
+                        const std::size_t i = (std::size_t(e2 * 16 + y) * std::size_t(kSmaaAreaSize) +
+                                               std::size_t(e1 * 16 + x)) *
+                                              2;
+                        rg[i] = static_cast<std::uint8_t>(std::lround(clamp01(a.x) * 255.0f));
+                        rg[i + 1] = static_cast<std::uint8_t>(std::lround(clamp01(a.y) * 255.0f));
+                    }
+        return rg;
+    }
 
     glm::vec3 applyColorGrade(const ColorGrade& grade, const glm::vec3& color) {
         glm::vec3 c = color * grade.gain + grade.lift * (glm::vec3(1.0f) - color);
@@ -151,6 +237,27 @@ namespace mge {
         m_ssaoBlur =
             makePipeline(device, m_vertex, shaders::kPostSsaoBlurFrag, 2, kAoFormat, BlendMode::None);
         m_fxaa = makePipeline(device, m_vertex, shaders::kPostFxaaFrag, 1, outputFormat, BlendMode::None);
+        m_smaaEdges =
+            makePipeline(device, m_vertex, shaders::kPostSmaaEdgesFrag, 1, kSmaaEdgesFormat, BlendMode::None);
+        m_smaaWeights = makePipeline(device, m_vertex, shaders::kPostSmaaWeightsFrag, 2, kSmaaWeightsFormat,
+                                     BlendMode::None);
+        m_smaaBlend =
+            makePipeline(device, m_vertex, shaders::kPostSmaaBlendFrag, 2, outputFormat, BlendMode::None);
+        {
+            SDL_GPUTextureCreateInfo info{};
+            info.type = SDL_GPU_TEXTURETYPE_2D;
+            info.format = SDL_GPU_TEXTUREFORMAT_R8G8_UNORM;
+            info.usage = SDL_GPU_TEXTUREUSAGE_SAMPLER;
+            info.width = info.height = kSmaaAreaSize;
+            info.layer_count_or_depth = 1;
+            info.num_levels = 1;
+            info.sample_count = SDL_GPU_SAMPLECOUNT_1;
+            m_smaaArea = device.createTexture(info);
+            const std::vector<std::uint8_t> area = buildSmaaAreaTexture();
+            if (m_smaaArea &&
+                !device.uploadTextureLayer(m_smaaArea, kSmaaAreaSize, kSmaaAreaSize, area.data(), 2))
+                m_smaaArea = {};
+        }
         m_linear = makeSampler(device, SDL_GPU_FILTER_LINEAR);
         m_nearest = makeSampler(device, SDL_GPU_FILTER_NEAREST);
         m_black = device.createRenderTarget(1, 1, kSceneFormat);
@@ -166,7 +273,7 @@ namespace mge {
             }
         }
         m_valid = m_bloomDown && m_bloomUp && m_composite && m_fxaa && m_ssao && m_ssaoBlur && m_linear &&
-                  m_nearest && m_black;
+                  m_nearest && m_black && m_smaaEdges && m_smaaWeights && m_smaaBlend && m_smaaArea;
         if (!m_valid) MGE_LOG_ERROR("Graphics", "Failed to create PostProcess");
     }
 
@@ -230,6 +337,8 @@ namespace mge {
         for (GpuTexture& ao : m_ao) ao = m_device.createRenderTarget(m_aoSize.x, m_aoSize.y, kAoFormat);
         for (GpuTexture& ping : m_ping)
             ping = m_device.createRenderTarget(outputWidth, outputHeight, m_outputFormat);
+        m_smaaTargets[0] = m_device.createRenderTarget(outputWidth, outputHeight, kSmaaEdgesFormat);
+        m_smaaTargets[1] = m_device.createRenderTarget(outputWidth, outputHeight, kSmaaWeightsFormat);
     }
 
     SDL_GPUTexture* PostProcess::beginScene(std::uint32_t outputWidth, std::uint32_t outputHeight) {
@@ -323,7 +432,10 @@ namespace mge {
         std::vector<int> customs;
         for (int i = 0; i < passCount(); ++i)
             if (m_custom[std::size_t(i)].enabled) customs.push_back(i);
-        const int total = 1 + (s.fxaa ? 1 : 0) + static_cast<int>(customs.size());
+        const Antialiasing aa = s.antialiasing != Antialiasing::None ? s.antialiasing
+                                : s.fxaa                             ? Antialiasing::Fxaa
+                                                                     : Antialiasing::None;
+        const int total = 1 + (aa != Antialiasing::None ? 1 : 0) + static_cast<int>(customs.size());
         int index = 0;
         int ping = 0;
         auto nextTarget = [&]() -> SDL_GPUTexture* {
@@ -352,8 +464,22 @@ namespace mge {
         advance();
 
         const glm::vec2 outputSize{static_cast<float>(m_outputWidth), static_cast<float>(m_outputHeight)};
-        // 3. FXAA
-        if (s.fxaa) {
+        // 3. Antialiasing: FXAA, or SMAA (edges and weights into their own targets, then the blend)
+        if (aa == Antialiasing::Smaa) {
+            const SmaaUniforms u{glm::vec4(outputSize, 1.0f / outputSize),
+                                 glm::vec4(s.smaaThreshold, float(kSmaaSearchSteps), 0.0f, 0.0f)};
+            const SDL_GPUTextureSamplerBinding color{previous, m_nearest.get()};
+            fullscreen(cmd, m_smaaTargets[0].get(), true, m_smaaEdges, &color, 1, &u, sizeof(u));
+            const SDL_GPUTextureSamplerBinding weights[2] = {{m_smaaTargets[0].get(), m_nearest.get()},
+                                                             {m_smaaArea.get(), m_linear.get()}};
+            fullscreen(cmd, m_smaaTargets[1].get(), true, m_smaaWeights, weights, 2, &u, sizeof(u));
+            const SDL_GPUTextureSamplerBinding blend[2] = {{previous, m_linear.get()},
+                                                           {m_smaaTargets[1].get(), m_nearest.get()}};
+            target = nextTarget();
+            fullscreen(cmd, target, true, m_smaaBlend, blend, 2, &u, sizeof(u));
+            previous = target;
+            advance();
+        } else if (aa == Antialiasing::Fxaa) {
             const SDL_GPUTextureSamplerBinding binding{previous, m_linear.get()};
             const FxaaUniforms u{glm::vec4(1.0f / outputSize, 0.0f, 0.0f)};
             target = nextTarget();

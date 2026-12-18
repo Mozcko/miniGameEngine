@@ -74,16 +74,37 @@ namespace {
             return true;
         }
 
-        mge_test::Image direct() {
+        mge_test::Image direct(std::uint32_t size = kSize) {
             GpuDevice& device = gpu.device();
-            GpuTexture target = device.createRenderTarget(kSize, kSize, kOutput);
+            GpuTexture target = device.createRenderTarget(size, size, kOutput);
             CommandBuffer cmd = device.acquireCommandBuffer();
-            if (ldr->begin(cmd, target.get(), kSize, kSize, {0.2f, 0.25f, 0.35f, 1.0f})) {
-                scene->draw(*ldr, kSize, kSize);
+            if (ldr->begin(cmd, target.get(), size, size, {0.2f, 0.25f, 0.35f, 1.0f})) {
+                scene->draw(*ldr, size, size);
                 ldr->end();
             }
             cmd.submitAndWait();
-            return {kSize, kSize, device.downloadTexture(target, kSize, kSize)};
+            return {size, size, device.downloadTexture(target, size, size)};
+        }
+
+        // 4×4 supersampled reference (box filter), the ideal an antialiasing filter approaches
+        mge_test::Image supersampled() {
+            constexpr std::uint32_t kFactor = 4;
+            const mge_test::Image big = direct(kSize * kFactor);
+            mge_test::Image out{kSize, kSize, std::vector<std::uint8_t>(std::size_t(kSize) * kSize * 4, 255)};
+            for (std::uint32_t y = 0; y < kSize; ++y)
+                for (std::uint32_t x = 0; x < kSize; ++x)
+                    for (int c = 0; c < 3; ++c) {
+                        int sum = 0;
+                        for (std::uint32_t j = 0; j < kFactor; ++j)
+                            for (std::uint32_t i = 0; i < kFactor; ++i)
+                                sum += big.rgba[((std::size_t(y * kFactor + j) * kSize * kFactor) +
+                                                 x * kFactor + i) *
+                                                    4 +
+                                                std::size_t(c)];
+                        out.rgba[(std::size_t(y) * kSize + x) * 4 + std::size_t(c)] =
+                            std::uint8_t(sum / int(kFactor * kFactor));
+                    }
+            return out;
         }
 
         mge_test::Image withPost(const PostSettings& settings) {
@@ -145,6 +166,31 @@ TEST_CASE("Post: colour grading LUT is the identity by default and greys out at 
     warm.temperature = 1.0f;
     const glm::vec3 w = applyColorGrade(warm, glm::vec3(0.5f));
     CHECK(w.r > w.b);
+}
+
+TEST_CASE("Post: the SMAA area texture covers the orthogonal patterns symmetrically (#369)") {
+    const std::vector<std::uint8_t> area = buildSmaaAreaTexture();
+    REQUIRE(area.size() == std::size_t(kSmaaAreaSize * kSmaaAreaSize * 2));
+    // No crossing edges: nothing to blend
+    CHECK(smaaOrthoArea(0, 0, 3.0f, 5.0f) == glm::vec2(0.0f));
+    CHECK(smaaOrthoArea(4, 4, 3.0f, 5.0f) == glm::vec2(0.0f));
+    // An L that turns towards the near side blends the near pixel only, most at the corner
+    const glm::vec2 corner = smaaOrthoArea(3, 0, 0.0f, 9.0f);
+    CHECK(corner.x > 0.3f);
+    CHECK(corner.y == 0.0f);
+    CHECK(smaaOrthoArea(3, 0, 4.0f, 5.0f).x < corner.x);
+    // Mirror images: the same pattern seen from the other end
+    for (const float left : {0.0f, 1.0f, 4.0f})
+        for (const float right : {0.0f, 2.0f, 9.0f}) {
+            const glm::vec2 a = smaaOrthoArea(3, 0, left, right), b = smaaOrthoArea(0, 3, right, left);
+            CHECK(a.x == doctest::Approx(b.x));
+            CHECK(a.y == doctest::Approx(b.y));
+            // A Z shape is point-symmetric: the far half mirrors the near half
+            const glm::vec2 z = smaaOrthoArea(1, 3, left, right), mirrored = smaaOrthoArea(1, 3, right, left);
+            CHECK(z.x == doctest::Approx(mirrored.y));
+        }
+    // The full pixel's area stays within one pixel
+    for (std::size_t i = 0; i < area.size(); i += 2) CHECK(int(area[i]) + int(area[i + 1]) <= 255);
 }
 
 TEST_CASE("Render: post-processing off matches direct rendering; each pass changes what it should (#215)") {
@@ -213,6 +259,38 @@ TEST_CASE("Render: post-processing off matches direct rendering; each pass chang
         CHECK(maxDifference(image, neutral) > 10);
         CHECK(std::abs(brightness(image, 2, 2) - brightness(neutral, 2, 2)) <= 1); // Flat background
         checkGolden("postfx_fxaa", image);
+    }
+    SUBCASE("SMAA moves edges towards the supersampled image and leaves flat areas alone (#369)") {
+        const mge_test::Image ideal = f.supersampled();
+        // Mean error on the pixels where the aliased image and the ideal differ (the edges)
+        const auto edgeError = [&](const mge_test::Image& image) {
+            double sum = 0.0;
+            int count = 0;
+            for (int y = 0; y < kN; ++y)
+                for (int x = 0; x < kN; ++x) {
+                    if (std::abs(brightness(neutral, x, y) - brightness(ideal, x, y)) < 12) continue;
+                    sum += std::abs(brightness(image, x, y) - brightness(ideal, x, y));
+                    ++count;
+                }
+            return count ? sum / count : 0.0;
+        };
+        PostSettings smaa;
+        smaa.antialiasing = Antialiasing::Smaa;
+        const mge_test::Image image = f.withPost(smaa);
+        CHECK(f.post->lastPassCount() == 4); // Composite, edges, weights, blend
+        PostSettings fxaa;
+        fxaa.antialiasing = Antialiasing::Fxaa;
+        const mge_test::Image fxaaImage = f.withPost(fxaa);
+        const double none = edgeError(neutral), withSmaa = edgeError(image), withFxaa = edgeError(fxaaImage);
+        MESSAGE("mean edge error vs 4x4 supersampling: none ", none, ", FXAA ", withFxaa, ", SMAA ",
+                withSmaa);
+        CHECK(withSmaa < none * 0.75);
+        CHECK(std::abs(brightness(image, 2, 2) - brightness(neutral, 2, 2)) <= 1); // Flat background
+        checkGolden("postfx_smaa", image);
+        // The legacy flag still selects FXAA
+        PostSettings legacy;
+        legacy.fxaa = true;
+        CHECK(maxDifference(f.withPost(legacy), fxaaImage) == 0);
     }
     SUBCASE("low-res render scale and quantization (PS1 look)") {
         PostSettings s;
