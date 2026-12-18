@@ -415,7 +415,8 @@ Sandbox: **F6/F9** quick save/load (`game/SandboxSave`), `SANDBOX_SAVE_SMOKE=1` 
 datagrams), `NetServer`/`NetClient` (`update(now)`, `events()`, `send`/`broadcast`). Everything is polled with explicit time.
 Replication: `ReplicationServer(registry, reflection, server)` (`replicate(entity, owner)`, `update(now, dt)` returns session
 events; interest: `ReplicationConfig::interestRadius` + `snapshotByteBudget`, `NetworkId::alwaysRelevant/relevanceRadius`,
-`setFocus`, `clientStats`; `compactTransforms` quantized snapshots, `stats()` bytes/s) / `ReplicationClient(...)` (`update(now, dt, inputBytes)`, `interpolate(now)` before drawing); same `InputFunction` on both
+`setFocus`, `clientStats`; `compactTransforms` quantized snapshots, `stats()` bytes/s;
+lag compensation: `rewind(viewTime(client), client)` / `restore()`, example `examples/net_arena`) / `ReplicationClient(...)` (`update(now, dt, inputBytes)`, `interpolate(now)` before drawing); same `InputFunction` on both
 sides (prediction + reconciliation); `sendEvent(name, json)`. Rollback: `RollbackSession(config, {save, load, advance})` →
 `advance(localInput)` each fixed step, `messages()`/`receive()`. Lobby: `LobbyHost(server, name)` / `LobbyClient(client, name)`.
 
