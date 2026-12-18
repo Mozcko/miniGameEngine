@@ -1,0 +1,61 @@
+#version 450
+
+// Split-sum environment BRDF lookup table (#364), the GPU twin of mge::integrateBrdf / brdfLut (procgen,
+// #347) and tested against it: texel (x, y) = (scale, bias) for n·v = (x + 0.5) / size and perceptual
+// roughness (y + 0.5) / size.
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 1, binding = 0, rgba16f) uniform writeonly image2D outLut;
+
+layout(set = 2, binding = 0) uniform Params {
+    vec4 lutParams; // x: size, y: sample count
+};
+
+const float kPi = 3.14159265358979;
+
+float radicalInverse(uint bits) {
+    bits = (bits << 16u) | (bits >> 16u);
+    bits = ((bits & 0x55555555u) << 1u) | ((bits & 0xAAAAAAAAu) >> 1u);
+    bits = ((bits & 0x33333333u) << 2u) | ((bits & 0xCCCCCCCCu) >> 2u);
+    bits = ((bits & 0x0F0F0F0Fu) << 4u) | ((bits & 0xF0F0F0F0u) >> 4u);
+    bits = ((bits & 0x00FF00FFu) << 8u) | ((bits & 0xFF00FF00u) >> 8u);
+    return float(bits) * 2.3283064365386963e-10;
+}
+
+float geometrySchlick(float nDotX, float k) {
+    return nDotX / (nDotX * (1.0 - k) + k);
+}
+
+void main() {
+    ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    int size = int(lutParams.x);
+    if (p.x >= size || p.y >= size) return;
+    float nDotV = clamp((float(p.x) + 0.5) / lutParams.x, 1e-4, 1.0);
+    float roughness = (float(p.y) + 0.5) / lutParams.x;
+    vec3 view = vec3(sqrt(1.0 - nDotV * nDotV), 0.0, nDotV);
+    float k = roughness * roughness / 2.0;
+    float a = roughness * roughness;
+    uint count = uint(lutParams.y);
+
+    float scale = 0.0;
+    float bias = 0.0;
+    for (uint i = 0u; i < count; ++i) {
+        float u = float(i) / float(count);
+        float v = radicalInverse(i);
+        float phi = 2.0 * kPi * u;
+        float cosTheta = sqrt((1.0 - v) / (1.0 + (a * a - 1.0) * v));
+        float sinTheta = sqrt(max(0.0, 1.0 - cosTheta * cosTheta));
+        vec3 h = vec3(sinTheta * cos(phi), sinTheta * sin(phi), cosTheta);
+        float vDotH = dot(view, h);
+        vec3 l = 2.0 * vDotH * h - view;
+        float nDotL = l.z;
+        if (nDotL <= 0.0) continue;
+        float nDotH = max(h.z, 1e-6);
+        float geometry = geometrySchlick(nDotV, k) * geometrySchlick(nDotL, k);
+        float visibility = geometry * max(vDotH, 0.0) / (nDotH * nDotV);
+        float fresnel = pow(1.0 - max(vDotH, 0.0), 5.0);
+        scale += (1.0 - fresnel) * visibility;
+        bias += fresnel * visibility;
+    }
+    imageStore(outLut, p, vec4(scale / float(count), bias / float(count), 0.0, 1.0));
+}

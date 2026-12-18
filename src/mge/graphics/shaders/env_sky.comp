@@ -1,0 +1,29 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+
+// Environment bake (#364): the procedural sky (mge/sky.glsl) into one face of the environment cubemap.
+layout(local_size_x = 8, local_size_y = 8) in;
+
+#include "mge/cubemap.glsl"
+#include "mge/sky.glsl"
+
+layout(set = 1, binding = 0, rgba16f) uniform writeonly image2D outFace;
+
+layout(set = 2, binding = 0) uniform Params {
+    vec4 zenithColor;
+    vec4 horizonColor;
+    vec4 groundColor;
+    vec4 sunDirection; // Direction the light travels toward
+    vec4 sunColor;
+    vec4 sunParams;    // x: sun size (cos radius), y: glow, z: stars intensity, w: stars seed
+    vec4 faceParams;   // x: face, y: face size, z: sun disc scale, w: stars scale
+};
+
+void main() {
+    ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    if (p.x >= int(faceParams.y) || p.y >= int(faceParams.y)) return;
+    vec3 ray = cubeTexelDirection(int(faceParams.x), p, faceParams.y);
+    vec3 sky = proceduralSky(ray, zenithColor.rgb, horizonColor.rgb, groundColor.rgb, sunDirection.xyz,
+                             sunColor.rgb, sunParams, faceParams.z, faceParams.w);
+    imageStore(outFace, p, vec4(sky, 1.0));
+}

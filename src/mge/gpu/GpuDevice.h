@@ -77,6 +77,11 @@ namespace mge {
         // Copies RGBA8 pixels from the CPU to a texture region (rows in texture order)
         bool uploadToTexture(const GpuTexture& texture, std::uint32_t x, std::uint32_t y, std::uint32_t width,
                              std::uint32_t height, const void* rgba);
+        // Copies a whole mip level of one layer (a cubemap face, an array slice) from tightly packed pixels
+        // of bytesPerPixel bytes each, e.g. 16 for RGBA32_FLOAT (#364)
+        bool uploadTextureLayer(const GpuTexture& texture, std::uint32_t width, std::uint32_t height,
+                                const void* data, std::uint32_t bytesPerPixel, std::uint32_t layer = 0,
+                                std::uint32_t mipLevel = 0);
         // Uploads a MeshData (interleaved vertices + indices). Empty mesh → empty GpuMesh
         GpuMesh uploadMesh(const MeshData& mesh);
         // Mesh + skinning attributes (one joints/weights entry per vertex; weights are normalised) (#201)
@@ -88,6 +93,10 @@ namespace mge {
         // Reads an RGBA8 texture back to the CPU (blocks until the GPU finishes). For tests and screenshots.
         std::vector<std::uint8_t> downloadTexture(const GpuTexture& texture, std::uint32_t width,
                                                   std::uint32_t height);
+        // Any format: one layer (cubemap face) and mip level of width × height pixels of bytesPerPixel bytes
+        std::vector<std::uint8_t> downloadTexture(const GpuTexture& texture, std::uint32_t width,
+                                                  std::uint32_t height, std::uint32_t bytesPerPixel,
+                                                  std::uint32_t layer = 0, std::uint32_t mipLevel = 0);
         // Reads bytes from a GPU buffer back to the CPU (blocks until the GPU finishes). For tests and
         // tools.
         std::vector<std::uint8_t> downloadBuffer(const GpuBuffer& buffer, std::size_t size);

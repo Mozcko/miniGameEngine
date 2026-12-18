@@ -1,0 +1,68 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+
+// Prefiltered specular (#364): one face of one mip of the specular cubemap, the environment convolved with
+// GGX at that mip's roughness (n = v = r, Karis' split sum). Filtered importance sampling: each sample reads
+// the environment mip whose texel matches the sample's solid angle, so few samples stay smooth.
+layout(local_size_x = 8, local_size_y = 8) in;
+
+#include "mge/cubemap.glsl"
+
+layout(set = 0, binding = 0) uniform samplerCube environment;
+layout(set = 1, binding = 0, rgba16f) uniform writeonly image2D outFace;
+
+layout(set = 2, binding = 0) uniform Params {
+    vec4 faceParams;   // x: face, y: output size, z: perceptual roughness, w: environment size
+    vec4 sampleParams; // x: sample count, y: environment max mip
+};
+
+const float kPi = 3.14159265359;
+
+float radicalInverse(uint bits) {
+    bits = (bits << 16u) | (bits >> 16u);
+    bits = ((bits & 0x55555555u) << 1u) | ((bits & 0xAAAAAAAAu) >> 1u);
+    bits = ((bits & 0x33333333u) << 2u) | ((bits & 0xCCCCCCCCu) >> 2u);
+    bits = ((bits & 0x0F0F0F0Fu) << 4u) | ((bits & 0xF0F0F0F0u) >> 4u);
+    bits = ((bits & 0x00FF00FFu) << 8u) | ((bits & 0xFF00FF00u) >> 8u);
+    return float(bits) * 2.3283064365386963e-10;
+}
+
+void main() {
+    ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    if (p.x >= int(faceParams.y) || p.y >= int(faceParams.y)) return;
+    vec3 n = cubeTexelDirection(int(faceParams.x), p, faceParams.y);
+    float roughness = faceParams.z;
+    if (roughness <= 0.0) { // Mirror: the environment itself
+        imageStore(outFace, p, vec4(textureLod(environment, n, 0.0).rgb, 1.0));
+        return;
+    }
+    vec3 up = abs(n.y) < 0.999 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
+    vec3 tangentX = normalize(cross(up, n));
+    vec3 tangentY = cross(n, tangentX);
+
+    float a = roughness * roughness;
+    uint count = uint(sampleParams.x);
+    float texelSolidAngle = 4.0 * kPi / (6.0 * faceParams.w * faceParams.w);
+    vec3 sum = vec3(0.0);
+    float weight = 0.0;
+    for (uint i = 0u; i < count; ++i) {
+        float u = float(i) / float(count);
+        float v = radicalInverse(i);
+        float phi = 2.0 * kPi * u;
+        float cosTheta = sqrt((1.0 - v) / (1.0 + (a * a - 1.0) * v));
+        float sinTheta = sqrt(max(0.0, 1.0 - cosTheta * cosTheta));
+        vec3 h = tangentX * (sinTheta * cos(phi)) + tangentY * (sinTheta * sin(phi)) + n * cosTheta;
+        vec3 l = 2.0 * dot(n, h) * h - n;
+        float nl = dot(n, l);
+        if (nl <= 0.0) continue;
+        // pdf of l = D(h) (n·h) / (4 (v·h)), with v = n: D / 4
+        float a2 = a * a;
+        float d = cosTheta * cosTheta * (a2 - 1.0) + 1.0;
+        float pdf = a2 / (kPi * d * d) * 0.25;
+        float sampleSolidAngle = 1.0 / (float(count) * pdf + 1e-4);
+        float mip = clamp(0.5 * log2(sampleSolidAngle / texelSolidAngle) + 1.0, 0.0, sampleParams.y);
+        sum += textureLod(environment, l, mip).rgb * nl;
+        weight += nl;
+    }
+    imageStore(outFace, p, vec4(sum / max(weight, 1e-6), 1.0));
+}

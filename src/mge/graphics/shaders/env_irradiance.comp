@@ -1,0 +1,36 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+
+// Diffuse irradiance (#364): for each output direction n, the cosine-weighted average of the environment over
+// the hemisphere around n, summed exactly over the texels of a small mip (solid-angle weighted). Stored in the
+// Lambert convention of lighting.glsl (radiance units: a uniform environment of 1 gives 1).
+layout(local_size_x = 8, local_size_y = 8) in;
+
+#include "mge/cubemap.glsl"
+
+layout(set = 0, binding = 0) uniform samplerCube environment;
+layout(set = 1, binding = 0, rgba16f) uniform writeonly image2D outFace;
+
+layout(set = 2, binding = 0) uniform Params {
+    vec4 faceParams; // x: face, y: output size, z: source mip size, w: source mip level
+};
+
+void main() {
+    ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    if (p.x >= int(faceParams.y) || p.y >= int(faceParams.y)) return;
+    vec3 n = cubeTexelDirection(int(faceParams.x), p, faceParams.y);
+    int sourceSize = int(faceParams.z);
+    vec3 sum = vec3(0.0);
+    float weight = 0.0;
+    for (int face = 0; face < 6; ++face)
+        for (int y = 0; y < sourceSize; ++y)
+            for (int x = 0; x < sourceSize; ++x) {
+                vec3 d = cubeTexelDirection(face, ivec2(x, y), faceParams.z);
+                float c = dot(n, d);
+                if (c <= 0.0) continue;
+                float w = c * cubeTexelSolidAngle(ivec2(x, y), faceParams.z);
+                sum += textureLod(environment, d, faceParams.w).rgb * w;
+                weight += w;
+            }
+    imageStore(outFace, p, vec4(sum / max(weight, 1e-6), 1.0));
+}
