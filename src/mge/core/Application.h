@@ -4,6 +4,7 @@
 #include <mge/core/Clock.h>
 #include <mge/core/EventBus.h>
 #include <mge/core/Jobs.h>
+#include <mge/core/Json.h>
 #include <mge/core/Module.h>
 #include <mge/core/Profiler.h>
 #include <mge/core/Time.h>
@@ -13,6 +14,8 @@
 #include <glm/glm.hpp>
 
 #include <cstdint>
+#include <filesystem>
+#include <functional>
 #include <memory>
 #include <string>
 #include <type_traits>
@@ -20,6 +23,8 @@
 #include <vector>
 
 namespace mge {
+
+    class Reflection;
 
     struct ApplicationConfig {
         std::string title = "miniGameEngine";
@@ -102,6 +107,19 @@ namespace mge {
         // frame before the update phase. Modules register their loaders (e.g. registerGraphicsAssetLoaders).
         AssetManager& assets();
 
+        // Inspection (#360, <mge/core/Inspect.h>). The game's reflection names its components in dumps
+        // (MGE_INSPECT, `mge inspect`); not owned, must outlive the application. nullptr = core components
+        // only.
+        void setReflection(const Reflection* reflection) { m_reflection = reflection; }
+        const Reflection* reflection() const { return m_reflection; }
+        // Extra data for inspection files under "sections" (e.g. render stats, GPU resources); replaces a
+        // section with the same name. Called on the main thread when a file is written.
+        void addInspectSection(std::string name, std::function<json::Value()> section);
+        const std::vector<std::pair<std::string, std::function<json::Value()>>>& inspectSections() const {
+            return m_inspectSections;
+        }
+        std::vector<std::string> moduleNames() const;
+
         // Replaces the clock (before run()). Defaults to SteadyClock (real time).
         // Deterministic tests/headless runs: setClock(std::make_unique<ManualClock>(1.0 / 60.0)).
         void setClock(std::unique_ptr<Clock> clock) { m_clock = std::move(clock); }
@@ -141,6 +159,7 @@ namespace mge {
         void shutdownModules();
         // Advances time with the real frame delta and runs the due fixed steps
         void advanceTime(double rawFrameTime);
+        void writeInspection();
 
         ApplicationConfig m_config;
         std::vector<std::unique_ptr<Module>> m_modules;
@@ -149,6 +168,11 @@ namespace mge {
         int m_exitCode = 0;
         Time m_time;
         Profiler m_profiler;
+        const Reflection* m_reflection = nullptr;
+        std::vector<std::pair<std::string, std::function<json::Value()>>> m_inspectSections;
+        std::uint64_t m_inspectFrame = 0; // MGE_INSPECT (#360)
+        std::filesystem::path m_inspectFile;
+        bool m_inspectPending = false;
         World m_world;
         Tweens m_tweens;
         EventBus m_events;

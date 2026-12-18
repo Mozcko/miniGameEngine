@@ -179,6 +179,38 @@ Every regular file is packed (uncompressed), with paths relative to the folder; 
 [ASSETS.md](ASSETS.md#asset-packs)). Don't put the pack next to a development build: it takes priority over the loose
 files (and hot reload).
 
+### `mge inspect`
+Runs the game and reports its state as an agent or a script can read it (#360): the ECS (entities and their
+components), the profiler, and the sections the game and modules add. Nothing needs a window to be looked at.
+mge inspect                      # build, run 120 frames, print a summary
+mge inspect --frame 600 --json   # the whole file on stdout
+mge inspect --binary build/headless_smoke --frame 10 --out /tmp/state.json
+Options: `--frame <n>` (default 120; `0` = when the run ends), `--out <file>` (default `<build dir>/inspect.json`),
+`--json`, `--preset <p>`, `--binary <exe>` (skip the build), `-- <game arguments>`. It sets `MGE_INSPECT` and, unless
+already set, `MGE_MAX_FRAMES` to the frame, so the game stops right after it (a game whose config sets `maxFrames` runs
+to its own end). The exit code is the game's.
+Any game can write the file without the CLI: `MGE_INSPECT=<frame>:<file.json> ./game`. If the run ends before that
+frame, the last state is written (with a warning). Format, version 1:
+{
+  "format": "mge-inspect", "version": 1, "frame": 120,
+  "time": {"elapsed": 2.0, "delta": 0.016, "fixedDelta": 0.016, "timeScale": 1},
+  "world": {"entityCount": 2, "truncated": false, "componentCounts": {"Transform": 2},
+            "entities": [{"id": 0, "generation": 0, "components": {"Transform": {"position": [0, 1, 0], "...": "..."}}}]},
+  "profiler": [{"name": "frame", "depth": 0, "lastMs": 2.1, "meanMs": 2.3, "maxMs": 4.0, "calls": 1}],
+  "modules": ["Platform", "Gpu", "Audio"],
+  "sections": {
+    "gpu": {"driver": "vulkan", "vsync": true, "width": 1280, "height": 720,
+            "trackedResources": {"mesh": 3}, "trackedTotal": 3},
+    "render": {"drawCalls": 40, "triangles": 81234, "instances": 0, "localLightUploads": 2,
+               "passes": {"opaque": {"drawCalls": 30, "triangles": 80000}, "cutout": {}, "transparent": {}}}
+  }
+}
+- `world` is `dumpWorld` (#343) with the game's reflection (`setReflection(&reflection)` in the game) or, without one,
+  the core components.
+- `profiler`: every scope and World system; `meanMs` is the moving average, `maxMs` the maximum over the last ~2 s.
+- `sections`: `app.addInspectSection(name, [] { return json::Value(...); })`. `GpuModule` adds `gpu` (resources tracked
+  through the C API and bindings); a game adds `render` with `renderStatsJson(renderer.stats())` (the sandbox does).
+  SDL GPU exposes no memory counters, so there are none.
 ### `mge validate`
 
 Checks engine data files before anything runs (#359) and prints one JSON object per problem, so an agent can fix

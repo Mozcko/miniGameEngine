@@ -173,10 +173,12 @@ Offline (#50): `renderOffline(mixer, seconds)`, `writeWav`, `mge::analysis::` (r
 `AudioModule` (mge_audio): SDL3 device stream + callback; `loadWav` (→ `assetPath`, converted to float32), `play(id, gain, pan)`,
 `playTone`, `setMasterVolume`, `setMuted` (`MGE_MUTE=1`). No device / `SDL_AUDIODRIVER=dummy` → silent, never an error.
 Spatial (#218, headless): `mixer.playSampleVoice(id, SampleVoiceDesc{gain, pan, bus, loop, startFrame, priority, lowpassHz})` →
-`VoiceHandle` (`setVoiceParams` ramps, `stopNote` stops); stealing never takes a higher-priority voice. Buses Effects/Music/Voice/Ui.
+`VoiceHandle` (`setVoiceParams` ramps, `stopNote` stops); stealing never takes a higher-priority voice. Buses Effects/Music/Voice/Ui
++ `addBus(name, parent)` (graph; volume, mute, `setBusEffect` reverb/low-pass/delay, #373); `SampleVoiceDesc::pitch`.
 `SpatialAudio` + `AudioListener` (camera entity) + `AudioSource` (sample, loop, priority, `AudioAttenuation` inverse/linear, occlusion):
 `update(world.registry(), audio->mixer(), dt)` after TransformSystem → pan, distance, rear/occlusion low-pass, virtualizes beyond
-`maxVoices` and resumes in place.
+`maxVoices` and resumes in place. Doppler from position deltas (`settings.dopplerFactor`); `ReverbZone` components
+blend onto `SpatialAudio::reverbBus` (#373).
 Streaming (#218): `AudioStream(decoder, capacityFrames, loop)` = SPSC ring filled by `pump()` on a worker, read by the audio thread;
 `mixer.addStream(&stream)` + `playStream(id, fade)` share the two music players with songs (crossfades both ways). `AudioModule::
 loadMusicStream("music/x.ogg")` (`VorbisStreamDecoder`: stb_vorbis block decode + linear resample; module-owned worker thread),
@@ -218,6 +220,7 @@ Declare every program with `mge_add_game(<name> SOURCES … [LIBRARIES …] [MOD
 synth core) and adds `run-<name>` and a smoke test (runs from `<build>/smoke-cwd`).
 New project: `mge new` (wizard) or `mge new <name> --template 3d|2d|headless [--dir …] [--no-audio] [--license mit|apache|none]
 [--no-git] [--no-vscode] [-y]` → standalone project from `templates/<t>/` (`*.in`; placeholders `@GAME_NAME@ @GAME_CLASS@ @GAME_TITLE@
+@MGE_VERSION@`; `mge.project` marks it). Then `mge build|run|test|check|clean|pack|inspect|doctor` (`docs/CLI.md`). `scripts/new-game.sh` wraps
 @MGE_VERSION@`; `mge.project` marks it). Then `mge build|run|test|check|clean|pack|validate|doctor` (`docs/CLI.md`). `scripts/new-game.sh` wraps
 `mge new`. CI jobs `templates` and `cli` generate and build every template outside the repo.
 
@@ -313,7 +316,8 @@ default. `JoltWorld.cpp` is compiled with `-fno-rtti` (Jolt's interfaces). Examp
 `app.profiler()` (`<mge/core/Profiler.h>`, main thread only): `MGE_PROFILE_SCOPE(profiler(), "name")`; phases (`frame`, `fixed`,
 `update`, `render`, `modules.*`) and every World system are timed automatically; `DebugOverlay::setProfile(profiler)`. Off at runtime
 with `MGE_PROFILE=0`, compiled out with `-DMGE_PROFILING=OFF`; optional Tracy `-DMGE_TRACY=ON` (scope names must be literals).
-No GPU timestamps (SDL GPU has none). Benchmarks: `bench/mge_bench [--json f] [--filter s] [--quick]` (noise, ECS, voxel, streaming,
+No GPU timestamps (SDL GPU has none). Inspection (#360): `MGE_INSPECT=<frame>:<file>` / `mge inspect` → JSON (world, profiler,
+`addInspectSection` sections; `setReflection` names game components). Benchmarks: `bench/mge_bench [--json f] [--filter s] [--quick]` (noise, ECS, voxel, streaming,
 physics, profiler, GPU noise); CI compares with main and only warns; results < 1 ns/item are flagged "suspicious".
 Size: `minsize` preset (MinSizeRel, LTO, gc‑sections, strip) + `scripts/check-size.sh build-minsize`. LOD (#61):
 `StreamingSettings::lodRadius` rings (LOD 1/2 = 2×/4× downsampled meshes with skirts, water kept as flat quads) – `StreamMesh{coord,

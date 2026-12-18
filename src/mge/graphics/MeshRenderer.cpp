@@ -16,6 +16,25 @@
 #include <array>
 namespace mge {
 
+    json::Value renderStatsJson(const RenderStats& stats) {
+        static constexpr const char* kPassNames[] = {"opaque", "cutout", "transparent"};
+        static_assert(sizeof(kPassNames) / sizeof(kPassNames[0]) == kMeshPassCount);
+        json::Value::Object out;
+        out["drawCalls"] = double(stats.totalDrawCalls());
+        out["triangles"] = double(stats.totalTriangles());
+        out["instances"] = double(stats.instances);
+        out["localLightUploads"] = double(stats.localLightUploads);
+        json::Value::Object passes;
+        for (std::size_t p = 0; p < kMeshPassCount; ++p) {
+            json::Value::Object pass;
+            pass["drawCalls"] = double(stats.drawCalls[p]);
+            pass["triangles"] = double(stats.triangles[p]);
+            passes[kPassNames[p]] = std::move(pass);
+        }
+        out["passes"] = std::move(passes);
+        return out;
+    }
+
     namespace {
         struct Transforms {
             glm::mat4 viewProjection;

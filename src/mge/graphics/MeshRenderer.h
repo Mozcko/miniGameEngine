@@ -1,5 +1,6 @@
 #pragma once
 
+#include <mge/core/Json.h>
 #include <mge/core/LocalLights.h>
 #include <mge/gpu/CommandBuffer.h>
 #include <mge/gpu/GpuDevice.h>
@@ -28,6 +29,10 @@ namespace mge {
         std::uint32_t totalDrawCalls() const { return drawCalls[0] + drawCalls[1] + drawCalls[2]; }
         std::uint64_t totalTriangles() const { return triangles[0] + triangles[1] + triangles[2]; }
     };
+    // {"drawCalls", "triangles", "instances", "localLightUploads", "passes": {name: {drawCalls, triangles}}},
+    // for inspection files: app.addInspectSection("render", [&] { return renderStatsJson(renderer.stats());
+    // }) (#360)
+    json::Value renderStatsJson(const RenderStats& stats);
 
     // Draws meshes (GpuMesh) with texture × vertex color, camera, and depth. Back-face culling
     // with counter-clockwise front faces (like MeshData). Per-frame usage:
