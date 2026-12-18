@@ -245,7 +245,7 @@ namespace mge {
                              std::uint32_t height, const glm::vec4& clearColor) {
         if (!valid() || !target || width == 0 || height == 0) return false;
         if (!m_depth || m_depthWidth != width || m_depthHeight != height) {
-            m_depth = m_device.createDepthTarget(width, height);
+            m_depth = m_device.createDepthTarget(width, height, true); // Sampled: SSAO (#366)
             m_depthWidth = width;
             m_depthHeight = height;
         }

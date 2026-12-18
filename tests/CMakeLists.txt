@@ -261,6 +261,7 @@ if(MGE_BUILD_MODULES)
         render/test_local_lights.cpp
         render/test_pbr.cpp
         render/test_environment.cpp
+        render/test_ssao.cpp
         render/test_instancing.cpp
         render/test_particles3d.cpp
         render/test_shadows.cpp

@@ -1,6 +1,6 @@
 #version 450
 
-// Post-processing composite (#215): scene + bloom → exposure → tonemap → colour grading LUT → vignette →
+// Post-processing composite (#215): scene × SSAO (#366) + bloom → exposure → tonemap → colour grading LUT → vignette →
 // palette quantization with ordered dithering. The scene holds display-encoded colours (the renderer writes
 // gamma-space values to an SDR swapchain), so tonemapping works in linear space (gamma 2.2) and converts back.
 layout(location = 0) in vec2 inUv;
@@ -9,12 +9,14 @@ layout(location = 0) out vec4 outColor;
 layout(set = 2, binding = 0) uniform sampler2D uScene;
 layout(set = 2, binding = 1) uniform sampler2D uBloom;
 layout(set = 2, binding = 2) uniform sampler2D uLut; // size² × size strip: x = r + b * size, y = g
+layout(set = 2, binding = 3) uniform sampler2D uAo;  // Ambient visibility (R), half resolution
 
 layout(set = 3, binding = 0) uniform Composite {
     vec4 tone;     // x: exposure, y: tonemap (0 none, 1 ACES, 2 AgX), z: bloom intensity (0 = off), w: LUT size (0 = off)
     vec4 vignette; // x: strength, y: radius, z: softness
     vec4 quantize; // x: levels per channel (0 = off), y: dither (0/1)
     vec4 scene;    // xy: scene size in pixels (dithering is in scene pixels)
+    vec4 ao;       // x: 1 = apply uAo
 } uPost;
 
 vec3 toLinear(vec3 c) { return pow(max(c, vec3(0.0)), vec3(2.2)); }
@@ -63,6 +65,8 @@ float bayer4(ivec2 p) {
 
 void main() {
     vec3 color = texture(uScene, inUv).rgb;
+    // SSAO darkens in linear light: (c^2.2 · ao)^(1/2.2) = c · ao^(1/2.2), without clamping HDR values
+    if (uPost.ao.x > 0.0) color *= pow(texture(uAo, inUv).r, 1.0 / 2.2);
     if (uPost.tone.z > 0.0) color += texture(uBloom, inUv).rgb * uPost.tone.z;
 
     int tonemap = int(uPost.tone.y + 0.5);
