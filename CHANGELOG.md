@@ -28,6 +28,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   pipelines, flipped back faces). `MeshMaterial::pbr(...)` for procedural meshes; Lambert stays the default.
   `uploadModel` maps glTF materials (now with occlusion) onto it, so glTF models render with PBR shading
   (`useModelMaterial = false` keeps the old look). Goldens: `pbr_spheres`, `pbr_material_maps`.
+- **Image-based lighting** (#364): `EnvironmentMap` bakes the procedural sky (`bake`, or `update` once per frame:
+  rebakes when the sky changes, a few compute steps per call) or an equirectangular image (`bakeEquirect`, `loadHdr`
+  for Radiance `.hdr` through `readAssetFile`) into an environment cubemap, a diffuse irradiance cubemap, a
+  GGX-prefiltered specular mip chain and a BRDF LUT computed on the GPU (tested against `integrateBrdf`). Set
+  `Lighting::environment` (+ `environmentIntensity`): MeshRenderer's Lambert and PBR ambient then come from it
+  instead of the hemisphere. The sky shader lives in `mge/sky.glsl`; `GpuDevice::uploadTextureLayer`,
+  `downloadTexture(…, bytesPerPixel, layer, mip)` and `ComputePass::bindSamplers` are new. Golden: `ibl_spheres`.
 - **Visual snapshot tests** (#358): `mge snapshot` captures the frames listed in `snapshots.json` (`name`, `frame`,
   `tolerance`, `maxDifferentFraction`, optional `env`), compares them with `snapshots/<name>.png` via `diffImages`,
   writes the captures and red diff images, prints a JSON report and exits 1 on a mismatch; `--update` /

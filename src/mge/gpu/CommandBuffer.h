@@ -69,6 +69,9 @@ namespace mge {
                                 std::uint32_t numBindings);
         void bindStorageBuffers(std::uint32_t firstSlot, const GpuBuffer& buffer);
         void bindStorageBuffers(std::uint32_t firstSlot, std::initializer_list<SDL_GPUBuffer*> buffers);
+        // Sampled textures (compute set 0, before read-only storage textures and buffers)
+        void bindSamplers(std::uint32_t firstSlot, const SDL_GPUTextureSamplerBinding* bindings,
+                          std::uint32_t count);
         void pushUniform(std::uint32_t slotIndex, const void* data, std::uint32_t length);
         template <typename T> void pushUniform(std::uint32_t slotIndex, const T& data) {
             pushUniform(slotIndex, &data, static_cast<std::uint32_t>(sizeof(T)));

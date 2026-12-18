@@ -180,6 +180,9 @@ namespace mge {
         const ShadowMap* m_shadows = nullptr;
         bool m_shadowsDirty = true;
         GpuTexture m_noShadows; // 1×1 depth array bound when there is no shadow map
+        // m_lighting.environment once it is usable, else nullptr
+        const EnvironmentMap* environment() const;
+        GpuTexture m_noEnvironment; // 1×1 black cubemap bound when there is no EnvironmentMap (#364)
         GpuSampler m_shadowSampler;
         RenderStats m_stats;
 

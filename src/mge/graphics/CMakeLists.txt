@@ -21,6 +21,7 @@ add_library(mge_graphics STATIC
     DebugOverlay.h DebugOverlay.cpp
     DayNight.h DayNight.cpp
     Sky.h Sky.cpp
+    Environment.h Environment.cpp
     SdfRenderer.h SdfRenderer.cpp
     GpuModel.h GpuModel.cpp
 )
@@ -42,7 +43,9 @@ mge_add_shaders(mge_graphics SHADERS shaders/mesh.vert shaders/mesh_skinned.vert
     shaders/sky.vert shaders/sky.frag shaders/mesh_instanced.vert shaders/mesh_skinned_instanced.vert shaders/particle.vert shaders/particle.frag
     shaders/shadow.frag shaders/shadow_cutout.frag
     shaders/post.vert shaders/post_bloom_down.frag shaders/post_bloom_up.frag shaders/post_composite.frag
-    shaders/post_fxaa.frag)
+    shaders/post_fxaa.frag
+    shaders/env_sky.comp shaders/env_equirect.comp shaders/env_irradiance.comp shaders/env_specular.comp
+    shaders/env_brdf_lut.comp)
 
 # For <mge/mge.h>: anything linking this module sees MGE_HAS_GRAPHICS
 target_compile_definitions(mge_graphics INTERFACE MGE_HAS_GRAPHICS=1)
@@ -55,6 +58,7 @@ mge_install_headers(graphics
     DayNight.h
     DebugDraw.h
     DebugOverlay.h
+    Environment.h
     GpuModel.h
     Lighting.h
     MeshRenderer.h

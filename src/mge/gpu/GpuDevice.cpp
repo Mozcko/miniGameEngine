@@ -324,6 +324,39 @@ namespace mge {
         return cmd.submit();
     }
 
+    bool GpuDevice::uploadTextureLayer(const GpuTexture& texture, std::uint32_t width, std::uint32_t height,
+                                       const void* data, std::uint32_t bytesPerPixel, std::uint32_t layer,
+                                       std::uint32_t mipLevel) {
+        if (!texture || !data || width == 0 || height == 0 || bytesPerPixel == 0) return false;
+        const std::uint32_t size = width * height * bytesPerPixel;
+        GpuTransferBuffer staging = createTransferBuffer(SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD, size);
+        if (!staging) return false;
+        void* mapped = SDL_MapGPUTransferBuffer(m_device, staging.get(), false);
+        if (!mapped) {
+            MGE_LOG_ERROR("Gpu", "Failed to map transfer buffer: ", SDL_GetError());
+            return false;
+        }
+        std::memcpy(mapped, data, size);
+        SDL_UnmapGPUTransferBuffer(m_device, staging.get());
+
+        CommandBuffer cmd = acquireCommandBuffer();
+        if (!cmd) return false;
+        {
+            CopyPass copy = cmd.beginCopyPass();
+            SDL_GPUTextureTransferInfo source{};
+            source.transfer_buffer = staging.get();
+            SDL_GPUTextureRegion destination{};
+            destination.texture = texture.get();
+            destination.layer = layer;
+            destination.mip_level = mipLevel;
+            destination.w = width;
+            destination.h = height;
+            destination.d = 1;
+            SDL_UploadToGPUTexture(copy.get(), &source, &destination, false);
+        }
+        return cmd.submit();
+    }
+
     GpuMesh GpuDevice::uploadMesh(const MeshData& mesh) {
         GpuMesh result;
         if (mesh.indices.empty()) return result;
@@ -382,7 +415,14 @@ namespace mge {
 
     std::vector<std::uint8_t> GpuDevice::downloadTexture(const GpuTexture& texture, std::uint32_t width,
                                                          std::uint32_t height) {
-        const std::uint32_t size = width * height * 4;
+        return downloadTexture(texture, width, height, 4);
+    }
+
+    std::vector<std::uint8_t> GpuDevice::downloadTexture(const GpuTexture& texture, std::uint32_t width,
+                                                         std::uint32_t height, std::uint32_t bytesPerPixel,
+                                                         std::uint32_t layer, std::uint32_t mipLevel) {
+        if (!texture || width == 0 || height == 0 || bytesPerPixel == 0) return {};
+        const std::uint32_t size = width * height * bytesPerPixel;
         GpuTransferBuffer readback = createTransferBuffer(SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD, size);
         CommandBuffer cmd = acquireCommandBuffer();
         if (!readback || !cmd) return {};
@@ -390,6 +430,8 @@ namespace mge {
             CopyPass copy = cmd.beginCopyPass();
             SDL_GPUTextureRegion source{};
             source.texture = texture.get();
+            source.layer = layer;
+            source.mip_level = mipLevel;
             source.w = width;
             source.h = height;
             source.d = 1;

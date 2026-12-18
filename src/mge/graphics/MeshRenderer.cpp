@@ -1,6 +1,7 @@
 #include <mge/graphics/MeshRenderer.h>
 
 #include <mge/core/Log.h>
+#include <mge/graphics/Environment.h>
 
 #include <shaders/debug_lines_frag.h>
 #include <shaders/debug_lines_vert.h>
@@ -61,6 +62,7 @@ namespace mge {
             glm::vec4 fogColor;
             glm::vec4 fogParams;
             glm::vec4 cameraPosition;
+            glm::vec4 environment{0.0f}; // MGE_ENVIRONMENT: intensity (0 = off), last specular mip
         };
 
         // mesh_instanced.vert's Transforms block
@@ -106,7 +108,8 @@ namespace mge {
                     glm::vec4(l.groundAmbient, 0.0f),
                     glm::vec4(l.fogColor, 0.0f),
                     glm::vec4(l.fogStart, l.fogEnd, l.fog ? 1.0f : 0.0f, 0.0f),
-                    glm::vec4(cameraPosition, 1.0f)};
+                    glm::vec4(cameraPosition, 1.0f),
+                    glm::vec4(0.0f)};
         }
     }
 
@@ -115,8 +118,9 @@ namespace mge {
         ShaderResources vertexResources;
         vertexResources.uniformBuffers = 1; // Transforms
         ShaderResources fragmentResources;
-        fragmentResources.samplers = 6; // albedo, shadow map, metallic-roughness, normal, occlusion, emissive
-        fragmentResources.uniformBuffers = 4; // Lighting, LocalLights, Shadows, Material
+        // albedo, shadow map, metallic-roughness, normal, occlusion, emissive, irradiance, specular, BRDF LUT
+        fragmentResources.samplers = 9;
+        fragmentResources.uniformBuffers = 4; // Lighting (+ environment), LocalLights, Shadows, Material
         m_vertexShaders[std::size_t(MeshKind::Static)] =
             device.createShader(shaders::kMeshVert, vertexResources);
         m_fragment = device.createShader(shaders::kMeshFrag, fragmentResources);
@@ -217,6 +221,19 @@ namespace mge {
                 SDL_EndGPURenderPass(pass);
             init.submit();
         }
+        { // Image-based lighting stand-in (#364): a black 1×1 cubemap, never read (intensity 0)
+            SDL_GPUTextureCreateInfo info{};
+            info.type = SDL_GPU_TEXTURETYPE_CUBE;
+            info.format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
+            info.usage = SDL_GPU_TEXTUREUSAGE_SAMPLER;
+            info.width = info.height = 1;
+            info.layer_count_or_depth = 6;
+            info.num_levels = 1;
+            m_noEnvironment = device.createTexture(info);
+            const std::uint8_t black[4] = {0, 0, 0, 255};
+            for (std::uint32_t face = 0; face < 6 && m_noEnvironment; ++face)
+                device.uploadTextureLayer(m_noEnvironment, 1, 1, black, 4, face);
+        }
         if (!valid()) MGE_LOG_ERROR("Graphics", "Failed to create MeshRenderer");
     }
 
@@ -244,10 +261,16 @@ namespace mge {
         return static_cast<bool>(m_pass);
     }
 
+    const EnvironmentMap* MeshRenderer::environment() const {
+        const EnvironmentMap* env = m_lighting.environment;
+        return env && env->valid() && env->ready() && m_lighting.environmentIntensity > 0.0f ? env : nullptr;
+    }
+
     bool MeshRenderer::valid() const {
         for (std::size_t i = 0; i < m_pipelines.size(); i += 2) // The back-face culled ones
             if (!m_pipelines[i]) return false;
-        return m_lines && m_sampler && m_materialSampler && m_white && m_noShadows && m_shadowSampler;
+        return m_lines && m_sampler && m_materialSampler && m_white && m_noShadows && m_shadowSampler &&
+               m_noEnvironment;
     }
 
     GpuGraphicsPipeline MeshRenderer::createPipeline(MeshKind kind, MeshPass pass, bool doubleSided) {
@@ -292,7 +315,10 @@ namespace mge {
             m_boundPipeline = pipeline;
         }
         if (m_lightingDirty) {
-            const LightingUniform lighting = toUniform(m_lighting, m_cameraPosition);
+            LightingUniform lighting = toUniform(m_lighting, m_cameraPosition);
+            if (const EnvironmentMap* env = environment())
+                lighting.environment = glm::vec4(m_lighting.environmentIntensity,
+                                                 float(env->settings().specularMips - 1), 0.0f, 0.0f);
             SDL_PushGPUFragmentUniformData(m_cmd->get(), 0, &lighting, sizeof(lighting));
             m_lightingDirty = false;
         }
@@ -316,15 +342,23 @@ namespace mge {
         };
         const Texture2D& albedo = valid(texture) ? *texture : m_white;
         const bool shadows = m_shadows && m_shadows->valid() && m_shadows->settings().enabled;
-        const SDL_GPUTextureSamplerBinding bindings[6] = {
+        const EnvironmentMap* env = environment();
+        const auto cube = [&](const GpuTexture& t) {
+            return env ? SDL_GPUTextureSamplerBinding{t.get(), env->sampler()}
+                       : SDL_GPUTextureSamplerBinding{m_noEnvironment.get(), m_materialSampler.get()};
+        };
+        const SDL_GPUTextureSamplerBinding bindings[9] = {
             {albedo.gpu().get(), m_sampler.get()},
             {shadows ? m_shadows->texture().get() : m_noShadows.get(),
              shadows ? m_shadows->compareSampler() : m_shadowSampler.get()},
             map(material.metallicRoughnessTexture),
             map(material.normalTexture),
             map(material.occlusionTexture),
-            map(material.emissiveTexture)};
-        SDL_BindGPUFragmentSamplers(m_pass.get(), 0, bindings, 6);
+            map(material.emissiveTexture),
+            env ? cube(env->irradiance()) : cube(m_noEnvironment),
+            env ? cube(env->specular()) : cube(m_noEnvironment),
+            env ? SDL_GPUTextureSamplerBinding{env->brdfLut().get(), env->sampler()} : map(nullptr)};
+        SDL_BindGPUFragmentSamplers(m_pass.get(), 0, bindings, 9);
     }
 
     void MeshRenderer::pushLocalLights(const GpuMesh& mesh, const glm::mat4& model) {
