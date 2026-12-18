@@ -85,6 +85,27 @@ namespace mge {
                             dstPrim.textureIndex = imgIdx;
                         }
                     }
+
+                    // PBR (#363): glTF texture index → the decoded image's Texture2D (nullptr if missing)
+                    const auto textureOf = [&](int textureIndex) -> const Texture2D* {
+                        if (textureIndex < 0 || std::size_t(textureIndex) >= model.textures.size())
+                            return nullptr;
+                        const int image = model.textures[std::size_t(textureIndex)].imageIndex;
+                        if (image < 0 || std::size_t(image) >= out.textures.size()) return nullptr;
+                        return out.textures[std::size_t(image)].get();
+                    };
+                    MeshMaterial& material = dstPrim.material;
+                    material.shading = Shading::Pbr;
+                    material.metallic = mat.metallicFactor;
+                    material.roughness = mat.roughnessFactor;
+                    material.metallicRoughnessTexture = textureOf(mat.metallicRoughnessTexture);
+                    material.normalTexture = textureOf(mat.normalTexture);
+                    material.normalScale = mat.normalScale;
+                    material.occlusionTexture = textureOf(mat.occlusionTexture);
+                    material.occlusionStrength = mat.occlusionStrength;
+                    material.emissive = mat.emissiveFactor;
+                    material.emissiveTexture = textureOf(mat.emissiveTexture);
+                    material.doubleSided = mat.doubleSided;
                 }
 
                 dstPrim.localBounds = srcPrim.mesh.bounds();
@@ -214,6 +235,16 @@ namespace mge {
         return instantiateModel(world.registry(), model);
     }
 
+    MeshMaterial modelMaterial(const GpuModelPrimitive& primitive, const MeshMaterial& entity,
+                               bool useModelMaterial) {
+        if (!useModelMaterial) return entity;
+        MeshMaterial material = primitive.material;
+        material.detailScale = entity.detailScale;
+        material.detailStrength = entity.detailStrength;
+        material.flash = entity.flash;
+        return material;
+    }
+
     void enqueueModelEntities(Registry& registry, RenderQueue& queue) {
         registry.each<WorldTransform, ModelMeshComponent>(
             [&](Entity, const WorldTransform& worldTf, const ModelMeshComponent& comp) {
@@ -231,7 +262,8 @@ namespace mge {
                     }
                     const glm::vec3 center =
                         glm::vec3(worldTf.matrix * glm::vec4(prim.localBounds.center(), 1.0f));
-                    queue.add(DrawItem{&prim.mesh, worldTf.matrix, tex, prim.pass, center, comp.material});
+                    queue.add(DrawItem{&prim.mesh, worldTf.matrix, tex, prim.pass, center,
+                                       modelMaterial(prim, comp.material, comp.useModelMaterial)});
                 }
             });
     }
@@ -293,12 +325,13 @@ namespace mge {
                 if (prim.textureIndex >= 0 &&
                     static_cast<std::size_t>(prim.textureIndex) < comp.model->textures.size())
                     tex = comp.model->textures[static_cast<std::size_t>(prim.textureIndex)].get();
+                const MeshMaterial material = modelMaterial(prim, comp.material, comp.useModelMaterial);
                 if (prim.skin) {
                     renderer.drawSkinned(prim.mesh, prim.skin, palette, comp.firstJoint,
                                          static_cast<std::uint32_t>(comp.skin.size()), placement, tex,
-                                         prim.pass, comp.material);
+                                         prim.pass, material);
                 } else {
-                    renderer.draw(prim.mesh, world.matrix, tex, prim.pass, comp.material);
+                    renderer.draw(prim.mesh, world.matrix, tex, prim.pass, material);
                 }
             }
         });

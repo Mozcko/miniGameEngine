@@ -35,7 +35,9 @@ namespace mge {
     json::Value renderStatsJson(const RenderStats& stats);
 
     // Draws meshes (GpuMesh) with texture × vertex color, camera, and depth. Back-face culling
-    // with counter-clockwise front faces (like MeshData). Per-frame usage:
+    // with counter-clockwise front faces (like MeshData), unless MeshMaterial::doubleSided. The material
+    // picks Lambert or PBR shading (#363) and its optional normal/occlusion/emissive/metallic-roughness maps.
+    // Per-frame usage:
     //   renderer.begin(cmd, target, w, h, skyColor); renderer.setCamera(viewProj);
     //   renderer.draw(mesh, model, &texture[, MeshPass::Transparent]) ...; renderer.end();
     // With draw(), the caller controls order (opaque, cutout, transparent); with submit(queue),
@@ -44,12 +46,7 @@ namespace mge {
     public:
         MeshRenderer(GpuDevice& device, SDL_GPUTextureFormat colorFormat);
 
-        bool valid() const {
-            return m_opaque && m_cutout && m_transparent && m_lines && m_sampler && m_white && m_noShadows &&
-                   m_shadowSampler && m_skinnedOpaque && m_skinnedCutout && m_skinnedTransparent &&
-                   m_instancedOpaque && m_instancedCutout && m_instancedTransparent &&
-                   m_skinnedInstancedOpaque && m_skinnedInstancedCutout && m_skinnedInstancedTransparent;
-        }
+        bool valid() const;
 
         // Begins the render pass on target (clears color and depth). The depth buffer is
         // (re)created if the size changes. false = failed (do not draw)
@@ -134,6 +131,7 @@ namespace mge {
             m_lightingDirty = true;
             m_localLightsDirty = true;
             m_shadowsDirty = true;
+            m_materialDirty = true;
         }
 
         // From the current / last frame
@@ -142,22 +140,28 @@ namespace mge {
         std::uint64_t triangles() const { return m_stats.totalTriangles(); }
 
     private:
+        // Vertex shader families; each has a pipeline per pass, back-face culled and double-sided (#363)
+        enum class MeshKind {
+            Static,
+            Skinned,
+            Instanced,
+            SkinnedInstanced
+        };
+        static constexpr std::size_t kMeshKindCount = 4;
+
         GpuDevice& m_device;
-        GpuGraphicsPipeline m_opaque;
-        GpuGraphicsPipeline m_cutout;
-        GpuGraphicsPipeline m_transparent;
+        SDL_GPUTextureFormat m_colorFormat;
+        std::array<GpuShader, kMeshKindCount> m_vertexShaders;
+        GpuShader m_fragment;
+        GpuShader m_cutoutFragment;
+        // [kind][pass][doubleSided]; double-sided pipelines are created on first use
+        std::array<GpuGraphicsPipeline, kMeshKindCount * kMeshPassCount * 2> m_pipelines;
         GpuGraphicsPipeline m_lines;
-        GpuGraphicsPipeline m_skinnedOpaque;
-        GpuGraphicsPipeline m_skinnedCutout;
-        GpuGraphicsPipeline m_skinnedTransparent;
-        GpuGraphicsPipeline m_instancedOpaque;
-        GpuGraphicsPipeline m_instancedCutout;
-        GpuGraphicsPipeline m_instancedTransparent;
-        GpuGraphicsPipeline m_skinnedInstancedOpaque;
-        GpuGraphicsPipeline m_skinnedInstancedCutout;
-        GpuGraphicsPipeline m_skinnedInstancedTransparent;
         GpuSampler m_sampler;
+        GpuSampler m_materialSampler; // Linear + repeat for the PBR maps (#363)
         Texture2D m_white;
+        MeshMaterial m_pushedMaterial;
+        bool m_materialDirty = true;
         GpuTexture m_depth;
         std::uint32_t m_depthWidth = 0;
         std::uint32_t m_depthHeight = 0;
@@ -179,9 +183,11 @@ namespace mge {
         GpuSampler m_shadowSampler;
         RenderStats m_stats;
 
-        SDL_GPUGraphicsPipeline* pipelineFor(MeshPass pass, bool skinned) const;
-        // Binds the pipeline, pushes the lighting if needed and binds the albedo texture
-        void prepareDraw(SDL_GPUGraphicsPipeline* pipeline, const Texture2D* texture);
+        GpuGraphicsPipeline createPipeline(MeshKind kind, MeshPass pass, bool doubleSided);
+        SDL_GPUGraphicsPipeline* pipelineFor(MeshKind kind, MeshPass pass, bool doubleSided);
+        // Binds the pipeline, pushes the lighting and material if needed and binds the textures
+        void prepareDraw(SDL_GPUGraphicsPipeline* pipeline, const Texture2D* texture,
+                         const MeshMaterial& material);
         void countDraw(MeshPass pass, std::uint32_t indexCount);
         // Picks the local lights reaching the mesh's bounds and pushes them when they changed
         void pushLocalLights(const GpuMesh& mesh, const glm::mat4& model);

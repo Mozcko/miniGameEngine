@@ -71,8 +71,9 @@ models in `onShutdown`.
 - **Formats**: `.glb` and `.gltf` with external `.bin` buffers, data URIs and PNG/JPG images (stb_image). External files are
   looked up next to the `.gltf`. `loadGltfFromMemory` takes bytes plus an optional base directory.
 - **Data kept**: one `MeshData` per primitive (UV V flipped to the engine convention), node hierarchy (TRS or matrix), materials
-  (base colour factor and texture, alpha mode → opaque/cutout/transparent pass, alpha cutoff, double-sided; metallic/roughness
-  kept in the data but not drawn yet), skins and animations.
+  (base colour factor and texture, alpha mode → opaque/cutout/transparent pass, alpha cutoff, double-sided, and the PBR data
+  drawn since #363: metallic/roughness factors and map, normal map + scale, occlusion map + strength, emissive factor and map),
+  skins and animations.
 - **Errors**: missing files, truncated or malformed files, and bad accessors are logged and
   return `std::nullopt` (fuzz-style tests under ASan in `tests/gltf/`).
 - **Free asset packs**: [KayKit](https://kaylousberg.itch.io/), [Kenney](https://kenney.nl/assets) and
