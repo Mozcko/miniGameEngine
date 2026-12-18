@@ -1,0 +1,23 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+
+// Environment bake (#364): an equirectangular image (row 0 = straight up, u = 0.5 looks along +X) into one
+// face of the environment cubemap.
+layout(local_size_x = 8, local_size_y = 8) in;
+
+#include "mge/cubemap.glsl"
+
+layout(set = 0, binding = 0) uniform sampler2D equirect;
+layout(set = 1, binding = 0, rgba16f) uniform writeonly image2D outFace;
+
+layout(set = 2, binding = 0) uniform Params {
+    vec4 faceParams; // x: face, y: face size
+};
+
+void main() {
+    ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    if (p.x >= int(faceParams.y) || p.y >= int(faceParams.y)) return;
+    vec3 d = cubeTexelDirection(int(faceParams.x), p, faceParams.y);
+    vec2 uv = vec2(atan(d.z, d.x) * 0.15915494 + 0.5, acos(clamp(d.y, -1.0, 1.0)) * 0.31830989);
+    imageStore(outFace, p, vec4(textureLod(equirect, uv, 0.0).rgb, 1.0));
+}

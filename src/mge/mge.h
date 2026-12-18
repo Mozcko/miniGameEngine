@@ -187,6 +187,7 @@
 #include <mge/graphics/DayNight.h>
 #include <mge/graphics/DebugDraw.h>
 #include <mge/graphics/DebugOverlay.h>
+#include <mge/graphics/Environment.h>
 #include <mge/graphics/GpuModel.h>
 #include <mge/graphics/InstanceBuffer.h>
 #include <mge/graphics/JointPalette.h>

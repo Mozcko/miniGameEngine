@@ -98,6 +98,11 @@ namespace mge {
         bindStorageBuffers(firstSlot, buffers.begin(), static_cast<std::uint32_t>(buffers.size()));
     }
 
+    void ComputePass::bindSamplers(std::uint32_t firstSlot, const SDL_GPUTextureSamplerBinding* bindings,
+                                   std::uint32_t count) {
+        if (m_pass && bindings && count > 0) SDL_BindGPUComputeSamplers(m_pass, firstSlot, bindings, count);
+    }
+
     void ComputePass::pushUniform(std::uint32_t slotIndex, const void* data, std::uint32_t length) {
         if (m_cmd) m_cmd->pushComputeUniform(slotIndex, data, length);
     }

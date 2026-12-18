@@ -12,6 +12,9 @@ layout(set = 3, binding = 0) uniform Lighting {
     vec4 fogColor;       // rgb
     vec4 fogParams;      // x: start, y: end, z: 1 = fog enabled
     vec4 cameraPosition; // xyz
+#ifdef MGE_ENVIRONMENT
+    vec4 environmentParams; // Image-based lighting (#364): x intensity (0 = off), y last specular mip (roughness 1)
+#endif
 };
 
 #ifdef MGE_SHADOWS
@@ -139,6 +142,22 @@ vec3 hemisphereAmbient(vec3 direction) {
     return mix(groundAmbient.rgb, skyAmbient.rgb, direction.y * 0.5 + 0.5);
 }
 
+#ifdef MGE_ENVIRONMENT
+// Image-based lighting (#364): EnvironmentMap cubemaps at fragment set 2 bindings 6-8, parameters at the end of
+// the Lighting block. Intensity 0: no environment (MeshRenderer binds stand-ins), the hemisphere is used instead.
+layout(set = 2, binding = 6) uniform samplerCube environmentIrradiance;
+layout(set = 2, binding = 7) uniform samplerCube environmentSpecular;
+layout(set = 2, binding = 8) uniform sampler2D environmentBrdfLut;
+#endif
+
+// Diffuse ambient light arriving around normal n: the environment's irradiance, or the hemisphere
+vec3 diffuseAmbient(vec3 n) {
+#ifdef MGE_ENVIRONMENT
+    if (environmentParams.x > 0.0) return textureLod(environmentIrradiance, n, 0.0).rgb * environmentParams.x;
+#endif
+    return hemisphereAmbient(n);
+}
+
 // Fraction of sunlight reaching worldPosition (1 = lit, 0 = in shadow)
 float sunVisibility(vec3 worldPosition, vec3 n) {
 #ifdef MGE_SHADOWS
@@ -151,7 +170,7 @@ float sunVisibility(vec3 worldPosition, vec3 n) {
 // Computes hemispheric ambient (× occlusion) + diffuse sunlight (Lambert) [+ local lights]
 vec3 calculateLighting(vec3 albedo, vec3 normal, vec3 worldPosition, float occlusion) {
     vec3 n = normalize(normal);
-    vec3 ambient = hemisphereAmbient(n) * occlusion;
+    vec3 ambient = diffuseAmbient(n) * occlusion;
     float sunAmount = max(dot(n, toSun.xyz), 0.0);
     if (sunAmount > 0.0) sunAmount *= sunVisibility(worldPosition, n);
     vec3 light = ambient + sunColor.rgb * sunAmount;
@@ -225,11 +244,23 @@ vec3 environmentBrdf(vec3 f0, float roughness, float nv) {
     return f0 * ab.x + ab.y;
 }
 
-// Ambient light: the hemisphere for diffuse and, along the (roughness-bent) reflection, for specular.
-// Image-based lighting (#364) replaces these two lookups
+// Ambient light. With an environment (#364): split-sum image-based lighting (irradiance, prefiltered specular
+// at the roughness's mip, BRDF LUT). Otherwise the hemisphere, for diffuse and along the (roughness-bent)
+// reflection for specular, with the analytic environment BRDF
 vec3 pbrAmbient(PbrSurface s, vec3 v) {
     float nv = max(dot(s.normal, v), 1e-4);
     vec3 f0 = mix(vec3(0.04), s.albedo, s.metallic);
+#ifdef MGE_ENVIRONMENT
+    if (environmentParams.x > 0.0) {
+        vec2 ab = textureLod(environmentBrdfLut, vec2(nv, s.roughness), 0.0).rg;
+        vec3 specularWeight = f0 * ab.x + ab.y;
+        vec3 prefiltered =
+            textureLod(environmentSpecular, reflect(-v, s.normal), s.roughness * environmentParams.y).rgb;
+        vec3 irradiance = textureLod(environmentIrradiance, s.normal, 0.0).rgb;
+        vec3 diffuseIbl = (1.0 - specularWeight) * (1.0 - s.metallic) * s.albedo * irradiance;
+        return (diffuseIbl + specularWeight * prefiltered) * (s.occlusion * environmentParams.x);
+    }
+#endif
     vec3 specularColor = environmentBrdf(f0, s.roughness, nv);
     vec3 r = reflect(-v, s.normal);
     vec3 specularDirection = normalize(mix(r, s.normal, s.roughness * s.roughness));

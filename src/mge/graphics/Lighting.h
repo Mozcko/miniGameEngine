@@ -4,6 +4,8 @@
 
 namespace mge {
 
+    class EnvironmentMap;
+
     // Scene lighting for MeshRenderer: directional sun (Lambert), hemispheric ambient light
     // (sky above, ground below, based on normal), and linear distance fog from the camera.
     //   color = albedo × (ambient(n) + sun × max(n·toSun, 0)), blended with fog
@@ -17,6 +19,10 @@ namespace mge {
         glm::vec3 fogColor = glm::vec3(0.5f, 0.7f, 1.0f); // Use the same color as the sky
         float fogStart = 60.0f;                           // Distance (world units)
         float fogEnd = 140.0f;
+        // Image-based lighting (#364): once ready(), its irradiance replaces the hemisphere ambient and PBR
+        // materials reflect its prefiltered specular (MeshRenderer; SDFs keep the hemisphere). Not owned
+        const EnvironmentMap* environment = nullptr;
+        float environmentIntensity = 1.0f;
 
         // No lighting or fog: texture × vertex color as-is (MeshRenderer default)
         static Lighting unlit() {
