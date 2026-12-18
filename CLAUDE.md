@@ -95,8 +95,9 @@ No globbing: every target lists its sources explicitly – add new files to that
    sphere-fitted, texel-snapped) → `ShadowMap::render(cmd, cascades, [&](ShadowPass& p){ p.draw/drawSkinned/drawInstanced/submit })`
    before `renderer.begin` (glTF: `pass.submit(queue)` + `drawSkinnedModels(registry, pass, palette)`), then
    `renderer.setShadows(&shadowMap)`; mesh shaders do 3×3 PCF (`MGE_SHADOWS` in `lighting.glsl`; SDF unshadowed). Sandbox: F5.
-   Spot shadow (#212): `render(cmd, cascades, casters, &spotLight)` adds one shadowed spot (layer 3, `pass.spot()`); the identical
-   light in `setLocalLights` is shadowed.
+   Local shadows (#212, #365): `render(cmd, cascades, casters, localLights, cameraPos)` shadows the `castsShadow` lights (best
+   `ShadowSettings::localLights` by range/distance, `ShadowAtlasAllocator`) in an atlas layer of `atlasTiles`² tiles (spot 1 tile,
+   point 6 cube faces; `pass.spot()`, `pass.light()`, `pass.face()`); the same lights in `setLocalLights` are shadowed.
    PBR (#363, ADR 0013): `MeshMaterial::pbr(metallic, roughness, emissive)` or `shading = Shading::Pbr` (default Lambert = the
    procedural look) + optional `metallicRoughness/normal/occlusion/emissiveTexture` maps and `doubleSided`; GGX in `lighting.glsl`,
    fragment body in `mge/mesh_shading.glsl`; no vertex tangents (derivative frames). `uploadModel` maps glTF materials onto it.
