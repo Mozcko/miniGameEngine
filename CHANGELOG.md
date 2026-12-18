@@ -19,6 +19,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   uploads a shared texture once instead of once per model. On NVIDIA every upload buffer costs the process a file
   descriptor, so without the cache a large pack could exceed the default limit of 1024
   ("Failed to bind memory for buffer").
+- `dumpWorld(registry, reflection, {maxEntities, includeComponents})` (`serial/Scene.h`): a deterministic, read-only
+  JSON dump of every alive entity (also those without reflected components) with per-type component counts, for
+  inspection tools; `Registry::aliveEntities()` lists alive entities by index (#343).
 - `ui::Context::textOverflows()`: the texts truncated or clipped in the current frame, with their rects, so games
   can catch strings that outgrow their panels in tests (#403).
 
