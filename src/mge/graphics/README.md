@@ -24,6 +24,7 @@ by default (`MODULES platform gpu graphics audio`).
 | `DebugOverlay.h/.cpp` | `DebugOverlay`: FPS, frame‑time graph and named counters, drawn with `Renderer2D` |
 | `shaders/ui.vert/.frag` | 2D: orthographic projection in logical pixels; `texture × colour`, white when `uv.x < 0` |
 | `Lighting.h` | `Lighting`: sun, hemisphere ambient, linear fog; `Lighting::unlit()` |
+| `MorphTargets.h/.cpp` | `GpuMorphTargets` (target deltas in a vertex storage buffer), `uploadMorphTargets`, `MorphDraw::select` (8 largest weights) for `MeshRenderer::drawMorphed`/`drawSkinnedMorphed` (#368) |
 | `RenderQueue.h/.cpp` | `MeshPass`, `DrawItem`, `RenderQueue`: per‑frame draw list, sorted by pass and depth; `cull(frustum, occlusion)` drops items outside the view or hidden behind `OcclusionBuffer` occluders (#367) |
 | `shaders/debug_lines.vert/.frag` | Line list: `viewProjection * position`, vertex colour |
 | `DayNight.h/.cpp` | `DayNight`, `SkySettings`: procedural day/night cycle, sun position and sky/lighting keyframe interpolation (#35) |

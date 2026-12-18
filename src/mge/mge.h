@@ -41,6 +41,7 @@
 #include <mge/core/anim/AnimationClip.h>
 #include <mge/core/anim/Animator.h>
 #include <mge/core/anim/Ik.h>
+#include <mge/core/anim/Morph.h>
 #include <mge/core/anim/AnimatorPose.h>
 #include <mge/core/anim/RootMotion.h>
 #include <mge/core/anim/Skeleton.h>

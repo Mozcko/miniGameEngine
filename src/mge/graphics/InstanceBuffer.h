@@ -68,11 +68,13 @@ namespace mge {
         std::uint32_t count = 0;
         bool instanced = true;
         glm::mat4 model{1.0f}; // instanced = false
+        MorphDraw morph{};     // instanced = false: a morphed item (#368)
     };
 
     // Groups a sorted RenderQueue: opaque and cutout items sharing mesh, texture and material become one
     // instanced batch each (in order of first appearance, so front-to-back is kept between groups);
-    // transparent items stay single draws in back-to-front order. Instances are appended to `instances`.
+    // morphed items (#368) and transparent items (back-to-front) stay single draws, after the instanced
+    // batches. Instances are appended to `instances`.
     std::vector<InstanceBatch> batchQueue(const RenderQueue& queue, std::vector<MeshInstance>& instances);
 
 } // namespace mge

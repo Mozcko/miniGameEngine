@@ -1,6 +1,7 @@
 #pragma once
 
 #include <mge/gpu/GpuMesh.h>
+#include <mge/graphics/MorphTargets.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -83,6 +84,7 @@ namespace mge {
         MeshPass pass = MeshPass::Opaque;
         glm::vec3 center{0.0f}; // World-space center (for sorting)
         MeshMaterial material;
+        MorphDraw morph{}; // Morph targets (#368): count > 0 → MeshRenderer::drawMorphed (never instanced)
     };
 
     // Per-frame draw queue. sort() orders it for correct and fast rendering:

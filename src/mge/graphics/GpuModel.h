@@ -11,6 +11,7 @@
 #include <mge/gpu/GpuDevice.h>
 #include <mge/gpu/GpuMesh.h>
 #include <mge/graphics/JointPalette.h>
+#include <mge/graphics/MorphTargets.h>
 #include <mge/graphics/RenderQueue.h>
 #include <mge/graphics/Texture2D.h>
 #include <mge/graphics/TextureCache.h>
@@ -35,13 +36,17 @@ namespace mge {
         // doubleSided
         MeshMaterial material;
         Aabb localBounds;
-        GpuBuffer skin; // Skinning attributes (JOINTS_0/WEIGHTS_0) when the primitive has them (#201)
+        GpuBuffer skin;        // Skinning attributes (JOINTS_0/WEIGHTS_0) when the primitive has them (#201)
+        GpuMorphTargets morph; // Morph target deltas when the primitive has targets (#368)
     };
 
     // Uploaded mesh (one or more primitives) inside a GpuModel.
     struct GpuModelMesh {
         std::string name;
         std::vector<GpuModelPrimitive> primitives;
+        std::vector<float> morphWeights;      // Default morph weights (#368; one per target)
+        std::vector<std::string> targetNames; // Morph target names (glTF extras.targetNames)
+        std::size_t morphTargetCount() const; // Largest target count of the primitives
     };
 
     // Scene-graph node preserved for ECS instantiation.
@@ -74,6 +79,9 @@ namespace mge {
         std::vector<GpuModelNode> nodes;
         std::vector<int> rootNodes;
         std::vector<GpuModelSkin> skins;
+        // Morph-weight animation of each glTF animation (#368), same indices as GpuModelSkin::clips; channels
+        // keyed by node index (MorphWeights::node)
+        std::vector<MorphClip> morphClips;
 
         bool empty() const { return meshes.empty() && nodes.empty(); }
         bool valid() const { return !empty(); }

@@ -529,3 +529,55 @@ TEST_CASE("loadGltfFromMemory reads MSFT_lod levels and MSFT_screencoverage (#36
     CHECK(model->nodes[0].lodScreenCoverage[1] == doctest::Approx(0.2f));
     CHECK(model->nodes[1].lodNodes.empty());
 }
+
+TEST_CASE("loadGltfFromMemory reads morph targets, target names and weight animation (#368)") {
+    std::vector<std::uint8_t> bin;
+    const float verts[9] = {0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f};
+    const float deltas[9] = {0.0f, 0.0f, 0.5f, 0.0f, 0.0f, 0.5f, 0.0f, 0.0f, 1.0f};
+    const float times[2] = {0.0f, 2.0f};
+    const float weights[2] = {0.0f, 1.0f};
+    for (float v : verts) appendBytes(bin, v);
+    for (float v : deltas) appendBytes(bin, v);
+    for (float v : times) appendBytes(bin, v);
+    for (float v : weights) appendBytes(bin, v);
+    const std::string json = R"({
+        "asset": {"version": "2.0"},
+        "buffers": [{"byteLength": 88}],
+        "bufferViews": [{"buffer": 0, "byteOffset": 0, "byteLength": 36},
+                        {"buffer": 0, "byteOffset": 36, "byteLength": 36},
+                        {"buffer": 0, "byteOffset": 72, "byteLength": 8},
+                        {"buffer": 0, "byteOffset": 80, "byteLength": 8}],
+        "accessors": [{"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3"},
+                      {"bufferView": 1, "componentType": 5126, "count": 3, "type": "VEC3"},
+                      {"bufferView": 2, "componentType": 5126, "count": 2, "type": "SCALAR", "min": [0], "max": [2]},
+                      {"bufferView": 3, "componentType": 5126, "count": 2, "type": "SCALAR"}],
+        "meshes": [{"primitives": [{"attributes": {"POSITION": 0}, "targets": [{"POSITION": 1}]}],
+                    "weights": [0.25], "extras": {"targetNames": ["bulge"]}}],
+        "nodes": [{"name": "Blob", "mesh": 0}],
+        "animations": [{"name": "Pulse", "channels": [{"sampler": 0, "target": {"node": 0, "path": "weights"}}],
+                        "samplers": [{"input": 2, "output": 3, "interpolation": "LINEAR"}]}],
+        "scenes": [{"nodes": [0]}],
+        "scene": 0
+    })";
+    const std::vector<std::uint8_t> glb = buildGlb(json, bin);
+    const auto model = loadGltfFromMemory(glb.data(), glb.size());
+    REQUIRE(model.has_value());
+    const GltfMesh& mesh = model->meshes[0];
+    REQUIRE(mesh.primitives[0].targets.size() == 1);
+    REQUIRE(mesh.primitives[0].targets[0].positions.size() == 3);
+    CHECK(mesh.primitives[0].targets[0].positions[2].z == doctest::Approx(1.0f));
+    CHECK(mesh.primitives[0].targets[0].normals.empty());
+    CHECK(mesh.weights == std::vector<float>{0.25f});
+    CHECK(mesh.targetNames == std::vector<std::string>{"bulge"});
+
+    const MorphClip clip = buildMorphClip(*model, 0);
+    CHECK(clip.name == "Pulse");
+    CHECK(clip.duration == doctest::Approx(2.0f));
+    REQUIRE(clip.channels.size() == 1);
+    CHECK(clip.channels[0].node == 0);
+    CHECK(clip.channels[0].targetCount == 1);
+    std::vector<float> w(1);
+    CHECK(sampleMorphClip(clip, 0, 0.5f, false, w));
+    CHECK(w[0] == doctest::Approx(0.25f));
+    CHECK(buildMorphClips(*model).size() == 1);
+}
