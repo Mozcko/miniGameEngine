@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Hot reload for scenes and dialogue** (#362): `SceneInstance` (re)loads a scene by file id (edited entries update in
+  place, new ones are created, removed ones destroyed, game-created entities untouched), `LiveScene` + `SceneAsset`
+  re-apply it when `AssetManager` reloads the file, `DialogueRunner::reload(program)` keeps variables and visits and
+  restarts the current node, and `DialogueAsset` loads Yarn scripts. `examples/dialogue` plays and live-reloads
+  `DIALOGUE_FILE=path`.
 - `computeTangents(mesh)` (procgen `MeshOps.h`): per-vertex tangents with glTF handedness for normal mapping,
   from per-triangle UV derivatives, orthogonalized against the normals; no NaN for missing or degenerate UVs (#346).
 - **Mesh flash:** `MeshMaterial::flash` (rgb colour, a amount) mixes a mesh's lit colour toward a solid colour,
