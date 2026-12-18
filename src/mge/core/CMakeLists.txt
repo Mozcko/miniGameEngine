@@ -13,6 +13,7 @@ add_library(mge_core STATIC
     Json.h Json.cpp
     serial/Reflection.h serial/Reflection.cpp
     serial/Scene.h serial/Scene.cpp
+    serial/SceneInstance.h serial/SceneInstance.cpp
     serial/SaveFile.h serial/SaveFile.cpp
     Input.h Input.cpp
     InputMath.h
@@ -24,6 +25,7 @@ add_library(mge_core STATIC
     ai/StateMachine.h
     Localization.h Localization.cpp
     dialogue/Dialogue.h dialogue/Dialogue.cpp
+    dialogue/DialogueAsset.h dialogue/DialogueAsset.cpp
     nav/FlowField.h nav/FlowField.cpp
     nav/GridPath.h nav/GridPath.cpp
     nav/HexGrid.h nav/HexGrid.cpp
@@ -93,8 +95,10 @@ mge_install_headers(core
     world/FloatingOrigin.h
     world/WorldPartition.h
     dialogue/Dialogue.h
+    dialogue/DialogueAsset.h
     serial/Reflection.h
     serial/Scene.h
+    serial/SceneInstance.h
     serial/SaveFile.h
     Application.h
     Assets.h
