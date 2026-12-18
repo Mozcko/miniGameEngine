@@ -225,6 +225,8 @@ synth core) and adds `run-<name>` and a smoke test (runs from `<build>/smoke-cwd
 New project: `mge new` (wizard) or `mge new <name> --template 3d|2d|headless [--dir …] [--no-audio] [--license mit|apache|none]
 [--no-git] [--no-vscode] [-y]` → standalone project from `templates/<t>/` (`*.in`; placeholders `@GAME_NAME@ @GAME_CLASS@ @GAME_TITLE@
 @MGE_VERSION@`; `mge.project` marks it). Then `mge build|run|test|check|clean|pack|inspect|capture|doctor` (`docs/CLI.md`). `scripts/new-game.sh` wraps
+@MGE_VERSION@`; `mge.project` marks it). Then `mge build|run|test|check|clean|pack|inspect|doctor` (`docs/CLI.md`). `scripts/new-game.sh` wraps
+@MGE_VERSION@`; `mge.project` marks it). Then `mge build|run|test|check|clean|pack|validate|doctor` (`docs/CLI.md`). `scripts/new-game.sh` wraps
 `mge new`. CI jobs `templates` and `cli` generate and build every template outside the repo.
 
 ## Procgen
@@ -383,7 +385,7 @@ bool/numbers/enums/string/glm/quat/`Entity`/vector, specialize for more); `regis
 `loadScene` (entity refs remapped, unknown data → warnings), `instantiatePrefab(…, prefab, overrides)`. Hot reload (#362): `SceneInstance::load` (by file id, in place),
 `LiveScene(assets.load<SceneAsset>(path)).update(registry, reflection)`; dialogue: `DialogueAsset` + `runner.reload(program)`. `SaveFile.h`:
 `writeSaveFile(path, value, version)` (binary JSON + CRC-32, temp + rename), `readSaveFile(path, current, {SaveMigration…})`
-→ `SaveReadResult` (errors as values), `encodeBinary/decodeBinary`, `crc32`. `saveComponents`/`loadComponents` (one entity in place).
+→ `SaveReadResult` (errors as values); `mge validate` checks scene files against `docs/schemas/scene.schema.json` (generated, #359), `encodeBinary/decodeBinary`, `crc32`. `saveComponents`/`loadComponents` (one entity in place).
 Modules: `registerPhysicsComponents`, `BlockEdits` (voxel; edits per chunk by block name, `apply` in `onChunkInserted`,
 `regenerateLoaded` after a load), `userDataPath(org, app)` (platform: `SDL_GetPrefPath`, env `MGE_USER_DATA_DIR`).
 Sandbox: **F6/F9** quick save/load (`game/SandboxSave`), `SANDBOX_SAVE_SMOKE=1` smoke test.

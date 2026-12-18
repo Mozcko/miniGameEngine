@@ -1,0 +1,200 @@
+#include <doctest/doctest.h>
+
+#include "Validate.h"
+
+#include <mge/core/AssetPack.h>
+#include <mge/core/ecs/Camera.h>
+#include <mge/core/ecs/Registry.h>
+#include <mge/core/ecs/Transform.h>
+#include <mge/core/serial/Reflection.h>
+#include <mge/core/serial/Scene.h>
+#include <mge/physics/PhysicsReflection.h>
+#include <mge/physics/RigidBody.h>
+
+#include <algorithm>
+#include <chrono>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+#include <string>
+
+using namespace mge::cli;
+namespace fs = std::filesystem;
+
+namespace {
+    const fs::path kFixtures = MGE_CLI_VALIDATE_DIR;
+    const fs::path kSchemaFile = fs::path(MGE_SOURCE_DIR) / "docs" / "schemas" / "scene.schema.json";
+
+    std::string readFile(const fs::path& file) {
+        std::ifstream in(file, std::ios::binary);
+        std::stringstream text;
+        text << in.rdbuf();
+        return text.str();
+    }
+
+    bool updateGolden() {
+        const char* env = std::getenv("MGE_UPDATE_GOLDEN");
+        return env && std::string(env) == "1";
+    }
+
+    // The fixture's diagnostics as JSON lines, with the file name only (stable across machines)
+    std::string run(const std::string& name, const ValidateOptions& options = {}) {
+        const std::string text = readFile(kFixtures / name);
+        std::vector<Diagnostic> diagnostics;
+        switch (detectFileKind(name, text)) {
+        case FileKind::Scene: diagnostics = validateSceneText(text, name, options); break;
+        case FileKind::Dialogue: diagnostics = validateDialogueText(text, name); break;
+        case FileKind::Localization: diagnostics = validateLocalizationText(text, name); break;
+        default: FAIL("unexpected kind for " << name);
+        }
+        std::string out;
+        for (const Diagnostic& d : diagnostics) out += diagnosticJson(d) + "\n";
+        return out;
+    }
+
+    void checkGolden(const std::string& name) {
+        CAPTURE(name);
+        const std::string actual = run(name);
+        const fs::path golden = kFixtures / (name + ".expected.jsonl");
+        if (updateGolden()) {
+            std::ofstream(golden, std::ios::binary) << actual;
+            return;
+        }
+        std::string expected = readFile(golden);
+        expected.erase(std::remove(expected.begin(), expected.end(), '\r'), expected.end()); // CRLF checkouts
+        CHECK(actual == expected);
+    }
+} // namespace
+
+TEST_CASE("validate: a typo in a component name is exactly one error with its JSON pointer (#359)") {
+    const std::vector<Diagnostic> d =
+        validateSceneText(readFile(kFixtures / "typo.scene.json"), "typo.scene.json");
+    REQUIRE(d.size() == 1);
+    CHECK(d[0].severity == "error");
+    CHECK(d[0].code == "scene.unknown-component");
+    CHECK(d[0].path == "/entities/0/components/Transfrom");
+    CHECK(d[0].line == 5);
+    CHECK(d[0].column == 30);
+    CHECK(d[0].message.find("did you mean \"Transform\"") != std::string::npos);
+}
+
+TEST_CASE("validate: fixtures match their golden JSON lines (#359)") {
+    for (const char* name :
+         {"valid.scene.json", "typo.scene.json", "broken.scene.json", "broken.syntax.scene.json",
+          "valid.yarn", "broken.yarn", "valid.csv", "broken.csv"})
+        checkGolden(name);
+    CHECK(run("valid.scene.json").empty());
+    CHECK(run("valid.yarn").empty());
+    CHECK(run("valid.csv").empty());
+}
+
+TEST_CASE("validate: game components, --strict and --component (#359)") {
+    const std::string scene = R"({"entities": [{"id": 0, "components": {"Health": {"hp": 3}}}]})";
+    std::vector<Diagnostic> d = validateSceneText(scene, "x.scene.json");
+    REQUIRE(d.size() == 1);
+    CHECK(d[0].severity == "warning"); // Not close to any engine component: probably the game's
+    ValidateOptions strict;
+    strict.strict = true;
+    d = validateSceneText(scene, "x.scene.json", strict);
+    REQUIRE(d.size() == 1);
+    CHECK(d[0].severity == "error");
+    ValidateOptions declared;
+    declared.extraComponents = {"Health"};
+    CHECK(validateSceneText(scene, "x.scene.json", declared).empty());
+    // A near miss of a declared game component is an error too
+    d = validateSceneText(R"({"entities": [{"id": 0, "components": {"Helth": {}}}]})", "x.scene.json",
+                          declared);
+    REQUIRE(d.size() == 1);
+    CHECK(d[0].severity == "error");
+    CHECK(d[0].message.find("\"Health\"") != std::string::npos);
+}
+
+TEST_CASE("validate: every scene the engine writes passes (#359)") {
+    mge::Registry registry;
+    const mge::Entity root = registry.create();
+    registry.add<mge::Transform>(root).position = {1, 2, 3};
+    registry.add<mge::Camera>(root);
+    const mge::Entity child = registry.create();
+    registry.add<mge::Transform>(child);
+    registry.add<mge::Parent>(child).entity = root;
+    registry.add<mge::RigidBody>(child);
+    mge::Reflection withPhysics;
+    mge::registerCoreComponents(withPhysics);
+    mge::registerPhysicsComponents(withPhysics);
+    const std::string text = mge::json::write(mge::saveScene(registry, withPhysics), 2);
+    const std::vector<Diagnostic> d = validateSceneText(text, "saved.scene.json");
+    for (const Diagnostic& diagnostic : d) MESSAGE(diagnosticText(diagnostic));
+    CHECK(d.empty());
+}
+
+TEST_CASE("validate: docs/schemas/scene.schema.json is the generated schema (#359)") {
+    const std::string generated = mge::json::write(sceneSchema(validationReflection()), 2) + "\n";
+    if (updateGolden()) {
+        fs::create_directories(kSchemaFile.parent_path());
+        std::ofstream(kSchemaFile, std::ios::binary) << generated;
+        return;
+    }
+    CHECK_MESSAGE(generated == readFile(kSchemaFile),
+                  "regenerate with MGE_UPDATE_GOLDEN=1 or `mge validate --print-schema scene`");
+}
+
+TEST_CASE("validate: schema subset keywords (#359)") {
+    const mge::json::ParseResult schema = mge::json::parse(R"({
+        "type": "object", "required": ["n"],
+        "properties": {
+            "n": {"type": "integer", "minimum": 0, "maximum": 10},
+            "kind": {"enum": ["a", "b"]},
+            "v": {"type": "array", "prefixItems": [{"type": "string"}], "items": {"type": "number"}, "maxItems": 3},
+            "r": {"$ref": "#/$defs/thing"},
+            "u": {"anyOf": [{"type": "string"}, {"type": "number"}]}
+        },
+        "additionalProperties": false,
+        "$defs": {"thing": {"type": "object", "properties": {"x": {"const": 1}}}}
+    })");
+    REQUIRE(schema);
+    auto check = [&](const char* text) {
+        const mge::json::ParseResult value = mge::json::parse(text);
+        REQUIRE(value);
+        std::vector<Diagnostic> out;
+        validateSchema(*schema.value, *value.value, out);
+        std::string codes;
+        for (const Diagnostic& d : out) codes += d.code + "@" + d.path + " ";
+        return codes;
+    };
+    CHECK(check(R"({"n": 3, "kind": "a", "v": ["s", 1, 2], "r": {"x": 1}, "u": 4})") == "");
+    CHECK(check(R"({"n": 3.5})") == "schema.type@/n ");
+    CHECK(check(R"({"n": 11, "kind": "c"})") == "schema.enum@/kind schema.maximum@/n ");
+    CHECK(check(R"({"kind": "a"})") == "schema.required@ ");
+    CHECK(check(R"({"n": 1, "v": [1, 2, 3, 4]})") == "schema.maxItems@/v schema.type@/v/0 ");
+    CHECK(check(R"({"n": 1, "r": {"x": 2}, "u": true, "zz": 0})") ==
+          "schema.const@/r/x schema.anyOf@/u schema.additionalProperties@/zz ");
+}
+
+TEST_CASE("validate: locateJson points at keys and array items (#359)") {
+    const auto at = locateJson("{\n  \"a\": [1,\n    {\"b/c\": 2}]\n}");
+    CHECK(at.at("") == std::make_pair(1, 1));
+    CHECK(at.at("/a") == std::make_pair(2, 3));
+    CHECK(at.at("/a/0") == std::make_pair(2, 9));
+    CHECK(at.at("/a/1") == std::make_pair(3, 5));
+    CHECK(at.at("/a/1/b~1c") == std::make_pair(3, 6));
+}
+
+TEST_CASE("validate: asset packs open and every entry reads (#359)") {
+    const fs::path dir =
+        fs::temp_directory_path() /
+        ("mge_validate_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    fs::create_directories(dir / "src");
+    std::ofstream(dir / "src" / "a.txt", std::ios::binary) << "hello";
+    std::ofstream(dir / "src" / "b.txt", std::ios::binary) << "world";
+    const fs::path pack = dir / "assets.pak";
+    REQUIRE(mge::writeAssetPack(dir / "src", pack));
+    CHECK(validateFile(pack).empty());
+
+    std::ofstream(dir / "junk.pak", std::ios::binary) << "not a pack";
+    const std::vector<Diagnostic> d = validateFile(dir / "junk.pak");
+    REQUIRE(d.size() == 1);
+    CHECK(d[0].code == "pack.invalid");
+    std::error_code error;
+    fs::remove_all(dir, error);
+}

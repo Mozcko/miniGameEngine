@@ -1,0 +1,6 @@
+{"code":"scene.field-type","column":44,"file":"broken.scene.json","line":4,"message":"Transform.position: [1,2] has the wrong shape (expected like [0,0,0])","path":"/entities/0/components/Transform/position","severity":"error"}
+{"code":"scene.dangling-reference","column":76,"file":"broken.scene.json","line":4,"message":"Parent refers to entity id 7, which is not in this file","path":"/entities/0/components/Parent/entity","severity":"error"}
+{"code":"scene.unknown-component","column":90,"file":"broken.scene.json","line":4,"message":"unknown component \"Health\" (a game component? declare it with --component Health)","path":"/entities/0/components/Health","severity":"warning"}
+{"code":"scene.duplicate-id","column":6,"file":"broken.scene.json","line":5,"message":"duplicate entity id 0","path":"/entities/1/id","severity":"error"}
+{"code":"scene.field-type","column":44,"file":"broken.scene.json","line":5,"message":"Transform.scale: \"big\" has the wrong shape (expected like [1,1,1])","path":"/entities/1/components/Transform/scale","severity":"error"}
+{"code":"schema.additionalProperties","column":62,"file":"broken.scene.json","line":5,"message":"unknown property \"extra\"","path":"/entities/1/extra","severity":"error"}

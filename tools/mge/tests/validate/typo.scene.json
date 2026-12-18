@@ -1,0 +1,8 @@
+{
+  "format": "mge-scene",
+  "version": 1,
+  "entities": [
+    {"id": 0, "components": {"Transfrom": {"position": [1, 2, 3]}}},
+    {"id": 1, "components": {"Parent": {"entity": 0}}}
+  ]
+}

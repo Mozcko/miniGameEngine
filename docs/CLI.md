@@ -205,25 +205,17 @@ last frame) and `MGE_DETERMINISTIC=1` (`ManualClock(1/60)`). `frame_<n>.json`:
 is deterministic.
 
 ### `mge inspect`
-
 Runs the game and reports its state as an agent or a script can read it (#360): the ECS (entities and their
 components), the profiler, and the sections the game and modules add. Nothing needs a window to be looked at.
-
-```bash
 mge inspect                      # build, run 120 frames, print a summary
 mge inspect --frame 600 --json   # the whole file on stdout
 mge inspect --binary build/headless_smoke --frame 10 --out /tmp/state.json
-```
-
 Options: `--frame <n>` (default 120; `0` = when the run ends), `--out <file>` (default `<build dir>/inspect.json`),
 `--json`, `--preset <p>`, `--binary <exe>` (skip the build), `-- <game arguments>`. It sets `MGE_INSPECT` and, unless
 already set, `MGE_MAX_FRAMES` to the frame, so the game stops right after it (a game whose config sets `maxFrames` runs
 to its own end). The exit code is the game's.
-
 Any game can write the file without the CLI: `MGE_INSPECT=<frame>:<file.json> ./game`. If the run ends before that
 frame, the last state is written (with a warning). Format, version 1:
-
-```json
 {
   "format": "mge-inspect", "version": 1, "frame": 120,
   "time": {"elapsed": 2.0, "delta": 0.016, "fixedDelta": 0.016, "timeScale": 1},
@@ -238,21 +230,49 @@ frame, the last state is written (with a warning). Format, version 1:
                "passes": {"opaque": {"drawCalls": 30, "triangles": 80000}, "cutout": {}, "transparent": {}}}
   }
 }
-```
-
 - `world` is `dumpWorld` (#343) with the game's reflection (`setReflection(&reflection)` in the game) or, without one,
   the core components.
 - `profiler`: every scope and World system; `meanMs` is the moving average, `maxMs` the maximum over the last ~2 s.
 - `sections`: `app.addInspectSection(name, [] { return json::Value(...); })`. `GpuModule` adds `gpu` (resources tracked
   through the C API and bindings); a game adds `render` with `renderStatsJson(renderer.stats())` (the sandbox does).
   SDL GPU exposes no memory counters, so there are none.
+### `mge validate`
+
+Checks engine data files before anything runs (#359) and prints one JSON object per problem, so an agent can fix
+files without reading logs:
+
+```bash
+mge validate levels/*.scene.json dialogue/*.yarn text/strings.csv build/assets.pak
+mge validate --human level.scene.json            # file:line:column: error: message [code] (at /json/pointer)
+mge validate --component Health --component Inventory level.scene.json
+mge validate --print-schema scene > docs/schemas/scene.schema.json
+```
+
+```json
+{"code":"scene.unknown-component","column":30,"file":"level.scene.json","line":5,"message":"unknown component \"Transfrom\" (did you mean \"Transform\"?)","path":"/entities/0/components/Transfrom","severity":"error"}
+```
+
+Exit code 1 if there is any error, 0 with warnings only, 2 for bad arguments. The type comes from the name
+(`.scene.json`, `.prefab.json`, `.yarn`, `.csv`, `.pak`) or, for other `.json` files, `"format": "mge-scene"`.
+
+| Kind | Checks (codes) |
+|------|----------------|
+| Scene / prefab | JSON syntax (`json.syntax`); the JSON Schema `docs/schemas/scene.schema.json` (`schema.*`: shapes of core and physics components, unknown fields); component names against the engine's reflection (`scene.unknown-component`: an error when it looks like a typo of a known or `--component` name, otherwise a warning, or an error with `--strict`); field types (`scene.field-type`); duplicate ids (`scene.duplicate-id`); entity references to ids not in the file (`scene.dangling-reference`) |
+| Yarn dialogue | `DialogueProgram::parse` errors with their line (`dialogue.syntax`), no nodes (`dialogue.empty`) |
+| Localization CSV | header `key,<lang>,…` (`localization.header`), duplicate keys, empty keys, missing translations (warning), more cells than languages, unbalanced `{ }`, placeholders that differ between languages (`localization.placeholder-mismatch`) |
+| Asset pack | opens with `AssetPack` (`pack.invalid`) and reads every entry (`pack.entry`) |
+
+The scene schema is generated from the reflection (`--print-schema scene`); a test fails when the checked-in file is
+out of date (regenerate with `MGE_UPDATE_GOLDEN=1`). The validator implements the subset of draft 2020-12 it uses
+(type, const, enum, properties, required, additionalProperties, items, prefixItems, min/maxItems, minimum, maximum,
+minLength, anyOf, `$ref` to `$defs`), with no extra dependency.
 
 ### `mge doctor`
 
 Audits your system environment and dependencies required to build and run games with `miniGameEngine`:
 
 ```bash
-mge doctor [--lang <cpp|c|python>]
+mge doctor [--lang <cpp|c|python>] [--json]
 ```
 
 - **C / C++ Environment** (default):
@@ -270,6 +290,13 @@ mge doctor [--lang <cpp|c|python>]
   4. **mge (Python bindings)**: Verifies `import mge` and reports the installed engine version.
 
 Outputs clear `[✓]`, `[✗]`, or `[!]` indicators with installation suggestions on failure. Exits with return code `0` on success or `1` if any required dependency is missing.
+
+With `--json`, it prints one JSON object on a single line and nothing else on stdout, for scripts, CI and agents. The exit code is the same as in text mode, and `ok` is `true` exactly when it is `0`:
+
+```json
+{"ok": false, "checks": [{"name": "CMake", "ok": true, "required": true, "detail": "cmake version 3.30.2", "hint": ""},
+                         {"name": "SDL3", "ok": false, "required": true, "detail": "Not found", "hint": "Install libsdl3-dev ..."}]}
+```
 
 ## Project Detection
 

@@ -1,0 +1,245 @@
+{
+  "$defs": {
+    "component.Camera": {
+      "additionalProperties": false,
+      "properties": {
+        "aspect": {
+          "type": "number"
+        },
+        "autoAspect": {
+          "type": "boolean"
+        },
+        "farPlane": {
+          "type": "number"
+        },
+        "fovY": {
+          "type": "number"
+        },
+        "nearPlane": {
+          "type": "number"
+        },
+        "orthoHeight": {
+          "type": "number"
+        },
+        "pixelSpace": {
+          "type": "boolean"
+        },
+        "projection": {
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "component.CharacterController": {
+      "additionalProperties": false,
+      "properties": {
+        "acceleration": {
+          "type": "number"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "eyeHeight": {
+          "type": "number"
+        },
+        "flySpeed": {
+          "type": "number"
+        },
+        "flySprintMultiplier": {
+          "type": "number"
+        },
+        "gravity": {
+          "type": "number"
+        },
+        "halfExtents": {
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "jumpSpeed": {
+          "type": "number"
+        },
+        "maxFallSpeed": {
+          "type": "number"
+        },
+        "mode": {
+          "type": "number"
+        },
+        "pitch": {
+          "type": "number"
+        },
+        "sprintMultiplier": {
+          "type": "number"
+        },
+        "stepHeight": {
+          "type": "number"
+        },
+        "velocity": {
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "walkSpeed": {
+          "type": "number"
+        },
+        "yaw": {
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "component.Parent": {
+      "additionalProperties": false,
+      "properties": {
+        "entity": {
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "component.RigidBody": {
+      "additionalProperties": false,
+      "properties": {
+        "friction": {
+          "type": "number"
+        },
+        "gravityScale": {
+          "type": "number"
+        },
+        "halfExtents": {
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "linearDamping": {
+          "type": "number"
+        },
+        "mass": {
+          "type": "number"
+        },
+        "previousPosition": {
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "radius": {
+          "type": "number"
+        },
+        "restitution": {
+          "type": "number"
+        },
+        "shape": {
+          "type": "number"
+        },
+        "velocity": {
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "component.Transform": {
+      "additionalProperties": false,
+      "properties": {
+        "position": {
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "rotation": {
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        },
+        "scale": {
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "entity": {
+      "additionalProperties": false,
+      "properties": {
+        "components": {
+          "additionalProperties": {
+            "type": "object"
+          },
+          "description": "Component name → fields. Names without a definition here are game components (checked by mge validate against the reflection, not by the schema).",
+          "properties": {
+            "Camera": {
+              "$ref": "#/$defs/component.Camera"
+            },
+            "CharacterController": {
+              "$ref": "#/$defs/component.CharacterController"
+            },
+            "Parent": {
+              "$ref": "#/$defs/component.Parent"
+            },
+            "RigidBody": {
+              "$ref": "#/$defs/component.RigidBody"
+            },
+            "Transform": {
+              "$ref": "#/$defs/component.Transform"
+            }
+          },
+          "type": "object"
+        },
+        "id": {
+          "description": "File-local id; Entity fields refer to it (-1 = none)",
+          "type": "number"
+        }
+      },
+      "type": "object"
+    }
+  },
+  "$id": "https://github.com/Mozcko/miniGameEngine/blob/main/docs/schemas/scene.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Generated from the engine's reflection by `mge validate --print-schema scene`.",
+  "properties": {
+    "entities": {
+      "items": {
+        "$ref": "#/$defs/entity"
+      },
+      "type": "array"
+    },
+    "format": {
+      "const": "mge-scene"
+    },
+    "version": {
+      "minimum": 1,
+      "type": "integer"
+    }
+  },
+  "required": [
+    "entities"
+  ],
+  "title": "miniGameEngine scene or prefab (ADR 0007)",
+  "type": "object"
+}
