@@ -323,7 +323,7 @@ namespace {
         std::unique_ptr<ReplicationClient> repA, repB;
         std::vector<std::string> serverHeard, clientsHeard;
 
-        explicit Game(const LinkConditions& c) {
+        explicit Game(const LinkConditions& c, const ReplicationConfig& config = {}) {
             net.setConditions(c);
             server.transport = net.createEndpoint(4000);
             a.transport = net.createEndpoint(5000);
@@ -331,9 +331,10 @@ namespace {
             netServer = std::make_unique<NetServer>(*server.transport);
             netA = std::make_unique<NetClient>(*a.transport);
             netB = std::make_unique<NetClient>(*b.transport);
-            repServer = std::make_unique<ReplicationServer>(server.registry, server.reflection, *netServer);
-            repA = std::make_unique<ReplicationClient>(a.registry, a.reflection, *netA);
-            repB = std::make_unique<ReplicationClient>(b.registry, b.reflection, *netB);
+            repServer =
+                std::make_unique<ReplicationServer>(server.registry, server.reflection, *netServer, config);
+            repA = std::make_unique<ReplicationClient>(a.registry, a.reflection, *netA, config);
+            repB = std::make_unique<ReplicationClient>(b.registry, b.reflection, *netB, config);
             repServer->setInputFunction(move);
             repA->setInputFunction(move);
             repB->setInputFunction(move);
@@ -705,4 +706,60 @@ TEST_CASE("net replication: interest management sends nearby entities within a b
 
     // Without a radius everything is relevant (the pre-#374 behaviour)
     CHECK(repServer.clientStats(kNoClient).relevant == 0);
+}
+
+// ---- Compact snapshots (#375) ----
+TEST_CASE("net replication: compact Transforms round-trip within the quantization step") {
+    mge::Transform t;
+    t.position = {-1234.567f, 0.125f, 98765.4f};
+    t.rotation = glm::normalize(glm::quat(0.3f, -0.5f, 0.7f, 0.1f));
+    const std::string bytes = encodeCompactTransform(t, 64.0f, 18);
+    MESSAGE("compact Transform: ", bytes.size(), " bytes (scale 1)");
+    CHECK(bytes.size() <= 18);
+    mge::Transform back;
+    REQUIRE(decodeCompactTransform(bytes, 64.0f, 18, back));
+    for (int i = 0; i < 3; ++i) CHECK(std::abs(back.position[i] - t.position[i]) < 64.0f / 262143.0f + 2e-3f);
+    CHECK(std::abs(glm::dot(back.rotation, t.rotation)) > 0.9999f);
+    CHECK(back.scale == glm::vec3(1.0f));
+
+    t.scale = {2.0f, 0.5f, 3.0f};
+    REQUIRE(decodeCompactTransform(encodeCompactTransform(t, 64.0f, 18), 64.0f, 18, back));
+    CHECK(back.scale == t.scale);
+    CHECK_FALSE(decodeCompactTransform(bytes.substr(0, 4), 64.0f, 18, back)); // Truncated
+}
+
+TEST_CASE("net replication: compact snapshots halve the traffic of the two-player walk") {
+    const auto walk = [](bool compact, ReplicationBandwidth& bandwidth) {
+        ReplicationConfig config;
+        config.compactTransforms = compact;
+        Game game({150.0f, 20.0f, 0.05f, 0.0f}, config);
+        for (int i = 0; i < 120; ++i) game.tick({}, {});
+        float worstCorrection = 0.0f;
+        for (int i = 0; i < 60 * 6; ++i) {
+            game.tick(direction(i, 0), direction(i, 2));
+            worstCorrection = std::max(worstCorrection, game.repA->lastCorrection());
+        }
+        bandwidth = game.repServer->stats()[game.netA->id()];
+        for (int i = 0; i < 120; ++i) game.tick({0, 0}, {0, 0});
+        // Converged on the server within the quantization step
+        const glm::vec3 serverA = game.serverPosition(game.netA->id());
+        CHECK(glm::distance(game.a.registry.get<mge::Transform>(game.repA->ownedEntity()).position, serverA) <
+              1e-3f);
+        CHECK(worstCorrection < 0.01f);
+        return game.repServer->clientStats(game.netA->id()).totalBytes +
+               game.repServer->clientStats(game.netB->id()).totalBytes;
+    };
+    ReplicationBandwidth json, compact;
+    const std::uint64_t jsonBytes = walk(false, json);
+    const std::uint64_t compactBytes = walk(true, compact);
+    MESSAGE("two-player walk, snapshot bytes: binary JSON ", jsonBytes, ", compact ", compactBytes, " (",
+            100.0 - 100.0 * double(compactBytes) / double(jsonBytes), " % less); client A down ",
+            json.downBytesPerSecond, " -> ", compact.downBytesPerSecond, " B/s, up ",
+            compact.upBytesPerSecond, " B/s, Transform ", json.componentBytesPerSecond["Transform"], " -> ",
+            compact.componentBytesPerSecond["Transform"], " B/s");
+    CHECK(compactBytes * 2 <= jsonBytes);
+    CHECK(compact.downBytesPerSecond > 0.0);
+    CHECK(compact.upBytesPerSecond > 0.0);
+    CHECK(compact.componentBytesPerSecond["Transform"] > 0.0);
+    CHECK(compact.componentBytesPerSecond["Transform"] * 2.0 < json.componentBytesPerSecond["Transform"]);
 }

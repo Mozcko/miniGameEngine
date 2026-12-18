@@ -2,6 +2,7 @@
 
 #include <mge/core/Json.h>
 #include <mge/core/ecs/Registry.h>
+#include <mge/core/ecs/Transform.h>
 #include <mge/core/serial/Reflection.h>
 #include <mge/net/Session.h>
 
@@ -55,7 +56,25 @@ namespace mge::net {
         // accumulates priority with the time since it was last sent, faster when close to the focus; the
         // client's own entities go first. Entities left out keep their old state on the client.
         std::size_t snapshotByteBudget = 0;
+        // Compact Transforms (#375): position quantized inside a world cell of compactCellSize (16-bit cell
+        // coordinates + compactPositionBits per axis), smallest-three rotation, scale omitted when 1. Other
+        // components stay binary JSON. Server and client must use the same settings.
+        bool compactTransforms = false;
+        float compactCellSize = 64.0f;
+        int compactPositionBits = 18; // 64 m / 2^18 ≈ 0.24 mm steps
     };
+
+    // Per-client bandwidth over the last full second (#375)
+    struct ReplicationBandwidth {
+        double downBytesPerSecond = 0.0; // Snapshots sent to the client
+        double upBytesPerSecond = 0.0;   // Inputs, acks and events received from it
+        // Snapshot bytes per replicated component (encoded value and name)
+        std::map<std::string, double> componentBytesPerSecond;
+    };
+
+    // The compact Transform encoding (ReplicationConfig::compactTransforms), as raw bytes
+    std::string encodeCompactTransform(const Transform& transform, float cellSize, int positionBits);
+    bool decodeCompactTransform(const std::string& bytes, float cellSize, int positionBits, Transform& out);
 
     // Per-client replication numbers from the last snapshot (#374)
     struct ReplicationClientStats {
@@ -93,6 +112,8 @@ namespace mge::net {
         void clearFocus(ClientId client);
         // Numbers of the client's last snapshot (zeros for an unknown client)
         ReplicationClientStats clientStats(ClientId client) const;
+        // Bandwidth of every connected client (#375)
+        std::map<ClientId, ReplicationBandwidth> stats() const;
 
     private:
         struct ClientState {
@@ -113,6 +134,11 @@ namespace mge::net {
             glm::vec3 focus{0.0f};
             std::map<std::uint32_t, float> priority; // Network id → accumulated priority (#374)
             ReplicationClientStats stats;
+            // Bandwidth window (#375)
+            double windowStart = -1.0;
+            std::uint64_t windowDown = 0, windowUp = 0;
+            std::map<std::string, std::uint64_t> windowComponents;
+            ReplicationBandwidth bandwidth;
         };
         void sendSnapshots(double now);
         void handleMessage(ClientId from, const std::vector<std::uint8_t>& data);
@@ -167,6 +193,8 @@ namespace mge::net {
             float dt;
         };
         void applySnapshot(const json::Value& snapshot, double now);
+        void loadComponent(Entity entity, const std::string& name, const json::Value& value,
+                           const SerialContext& ctx);
 
         Registry& m_registry;
         const Reflection& m_reflection;
