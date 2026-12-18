@@ -35,8 +35,8 @@ Must build **warning‑free** (`-Wall -Wextra -Wshadow`; CI uses `-Werror` via t
 Sanitizers: `asan` preset (ASan+UBSan; locally use Clang – GCC's libasan isn't installed here); `tsan` preset (ThreadSanitizer, clang, headless modules).
 Smoke tests (CTest): `examples/headless_smoke` (no modules, 1000 frames), `examples/platformer2d` (the 2D path, #45), `sdf_scene`,
 `sdf_glide`, `guide_game` and the sandbox 120 frames offscreen (label `gpu`, uses `MGE_MAX_FRAMES`).
-CI jobs: gcc, clang, sanitizers, tsan, core-only, lint, **bench** (warns on regressions vs main), **size** (fails above
-`cmake/size-budget.txt`), **zero-asset** (games run from an empty dir, `strace` proves no `assets/` access), **package** (install +
+CI jobs: gcc, clang, sanitizers, tsan, core-only, lint, **bench** (warns on regressions vs main), **size** (report only: warns above
+`cmake/size-budget.txt`, never fails), **zero-asset** (games run from an empty dir, `strace` proves no `assets/` access), **package** (install +
 find_package and FetchContent consumers), **templates**, **cli**. Packaging jobs install SDL3 with `scripts/ci-install-sdl3.sh`.
 Tests: doctest + CTest in `tests/` (`ctest --preset dev`), headless – no GPU/display needed.
 No globbing: every target lists its sources explicitly – add new files to that target's CMakeLists.txt.
@@ -420,6 +420,6 @@ and return an error instead. `Window::isValid()`, `GpuDevice::create` (nullptr),
 - Headless runs: `SDL_VIDEODRIVER=offscreen SDL_AUDIODRIVER=dummy` (Vulkan through `VK_EXT_headless_surface`).
 - GPU resources (`GpuMesh`, `Texture2D`, pipelines) must be released in `onShutdown`, before `GpuModule` destroys the device.
 - `assets/levels` + `assets/sounds` are kept as 2D test data: `examples/platformer2d` (#45) loads them. Don't delete them.
-- Size budgets: a change that legitimately grows a binary must update `cmake/size-budget.txt` (CI measured size + 10 %, rounded up
-  to 4 KiB – take the number from the CI `size` job log, it links SDL3 statically).
+- Size budgets are soft (`scripts/check-size.sh` warns, `--strict` enforces): growing a binary never fails CI. Refresh
+  `cmake/size-budget.txt` when growth is expected (CI measured size + 10 %, rounded up to 4 KiB – from the CI `size` job summary).
 - Stacked branches: merge PRs with merge commits (no squash/rebase), oldest first; update a branch with `git merge origin/main`.

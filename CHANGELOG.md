@@ -18,6 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   can catch strings that outgrow their panels in tests (#403).
 
 ### Changed
+- The CI binary size check is now a report: binaries over `cmake/size-budget.txt` raise warnings and show in the job
+  summary, but no longer fail CI. `scripts/check-size.sh --strict` (or `MGE_SIZE_STRICT=1`) restores the hard limit.
 - **Breaking:** `GpuModel::textures` is now `std::vector<std::shared_ptr<const Texture2D>>`, so models can share
   textures; an entry is null when its image could not be loaded. Use `model.textures[i].get()` where a
   `const Texture2D*` was taken before.

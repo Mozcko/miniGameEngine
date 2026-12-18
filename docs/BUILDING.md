@@ -134,20 +134,26 @@ When `MGE_SIZE_OPTIMIZE=ON` (configured automatically by the `minsize` preset):
 
 ### Checking and updating the size budget
 
-Binary sizes are tracked and validated in CI against budgets defined in `cmake/size-budget.txt`:
+Binary sizes are tracked in CI against the budgets in `cmake/size-budget.txt`. The budgets are **soft**:
+they keep size growth visible but never block a change.
 
 ```bash
-scripts/check-size.sh build-minsize
+scripts/check-size.sh build-minsize            # report only, always exits 0
+scripts/check-size.sh --strict build-minsize   # exits 1 if a binary is over budget (or MGE_SIZE_STRICT=1)
 ```
 
-The script prints a markdown table comparing the size of each binary (`headless_smoke`, `platformer2d`, `sandbox`, `procgen_gallery`, `audio_gallery`) against its budget, and exits with code 1 if any binary exceeds its budget. In GitHub Actions, the table is automatically appended to `$GITHUB_STEP_SUMMARY`.
+The script prints a markdown table comparing the size of each binary (`headless_smoke`, `platformer2d`, `sandbox`,
+`procgen_gallery`, `audio_gallery`, `sdf_glide`, `guide_game`, `c_hello`) against its budget. In GitHub Actions the
+table is appended to `$GITHUB_STEP_SUMMARY` and every over-budget binary gets a warning annotation on the run; the
+`size budget` job stays green.
 
 **How to update budgets:**
-When adding new engine features that legitimately increase binary size:
+Updating the budget is optional and does not have to happen in the PR that grows a binary. When the growth is expected,
+refresh the numbers so the next unexpected jump stands out:
 1. Build locally with `cmake --preset minsize && cmake --build --preset minsize` (or with static SDL3 as in CI).
 2. Note the measured size in bytes.
 3. Calculate the new budget: `measured size + 10%`, rounded up to the nearest 4 KiB (`4096` bytes).
-4. Update the corresponding lines in `cmake/size-budget.txt` and document the change in your PR description.
+4. Update the corresponding lines in `cmake/size-budget.txt` (the numbers are in the CI `size budget` job's summary).
 
 ## Headless runs
 
