@@ -110,88 +110,39 @@ namespace mge {
         }
     }
 
-    MeshRenderer::MeshRenderer(GpuDevice& device, SDL_GPUTextureFormat colorFormat) : m_device(device) {
+    MeshRenderer::MeshRenderer(GpuDevice& device, SDL_GPUTextureFormat colorFormat)
+        : m_device(device), m_colorFormat(colorFormat) {
         ShaderResources vertexResources;
         vertexResources.uniformBuffers = 1; // Transforms
         ShaderResources fragmentResources;
-        fragmentResources.samplers = 2;       // albedo, shadow map
-        fragmentResources.uniformBuffers = 3; // Lighting, LocalLights, Shadows
-        const GpuShader vertex = device.createShader(shaders::kMeshVert, vertexResources);
-        const GpuShader fragment = device.createShader(shaders::kMeshFrag, fragmentResources);
-        const GpuShader cutoutFragment = device.createShader(shaders::kMeshCutoutFrag, fragmentResources);
+        fragmentResources.samplers = 6; // albedo, shadow map, metallic-roughness, normal, occlusion, emissive
+        fragmentResources.uniformBuffers = 4; // Lighting, LocalLights, Shadows, Material
+        m_vertexShaders[std::size_t(MeshKind::Static)] =
+            device.createShader(shaders::kMeshVert, vertexResources);
+        m_fragment = device.createShader(shaders::kMeshFrag, fragmentResources);
+        m_cutoutFragment = device.createShader(shaders::kMeshCutoutFrag, fragmentResources);
 
-        GraphicsPipelineDesc desc;
-        desc.vertexShader = &vertex;
-        desc.fragmentShader = &fragment;
-        desc.colorFormat = colorFormat;
-        desc.depthFormat = device.depthFormat();
-        m_opaque = device.createGraphicsPipeline(desc);
-
-        // Cutout: discards alpha < 0.5 and writes depth. With back-face culling, like an opaque cube with
-        // holes (crossed plants already provide both sides as separate quads)
-        desc.fragmentShader = &cutoutFragment;
-        m_cutout = device.createGraphicsPipeline(desc);
-        desc.fragmentShader = &fragment;
-
-        desc.blend = BlendMode::Alpha;
-        desc.depthWrite = false;
-        m_transparent = device.createGraphicsPipeline(desc);
-
-        // Skinned variants (#201): same fragment shaders, skinning vertex shader with the joint palette
+        // Skinned (#201): the joint palette; instanced (#214): per-instance data from a storage buffer
         ShaderResources skinnedResources;
         skinnedResources.storageBuffers = 1; // JointPalette
         skinnedResources.uniformBuffers = 1; // SkinnedTransforms
-        const GpuShader skinnedVertex = device.createShader(shaders::kMeshSkinnedVert, skinnedResources);
-        GraphicsPipelineDesc skinned;
-        skinned.vertexShader = &skinnedVertex;
-        skinned.fragmentShader = &fragment;
-        skinned.colorFormat = colorFormat;
-        skinned.depthFormat = device.depthFormat();
-        skinned.skinnedVertexInput = true;
-        m_skinnedOpaque = device.createGraphicsPipeline(skinned);
-        skinned.fragmentShader = &cutoutFragment;
-        m_skinnedCutout = device.createGraphicsPipeline(skinned);
-        skinned.fragmentShader = &fragment;
-        skinned.blend = BlendMode::Alpha;
-        skinned.depthWrite = false;
-        m_skinnedTransparent = device.createGraphicsPipeline(skinned);
-
-        // Instanced variants (#214): per-instance data from a storage buffer, same fragment shaders
+        m_vertexShaders[std::size_t(MeshKind::Skinned)] =
+            device.createShader(shaders::kMeshSkinnedVert, skinnedResources);
         ShaderResources instancedResources;
         instancedResources.storageBuffers = 1; // InstanceBuffer
         instancedResources.uniformBuffers = 1; // InstancedTransforms
-        const GpuShader instancedVertex =
+        m_vertexShaders[std::size_t(MeshKind::Instanced)] =
             device.createShader(shaders::kMeshInstancedVert, instancedResources);
-        GraphicsPipelineDesc instanced;
-        instanced.vertexShader = &instancedVertex;
-        instanced.fragmentShader = &fragment;
-        instanced.colorFormat = colorFormat;
-        instanced.depthFormat = device.depthFormat();
-        m_instancedOpaque = device.createGraphicsPipeline(instanced);
-        instanced.fragmentShader = &cutoutFragment;
-        m_instancedCutout = device.createGraphicsPipeline(instanced);
-        instanced.fragmentShader = &fragment;
-        instanced.blend = BlendMode::Alpha;
-        instanced.depthWrite = false;
-        m_instancedTransparent = device.createGraphicsPipeline(instanced);
-
-        // Skinned instancing (#214): joint palette + instance buffer
         ShaderResources skinnedInstancedResources;
         skinnedInstancedResources.storageBuffers = 2; // JointPalette, InstanceBuffer
         skinnedInstancedResources.uniformBuffers = 1;
-        const GpuShader skinnedInstancedVertex =
+        m_vertexShaders[std::size_t(MeshKind::SkinnedInstanced)] =
             device.createShader(shaders::kMeshSkinnedInstancedVert, skinnedInstancedResources);
-        skinned.vertexShader = &skinnedInstancedVertex;
-        skinned.fragmentShader = &fragment;
-        skinned.blend = BlendMode::None;
-        skinned.depthWrite = true;
-        m_skinnedInstancedOpaque = device.createGraphicsPipeline(skinned);
-        skinned.fragmentShader = &cutoutFragment;
-        m_skinnedInstancedCutout = device.createGraphicsPipeline(skinned);
-        skinned.fragmentShader = &fragment;
-        skinned.blend = BlendMode::Alpha;
-        skinned.depthWrite = false;
-        m_skinnedInstancedTransparent = device.createGraphicsPipeline(skinned);
+
+        for (std::size_t kind = 0; kind < kMeshKindCount; ++kind)
+            for (std::size_t pass = 0; pass < kMeshPassCount; ++pass)
+                m_pipelines[(kind * kMeshPassCount + pass) * 2] =
+                    createPipeline(MeshKind(kind), MeshPass(pass), false);
 
         // Debug lines: line list, no culling, depth-tested without depth writes
         ShaderResources lineVertexResources;
@@ -218,6 +169,15 @@ namespace mge {
         sampler.address_mode_v = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
         sampler.address_mode_w = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
         m_sampler = device.createSampler(sampler);
+        // PBR maps (#363): filtered and tiled, like glTF's default sampler
+        SDL_GPUSamplerCreateInfo linear{};
+        linear.min_filter = SDL_GPU_FILTER_LINEAR;
+        linear.mag_filter = SDL_GPU_FILTER_LINEAR;
+        linear.mipmap_mode = SDL_GPU_SAMPLERMIPMAPMODE_LINEAR;
+        linear.address_mode_u = SDL_GPU_SAMPLERADDRESSMODE_REPEAT;
+        linear.address_mode_v = SDL_GPU_SAMPLERADDRESSMODE_REPEAT;
+        linear.address_mode_w = SDL_GPU_SAMPLERADDRESSMODE_REPEAT;
+        m_materialSampler = device.createSampler(linear);
         m_white = Texture2D::white(device);
         // Shadow sampling (#211): a comparison sampler and a 1×1 stand-in when no shadow map is set
         SDL_GPUSamplerCreateInfo compare{};
@@ -280,19 +240,53 @@ namespace mge {
         m_lightingDirty = true; // New command buffer: must re-upload lighting uniforms
         m_localLightsDirty = true;
         m_shadowsDirty = true;
+        m_materialDirty = true;
         return static_cast<bool>(m_pass);
     }
 
-    SDL_GPUGraphicsPipeline* MeshRenderer::pipelineFor(MeshPass pass, bool skinned) const {
-        switch (pass) {
-        case MeshPass::Opaque: return skinned ? m_skinnedOpaque.get() : m_opaque.get();
-        case MeshPass::Cutout: return skinned ? m_skinnedCutout.get() : m_cutout.get();
-        case MeshPass::Transparent: break;
-        }
-        return skinned ? m_skinnedTransparent.get() : m_transparent.get();
+    bool MeshRenderer::valid() const {
+        for (std::size_t i = 0; i < m_pipelines.size(); i += 2) // The back-face culled ones
+            if (!m_pipelines[i]) return false;
+        return m_lines && m_sampler && m_materialSampler && m_white && m_noShadows && m_shadowSampler;
     }
 
-    void MeshRenderer::prepareDraw(SDL_GPUGraphicsPipeline* pipeline, const Texture2D* texture) {
+    GpuGraphicsPipeline MeshRenderer::createPipeline(MeshKind kind, MeshPass pass, bool doubleSided) {
+        GraphicsPipelineDesc desc;
+        desc.vertexShader = &m_vertexShaders[std::size_t(kind)];
+        // Cutout: discards alpha < 0.5 and writes depth. With back-face culling, like an opaque cube with
+        // holes (crossed plants already provide both sides as separate quads)
+        desc.fragmentShader = pass == MeshPass::Cutout ? &m_cutoutFragment : &m_fragment;
+        desc.colorFormat = m_colorFormat;
+        desc.depthFormat = m_device.depthFormat();
+        desc.skinnedVertexInput = kind == MeshKind::Skinned || kind == MeshKind::SkinnedInstanced;
+        desc.cullMode = doubleSided ? SDL_GPU_CULLMODE_NONE : SDL_GPU_CULLMODE_BACK;
+        if (pass == MeshPass::Transparent) {
+            desc.blend = BlendMode::Alpha;
+            desc.depthWrite = false;
+        }
+        return m_device.createGraphicsPipeline(desc);
+    }
+
+    SDL_GPUGraphicsPipeline* MeshRenderer::pipelineFor(MeshKind kind, MeshPass pass, bool doubleSided) {
+        GpuGraphicsPipeline& pipeline =
+            m_pipelines[(std::size_t(kind) * kMeshPassCount + std::size_t(pass)) * 2 + (doubleSided ? 1 : 0)];
+        if (!pipeline && doubleSided) {
+            pipeline = createPipeline(kind, pass, true);
+            if (!pipeline) return pipelineFor(kind, pass, false);
+        }
+        return pipeline.get();
+    }
+
+    namespace {
+        // Matches the Material block in mesh_shading.glsl
+        struct MaterialUniform {
+            glm::vec4 pbr;      // metallic, roughness, normal scale, occlusion strength
+            glm::vec4 emissive; // rgb, w: flags (1 PBR, 2 normal map, 4 occlusion map)
+        };
+    }
+
+    void MeshRenderer::prepareDraw(SDL_GPUGraphicsPipeline* pipeline, const Texture2D* texture,
+                                   const MeshMaterial& material) {
         if (pipeline != m_boundPipeline) {
             SDL_BindGPUGraphicsPipeline(m_pass.get(), pipeline);
             m_boundPipeline = pipeline;
@@ -303,13 +297,34 @@ namespace mge {
             m_lightingDirty = false;
         }
         if (m_shadowsDirty) pushShadows();
-        const Texture2D& albedo = texture && *texture ? *texture : m_white;
+        const auto valid = [](const Texture2D* t) { return t && *t; };
+        if (m_materialDirty || material != m_pushedMaterial) {
+            int flags = 0;
+            if (material.shading == Shading::Pbr) flags |= 1;
+            if (valid(material.normalTexture)) flags |= 2;
+            if (valid(material.occlusionTexture)) flags |= 4;
+            const MaterialUniform data{glm::vec4(material.metallic, material.roughness, material.normalScale,
+                                                 material.occlusionStrength),
+                                       glm::vec4(material.emissive, float(flags))};
+            SDL_PushGPUFragmentUniformData(m_cmd->get(), 3, &data, sizeof(data));
+            m_pushedMaterial = material;
+            m_materialDirty = false;
+        }
+        const auto map = [&](const Texture2D* t) {
+            return SDL_GPUTextureSamplerBinding{(valid(t) ? *t : m_white).gpu().get(),
+                                                m_materialSampler.get()};
+        };
+        const Texture2D& albedo = valid(texture) ? *texture : m_white;
         const bool shadows = m_shadows && m_shadows->valid() && m_shadows->settings().enabled;
-        const SDL_GPUTextureSamplerBinding bindings[2] = {
+        const SDL_GPUTextureSamplerBinding bindings[6] = {
             {albedo.gpu().get(), m_sampler.get()},
             {shadows ? m_shadows->texture().get() : m_noShadows.get(),
-             shadows ? m_shadows->compareSampler() : m_shadowSampler.get()}};
-        SDL_BindGPUFragmentSamplers(m_pass.get(), 0, bindings, 2);
+             shadows ? m_shadows->compareSampler() : m_shadowSampler.get()},
+            map(material.metallicRoughnessTexture),
+            map(material.normalTexture),
+            map(material.occlusionTexture),
+            map(material.emissiveTexture)};
+        SDL_BindGPUFragmentSamplers(m_pass.get(), 0, bindings, 6);
     }
 
     void MeshRenderer::pushLocalLights(const GpuMesh& mesh, const glm::mat4& model) {
@@ -384,7 +399,7 @@ namespace mge {
     void MeshRenderer::draw(const GpuMesh& mesh, const glm::mat4& model, const Texture2D* texture,
                             MeshPass pass, const MeshMaterial& material) {
         if (!m_pass || mesh.empty()) return;
-        prepareDraw(pipelineFor(pass, false), texture);
+        prepareDraw(pipelineFor(MeshKind::Static, pass, material.doubleSided), texture, material);
         pushLocalLights(mesh, model);
         const Transforms transforms{m_viewProjection, model,
                                     glm::vec4(material.detailScale, material.detailStrength, 0.0f, 0.0f),
@@ -414,7 +429,7 @@ namespace mge {
                           ") outside the palette (", palette.capacity(), ")");
             return;
         }
-        prepareDraw(pipelineFor(pass, true), texture);
+        prepareDraw(pipelineFor(MeshKind::Skinned, pass, material.doubleSided), texture, material);
         pushLocalLights(mesh, model);
         const SkinnedTransforms transforms{
             m_viewProjection, model, glm::vec4(material.detailScale, material.detailStrength, 0.0f, 0.0f),
@@ -462,10 +477,7 @@ namespace mge {
                           ") outside the buffer (", instances.size(), ")");
             return;
         }
-        SDL_GPUGraphicsPipeline* pipeline = pass == MeshPass::Opaque   ? m_instancedOpaque.get()
-                                            : pass == MeshPass::Cutout ? m_instancedCutout.get()
-                                                                       : m_instancedTransparent.get();
-        prepareDraw(pipeline, texture);
+        prepareDraw(pipelineFor(MeshKind::Instanced, pass, material.doubleSided), texture, material);
         pushInstanceLights(mesh, instances, first, count);
         const InstancedTransforms transforms{
             m_viewProjection, glm::vec4(material.detailScale, material.detailStrength, 0.0f, 0.0f),
@@ -512,10 +524,7 @@ namespace mge {
                           ") outside the palette (", palette.capacity(), ")");
             return;
         }
-        SDL_GPUGraphicsPipeline* pipeline = pass == MeshPass::Opaque   ? m_skinnedInstancedOpaque.get()
-                                            : pass == MeshPass::Cutout ? m_skinnedInstancedCutout.get()
-                                                                       : m_skinnedInstancedTransparent.get();
-        prepareDraw(pipeline, texture);
+        prepareDraw(pipelineFor(MeshKind::SkinnedInstanced, pass, material.doubleSided), texture, material);
         pushInstanceLights(mesh, instances, first, count);
         const SkinnedInstancedTransforms transforms{
             m_viewProjection, glm::vec4(material.detailScale, material.detailStrength, 0.0f, 0.0f),

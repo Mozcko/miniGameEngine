@@ -18,6 +18,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   re-apply it when `AssetManager` reloads the file, `DialogueRunner::reload(program)` keeps variables and visits and
   restarts the current node, and `DialogueAsset` loads Yarn scripts. `examples/dialogue` plays and live-reloads
   `DIALOGUE_FILE=path`.
+- **PBR materials** (#363, ADR 0013): `MeshMaterial` gains `Shading::Pbr` (Cook-Torrance GGX for the sun and local
+  lights, hemisphere ambient with a split-sum BRDF fit), metallic/roughness, emissive, and optional metallic-roughness,
+  normal (derivative tangent frames, no vertex tangents), occlusion and emissive maps, plus `doubleSided` (cull-none
+  pipelines, flipped back faces). `MeshMaterial::pbr(...)` for procedural meshes; Lambert stays the default.
+  `uploadModel` maps glTF materials (now with occlusion) onto it, so glTF models render with PBR shading
+  (`useModelMaterial = false` keeps the old look). Goldens: `pbr_spheres`, `pbr_material_maps`.
 - **`mge inspect` and `MGE_INSPECT`** (#360): `MGE_INSPECT=<frame>:<file.json>` makes any game write its world
   (`dumpWorld` with `Application::setReflection`), profiler scopes and extra sections (`addInspectSection`; `gpu` from
   `GpuModule`, `render` via `renderStatsJson`) after that frame. `mge inspect [--frame N] [--out f] [--json]` builds,
@@ -43,6 +49,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   step, and `addRootMotionSystem` (mge_physics) feeds it to `CharacterController` / `CapsuleCharacterController`
   through the new `CharacterInput::rootMotion`, so collisions still apply; `TranslationAndRotation` also turns the
   character. glTF models with root motion keep their root joint in place horizontally.
+- `mge doctor --json`: the same checks as one JSON object (`ok`, `checks[{name, ok, required, detail, hint}]`) and
+  nothing else on stdout, with the usual exit code (#345).
 - Procedural IK (`mge/core/anim/Ik.h`, #372): `applyLookAt` with angle limits, FABRIK chains (`solveFabrik`,
   `applyFabrik`) with a bend limit, `applyFootPlacement` (feet probed through a game `GroundProbe`, pelvis lowered,
   two-bone legs, ankles aligned to the slope) and an `IkConstraints` component that `updateSkinnedModels` applies

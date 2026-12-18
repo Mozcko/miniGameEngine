@@ -3,6 +3,7 @@
 #include <mge/gpu/GpuMesh.h>
 
 #include <cstddef>
+#include <cstdint>
 #include <vector>
 
 #include <glm/glm.hpp>
@@ -19,14 +20,57 @@ namespace mge {
     };
     inline constexpr std::size_t kMeshPassCount = 3;
 
-    // Procedural per-mesh material (#34): world-space brightness noise, for solid-color meshes
-    // (untextured blocks) which with greedy meshing produce large flat faces
+    // How MeshRenderer lights a draw (#363, ADR 0013)
+    enum class Shading : std::uint8_t {
+        Lambert, // Diffuse sun + hemisphere ambient: the procedural look (default)
+        Pbr,     // glTF metallic-roughness: Cook-Torrance GGX for the sun and local lights
+    };
+
+    // Per-draw material. The base colour is the draw's texture × vertex colour.
+    // Procedural detail (#34): world-space brightness noise, for solid-color meshes (untextured blocks)
+    // which with greedy meshing produce large flat faces.
+    // PBR (#363): metallic/roughness only matter with Shading::Pbr; the normal map, occlusion, emissive and
+    // doubleSided work with both. Textures follow glTF (metallicRoughness: G = roughness, B = metallic;
+    // occlusion: R) and multiply their factors; nullptr = the factor alone. They must outlive the frame.
     struct MeshMaterial {
         float detailScale = 4.0f;    // Noise cells per world unit
         float detailStrength = 0.0f; // 0 = no detail; 0.1–0.3 = subtle
         // Flash: the lit colour is mixed toward flash.rgb by flash.a (0 = off, 1 = solid colour). For hit
         // flashes and highlights; it ignores lighting and fog
         glm::vec4 flash{0.0f};
+
+        Shading shading = Shading::Lambert;
+        float metallic = 0.0f;  // 0 = dielectric, 1 = metal
+        float roughness = 1.0f; // 0 = mirror, 1 = fully rough
+        glm::vec3 emissive{0.0f};
+        float normalScale = 1.0f;       // Strength of the normal map's XY
+        float occlusionStrength = 1.0f; // 0 = ignore the occlusion map
+        bool doubleSided = false;       // No back-face culling; back faces are lit with the flipped normal
+        const Texture2D* metallicRoughnessTexture = nullptr;
+        const Texture2D* normalTexture = nullptr; // Tangent space (OpenGL convention, +Y up), like glTF
+        const Texture2D* occlusionTexture = nullptr;
+        const Texture2D* emissiveTexture = nullptr;
+
+        // A PBR material with constant parameters (e.g. for procedural meshes)
+        static MeshMaterial pbr(float metallic, float roughness,
+                                const glm::vec3& emissive = glm::vec3(0.0f)) {
+            MeshMaterial m;
+            m.shading = Shading::Pbr;
+            m.metallic = metallic;
+            m.roughness = roughness;
+            m.emissive = emissive;
+            return m;
+        }
+        bool operator==(const MeshMaterial& o) const {
+            return detailScale == o.detailScale && detailStrength == o.detailStrength && flash == o.flash &&
+                   shading == o.shading && metallic == o.metallic && roughness == o.roughness &&
+                   emissive == o.emissive && normalScale == o.normalScale &&
+                   occlusionStrength == o.occlusionStrength && doubleSided == o.doubleSided &&
+                   metallicRoughnessTexture == o.metallicRoughnessTexture &&
+                   normalTexture == o.normalTexture && occlusionTexture == o.occlusionTexture &&
+                   emissiveTexture == o.emissiveTexture;
+        }
+        bool operator!=(const MeshMaterial& o) const { return !(*this == o); }
     };
 
     // A mesh to draw in the frame

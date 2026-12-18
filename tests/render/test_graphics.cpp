@@ -716,8 +716,8 @@ TEST_CASE("Render: GpuModel upload, embedded PNG texture, and ECS hierarchy gold
         std::to_string(cube.indices.size()) + R"(,"type":"SCALAR"}],)" +
         R"("images":[{"mimeType":"image/png","bufferView":4}],)" + R"("textures":[{"source":0}],)" +
         R"("materials":[)" +
-        R"({"name":"Checker","pbrMetallicRoughness":{"baseColorTexture":{"index":0}}},)" +
-        R"({"name":"Teal","pbrMetallicRoughness":{"baseColorFactor":[0.20,0.78,0.88,1.0]}}],)" +
+        R"({"name":"Checker","pbrMetallicRoughness":{"baseColorTexture":{"index":0},"metallicFactor":0.0}},)" +
+        R"({"name":"Teal","pbrMetallicRoughness":{"baseColorFactor":[0.20,0.78,0.88,1.0],"metallicFactor":0.0,"roughnessFactor":0.35}}],)" +
         R"("meshes":[)" +
         R"({"name":"TexturedCube","primitives":[{"attributes":{"POSITION":0,"NORMAL":1,"TEXCOORD_0":2},"indices":3,"material":0}]},)" +
         R"({"name":"TintedCube","primitives":[{"attributes":{"POSITION":0,"NORMAL":1,"TEXCOORD_0":2},"indices":3,"material":1}]}],)" +
