@@ -84,6 +84,7 @@ namespace mge::ui {
         m_layer = 0;
         m_clips.clear();
         m_tooltip.clear();
+        m_overflows.clear();
         m_lastId = 0;
         navigate();
         if (m_drag.active && m_input.back) m_drag = {};
@@ -295,6 +296,18 @@ namespace mge::ui {
         return content;
     }
 
+    float Context::availableWidth(const Container& c) const {
+        if (c.gridColumns > 0) return c.cell.x;
+        const Size width =
+            m_hasNextSize ? m_nextWidth : (c.axis == Axis::Row ? Size::autoSize() : Size::fill());
+        if (width.mode == Size::Mode::Fixed) return width.value * m_scale;
+        const bool unconstrained = c.axis == Axis::Column ? c.autoCross : c.autoMain;
+        if (unconstrained) return 0.0f;
+        if (width.mode == Size::Mode::Percent) return width.value * c.rect.size.x;
+        const float avail = c.axis == Axis::Column ? c.rect.size.x : c.rect.max().x - nextPosition(c).x;
+        return std::max(avail, 0.0f);
+    }
+
     void Context::nextSize(Size width, Size height) {
         m_nextWidth = width;
         m_nextHeight = height;
@@ -499,10 +512,21 @@ namespace mge::ui {
             if (m_hasNextSize && m_nextWidth.mode == Size::Mode::Fixed)
                 wrapWidth = m_nextWidth.value * m_scale;
         }
-        const std::vector<std::string> lines = wrapText(*m_font, visible(text), wrapWidth, scale);
+        std::vector<std::string> lines = wrapText(*m_font, visible(text), wrapWidth, scale);
+        // Unwrapped lines wider than the space they get are truncated with an ellipsis (a single word wider
+        // than a wrapped label still overflows, so it is truncated too)
+        const float room = options.wrap && wrapWidth > 0.0f ? wrapWidth : availableWidth(c);
+        bool truncated = false;
+        if (room > 0.0f)
+            for (std::string& line : lines)
+                if (lineWidth(*m_font, line, scale) > room + 0.01f) {
+                    line = truncateText(*m_font, line, room, scale);
+                    truncated = true;
+                }
         float widest = 0.0f;
         for (const std::string& line : lines) widest = std::max(widest, lineWidth(*m_font, line, scale));
         const Rect r = allocate({widest, static_cast<float>(lines.size()) * lineHeight()});
+        if (truncated) m_overflows.push_back({std::string(text), r});
         const glm::vec4 color =
             options.color.a > 0.0f ? options.color : (options.muted ? m_style.textMuted : m_style.text);
         float y = r.pos.y;
@@ -516,11 +540,27 @@ namespace mge::ui {
         }
     }
 
-    bool Context::button(std::string_view label) {
+    bool Context::button(std::string_view label, const TextOptions& options) {
         const WidgetId id = makeId(label);
         const std::string_view text = visible(label);
+        const float scale = textScale();
         const float pad = m_style.framePadding * m_scale;
-        const glm::vec2 textSize{lineWidth(*m_font, text, textScale()), lineHeight()};
+        std::vector<std::string> lines;
+        glm::vec2 textSize{0.0f};
+        if (options.wrap) {
+            const float boxW = availableWidth(m_stack.back());
+            if (boxW > 2.0f * pad)
+                lines = wrapText(*m_font, text, boxW - 2.0f * pad, scale);
+            else if (boxW > 0.0f)
+                lines.emplace_back(text);
+            else
+                lines = wrapText(*m_font, text, 0.0f, scale);
+            float widest = 0.0f;
+            for (const std::string& line : lines) widest = std::max(widest, lineWidth(*m_font, line, scale));
+            textSize = {widest, static_cast<float>(lines.size()) * lineHeight()};
+        } else {
+            textSize = {lineWidth(*m_font, text, scale), lineHeight()};
+        }
         const Rect r = allocate(textSize + glm::vec2(2.0f * pad));
         bool hovered = false, held = false;
         const bool activated = interact(id, r, false, hovered, held);
@@ -529,7 +569,57 @@ namespace mge::ui {
             drawNineSlice(r, m_style.buttonImage, color / glm::max(m_style.frame, glm::vec4(1e-3f)));
         else
             drawRect(r, color);
-        drawText(glm::round(r.center() - textSize * 0.5f), text, m_style.text);
+        const glm::vec4 textColor =
+            options.color.a > 0.0f ? options.color : (options.muted ? m_style.textMuted : m_style.text);
+        const float innerW = std::max(r.size.x - 2.0f * pad, 0.0f);
+        if (!options.wrap) {
+            const std::string shown =
+                textSize.x > innerW ? truncateText(*m_font, text, innerW, scale) : std::string(text);
+            const float shownW = lineWidth(*m_font, shown, scale);
+            const bool needClip = shownW > innerW + 0.01f || textSize.y > r.size.y + 0.01f;
+            if (needClip || shown.size() != text.size()) m_overflows.push_back({std::string(text), r});
+            if (needClip) {
+                DrawCommand push;
+                push.kind = DrawCommand::Kind::PushClip;
+                push.rect = clip().intersect(r);
+                m_draw.push_back(push);
+            }
+            if (!shown.empty()) {
+                float x = r.pos.x + pad;
+                if (options.align == Align::Center) x += (innerW - shownW) * 0.5f;
+                if (options.align == Align::Right) x += innerW - shownW;
+                const float y = r.center().y - lineHeight() * 0.5f;
+                drawText({std::round(x), std::round(y)}, shown, textColor);
+            }
+            if (needClip) {
+                DrawCommand pop;
+                pop.kind = DrawCommand::Kind::PopClip;
+                m_draw.push_back(pop);
+            }
+        } else {
+            const bool needClip = textSize.x > innerW + 0.01f || textSize.y > r.size.y + 0.01f;
+            if (needClip) m_overflows.push_back({std::string(text), r});
+            if (needClip) {
+                DrawCommand push;
+                push.kind = DrawCommand::Kind::PushClip;
+                push.rect = clip().intersect(r);
+                m_draw.push_back(push);
+            }
+            float y = r.center().y - textSize.y * 0.5f;
+            for (const std::string& line : lines) {
+                const float w = lineWidth(*m_font, line, scale);
+                float x = r.pos.x + pad;
+                if (options.align == Align::Center) x += (innerW - w) * 0.5f;
+                if (options.align == Align::Right) x += innerW - w;
+                drawText({std::round(x), std::round(y)}, line, textColor);
+                y += lineHeight();
+            }
+            if (needClip) {
+                DrawCommand pop;
+                pop.kind = DrawCommand::Kind::PopClip;
+                m_draw.push_back(pop);
+            }
+        }
         if (m_focus == id) drawOutline(r, m_style.focus, m_style.focusWidth * m_scale);
         m_last = r;
         return activated;
@@ -540,15 +630,23 @@ namespace mge::ui {
         const std::string_view text = visible(label);
         const float pad = m_style.framePadding * m_scale;
         const float box = lineHeight();
-        const float textWidth = lineWidth(*m_font, text, textScale());
+        // The label takes what the box leaves, truncated with an ellipsis when it doesn't fit
+        std::string shown(text);
+        const float room = availableWidth(m_stack.back());
+        const float textRoom = room - box - 3.0f * pad;
+        if (room > 0.0f && lineWidth(*m_font, shown, textScale()) > textRoom + 0.01f)
+            shown = truncateText(*m_font, text, std::max(textRoom, 0.0f), textScale());
+        const float textWidth = lineWidth(*m_font, shown, textScale());
         const Rect r = allocate({box + pad + textWidth + 2.0f * pad, box + 2.0f * pad});
+        if (shown.size() != text.size()) m_overflows.push_back({std::string(text), r});
         bool hovered = false, held = false;
         const bool activated = interact(id, r, false, hovered, held);
         if (activated) value = !value;
         const Rect boxRect{{r.pos.x + pad, r.center().y - box * 0.5f}, glm::vec2(box)};
         drawRect(boxRect, hovered ? m_style.frameHovered : m_style.frame);
         if (value) drawRect(boxRect.shrink(std::max(2.0f, box * 0.2f)), m_style.accent);
-        drawText(glm::round(glm::vec2(boxRect.max().x + pad, r.center().y - box * 0.5f)), text, m_style.text);
+        drawText(glm::round(glm::vec2(boxRect.max().x + pad, r.center().y - box * 0.5f)), shown,
+                 m_style.text);
         if (m_focus == id) drawOutline(r, m_style.focus, m_style.focusWidth * m_scale);
         m_last = r;
         return activated;
@@ -558,9 +656,16 @@ namespace mge::ui {
         const WidgetId id = makeId(label);
         const std::string_view text = visible(label);
         const float pad = m_style.framePadding * m_scale;
-        const float textWidth = text.empty() ? 0.0f : lineWidth(*m_font, text, textScale()) + pad;
         const float trackWidth = m_style.sliderWidth * m_scale;
+        // The label never squeezes the track below half its width: past that it is truncated
+        std::string shown(text);
+        const float room = availableWidth(m_stack.back());
+        const float textRoom = room - trackWidth * 0.5f - 3.0f * pad;
+        if (room > 0.0f && !text.empty() && lineWidth(*m_font, shown, textScale()) > textRoom + 0.01f)
+            shown = truncateText(*m_font, text, std::max(textRoom, 0.0f), textScale());
+        const float textWidth = shown.empty() ? 0.0f : lineWidth(*m_font, shown, textScale()) + pad;
         const Rect r = allocate({textWidth + trackWidth + 2.0f * pad, lineHeight() + 2.0f * pad});
+        if (shown.size() != text.size()) m_overflows.push_back({std::string(text), r});
         bool hovered = false, held = false;
         interact(id, r, true, hovered, held);
         const float range = max - min;
@@ -578,8 +683,8 @@ namespace mge::ui {
             value += m_input.navRight ? delta : -delta;
         }
         value = std::clamp(value, std::min(min, max), std::max(min, max));
-        if (!text.empty())
-            drawText(glm::round(glm::vec2(r.pos.x + pad, r.center().y - lineHeight() * 0.5f)), text,
+        if (!shown.empty())
+            drawText(glm::round(glm::vec2(r.pos.x + pad, r.center().y - lineHeight() * 0.5f)), shown,
                      m_style.text);
         const float t = range != 0.0f ? clamp01((value - min) / range) : 0.0f;
         drawRect(track, m_style.frame);

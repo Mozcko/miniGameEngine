@@ -28,6 +28,10 @@ namespace mge::ui {
     // Size of wrapped text: widest line × (lines × line height)
     glm::vec2 measureText(const Font& font, std::string_view text, float maxWidth, float scale = 1.0f);
 
+    // Truncates a single line to fit within maxWidth (pixels at `scale`), appending "…" (or "..." if the font
+    // lacks U+2026) when shortened. Returns empty when not even the ellipsis fits.
+    std::string truncateText(const Font& font, std::string_view text, float maxWidth, float scale = 1.0f);
+
     // Rich text (#207, dialogue): {#rrggbb} or {#rrggbbaa} sets the colour, {b} bold, {/} ends the colour,
     // {/b} ends bold, {{ is a literal '{'. Unknown tags are kept as text.
     struct RichSpan {

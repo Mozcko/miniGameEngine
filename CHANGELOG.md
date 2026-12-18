@@ -10,7 +10,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - **Mesh flash:** `MeshMaterial::flash` (rgb colour, a amount) mixes a mesh's lit colour toward a solid colour,
   ignoring lighting and fog. It is for hit flashes and highlights, works for static, skinned and instanced draws
-  (instanced batches keep different flashes apart), and is off by default.
+  (instanced batches keep different flashes apart), and is off by default (#399).
+- **`TextureCache`** (`mge/graphics/TextureCache.h`): decodes and uploads each image file, or each embedded image
+  (keyed by its bytes), once, and shares the texture between every model loaded through it:
+  `uploadModel(device, model, baseDir, &cache)`. A game that loads many models from one pack (outfits, props) now
+  uploads a shared texture once instead of once per model. On NVIDIA every upload buffer costs the process a file
+  descriptor, so without the cache a large pack could exceed the default limit of 1024
+  ("Failed to bind memory for buffer").
+- `ui::Context::textOverflows()`: the texts truncated or clipped in the current frame, with their rects, so games
+  can catch strings that outgrow their panels in tests (#403).
+
+### Changed
+- **Breaking:** `GpuModel::textures` is now `std::vector<std::shared_ptr<const Texture2D>>`, so models can share
+  textures; an entry is null when its image could not be loaded. Use `model.textures[i].get()` where a
+  `const Texture2D*` was taken before.
+
+### Fixed
+- `ui::label` without wrap, `toggle` and `slider` truncate text that doesn't fit with an ellipsis instead of
+  drawing past their container; a slider label no longer squeezes the track below half its width (#403).
 
 ## [1.2.0] - 2026-12-10
 
