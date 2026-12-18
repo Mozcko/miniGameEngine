@@ -47,6 +47,21 @@ namespace mge {
     // Prefab = a scene used as a template. overrides: {"<id>": {"Component": {"field": value}}} merged over
     // the prefab before spawning (components can be added this way too). Returns the created entities (the
     // first is the prefab's first entity, usually its root).
+    // Read-only inspection dump (#343), e.g. for `mge inspect` (#360); not meant to be loaded back:
+    //
+    //     {"entityCount": 3, "truncated": false, "componentCounts": {"Transform": 3, "Camera": 1},
+    //      "entities": [{"id": 0, "generation": 0, "components": {"Transform": {"position": [0, 1, 0]}}}]}
+    //
+    // Lists every alive entity sorted by index, including those without reflected components; ids are the
+    // registry's entity indices (Entity fields are written as indices too, -1 = null). componentCounts covers
+    // every entity, even past maxEntities, but only reflected types. Deterministic for the same registry.
+    struct WorldDumpOptions {
+        std::size_t maxEntities = 10000; // Entities listed; truncated = true when there are more
+        bool includeComponents = true;   // false: entries hold only id and generation
+    };
+    json::Value dumpWorld(Registry& registry, const Reflection& reflection,
+                          const WorldDumpOptions& options = {});
+
     SceneLoadResult instantiatePrefab(Registry& registry, const Reflection& reflection,
                                       const json::Value& prefab, const json::Value& overrides = {});
 
