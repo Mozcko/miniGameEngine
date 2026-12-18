@@ -4,6 +4,7 @@
 #include <mge/core/anim/AnimatorPose.h>
 #include <mge/core/anim/Ik.h>
 #include <mge/core/anim/RootMotion.h>
+#include <mge/core/math/Lod.h>
 #include <mge/gltf/GltfAnimation.h>
 #include <mge/graphics/MeshRenderer.h>
 #include <mge/graphics/ShadowMap.h>
@@ -148,6 +149,8 @@ namespace mge {
             dstNode.skinIndex = srcNode.skinIndex;
             if (n < modelMatrices.size()) dstNode.modelMatrix = modelMatrices[n];
             dstNode.children = srcNode.children;
+            dstNode.lodNodes = srcNode.lodNodes;
+            dstNode.lodScreenCoverage = srcNode.lodScreenCoverage;
             for (const int childIdx : srcNode.children) {
                 if (childIdx >= 0 && static_cast<std::size_t>(childIdx) < hasParent.size()) {
                     hasParent[static_cast<std::size_t>(childIdx)] = true;
@@ -178,16 +181,56 @@ namespace mge {
         return out;
     }
 
+    namespace {
+        // LodGroup + lodMeshes for a node with MSFT_lod levels (#367)
+        void addModelLodGroup(Registry& registry, Entity e, const GpuModel& model, const GpuModelNode& node,
+                              ModelMeshComponent& comp) {
+            for (const int lod : node.lodNodes) {
+                const int mesh = lod >= 0 && static_cast<std::size_t>(lod) < model.nodes.size()
+                                     ? model.nodes[static_cast<std::size_t>(lod)].meshIndex
+                                     : -1;
+                comp.lodMeshes.push_back(mesh);
+            }
+            LodGroup group;
+            const std::size_t levels = node.lodNodes.size() + 1;
+            if (node.lodScreenCoverage.size() >= levels) {
+                group.screenSizes.assign(node.lodScreenCoverage.begin(),
+                                         node.lodScreenCoverage.begin() + std::ptrdiff_t(levels));
+                // MSFT_screencoverage: the value of the last level is where the object disappears
+                group.cullScreenSize = node.lodScreenCoverage[levels - 1];
+            } else {
+                float size = 0.4f;
+                for (std::size_t k = 0; k < levels; ++k, size *= 0.5f) group.screenSizes.push_back(size);
+            }
+            Aabb bounds;
+            for (const GpuModelPrimitive& prim :
+                 model.meshes[static_cast<std::size_t>(node.meshIndex)].primitives)
+                bounds.merge(prim.localBounds);
+            if (!bounds.isEmpty()) {
+                group.center = bounds.center();
+                group.radius = glm::length(bounds.extents());
+            }
+            registry.add<LodGroup>(e, std::move(group));
+        }
+    } // namespace
+
     ModelInstance instantiateModel(Registry& registry, const GpuModel& model) {
         ModelInstance instance;
         if (model.nodes.empty()) return instance;
 
         instance.entities.resize(model.nodes.size());
+        // Nodes that only hold a coarser level of another node (MSFT_lod) get no mesh of their own
+        std::vector<bool> lodLevelNode(model.nodes.size(), false);
+        for (const GpuModelNode& node : model.nodes)
+            for (const int lod : node.lodNodes)
+                if (lod >= 0 && static_cast<std::size_t>(lod) < lodLevelNode.size())
+                    lodLevelNode[static_cast<std::size_t>(lod)] = true;
         for (std::size_t i = 0; i < model.nodes.size(); ++i) {
             const GpuModelNode& node = model.nodes[i];
             const Entity e = registry.create();
             registry.add<Transform>(e, node.transform);
-            if (node.meshIndex >= 0 && static_cast<std::size_t>(node.meshIndex) < model.meshes.size()) {
+            if (!lodLevelNode[i] && node.meshIndex >= 0 &&
+                static_cast<std::size_t>(node.meshIndex) < model.meshes.size()) {
                 const GpuModelMesh& mesh = model.meshes[static_cast<std::size_t>(node.meshIndex)];
                 const bool skinned =
                     node.skinIndex >= 0 && static_cast<std::size_t>(node.skinIndex) < model.skins.size() &&
@@ -205,7 +248,9 @@ namespace mge {
                     computeSkinMatrices(skeleton, comp.pose, comp.skin);
                     registry.add<SkinnedModelComponent>(e, std::move(comp));
                 } else {
-                    registry.add<ModelMeshComponent>(e, ModelMeshComponent{&model, node.meshIndex, {}});
+                    ModelMeshComponent comp{&model, node.meshIndex, {}};
+                    if (!node.lodNodes.empty()) addModelLodGroup(registry, e, model, node, comp);
+                    registry.add<ModelMeshComponent>(e, std::move(comp));
                 }
             }
             instance.entities[i] = e;
@@ -249,12 +294,20 @@ namespace mge {
 
     void enqueueModelEntities(Registry& registry, RenderQueue& queue) {
         registry.each<WorldTransform, ModelMeshComponent>(
-            [&](Entity, const WorldTransform& worldTf, const ModelMeshComponent& comp) {
-                if (!comp.model || comp.meshIndex < 0 ||
-                    static_cast<std::size_t>(comp.meshIndex) >= comp.model->meshes.size()) {
+            [&](Entity e, const WorldTransform& worldTf, const ModelMeshComponent& comp) {
+                int meshIndex = comp.meshIndex;
+                if (const LodGroup* lod = registry.tryGet<LodGroup>(e)) { // #367
+                    if (lod->current < 0) return;
+                    if (lod->current > 0 && !comp.lodMeshes.empty())
+                        meshIndex = comp.lodMeshes[std::min(static_cast<std::size_t>(lod->current),
+                                                            comp.lodMeshes.size()) -
+                                                   1];
+                }
+                if (!comp.model || meshIndex < 0 ||
+                    static_cast<std::size_t>(meshIndex) >= comp.model->meshes.size()) {
                     return;
                 }
-                const GpuModelMesh& gpuMesh = comp.model->meshes[static_cast<std::size_t>(comp.meshIndex)];
+                const GpuModelMesh& gpuMesh = comp.model->meshes[static_cast<std::size_t>(meshIndex)];
                 for (const GpuModelPrimitive& prim : gpuMesh.primitives) {
                     if (prim.mesh.empty()) continue;
                     const Texture2D* tex = nullptr;

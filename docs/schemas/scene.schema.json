@@ -94,6 +94,32 @@
       },
       "type": "object"
     },
+    "component.LodGroup": {
+      "additionalProperties": false,
+      "properties": {
+        "center": {
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "cullScreenSize": {
+          "type": "number"
+        },
+        "hysteresis": {
+          "type": "number"
+        },
+        "radius": {
+          "type": "number"
+        },
+        "screenSizes": {
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
     "component.Parent": {
       "additionalProperties": false,
       "properties": {
@@ -198,6 +224,9 @@
             },
             "CharacterController": {
               "$ref": "#/$defs/component.CharacterController"
+            },
+            "LodGroup": {
+              "$ref": "#/$defs/component.LodGroup"
             },
             "Parent": {
               "$ref": "#/$defs/component.Parent"

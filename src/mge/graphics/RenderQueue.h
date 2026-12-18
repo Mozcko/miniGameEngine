@@ -10,6 +10,8 @@
 
 namespace mge {
 
+    class Frustum;
+    class OcclusionBuffer;
     class Texture2D;
 
     // How a mesh is drawn (the enum order is the draw order)
@@ -94,6 +96,10 @@ namespace mge {
         void clear() { m_items.clear(); }
         // depth = distance along the view direction: dot(center - cameraPosition, cameraForward)
         void sort(const glm::vec3& cameraPosition, const glm::vec3& cameraForward);
+        // Removes items whose mesh bounds (GpuMesh::boundsCenter/Radius at the item's model matrix) are
+        // outside `frustum` or hidden in `occlusion` (#367; either may be nullptr). Returns how many were
+        // removed.
+        std::size_t cull(const Frustum* frustum, const OcclusionBuffer* occlusion = nullptr);
 
         const std::vector<DrawItem>& items() const { return m_items; }
         std::size_t size() const { return m_items.size(); }
