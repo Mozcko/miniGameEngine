@@ -2,10 +2,10 @@
 
 Goal: a **heavily optimizable C++ engine** whose **core runs headless** (no window/GPU), with rendering, input and audio as optional modules. Games can be built from **pure math and code** (procedural meshes and shaders, SDF raymarching, synthesized audio, embedded font; even a single executable with no files) **or** use regular assets. Both paths are supported and can be mixed.
 
-**Current release: 1.2.0.** M0–M11 are done, with M12 languages (Rust, C#, Lua) and Python wheels. The engine is great today for voxel, procedural/SDF and
-simple 2D games written in C++, C or Python, and for asset-based 2D and 3D games. **Next:** an AI-first workflow (capture,
-visual regression, validation and inspection from the CLI) and production-quality 3D rendering (M13), then API parity across
-languages, a CLI asset pipeline and new platforms (M14).
+**Current release: 1.3.0.** M0–M11 and M13 are done, with M12 languages (Rust, C#, Lua) and Python wheels. The engine is great today for voxel, procedural/SDF and
+simple 2D games written in C++, C or Python, and for asset-based 2D and 3D games. It also has an AI-first workflow (capture,
+visual regression, validation and inspection from the CLI) and production-quality 3D rendering (M13). **Next:** API parity
+across languages, a CLI asset pipeline and new platforms (M14).
 
 ## Key decisions
 
@@ -40,8 +40,8 @@ Recorded as ADRs in [docs/adr/](adr/README.md). Contribution rules are in [CONTR
 | 1.0.2 | 1.0.x polish epic [#189](https://github.com/Mozcko/miniGameEngine/issues/189) | ✅ |
 | 1.1.0 | M11 engine features so far: glTF, skinning, animator, mesh collision, capsule controller, camera rig, gamepad, navigation, AI, point/spot lights, particles, positional audio + OGG streaming, instancing, 2D toolkit and collision, gameplay utilities, localization, first shadow cascades; Windows CLI and macOS CI | ✅ |
 | 1.2.0 | Rest of M11: UI toolkit, scenes and saves, post-processing, asset manager and packs, dialogue, sandbox shadows, spot shadow, skinned instancing, the 3D and 2D vertical slices, Jolt rigid bodies, large worlds, networking (replication, rollback, lobby); M12: Rust and C# bindings, Lua scripting, prebuilt Python wheels | ✅ |
-| 1.3.0 | M13 first set: frame capture, `mge snapshot`/`validate`/`inspect`, PBR + IBL, good first issues | planned |
-| 1.4.0+ | Rest of M13 (shadows, SSAO, LOD, animation, audio, networking at scale) and M14 (C API/bindings parity, asset pipeline, WebAssembly and mobile); M12 leftovers (first PyPI upload) | planned |
+| 1.3.0 | M13: frame capture, `mge snapshot`/`validate`/`inspect`, shader/scene/dialogue hot reload, PBR + IBL, shadow atlas for local lights, SSAO, SMAA, LOD groups and occlusion culling, morph targets, 2D blend spaces, root motion, procedural IK, audio bus graph/Doppler/reverb zones, networking at scale (interest management, compact snapshots, lag compensation) | ✅ |
+| 1.4.0+ | M14 (C API/bindings parity, asset pipeline, WebAssembly and mobile); M12 leftovers (first PyPI upload) | planned |
 
 Releases are cut regularly from what is merged, not only when a whole phase is done: a minor release (1.x.0) once a
 useful set of features has landed, a bug-fix release (1.x.y) whenever fixes land after a tag. Every release needs a
@@ -162,7 +162,7 @@ vertical slices.
 | [#187](https://github.com/Mozcko/miniGameEngine/issues/187) | C# bindings on the C API | enhancement, priority:low, size:L |
 | [#188](https://github.com/Mozcko/miniGameEngine/issues/188) | Lua scripting for C++ games | enhancement, priority:low, size:M |
 
-### M13 · AI-first workflow & production rendering — [epic #340](https://github.com/Mozcko/miniGameEngine/issues/340)
+### M13 · AI-first workflow & production rendering (1.3.0 ✅) — [epic #340](https://github.com/Mozcko/miniGameEngine/issues/340)
 
 _Drive, test and inspect games from code and agents without a window (capture, visual regression, schema validation, JSON
 inspection, hot reload), and raise the 3D ceiling: PBR and image-based lighting, more shadows, SSAO, LOD and occlusion, morph
@@ -272,7 +272,7 @@ texture compression), and prepare WebAssembly and mobile._ Continues M12 ([#190]
 5. **M12** ([#190](https://github.com/Mozcko/miniGameEngine/issues/190)): Windows CLI and macOS first (they unlock wheels for those platforms), then PyPI wheels, then Zig/Odin,
    Rust, C# and Lua.
 6. **M13** ([#340](https://github.com/Mozcko/miniGameEngine/issues/340)): the AI-first tools first ([#357](https://github.com/Mozcko/miniGameEngine/issues/357) → [#358](https://github.com/Mozcko/miniGameEngine/issues/358) → [#359](https://github.com/Mozcko/miniGameEngine/issues/359)), so later rendering PRs come with
-   screenshot tests; then PBR ([#363](https://github.com/Mozcko/miniGameEngine/issues/363)) → IBL ([#364](https://github.com/Mozcko/miniGameEngine/issues/364)); the other groups in any order. Good first issues at any time.
+   screenshot tests; then PBR ([#363](https://github.com/Mozcko/miniGameEngine/issues/363)) → IBL ([#364](https://github.com/Mozcko/miniGameEngine/issues/364)); the other groups in any order. Good first issues at any time. Released in **1.3.0**.
 7. **M14** ([#341](https://github.com/Mozcko/miniGameEngine/issues/341)): the parity report ([#356](https://github.com/Mozcko/miniGameEngine/issues/356)) first, then glTF/Animator in the C API ([#377](https://github.com/Mozcko/miniGameEngine/issues/377)) with [#383](https://github.com/Mozcko/miniGameEngine/issues/383) alongside
    each E issue; the asset pipeline before large asset-based samples; WebAssembly and mobile last.
 

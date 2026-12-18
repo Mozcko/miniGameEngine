@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-18
+
+All of M13 (#340):
+- **AI-first workflow:** deterministic frame capture, `mge snapshot` visual regression, `mge validate` with JSON Schemas, `mge inspect` / `MGE_INSPECT`, and hot reload for shaders, scenes and dialogue.
+- **Rendering:** PBR materials with image-based lighting, a shadow atlas for point and spot lights, SSAO, SMAA, LOD groups with occlusion culling, and mesh flash.
+- **Animation:** glTF morph targets, 2D blend spaces, root motion and procedural IK.
+- **Audio:** a mixer bus graph, Doppler and reverb zones.
+- **Networking at scale:** interest management, compact quantized snapshots and lag compensation, with a dedicated-server example.
+- **Assets:** a `TextureCache` shares glTF textures between models (breaking: `GpuModel::textures` holds `shared_ptr`s).
+- **Fixes:** the open-file limit is raised at startup, and long UI labels are wrapped or truncated.
+
 ### Added
 - **Frame capture** (#357): `MGE_CAPTURE=<frame>[,<frame>…]:<dir>` makes `GpuModule` render those frames into a
   readable offscreen copy of the swapchain and write `frame_<n>.png` + `.json`; `MGE_CAPTURE_EXIT=1` stops after the
