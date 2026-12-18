@@ -766,6 +766,7 @@ namespace mge::cli {
                   << "  inspect   Run the game and summarize its state (ECS, profiler, render) as JSON\n"
                   << "  capture   Run the game offscreen and save chosen frames as PNG + JSON\n"
                   << "  validate  Check scenes, prefabs, dialogue, localization CSVs and packs\n"
+                  << "  snapshot  Compare captured frames with golden images (snapshots.json)\n"
                   << "  doctor    Check status and versions of system tools\n\n"
                   << "Global options:\n"
                   << "  -h, --help       Show this help message\n"

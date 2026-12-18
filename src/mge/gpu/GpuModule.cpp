@@ -158,7 +158,7 @@ namespace mge {
         std::filesystem::create_directories(m_captureDir, error);
         const Image image =
             downloadImage(*m_device, m_captureTarget, m_captureWidth, m_captureHeight, swapchainFormat());
-        if (image.empty() || !writePng(image, m_captureDir / (stem + ".png"))) {
+        if (image.empty() || !writePng(image, m_captureDir / (stem + ".png"), PngCompression::Deflate)) {
             MGE_LOG_ERROR("Gpu", "MGE_CAPTURE: could not write ", (m_captureDir / (stem + ".png")).string());
         } else {
             json::Value::Object info;

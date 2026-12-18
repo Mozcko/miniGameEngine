@@ -51,6 +51,12 @@ scripts/run.sh                             # build + run (works from any directo
 - Details are in [docs/BUILDING.md](docs/BUILDING.md); tests are described in
   [tests/README.md](tests/README.md).
 
+**Visual tests.** Examples with a `snapshots.json` (`sdf_scene`, `action2d`, `action3d`, `catapult`) get a CTest
+`snapshot: <example>` that runs [`mge snapshot`](docs/CLI.md#mge-snapshot) on lavapipe and compares frames with
+`examples/<example>/snapshots/*.png`. When a change alters what an example draws on purpose, regenerate them with
+`MGE_UPDATE_GOLDEN=1 ctest --preset dev -L snapshot`, look at the new PNGs, and commit them. On a CI failure the
+captures and red diff images are uploaded as the `snapshot-diffs-*` artifact (also in `<build>/snapshots/` locally).
+
 **Every PR must:**
 - build **warning‑free** with GCC and Clang (`-Wall -Wextra -Wshadow -Werror`);
 - pass all tests;

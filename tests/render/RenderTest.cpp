@@ -1,12 +1,11 @@
 #include "RenderTest.h"
 
-#define STB_IMAGE_IMPLEMENTATION
-#include <stb/stb_image.h>
-#define STB_IMAGE_WRITE_IMPLEMENTATION
-#include <stb/stb_image_write.h>
+#include <mge/procgen/Image.h>
+#include <mge/procgen/ImageDiff.h>
 
 #include <cstdlib>
 #include <filesystem>
+#include <optional>
 
 namespace mge_test {
 
@@ -16,11 +15,13 @@ namespace mge_test {
             return env && std::string(env) == "1";
         }
 
-        bool writePng(const std::filesystem::path& path, const Image& image) {
+        mge::Image toImage(const Image& image) {
+            return mge::Image::fromPixels(image.width, image.height, image.rgba);
+        }
+
+        bool writePng(const std::filesystem::path& path, const mge::Image& image) {
             std::filesystem::create_directories(path.parent_path());
-            return stbi_write_png(path.string().c_str(), static_cast<int>(image.width),
-                                  static_cast<int>(image.height), 4, image.rgba.data(),
-                                  static_cast<int>(image.width * 4)) != 0;
+            return mge::writePng(image, path, mge::PngCompression::Deflate);
         }
     }
 
@@ -49,47 +50,38 @@ namespace mge_test {
         const std::filesystem::path golden = std::filesystem::path(MGE_GOLDEN_DIR) / (name + ".png");
         const std::filesystem::path outDir = std::filesystem::path(MGE_RENDER_OUTPUT_DIR);
 
+        const mge::Image rendered = toImage(image);
         if (updateGoldens()) {
-            result.passed = writePng(golden, image);
+            result.passed = writePng(golden, rendered);
             result.message = "MGE_UPDATE_GOLDEN=1: golden reference overwritten at " + golden.string();
             return result;
         }
 
-        int w = 0, h = 0, channels = 0;
-        stbi_uc* data = stbi_load(golden.string().c_str(), &w, &h, &channels, 4);
-        if (!data) {
-            writePng(outDir / (name + ".png"), image);
-            result.message = "Golden reference does not exist: " + golden.string() +
-                             " (generate it with MGE_UPDATE_GOLDEN=1; rendered output saved to " +
+        std::string error;
+        const std::optional<mge::Image> reference = mge::readPng(golden, &error);
+        if (!reference) {
+            writePng(outDir / (name + ".png"), rendered);
+            result.message = "Golden reference " + golden.string() + " cannot be read (" + error +
+                             "; generate it with MGE_UPDATE_GOLDEN=1; rendered output saved to " +
                              outDir.string() + ")";
             return result;
         }
-        if (static_cast<std::uint32_t>(w) != image.width || static_cast<std::uint32_t>(h) != image.height) {
-            stbi_image_free(data);
+        mge::ImageDiffOptions diffOptions;
+        diffOptions.channelTolerance = options.channelTolerance;
+        diffOptions.maxDifferentFraction = float(options.maxDifferentPixels);
+        const mge::ImageDiffResult diff = mge::diffImages(*reference, rendered, diffOptions);
+        if (!diff.sameSize) {
             result.message = "Image size differs from golden reference " + golden.string();
             return result;
         }
-
-        Image diff{image.width, image.height, std::vector<std::uint8_t>(image.rgba.size(), 0)};
-        std::size_t different = 0;
-        const std::size_t pixels = std::size_t(w) * std::size_t(h);
-        for (std::size_t i = 0; i < pixels; i++) {
-            int maxDelta = 0;
-            for (int c = 0; c < 4; c++)
-                maxDelta = std::max(maxDelta, std::abs(int(image.rgba[i * 4 + c]) - int(data[i * 4 + c])));
-            if (maxDelta > options.channelTolerance) different++;
-            diff.rgba[i * 4 + 0] = static_cast<std::uint8_t>(std::min(255, maxDelta * 4)); // Red = difference
-            diff.rgba[i * 4 + 3] = 255;
-        }
-        stbi_image_free(data);
-
-        result.differentFraction = double(different) / double(pixels);
-        result.passed = result.differentFraction <= options.maxDifferentPixels;
+        result.differentFraction = double(diff.differentFraction);
+        result.passed = diff.passed;
         if (!result.passed) {
-            writePng(outDir / (name + ".png"), image);
-            writePng(outDir / (name + "_diff.png"), diff);
-            result.message = name + ": " + std::to_string(different) + " different pixels (" +
-                             std::to_string(result.differentFraction * 100.0) + " %); see " + outDir.string();
+            writePng(outDir / (name + ".png"), rendered);
+            writePng(outDir / (name + "_diff.png"), diff.diff);
+            result.message = name + ": " + std::to_string(diff.differentPixels) + " different pixels (" +
+                             std::to_string(result.differentFraction * 100.0) + " %, max channel delta " +
+                             std::to_string(diff.maxChannelDelta) + "); see " + outDir.string();
         }
         return result;
     }

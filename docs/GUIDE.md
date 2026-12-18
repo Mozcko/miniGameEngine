@@ -725,6 +725,10 @@ results from worker threads that land on different frames (the sandbox's chunk s
 numbers (the F1 overlay's milliseconds). Other GPUs or drivers may differ by a few LSB, so compare captures from
 different machines with a tolerance (`diffImages`). `mge inspect` (#360) does the same for the ECS and profiler.
 
+To turn captures into tests, list frames in a `snapshots.json` next to `CMakeLists.txt` and run `mge snapshot --update`
+once to record `snapshots/<name>.png`; from then on `mge snapshot` fails (exit code 1) when a frame drifts past the
+tolerance, and writes a diff image with the changed pixels in red (#358, `docs/CLI.md`).
+
 ---
 
 ## 12. Assets: Code vs Files

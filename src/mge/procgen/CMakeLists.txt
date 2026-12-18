@@ -2,6 +2,7 @@
 add_library(mge_procgen STATIC
     MeshData.h MeshData.cpp
     Image.h Image.cpp
+    Deflate.h Deflate.cpp
     ImageDiff.h ImageDiff.cpp
     TextureGen.h TextureGen.cpp
     Font.h Font.cpp BitmapFont8x8.cpp
@@ -28,6 +29,7 @@ mge_install_headers(procgen
     Brdf.h
     Font.h
     Image.h
+    Deflate.h
     ImageDiff.h
     MeshData.h
     MeshOps.h

@@ -2,6 +2,8 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <optional>
+#include <string>
 #include <vector>
 
 #include <glm/glm.hpp>
@@ -14,6 +16,8 @@ namespace mge {
     public:
         Image() = default;
         Image(std::uint32_t width, std::uint32_t height, const glm::vec4& fill = glm::vec4(0.0f));
+        // Takes RGBA8 rows, top row first; an empty image if the size does not match width × height × 4
+        static Image fromPixels(std::uint32_t width, std::uint32_t height, std::vector<std::uint8_t> rgba);
 
         std::uint32_t width() const { return m_width; }
         std::uint32_t height() const { return m_height; }
@@ -32,7 +36,22 @@ namespace mge {
         std::vector<std::uint8_t> m_pixels;
     };
 
-    // Uncompressed PNG (deflate "stored" blocks): valid in any viewer, dependency-free.
-    // For inspecting generated textures. Returns false if writing failed.
-    bool writePng(const Image& image, const std::filesystem::path& path);
+    // Stored = uncompressed deflate blocks (fast, large); Deflate = adaptive row filters + LZ77 (#358)
+    enum class PngCompression {
+        Stored,
+        Deflate
+    };
+
+    // Dependency-free PNG writer (RGBA8), valid in any viewer. For inspecting generated textures, captures
+    // and snapshot goldens. Returns false if writing failed.
+    std::vector<std::uint8_t> encodePng(const Image& image,
+                                        PngCompression compression = PngCompression::Stored);
+    bool writePng(const Image& image, const std::filesystem::path& path,
+                  PngCompression compression = PngCompression::Stored);
+
+    // Dependency-free PNG reader (#358): 8-bit greyscale, grey+alpha, RGB, RGBA and palette images (with
+    // tRNS), 16-bit channels (truncated to 8), any filter, Adam7 interlacing. Returns RGBA8 or nullopt with a
+    // reason in `error`. CRCs are checked.
+    std::optional<Image> decodePng(const std::uint8_t* data, std::size_t size, std::string* error = nullptr);
+    std::optional<Image> readPng(const std::filesystem::path& path, std::string* error = nullptr);
 }

@@ -1,0 +1,5 @@
+[
+  {"name": "title", "frame": 30, "tolerance": 3, "maxDifferentFraction": 0.002},
+  {"name": "playing", "frame": 90, "tolerance": 3, "maxDifferentFraction": 0.002, "env": {"ACTION2D_START": "play"}},
+  {"name": "map", "frame": 30, "tolerance": 3, "maxDifferentFraction": 0.002, "env": {"ACTION2D_START": "map"}}
+]
