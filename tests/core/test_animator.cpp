@@ -6,6 +6,8 @@
 #include <mge/core/anim/AnimatorPose.h>
 #include <mge/core/ecs/World.h>
 
+#include <glm/gtc/quaternion.hpp>
+
 #include <cmath>
 #include <memory>
 #include <string>
@@ -369,4 +371,115 @@ TEST_CASE("evaluateAnimatorLayer: single clips and crossfades between states") {
     const float expected = (1.0f - w) * std::fmod(animator.layer().previousTime, 1.0f) +
                            w * -std::fmod(animator.layer().time, 1.0f);
     CHECK(rootX(animator, clips) == doctest::Approx(expected));
+}
+
+namespace {
+    // hips (0) → spine (1) → arm (2), hips → leg (3)
+    Skeleton body() {
+        std::vector<Joint> joints(4);
+        joints[0].name = "hips";
+        joints[1].name = "spine";
+        joints[1].parent = 0;
+        joints[2].name = "arm";
+        joints[2].parent = 1;
+        joints[3].name = "leg";
+        joints[3].parent = 0;
+        return Skeleton(std::move(joints));
+    }
+
+    // Moves every joint of the body along x by `distance` over 1 s
+    AnimationClip moveAll(float distance) {
+        AnimationClip clip;
+        for (int j = 0; j < 4; ++j) {
+            AnimationChannel channel;
+            channel.joint = j;
+            channel.times = {0.0f, 1.0f};
+            channel.values = {glm::vec4(0.0f), glm::vec4(distance, 0.0f, 0.0f, 0.0f)};
+            clip.channels.push_back(channel);
+        }
+        AnimationChannel turn;
+        turn.joint = 2;
+        turn.path = AnimationPath::Rotation;
+        turn.times = {0.0f, 1.0f};
+        const glm::quat q = glm::angleAxis(distance, glm::vec3(0.0f, 1.0f, 0.0f));
+        turn.values = {glm::vec4(0, 0, 0, 1), glm::vec4(q.x, q.y, q.z, q.w)};
+        clip.channels.push_back(turn);
+        clip.computeDuration();
+        return clip;
+    }
+
+    // Base layer plays clip 0 (locomotion), "upper" layer plays clip 1 (attack) masked from the spine
+    std::shared_ptr<AnimatorController> upperBody(const Skeleton& skeleton, float upperWeight) {
+        auto c = std::make_shared<AnimatorController>();
+        AnimatorState walk = state("walk", 1.0f, true);
+        walk.clip = 0;
+        c->layers[std::size_t(c->addLayer("base"))].addState(walk);
+        AnimatorLayer& upper = c->layers[std::size_t(c->addLayer("upper"))];
+        AnimatorState attack = state("attack", 1.0f, true);
+        attack.clip = 1;
+        upper.addState(attack);
+        upper.jointWeights = maskFromJoint(skeleton, skeleton.find("spine"));
+        upper.weight = upperWeight;
+        return c;
+    }
+} // namespace
+
+TEST_CASE("maskFromJoint: the joint and its descendants (#350)") {
+    const Skeleton skeleton = body();
+    CHECK(maskFromJoint(skeleton, 1) == std::vector<float>{0.0f, 1.0f, 1.0f, 0.0f});
+    CHECK(maskFromJoint(skeleton, 0) == std::vector<float>{1.0f, 1.0f, 1.0f, 1.0f});
+    CHECK(maskFromJoint(skeleton, 7) == std::vector<float>{0.0f, 0.0f, 0.0f, 0.0f});
+}
+
+TEST_CASE("evaluateAnimator: a masked upper-body layer only changes the spine and arms (#350)") {
+    const Skeleton skeleton = body();
+    const std::vector<AnimationClip> clips = {moveAll(1.0f), moveAll(-2.0f)};
+    Animator animator(upperBody(skeleton, 1.0f));
+    animator.update(0.5f);
+
+    Pose base;
+    evaluateAnimatorLayer(animator, 0, skeleton, clips, base);
+    Pose pose;
+    evaluateAnimator(animator, skeleton, clips, pose);
+    // Outside the mask: the base layer bit for bit
+    CHECK(pose.local[0].position == base.local[0].position);
+    CHECK(pose.local[0].rotation == base.local[0].rotation);
+    CHECK(pose.local[3].position == base.local[3].position);
+    // Inside: the upper layer
+    CHECK(pose.local[1].position.x == doctest::Approx(-1.0f));
+    CHECK(pose.local[2].position.x == doctest::Approx(-1.0f));
+    CHECK(glm::angle(pose.local[2].rotation) == doctest::Approx(1.0f));
+}
+
+TEST_CASE("evaluateAnimator: joint and layer weights blend partially (#350)") {
+    const Skeleton skeleton = body();
+    const std::vector<AnimationClip> clips = {moveAll(1.0f), moveAll(-2.0f)};
+    {
+        Animator animator(upperBody(skeleton, 0.5f));
+        animator.update(0.5f);
+        Pose pose;
+        evaluateAnimator(animator, skeleton, clips, pose);
+        CHECK(pose.local[1].position.x == doctest::Approx(0.5f * 0.5f + 0.5f * -1.0f));
+        CHECK(pose.local[3].position.x == doctest::Approx(0.5f));
+    }
+    {
+        auto c = upperBody(skeleton, 1.0f);
+        c->layers[1].jointWeights = {0.0f, 0.5f}; // spine halfway; joints past the end = 0
+        Animator animator(c);
+        animator.update(0.5f);
+        Pose pose;
+        evaluateAnimator(animator, skeleton, clips, pose);
+        CHECK(pose.local[1].position.x == doctest::Approx(0.5f * 0.5f + 0.5f * -1.0f));
+        CHECK(pose.local[2].position.x == doctest::Approx(0.5f));
+    }
+    {
+        auto c = upperBody(skeleton, 1.0f);
+        c->layers[1].jointWeights.clear(); // empty mask: the whole skeleton
+        Animator animator(c);
+        animator.update(0.5f);
+        Pose pose;
+        evaluateAnimator(animator, skeleton, clips, pose);
+        CHECK(pose.local[0].position.x == doctest::Approx(-1.0f));
+        CHECK(pose.local[3].position.x == doctest::Approx(-1.0f));
+    }
 }

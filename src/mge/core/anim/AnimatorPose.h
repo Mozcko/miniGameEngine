@@ -6,7 +6,8 @@
 
 #include <vector>
 
-// Turns an Animator's states into skeletal poses (#349): clips or blend spaces per state, crossfades blended.
+// Turns an Animator's states into skeletal poses (#349): clips or blend spaces per state, crossfades blended,
+// layers combined through joint masks (#350).
 // Headless; updateSkinnedModels (mge_graphics) uses it for glTF models.
 namespace mge {
 
@@ -20,5 +21,15 @@ namespace mge {
     // the skeleton's rest pose.
     void evaluateAnimatorLayer(const Animator& animator, int layer, const Skeleton& skeleton,
                                const std::vector<AnimationClip>& clips, Pose& pose);
+
+    // Layer mask (#350): 1 for `joint` and every descendant, 0 elsewhere (e.g. the spine for an upper-body
+    // layer). An invalid joint gives all zeros.
+    std::vector<float> maskFromJoint(const Skeleton& skeleton, int joint);
+
+    // Full pose of the animator: layer 0, then every further layer blended over it with layer.weight times
+    // its joint mask (AnimatorLayer::jointWeights). Joints a layer doesn't cover keep the layers below bit
+    // for bit.
+    void evaluateAnimator(const Animator& animator, const Skeleton& skeleton,
+                          const std::vector<AnimationClip>& clips, Pose& pose);
 
 } // namespace mge
