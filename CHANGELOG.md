@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Hot reload for scenes and dialogue** (#362): `SceneInstance` (re)loads a scene by file id (edited entries update in
+  place, new ones are created, removed ones destroyed, game-created entities untouched), `LiveScene` + `SceneAsset`
+  re-apply it when `AssetManager` reloads the file, `DialogueRunner::reload(program)` keeps variables and visits and
+  restarts the current node, and `DialogueAsset` loads Yarn scripts. `examples/dialogue` plays and live-reloads
+  `DIALOGUE_FILE=path`.
 - **`mge inspect` and `MGE_INSPECT`** (#360): `MGE_INSPECT=<frame>:<file.json>` makes any game write its world
   (`dumpWorld` with `Application::setReflection`), profiler scopes and extra sections (`addInspectSection`; `gpu` from
   `GpuModule`, `render` via `renderStatsJson`) after that frame. `mge inspect [--frame N] [--out f] [--json]` builds,
@@ -17,6 +22,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Mesh flash:** `MeshMaterial::flash` (rgb colour, a amount) mixes a mesh's lit colour toward a solid colour,
   ignoring lighting and fog. It is for hit flashes and highlights, works for static, skinned and instanced draws
   (instanced batches keep different flashes apart), and is off by default (#399).
+- Two-bone IK (`mge/core/anim/Ik.h`): `solveTwoBoneIk` (analytic, pole-driven bend plane, unreachable targets
+  stretch straight towards the target) and `applyTwoBoneIk` to write it into a `Pose` with a blend weight (#348).
 - **`TextureCache`** (`mge/graphics/TextureCache.h`): decodes and uploads each image file, or each embedded image
   (keyed by its bytes), once, and shares the texture between every model loaded through it:
   `uploadModel(device, model, baseDir, &cache)`. A game that loads many models from one pack (outfits, props) now
@@ -28,6 +35,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   inspection tools; `Registry::aliveEntities()` lists alive entities by index (#343).
 - `ui::Context::textOverflows()`: the texts truncated or clipped in the current frame, with their rects, so games
   can catch strings that outgrow their panels in tests (#403).
+- `integrateBrdf(nDotV, roughness)` and `brdfLut(size)` (procgen `Brdf.h`): CPU reference of the split-sum GGX BRDF
+  integral for image-based lighting (Karis 2013); `examples/procgen_gallery` writes `gallery/brdf_lut.png` (#347).
 
 ### Changed
 - The CI binary size check is now a report: binaries over `cmake/size-budget.txt` raise warnings and show in the job

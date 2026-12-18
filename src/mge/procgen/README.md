@@ -12,6 +12,7 @@ core‑only CI job. Programs that link it see `MGE_HAS_PROCGEN`, and `<mge/mge.h
 | `Font.h/.cpp`, `BitmapFont8x8.cpp` | `Font` (glyph atlas + metrics), `Font::builtin()` (embedded 8×8 font), `nextCodepoint` (UTF‑8) |
 | `TextureGen.h/.cpp` | `mge::texgen::`: palettes and texture generators (noise, speckle, bricks, planks, ore, stripes, rings, plant, leaves, frame), `tileRect` |
 | `MeshOps.h/.cpp` | transform, append/merge, weld, flip, recompute normals, polygon triangulation, extrude, lathe, sweep |
+| `Brdf.h/.cpp` | CPU reference of the split-sum GGX BRDF integral for IBL: `integrateBrdf(nDotV, roughness)` → (scale, bias), `brdfLut(size)` image (R scale, G bias) |
 | `Noise.h/.cpp` | `mge::Noise`: value, Perlin, simplex, Worley (2D/3D), fbm, ridged, billow, domain warp, batch sampling |
 | `Sdf.h/.cpp` | `mge::sdf::`: signed distance primitives and operators, gradient normals, `surfaceNets` (SDF → MeshData) |
 | `detail/MeshBuilding.h/.cpp` | Internal helpers (oriented triangles, `revolve`), not public API |

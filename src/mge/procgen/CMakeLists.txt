@@ -7,6 +7,7 @@ add_library(mge_procgen STATIC
     Font.h Font.cpp BitmapFont8x8.cpp
     Primitives.h Primitives.cpp
     MeshOps.h MeshOps.cpp
+    Brdf.h Brdf.cpp
     Noise.h Noise.cpp
     Sdf.h Sdf.cpp
     detail/MeshBuilding.h detail/MeshBuilding.cpp
@@ -24,6 +25,7 @@ mge_set_warnings(mge_procgen)
 target_compile_definitions(mge_procgen INTERFACE MGE_HAS_PROCGEN=1)
 
 mge_install_headers(procgen
+    Brdf.h
     Font.h
     Image.h
     ImageDiff.h

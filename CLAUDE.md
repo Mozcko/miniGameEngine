@@ -373,7 +373,8 @@ Packs (#219): `mge pack` → `assets.pak` (`writeAssetPack`/`AssetPack`); auto-m
 `<mge/core/serial/Reflection.h>`: `Reflection` + `MGE_REFLECT(reflection, Type, field…)` (member pointers; `FieldCodec<T>` for
 bool/numbers/enums/string/glm/quat/`Entity`/vector, specialize for more); `registerCoreComponents` (Transform, Parent, Camera).
 `Scene.h`: `saveScene(registry, reflection[, {entities}])` → JSON `{"format":"mge-scene","entities":[{id, components}]}`,
-`loadScene` (entity refs remapped, unknown data → warnings), `instantiatePrefab(…, prefab, overrides)`. `SaveFile.h`:
+`loadScene` (entity refs remapped, unknown data → warnings), `instantiatePrefab(…, prefab, overrides)`. Hot reload (#362): `SceneInstance::load` (by file id, in place),
+`LiveScene(assets.load<SceneAsset>(path)).update(registry, reflection)`; dialogue: `DialogueAsset` + `runner.reload(program)`. `SaveFile.h`:
 `writeSaveFile(path, value, version)` (binary JSON + CRC-32, temp + rename), `readSaveFile(path, current, {SaveMigration…})`
 → `SaveReadResult` (errors as values), `encodeBinary/decodeBinary`, `crc32`. `saveComponents`/`loadComponents` (one entity in place).
 Modules: `registerPhysicsComponents`, `BlockEdits` (voxel; edits per chunk by block name, `apply` in `onChunkInserted`,

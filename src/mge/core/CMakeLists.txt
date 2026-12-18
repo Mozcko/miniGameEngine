@@ -8,11 +8,13 @@ add_library(mge_core STATIC
     2d/SpriteSheet.h 2d/SpriteSheet.cpp
     anim/AnimationClip.h anim/AnimationClip.cpp
     anim/Animator.h anim/Animator.cpp
+    anim/Ik.h anim/Ik.cpp
     anim/Skeleton.h anim/Skeleton.cpp
     2d/Tilemap.h 2d/Tilemap.cpp
     Json.h Json.cpp
     serial/Reflection.h serial/Reflection.cpp
     serial/Scene.h serial/Scene.cpp
+    serial/SceneInstance.h serial/SceneInstance.cpp
     serial/SaveFile.h serial/SaveFile.cpp
     Input.h Input.cpp
     InputMath.h
@@ -24,6 +26,7 @@ add_library(mge_core STATIC
     ai/StateMachine.h
     Localization.h Localization.cpp
     dialogue/Dialogue.h dialogue/Dialogue.cpp
+    dialogue/DialogueAsset.h dialogue/DialogueAsset.cpp
     nav/FlowField.h nav/FlowField.cpp
     nav/GridPath.h nav/GridPath.cpp
     nav/HexGrid.h nav/HexGrid.cpp
@@ -94,8 +97,10 @@ mge_install_headers(core
     world/FloatingOrigin.h
     world/WorldPartition.h
     dialogue/Dialogue.h
+    dialogue/DialogueAsset.h
     serial/Reflection.h
     serial/Scene.h
+    serial/SceneInstance.h
     serial/SaveFile.h
     Application.h
     Assets.h
@@ -106,6 +111,7 @@ mge_install_headers(core
     2d/Tilemap.h
     anim/AnimationClip.h
     anim/Animator.h
+    anim/Ik.h
     anim/Skeleton.h
     Json.h
     Input.h

@@ -5,6 +5,7 @@
 // below.
 #include <mge/mge.h>
 
+#include <cstdint>
 #include <cstdlib>
 #include <memory>
 #include <string>
@@ -95,6 +96,17 @@ hud_end,"The end. Enter: again, Esc: quit","Fin. Intro: otra vez, Esc: salir"
                 MGE_LOG_ERROR("Dialogue", error);
                 return false;
             }
+            // DIALOGUE_FILE=path: play that script instead and reload it whenever the file changes (#362)
+            if (const char* file = std::getenv("DIALOGUE_FILE"); file && *file) {
+                mge::registerDialogueAssetLoader(assets());
+                m_file = assets().loadNow<mge::DialogueAsset>(file);
+                if (!m_file.ready()) {
+                    MGE_LOG_ERROR("Dialogue", "Could not load ", file);
+                    return false;
+                }
+                m_seen = m_file.version();
+                assets().setHotReload(true);
+            }
             m_strings.setFallbackLanguage("en");
             const char* lang = std::getenv("DIALOGUE_LANG");
             m_strings.setLanguage(lang && std::string_view(lang) == "es" ? "es" : "en");
@@ -106,6 +118,11 @@ hud_end,"The end. Enter: again, Esc: quit","Fin. Intro: otra vez, Esc: salir"
         }
 
         void onUpdate(float dt) override {
+            if (m_file.ready() && m_file.version() != m_seen) {
+                m_seen = m_file.version();
+                m_runner->reload(m_file->program); // Same node, from its first line; variables kept
+                MGE_LOG_INFO("Dialogue", "Script reloaded");
+            }
             if (m_platform->wasActionPressed("Language"))
                 m_strings.setLanguage(m_strings.language() == "en" ? "es" : "en");
             if (m_platform->wasActionPressed("Save")) {
@@ -179,9 +196,11 @@ hud_end,"The end. Enter: again, Esc: quit","Fin. Intro: otra vez, Esc: salir"
 
     private:
         void restart() {
-            m_runner = std::make_unique<mge::DialogueRunner>(m_program);
+            m_runner = std::make_unique<mge::DialogueRunner>(m_file.ready() ? m_file->program : m_program);
             m_runner->setLocalization(&m_strings);
-            m_runner->start("Gate");
+            const mge::DialogueProgram& program = m_file.ready() ? m_file->program : m_program;
+            if (!m_runner->start("Gate") && !program.nodeNames().empty())
+                m_runner->start(program.nodeNames().front()); // A DIALOGUE_FILE without a Gate node
             m_runner->advance();
             m_mood.clear();
         }
@@ -200,6 +219,8 @@ hud_end,"The end. Enter: again, Esc: quit","Fin. Intro: otra vez, Esc: salir"
         mge::ui::Context m_ui;
         mge::ui::DialogueBox m_box;
         mge::DialogueProgram m_program;
+        mge::Handle<mge::DialogueAsset> m_file; // DIALOGUE_FILE
+        std::uint32_t m_seen = 0;
         mge::Localization m_strings;
         std::unique_ptr<mge::DialogueRunner> m_runner;
         mge::json::Value m_saved;

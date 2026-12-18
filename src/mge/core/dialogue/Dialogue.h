@@ -118,6 +118,11 @@ namespace mge {
 
         // Starts at a node (false if it doesn't exist). Variables are kept.
         bool start(std::string_view node);
+        // Hot reload (#362): switches to an edited program, keeping variables (new <<declare>>s are added)
+        // and visit counts. A running conversation restarts its current node at the first line and runs to
+        // the next step, which is returned; if the node is gone it ends (Step::End). Call it before the old
+        // program is destroyed or used again (DialogueAsset: as soon as the handle's version changes).
+        Step reload(const DialogueProgram& program);
         // Runs to the next line, option set, command or the end. While on Options, call choose() first.
         Step advance();
         Step step() const { return m_step; }
