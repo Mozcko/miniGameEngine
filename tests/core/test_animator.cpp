@@ -370,3 +370,102 @@ TEST_CASE("evaluateAnimatorLayer: single clips and crossfades between states") {
                            w * -std::fmod(animator.layer().time, 1.0f);
     CHECK(rootX(animator, clips) == doctest::Approx(expected));
 }
+
+namespace {
+    // Strafe space: idle (0) at the centre, forward (1), back (2), left (3), right (4)
+    BlendSpace2D strafeSpace() {
+        BlendSpace2D space;
+        space.parameterX = "x";
+        space.parameterY = "y";
+        space.points = {
+            {0.0f, 0.0f, 0}, {0.0f, 1.0f, 1}, {0.0f, -1.0f, 2}, {-1.0f, 0.0f, 3}, {1.0f, 0.0f, 4}};
+        space.triangulate();
+        return space;
+    }
+
+    float weightOf(const BlendSpaceSample* samples, int count, int clip) {
+        float w = 0.0f;
+        for (int i = 0; i < count; ++i)
+            if (samples[i].clip == clip) w += samples[i].weight;
+        return w;
+    }
+} // namespace
+
+TEST_CASE("BlendSpace2D: Delaunay triangles, exact points, barycentric weights inside (#370)") {
+    const BlendSpace2D space = strafeSpace();
+    CHECK(space.triangles.size() == 4); // a diamond split around the centre
+    BlendSpaceSample s[3];
+    for (const auto& point : space.points) {
+        const int count = blendSpaceSamples(space, point.x, point.y, s);
+        CHECK(weightOf(s, count, point.clip) == doctest::Approx(1.0f));
+    }
+    // Inside the forward-right triangle (centre, forward, right)
+    const int count = blendSpaceSamples(space, 0.25f, 0.5f, s);
+    CHECK(count == 3);
+    CHECK(weightOf(s, count, 1) == doctest::Approx(0.5f));
+    CHECK(weightOf(s, count, 4) == doctest::Approx(0.25f));
+    CHECK(weightOf(s, count, 0) == doctest::Approx(0.25f));
+    float total = 0.0f;
+    for (int i = 0; i < count; ++i) total += s[i].weight;
+    CHECK(total == doctest::Approx(1.0f));
+}
+
+TEST_CASE("BlendSpace2D: outside the hull projects onto the nearest edge (#370)") {
+    const BlendSpace2D space = strafeSpace();
+    BlendSpaceSample s[3];
+    // Far beyond (1, 1): projects onto the middle of the forward-right edge
+    int count = blendSpaceSamples(space, 3.0f, 3.0f, s);
+    CHECK(count == 2);
+    CHECK(weightOf(s, count, 1) == doctest::Approx(0.5f));
+    CHECK(weightOf(s, count, 4) == doctest::Approx(0.5f));
+    // Straight ahead, far: the forward clip alone
+    count = blendSpaceSamples(space, 0.0f, 5.0f, s);
+    CHECK(weightOf(s, count, 1) == doctest::Approx(1.0f));
+}
+
+TEST_CASE("BlendSpace2D: collinear and tiny inputs fall back to 1D (#370)") {
+    BlendSpace2D line;
+    line.points = {{0.0f, 0.0f, 0}, {2.0f, 2.0f, 2}, {1.0f, 1.0f, 1}};
+    line.triangulate();
+    CHECK(line.triangles.empty());
+    BlendSpaceSample s[3];
+    int count = blendSpaceSamples(line, 1.5f, 1.5f, s);
+    CHECK(weightOf(s, count, 1) == doctest::Approx(0.5f));
+    CHECK(weightOf(s, count, 2) == doctest::Approx(0.5f));
+    count = blendSpaceSamples(line, 0.5f, 1.5f, s); // off the line: projected onto it (t = 1)
+    CHECK(weightOf(s, count, 1) == doctest::Approx(1.0f));
+
+    BlendSpace2D one;
+    one.points = {{3.0f, 4.0f, 7}};
+    one.triangulate();
+    count = blendSpaceSamples(one, -1.0f, 0.0f, s);
+    REQUIRE(count == 1);
+    CHECK(s[0].clip == 7);
+    CHECK(blendSpaceSamples(BlendSpace2D{}, 0.0f, 0.0f, s) == 0);
+}
+
+TEST_CASE("Animator 2D blend space: phase-matched poses and triangulation in addState (#370)") {
+    // Clips move the root along x: idle 0, right +2 over 0.5 s, forward +1 over 1 s (x stands in for any
+    // channel)
+    const std::vector<AnimationClip> clips = {moveClip(1.0f, 0.0f), moveClip(1.0f, 1.0f),
+                                              moveClip(1.0f, 0.0f), moveClip(1.0f, 0.0f),
+                                              moveClip(0.5f, 2.0f)};
+    auto c = std::make_shared<AnimatorController>();
+    c->addParameter("x", AnimatorParameterType::Float);
+    c->addParameter("y", AnimatorParameterType::Float);
+    AnimatorState move = state("move", 1.0f, true);
+    move.blendSpace2D = strafeSpace();
+    move.blendSpace2D.triangles.clear(); // addState triangulates
+    c->layers[std::size_t(c->addLayer("base"))].addState(move);
+    CHECK(c->layers[0].states[0].blendSpace2D.triangles.size() == 4);
+
+    Animator animator(c);
+    animator.update(0.25f); // phase 0.25
+    animator.setFloat("x", 0.25f);
+    animator.setFloat("y", 0.5f);
+    // forward 0.5 × 0.25 + right 0.25 × (0.25 × 2) + idle 0.25 × 0
+    CHECK(rootX(animator, clips) == doctest::Approx(0.5f * 0.25f + 0.25f * 0.5f));
+    animator.setFloat("x", 1.0f);
+    animator.setFloat("y", 0.0f);
+    CHECK(rootX(animator, clips) == doctest::Approx(0.5f));
+}
