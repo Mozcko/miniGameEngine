@@ -1,6 +1,6 @@
 // Catapult (#222): rigid bodies and a motorised hinge on mge_jolt. Space / South fires, R / North resets,
-// Esc quits. CATAPULT_AUTOFIRE=1 fires after one second (smoke test); CATAPULT_CAPTURE=file.png saves frame
-// CATAPULT_CAPTURE_FRAME (default 150) and quits.
+// Esc quits. CATAPULT_AUTOFIRE=1 fires after one second (smoke test). Screenshots: `mge capture --frames 150`
+// (MGE_CAPTURE, which also turns autofire on).
 #include <examples/catapult/Catapult.h>
 #include <mge/mge.h>
 
@@ -33,11 +33,8 @@ namespace {
             actions.bind("Reset", mge::GamepadButton::North);
             actions.bind("Quit", mge::Key::Escape);
             m_autoFire = std::getenv("CATAPULT_AUTOFIRE") != nullptr;
-            if (const char* path = std::getenv("CATAPULT_CAPTURE")) {
-                m_capturePath = path;
-                m_autoFire = true;
-            }
-            if (const char* frame = std::getenv("CATAPULT_CAPTURE_FRAME")) m_captureFrame = std::atoi(frame);
+            if (std::getenv("MGE_CAPTURE"))
+                m_autoFire = true; // Engine frame capture (#357): show a shot in flight
 
             mge::GpuDevice& device = m_gpu->device();
             m_renderer = std::make_unique<mge::MeshRenderer>(device, m_gpu->swapchainFormat());
@@ -77,8 +74,6 @@ namespace {
             const mge::GpuFrame* frame = m_gpu->frame();
             if (!frame) return;
             render(*frame->cmd, frame->swapchain, frame->width, frame->height);
-            if (!m_capturePath.empty() && time().frameCount() == std::uint64_t(m_captureFrame))
-                capture(frame->width, frame->height);
         }
 
         void onShutdown() override {
@@ -164,28 +159,6 @@ namespace {
             m_renderer->draw(it->second, model, nullptr, mge::MeshPass::Opaque, material);
         }
 
-        void capture(std::uint32_t width, std::uint32_t height) {
-            mge::GpuDevice& device = m_gpu->device();
-            const SDL_GPUTextureFormat format = m_gpu->swapchainFormat();
-            mge::GpuTexture target = device.createRenderTarget(width, height, format);
-            mge::CommandBuffer cmd = device.acquireCommandBuffer();
-            render(cmd, target.get(), width, height);
-            cmd.submitAndWait();
-            const std::vector<std::uint8_t> pixels = device.downloadTexture(target, width, height);
-            mge::Image image(width, height);
-            const bool bgra = format == SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM ||
-                              format == SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM_SRGB;
-            for (std::uint32_t y = 0; y < height; ++y)
-                for (std::uint32_t x = 0; x < width; ++x) {
-                    const std::uint8_t* p = &pixels[(std::size_t(y) * width + x) * 4];
-                    image.set(int(x), int(y),
-                              {p[bgra ? 2 : 0] / 255.0f, p[1] / 255.0f, p[bgra ? 0 : 2] / 255.0f, 1.0f});
-                }
-            mge::writePng(image, m_capturePath);
-            MGE_LOG_INFO("Catapult", "Captured ", m_capturePath);
-            requestStop();
-        }
-
         mge::PlatformModule* m_platform = nullptr;
         mge::GpuModule* m_gpu = nullptr;
         catapult::Scene m_scene;
@@ -196,8 +169,6 @@ namespace {
         std::map<std::string, mge::GpuMesh> m_tinted;
         mge::Lighting m_lighting;
         bool m_autoFire = false;
-        std::string m_capturePath;
-        int m_captureFrame = 150;
     };
 
 } // namespace

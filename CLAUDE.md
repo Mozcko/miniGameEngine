@@ -220,7 +220,7 @@ Declare every program with `mge_add_game(<name> SOURCES … [LIBRARIES …] [MOD
 synth core) and adds `run-<name>` and a smoke test (runs from `<build>/smoke-cwd`).
 New project: `mge new` (wizard) or `mge new <name> --template 3d|2d|headless [--dir …] [--no-audio] [--license mit|apache|none]
 [--no-git] [--no-vscode] [-y]` → standalone project from `templates/<t>/` (`*.in`; placeholders `@GAME_NAME@ @GAME_CLASS@ @GAME_TITLE@
-@MGE_VERSION@`; `mge.project` marks it). Then `mge build|run|test|check|clean|pack|inspect|doctor` (`docs/CLI.md`). `scripts/new-game.sh` wraps
+@MGE_VERSION@`; `mge.project` marks it). Then `mge build|run|test|check|clean|pack|inspect|capture|doctor` (`docs/CLI.md`). `scripts/new-game.sh` wraps
 `mge new`. CI jobs `templates` and `cli` generate and build every template outside the repo.
 
 ## Procgen
@@ -316,7 +316,8 @@ default. `JoltWorld.cpp` is compiled with `-fno-rtti` (Jolt's interfaces). Examp
 `update`, `render`, `modules.*`) and every World system are timed automatically; `DebugOverlay::setProfile(profiler)`. Off at runtime
 with `MGE_PROFILE=0`, compiled out with `-DMGE_PROFILING=OFF`; optional Tracy `-DMGE_TRACY=ON` (scope names must be literals).
 No GPU timestamps (SDL GPU has none). Inspection (#360): `MGE_INSPECT=<frame>:<file>` / `mge inspect` → JSON (world, profiler,
-`addInspectSection` sections; `setReflection` names game components). Benchmarks: `bench/mge_bench [--json f] [--filter s] [--quick]` (noise, ECS, voxel, streaming,
+`addInspectSection` sections; `setReflection` names game components). Screenshots (#357): `MGE_CAPTURE=<frames>:<dir>` (+ `MGE_CAPTURE_EXIT=1`,
+`MGE_DETERMINISTIC=1`) or `mge capture --frames 90` – never add per-game capture code. Benchmarks: `bench/mge_bench [--json f] [--filter s] [--quick]` (noise, ECS, voxel, streaming,
 physics, profiler, GPU noise); CI compares with main and only warns; results < 1 ns/item are flagged "suspicious".
 Size: `minsize` preset (MinSizeRel, LTO, gc‑sections, strip) + `scripts/check-size.sh build-minsize`. LOD (#61):
 `StreamingSettings::lodRadius` rings (LOD 1/2 = 2×/4× downsampled meshes with skirts, water kept as flat quads) – `StreamMesh{coord,

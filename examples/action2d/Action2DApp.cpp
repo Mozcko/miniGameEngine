@@ -160,7 +160,6 @@ namespace {
                      m_audio->addSfx(mge::sfx::coin()),  m_audio->addSfx(mge::sfx::explosion()),
                      m_audio->addSfx(mge::sfx::click()), m_audio->addSfx(mge::sfx::hurt(7))};
             m_savePath = mge::userDataPath("miniGameEngine", "action2d") / "save.sav";
-            if (const char* capturePath = std::getenv("ACTION2D_CAPTURE")) m_capturePath = capturePath;
             newGame();
             if (const char* room = std::getenv("ACTION2D_ROOM")) {
                 m_game->teleport(std::clamp(std::atoi(room), 0, kRoomCount - 1), {6.0f, 15.0f});
@@ -213,8 +212,6 @@ namespace {
             const mge::GpuFrame* frame = m_gpu->frame();
             if (!frame) return;
             renderTo(*frame->cmd, frame->swapchain, frame->width, frame->height);
-            // Debug: ACTION2D_CAPTURE=file.png saves frame 90 (rendered again offscreen) and quits
-            if (!m_capturePath.empty() && time().frameCount() == 90) capture(frame->width, frame->height);
         }
 
         void renderTo(mge::CommandBuffer& cmd, SDL_GPUTexture* target, std::uint32_t width,
@@ -240,28 +237,6 @@ namespace {
             if (m_fade > 0.0f) m_ui2d->rect({0, 0}, screen, {0, 0, 0, m_fade});
             mge::drawUi(*m_ui2d, m_ui.drawList());
             m_ui2d->flush(cmd, target);
-        }
-
-        void capture(std::uint32_t width, std::uint32_t height) {
-            mge::GpuDevice& device = m_gpu->device();
-            const SDL_GPUTextureFormat format = m_gpu->swapchainFormat();
-            mge::GpuTexture target = device.createRenderTarget(width, height, format);
-            mge::CommandBuffer cmd = device.acquireCommandBuffer();
-            renderTo(cmd, target.get(), width, height);
-            cmd.submitAndWait();
-            std::vector<std::uint8_t> pixels = device.downloadTexture(target, width, height);
-            mge::Image image(width, height);
-            const bool bgra = format == SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM ||
-                              format == SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM_SRGB;
-            for (std::uint32_t y = 0; y < height; ++y)
-                for (std::uint32_t x = 0; x < width; ++x) {
-                    const std::uint8_t* p = &pixels[(std::size_t(y) * width + x) * 4];
-                    const float r = p[bgra ? 2 : 0] / 255.0f, g = p[1] / 255.0f, b = p[bgra ? 0 : 2] / 255.0f;
-                    image.set(int(x), int(y), {r, g, b, 1.0f});
-                }
-            mge::writePng(image, m_capturePath);
-            MGE_LOG_INFO("Action2D", "Captured ", m_capturePath);
-            requestStop();
         }
 
         void onShutdown() override {
@@ -626,7 +601,6 @@ namespace {
         mge::SpriteAnimator m_enemyAnim;
         std::array<mge::SampleId, 6> m_sfx{};
         std::filesystem::path m_savePath;
-        std::string m_capturePath;
         bool m_pendingAttack = false;
         bool m_pendingInteract = false;
         float m_fade = 0.0f;

@@ -1,12 +1,17 @@
 #include <mge/gpu/GpuModule.h>
 
 #include <mge/core/Application.h>
+#include <mge/Version.h>
+#include <mge/core/Inspect.h>
 #include <mge/core/Log.h>
+#include <mge/gpu/FrameCapture.h>
 #include <mge/gpu/Swapchain.h>
 #include <mge/platform/PlatformModule.h>
 
 #include <chrono>
+#include <algorithm>
 #include <cstdlib>
+#include <fstream>
 #include <string>
 
 namespace mge {
@@ -28,6 +33,19 @@ namespace mge {
             return false;
         }
         setVsync(app.getConfig().vsync);
+        // Frame capture (#357)
+        if (const char* env = std::getenv("MGE_CAPTURE"); env && *env) {
+            if (const std::optional<CaptureRequest> request = parseCaptureRequest(env)) {
+                m_captureFrames = request->frames;
+                m_captureDir = request->dir;
+                m_captureExit = envFlag("MGE_CAPTURE_EXIT");
+                MGE_LOG_INFO("Gpu", "MGE_CAPTURE: ", m_captureFrames.size(), " frame(s) into ",
+                             m_captureDir.string(), m_captureExit ? ", then exit" : "");
+            } else {
+                MGE_LOG_WARN("Gpu", "Invalid MGE_CAPTURE ('", env,
+                             "'): use <frame>[,<frame>...]:<dir>; ignored");
+            }
+        }
         // Inspection files (MGE_INSPECT, #360): driver, swapchain and live GPU resources
         app.addInspectSection("gpu", [this] {
             json::Value::Object gpu;
@@ -80,11 +98,78 @@ namespace mge {
         const float scale = SDL_GetWindowDisplayScale(m_platform->getWindow().getSDLWindow());
         m_frame = {&m_cmd, swapchain, width, height, scale > 0.0f ? scale : 1.0f, acquireMs};
         if (swapchain) app.setViewport({width, height}); // Cameras (CameraSystem) follow the actual size
+
+        // Capture frame: the game draws into an offscreen texture that can be read back (swapchain images
+        // can't)
+        m_capturing = false;
+        if (swapchain &&
+            std::binary_search(m_captureFrames.begin(), m_captureFrames.end(), app.getFrameCount() + 1)) {
+            if (!m_captureTarget || m_captureWidth != width || m_captureHeight != height) {
+                m_captureTarget = m_device->createRenderTarget(width, height, swapchainFormat());
+                m_captureWidth = width;
+                m_captureHeight = height;
+            }
+            if (m_captureTarget) {
+                m_realSwapchain = swapchain;
+                m_frame.swapchain = m_captureTarget.get();
+                m_capturing = true;
+            }
+        }
     }
 
-    void GpuModule::onFrameEnd(Application& /*app*/) {
-        m_cmd.submit();
+    void GpuModule::onFrameEnd(Application& app) {
+        if (m_capturing) {
+            finishCapture(app);
+        } else {
+            m_cmd.submit();
+        }
         m_frame = {};
+    }
+
+    void GpuModule::finishCapture(Application& app) {
+        m_capturing = false;
+        // Show the captured image in the window too
+        SDL_GPUBlitInfo blit{};
+        blit.source.texture = m_captureTarget.get();
+        blit.source.w = m_captureWidth;
+        blit.source.h = m_captureHeight;
+        blit.destination.texture = m_realSwapchain;
+        blit.destination.w = m_captureWidth;
+        blit.destination.h = m_captureHeight;
+        blit.load_op = SDL_GPU_LOADOP_DONT_CARE;
+        blit.filter = SDL_GPU_FILTER_NEAREST;
+        SDL_BlitGPUTexture(m_cmd.get(), &blit);
+        m_cmd.submitAndWait();
+        m_realSwapchain = nullptr;
+
+        const std::uint64_t frame = app.getFrameCount() + 1;
+        const std::string stem = "frame_" + std::to_string(frame);
+        std::error_code error;
+        std::filesystem::create_directories(m_captureDir, error);
+        const Image image =
+            downloadImage(*m_device, m_captureTarget, m_captureWidth, m_captureHeight, swapchainFormat());
+        if (image.empty() || !writePng(image, m_captureDir / (stem + ".png"))) {
+            MGE_LOG_ERROR("Gpu", "MGE_CAPTURE: could not write ", (m_captureDir / (stem + ".png")).string());
+        } else {
+            json::Value::Object info;
+            info["frame"] = double(frame);
+            info["image"] = stem + ".png";
+            info["width"] = double(m_captureWidth);
+            info["height"] = double(m_captureHeight);
+            info["time"] = app.time().elapsed();
+            info["fixedDelta"] = double(app.time().fixedDelta());
+            info["deterministic"] = envFlag("MGE_DETERMINISTIC");
+            const char* seed = std::getenv("MGE_SEED");
+            info["seed"] = seed ? json::Value(std::string(seed)) : json::Value();
+            info["engineVersion"] = std::string(kVersionString);
+            info["driver"] = std::string(m_device->driverName() ? m_device->driverName() : "");
+            json::Value::Object sections; // Render stats and anything else the game registered (#360)
+            for (const auto& [name, section] : app.inspectSections()) sections[name] = section();
+            info["sections"] = std::move(sections);
+            std::ofstream(m_captureDir / (stem + ".json"), std::ios::binary) << json::write(info, 2) << '\n';
+            MGE_LOG_INFO("Gpu", "Captured ", (m_captureDir / (stem + ".png")).string());
+        }
+        if (m_captureExit && frame >= m_captureFrames.back()) app.requestStop();
     }
 
     void GpuModule::onShutdown(Application& /*app*/) {
@@ -92,6 +177,7 @@ namespace mge {
         m_frame = {};
         if (m_device) {
             m_device->waitIdle();
+            m_captureTarget = {};
             m_device->tracker().releaseAll();
             SDL_ReleaseWindowFromGPUDevice(m_device->get(), m_platform->getWindow().getSDLWindow());
             m_device.reset();
