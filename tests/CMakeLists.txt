@@ -28,6 +28,7 @@ add_executable(mge_core_tests
     core/test_tilemap.cpp
     core/test_animation.cpp
     core/test_animator.cpp
+    core/test_ik.cpp
     core/test_easing.cpp
     core/test_ecs.cpp
     core/test_geometry.cpp

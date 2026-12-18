@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Two-bone IK (`mge/core/anim/Ik.h`): `solveTwoBoneIk` (analytic, pole-driven bend plane, unreachable targets
+  stretch straight towards the target) and `applyTwoBoneIk` to write it into a `Pose` with a blend weight (#348).
 - **`TextureCache`** (`mge/graphics/TextureCache.h`): decodes and uploads each image file, or each embedded image
   (keyed by its bytes), once, and shares the texture between every model loaded through it:
   `uploadModel(device, model, baseDir, &cache)`. A game that loads many models from one pack (outfits, props) now
