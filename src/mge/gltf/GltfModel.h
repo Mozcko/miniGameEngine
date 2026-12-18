@@ -102,6 +102,10 @@ namespace mge {
         int meshIndex = -1;
         int skinIndex = -1;
         std::vector<int> children;
+        // MSFT_lod (#367): nodes holding the coarser levels (LOD 1, 2, …) and, from the node's extras,
+        // MSFT_screencoverage: one threshold per level including this one (may be empty)
+        std::vector<int> lodNodes;
+        std::vector<float> lodScreenCoverage;
     };
 
     // Skin: the nodes used as joints, in the order the vertices' JOINTS_0 indices refer to (#201)

@@ -333,6 +333,10 @@ Size: `minsize` preset (MinSizeRel, LTO, gc‑sections, strip) + `scripts/check-
 `StreamingSettings::lodRadius` rings (LOD 1/2 = 2×/4× downsampled meshes with skirts, water kept as flat quads) – `StreamMesh{coord,
 mesh, lod}`; discarded/LOD‑changed meshes are re‑marked dirty; `setSettings`/`remeshAll` re‑mesh everything. Sandbox: F2, `MGE_LOD=0`.
 
+Model LOD + occlusion (#367): `LodGroup{screenSizes, radius, hysteresis, cullScreenSize}` → `updateLodGroups(registry, camPos, fovY)`
+→ `current` (-1 = culled); `ModelMeshComponent::lodMeshes` (glTF `MSFT_lod` via `instantiateModel`). `OcclusionBuffer` (CPU, core):
+`begin(viewProj)` → `addOccluder(box)`/`addTriangles` (conservative) → `finish()` → `isVisible(box)`; `queue.cull(&frustum, &occlusion)`.
+
 ## Sky and SDF rendering (M8)
 `DayNight{hour, dayLengthSeconds}` (headless math): `advance(dt)`, `sky()` → `SkySettings`, `lighting(base)` (fog = horizon colour).
 `SkyRenderer::draw(renderer, invViewProj, camPos, sky)` inside the MeshRenderer pass **before** opaque (fullscreen, depth ALWAYS, no

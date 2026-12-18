@@ -3,6 +3,7 @@
 #include <mge/core/Log.h>
 #include <mge/core/ecs/Camera.h>
 #include <mge/core/ecs/Transform.h>
+#include <mge/core/math/Lod.h>
 
 #include <algorithm>
 #include <cstring>
@@ -184,6 +185,7 @@ namespace mge {
         MGE_REFLECT(reflection, Parent, entity);
         MGE_REFLECT(reflection, Camera, projection, fovY, nearPlane, farPlane, orthoHeight, pixelSpace,
                     aspect, autoAspect);
+        MGE_REFLECT(reflection, LodGroup, screenSizes, center, radius, hysteresis, cullScreenSize);
     }
 
 } // namespace mge
