@@ -26,6 +26,7 @@
 #include <mge/core/Log.h>
 #include <mge/core/Module.h>
 #include <mge/core/Particles.h>
+#include <mge/core/Inspect.h>
 #include <mge/core/Profiler.h>
 #include <mge/core/Random.h>
 #include <mge/core/Sequence.h>
