@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- `computeTangents(mesh)` (procgen `MeshOps.h`): per-vertex tangents with glTF handedness for normal mapping,
+  from per-triangle UV derivatives, orthogonalized against the normals; no NaN for missing or degenerate UVs (#346).
 - Per-joint layer masks (#350): `AnimatorLayer::jointWeights` (empty = whole skeleton) and `maskFromJoint(skeleton,
   joint)`; `evaluateAnimator` blends every layer over the ones below by layer weight × joint weight, so upper-body
   actions can play over locomotion.
@@ -17,14 +19,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Mesh flash:** `MeshMaterial::flash` (rgb colour, a amount) mixes a mesh's lit colour toward a solid colour,
   ignoring lighting and fog. It is for hit flashes and highlights, works for static, skinned and instanced draws
   (instanced batches keep different flashes apart), and is off by default (#399).
+- Two-bone IK (`mge/core/anim/Ik.h`): `solveTwoBoneIk` (analytic, pole-driven bend plane, unreachable targets
+  stretch straight towards the target) and `applyTwoBoneIk` to write it into a `Pose` with a blend weight (#348).
 - **`TextureCache`** (`mge/graphics/TextureCache.h`): decodes and uploads each image file, or each embedded image
   (keyed by its bytes), once, and shares the texture between every model loaded through it:
   `uploadModel(device, model, baseDir, &cache)`. A game that loads many models from one pack (outfits, props) now
   uploads a shared texture once instead of once per model. On NVIDIA every upload buffer costs the process a file
   descriptor, so without the cache a large pack could exceed the default limit of 1024
   ("Failed to bind memory for buffer").
+- `dumpWorld(registry, reflection, {maxEntities, includeComponents})` (`serial/Scene.h`): a deterministic, read-only
+  JSON dump of every alive entity (also those without reflected components) with per-type component counts, for
+  inspection tools; `Registry::aliveEntities()` lists alive entities by index (#343).
 - `ui::Context::textOverflows()`: the texts truncated or clipped in the current frame, with their rects, so games
   can catch strings that outgrow their panels in tests (#403).
+- `integrateBrdf(nDotV, roughness)` and `brdfLut(size)` (procgen `Brdf.h`): CPU reference of the split-sum GGX BRDF
+  integral for image-based lighting (Karis 2013); `examples/procgen_gallery` writes `gallery/brdf_lut.png` (#347).
 
 ### Changed
 - `updateSkinnedModels` now plays every Animator layer (through `evaluateAnimator`), not only layer 0. Give extra

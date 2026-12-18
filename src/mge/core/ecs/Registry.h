@@ -231,6 +231,8 @@ namespace mge {
         void destroy(Entity entity);
         bool valid(Entity entity) const;
         std::size_t aliveCount() const { return m_alive; }
+        // Every alive entity, sorted by index (O(capacity); for tools and inspection, not per-frame code)
+        std::vector<Entity> aliveEntities() const;
 
         template <typename T, typename... Args> T& add(Entity entity, Args&&... args) {
             MGE_ASSERT(valid(entity), "add() called on an invalid entity");
