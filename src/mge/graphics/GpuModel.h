@@ -132,8 +132,11 @@ namespace mge {
     void enqueueModelEntities(World& world, RenderQueue& queue);
 
     // Skinned models, per frame (#201):
-    //   updateSkinnedModels(registry, dt);            // poses from an Animator (layer 0, crossfades blended:
-    //                                                 // AnimatorState::clip = clip index) or AnimationPlayer
+    //   updateSkinnedModels(registry, dt);            // poses from an Animator (evaluateAnimator: every
+    //   layer,
+    //                                                 // crossfades, blend spaces, joint masks;
+    //                                                 AnimatorState::clip
+    //                                                 // = clip index) or AnimationPlayer
     //   prepareSkinnedModels(registry, palette);      // fills and uploads the palette: before renderer.begin
     //   ... renderer.begin(...); renderer.submit(queue);
     //   drawSkinnedModels(registry, renderer, palette);
