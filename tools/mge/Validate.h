@@ -1,0 +1,76 @@
+#pragma once
+
+#include <mge/core/Json.h>
+
+#include <cstddef>
+#include <filesystem>
+#include <map>
+#include <set>
+#include <string>
+#include <string_view>
+#include <vector>
+
+// mge validate (#359): checks engine data files before anything runs and reports errors an agent can act on.
+namespace mge {
+    class Reflection;
+}
+
+namespace mge::cli {
+
+    struct Diagnostic {
+        std::string file;
+        int line = 0;     // 1-based; 0 = unknown / whole file
+        int column = 0;   // 1-based; 0 = unknown
+        std::string path; // JSON pointer ("" = the document) or "" for non-JSON files
+        std::string code; // Stable identifier, e.g. "scene.unknown-component"
+        std::string message;
+        std::string severity = "error"; // "error" or "warning"
+    };
+
+    // One JSON object per line: {"file", "line", "column", "path", "code", "message", "severity"}
+    std::string diagnosticJson(const Diagnostic& diagnostic);
+    // "file:line:column: severity: message [code] (at path)"
+    std::string diagnosticText(const Diagnostic& diagnostic);
+
+    // Line and column of every value in a JSON text, by JSON pointer (object members point at their key)
+    std::map<std::string, std::pair<int, int>> locateJson(std::string_view text);
+    std::string jsonPointerEscape(std::string_view key);
+
+    // A JSON Schema (draft 2020-12) subset: type, const, enum, properties, required, additionalProperties,
+    // items, prefixItems, minItems, maxItems, minimum, maximum, minLength, anyOf, $ref ("#/$defs/…").
+    // Appends one diagnostic (code "schema.<keyword>", path = JSON pointer) per violation.
+    void validateSchema(const json::Value& schema, const json::Value& value, std::vector<Diagnostic>& out,
+                        const std::string& pointer = "");
+
+    // Scene / prefab schema with a $defs entry for every reflected component (shapes from default values)
+    json::Value sceneSchema(const Reflection& reflection);
+    // Components the CLI knows: core + physics
+    const Reflection& validationReflection();
+
+    struct ValidateOptions {
+        bool strict = false; // Unknown components are errors even when they look like game components
+        std::set<std::string> extraComponents; // Game components to accept (--component Name)
+    };
+
+    enum class FileKind {
+        Unknown,
+        Scene,
+        Dialogue,
+        Localization,
+        Pack
+    };
+    FileKind detectFileKind(const std::filesystem::path& file, std::string_view text);
+
+    std::vector<Diagnostic> validateSceneText(std::string_view text, const std::string& file,
+                                              const ValidateOptions& options = {});
+    std::vector<Diagnostic> validateDialogueText(std::string_view text, const std::string& file);
+    std::vector<Diagnostic> validateLocalizationText(std::string_view text, const std::string& file);
+    std::vector<Diagnostic> validatePackFile(const std::filesystem::path& file);
+    // Reads the file and dispatches by kind
+    std::vector<Diagnostic> validateFile(const std::filesystem::path& file,
+                                         const ValidateOptions& options = {});
+
+    // mge validate [--human] [--strict] [--component Name]... [--print-schema scene] <files…>
+    int cmdValidate(int argc, char* argv[]);
+
+} // namespace mge::cli

@@ -1,0 +1,5 @@
+key,en,es
+greet,Hello {name},Hola {nombre}
+greet,Hi,Hola
+bye,Bye,
+odd,Hi {x,Hola {x}
