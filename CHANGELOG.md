@@ -55,6 +55,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   character. glTF models with root motion keep their root joint in place horizontally.
 - `mge doctor --json`: the same checks as one JSON object (`ok`, `checks[{name, ok, required, detail, hint}]`) and
   nothing else on stdout, with the usual exit code (#345).
+- Procedural IK (`mge/core/anim/Ik.h`, #372): `applyLookAt` with angle limits, FABRIK chains (`solveFabrik`,
+  `applyFabrik`) with a bend limit, `applyFootPlacement` (feet probed through a game `GroundProbe`, pelvis lowered,
+  two-bone legs, ankles aligned to the slope) and an `IkConstraints` component that `updateSkinnedModels` applies
+  after animation sampling and before skinning.
 - **Mesh flash:** `MeshMaterial::flash` (rgb colour, a amount) mixes a mesh's lit colour toward a solid colour,
   ignoring lighting and fog. It is for hit flashes and highlights, works for static, skinned and instanced draws
   (instanced batches keep different flashes apart), and is off by default (#399).

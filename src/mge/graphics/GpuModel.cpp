@@ -2,6 +2,7 @@
 
 #include <mge/core/Log.h>
 #include <mge/core/anim/AnimatorPose.h>
+#include <mge/core/anim/Ik.h>
 #include <mge/core/anim/RootMotion.h>
 #include <mge/gltf/GltfAnimation.h>
 #include <mge/graphics/MeshRenderer.h>
@@ -311,6 +312,13 @@ namespace mge {
                 glm::vec3& position = comp.pose.local[static_cast<std::size_t>(rootMotion->joint)].position;
                 position.x = rest.x;
                 position.z = rest.z;
+            }
+            // Procedural IK after sampling, before skinning (#372)
+            if (const IkConstraints* ik = registry.tryGet<IkConstraints>(e); ik && ik->enabled) {
+                const WorldTransform* world = registry.tryGet<WorldTransform>(e);
+                const glm::mat4 placement =
+                    (world ? world->matrix : glm::mat4(1.0f)) * comp.inverseNodeMatrix;
+                applyIkConstraints(skin.skeleton, comp.pose, *ik, placement);
             }
             computeSkinMatrices(skin.skeleton, comp.pose, comp.skin);
         });
