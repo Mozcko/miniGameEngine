@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- `dumpWorld(registry, reflection, {maxEntities, includeComponents})` (`serial/Scene.h`): a deterministic, read-only
+  JSON dump of every alive entity (also those without reflected components) with per-type component counts, for
+  inspection tools; `Registry::aliveEntities()` lists alive entities by index (#343).
 - **`TextureCache`** (`mge/graphics/TextureCache.h`): decodes and uploads each image file, or each embedded image
   (keyed by its bytes), once, and shares the texture between every model loaded through it:
   `uploadModel(device, model, baseDir, &cache)`. A game that loads many models from one pack (outfits, props) now
