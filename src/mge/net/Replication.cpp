@@ -6,6 +6,7 @@
 #include <mge/core/serial/Scene.h>
 
 #include <algorithm>
+#include <unordered_map>
 #include <cmath>
 #include <cstring>
 
@@ -154,9 +155,39 @@ namespace mge::net {
         }
     }
 
+    void ReplicationServer::setFocus(ClientId client, const glm::vec3& position) {
+        const auto it = m_clients.find(client);
+        if (it == m_clients.end()) return;
+        it->second.hasFocus = true;
+        it->second.focus = position;
+    }
+
+    void ReplicationServer::clearFocus(ClientId client) {
+        if (const auto it = m_clients.find(client); it != m_clients.end()) it->second.hasFocus = false;
+    }
+
+    ReplicationClientStats ReplicationServer::clientStats(ClientId client) const {
+        const auto it = m_clients.find(client);
+        return it == m_clients.end() ? ReplicationClientStats{} : it->second.stats;
+    }
+
+    namespace {
+        struct EntityInfo {
+            NetworkId id;
+            bool hasPosition = false;
+            glm::vec3 position{0.0f};
+        };
+
+        std::int64_t cellKey(int x, int y, int z) {
+            return (std::int64_t(x) & 0x1FFFFF) | ((std::int64_t(y) & 0x1FFFFF) << 21) |
+                   ((std::int64_t(z) & 0x1FFFFF) << 42);
+        }
+    } // namespace
+
     void ReplicationServer::sendSnapshots(double now) {
-        // Current state: network id → {owner, components}
+        // Current state: network id → {owner, components}, plus what interest management needs
         std::map<std::uint32_t, json::Value> state;
+        std::map<std::uint32_t, EntityInfo> info;
         const SerialContext ctx = saveContext(m_registry);
         m_registry.each<NetworkId>([&](Entity e, NetworkId& id) {
             json::Value entry;
@@ -168,16 +199,100 @@ namespace mge::net {
                 if (const void* c = type->find(m_registry, e)) components[name] = type->save(c, ctx);
             }
             state[id.id] = std::move(entry);
+            EntityInfo& entity = info[id.id];
+            entity.id = id;
+            if (const Transform* t = m_registry.tryGet<Transform>(e)) {
+                entity.hasPosition = true;
+                entity.position = t->position;
+            }
         });
 
+        // Spatial grid of the entities that use the default radius (#374)
+        const bool interest = m_config.interestRadius > 0.0f;
+        const float cell = std::max(m_config.interestCellSize, 1e-3f);
+        std::unordered_map<std::int64_t, std::vector<std::uint32_t>> grid;
+        std::vector<std::uint32_t> special; // alwaysRelevant or own radius: checked one by one
+        if (interest) {
+            for (const auto& [id, entity] : info) {
+                if (entity.id.alwaysRelevant || entity.id.relevanceRadius > 0.0f || !entity.hasPosition) {
+                    special.push_back(id);
+                    continue;
+                }
+                const glm::ivec3 c = glm::ivec3(glm::floor(entity.position / cell));
+                grid[cellKey(c.x, c.y, c.z)].push_back(id);
+            }
+        }
+        const float elapsed = float(std::clamp(now - m_previousSnapshot, 0.0, 1.0));
+        m_previousSnapshot = now;
+
         for (auto& [clientId, client] : m_clients) {
+            // Interest centre: setFocus, else the client's first owned entity with a Transform
+            bool hasFocus = client.hasFocus;
+            glm::vec3 focus = client.focus;
+            if (!hasFocus)
+                for (const auto& [id, entity] : info)
+                    if (entity.id.owner == clientId && entity.hasPosition) {
+                        hasFocus = true;
+                        focus = entity.position;
+                        break;
+                    }
+
+            // Relevant entities and their send weight (closer = faster priority growth)
+            std::map<std::uint32_t, float> relevant; // id → weight
+            const auto weightAt = [&](const EntityInfo& entity, float radius) {
+                if (!hasFocus || !entity.hasPosition || radius <= 0.0f) return 1.0f;
+                return 1.0f + 4.0f * std::max(0.0f, 1.0f - glm::distance(entity.position, focus) / radius);
+            };
+            if (!interest) {
+                for (const auto& [id, entity] : info) relevant[id] = weightAt(entity, 0.0f);
+            } else {
+                for (const auto& [id, entity] : info)
+                    if (entity.id.owner == clientId) relevant[id] = 5.0f;
+                for (const std::uint32_t id : special) {
+                    const EntityInfo& entity = info[id];
+                    const float radius = entity.id.relevanceRadius > 0.0f ? entity.id.relevanceRadius
+                                                                          : m_config.interestRadius;
+                    if (entity.id.alwaysRelevant)
+                        relevant[id] = 5.0f;
+                    else if (hasFocus && entity.hasPosition &&
+                             glm::distance(entity.position, focus) <= radius)
+                        relevant[id] = weightAt(entity, radius);
+                }
+                if (hasFocus) {
+                    const float r = m_config.interestRadius;
+                    const glm::ivec3 lo = glm::ivec3(glm::floor((focus - glm::vec3(r)) / cell));
+                    const glm::ivec3 hi = glm::ivec3(glm::floor((focus + glm::vec3(r)) / cell));
+                    for (int z = lo.z; z <= hi.z; ++z)
+                        for (int y = lo.y; y <= hi.y; ++y)
+                            for (int x = lo.x; x <= hi.x; ++x) {
+                                const auto found = grid.find(cellKey(x, y, z));
+                                if (found == grid.end()) continue;
+                                for (const std::uint32_t id : found->second) {
+                                    const EntityInfo& entity = info[id];
+                                    if (glm::distance(entity.position, focus) <= r)
+                                        relevant[id] = weightAt(entity, r);
+                                }
+                            }
+                }
+            }
+
             // Delta against the last state the client confirmed (if we still have it)
             const auto baseIt = client.sent.find(client.ackedTick);
             const std::map<std::uint32_t, json::Value>* base =
                 baseIt != client.sent.end() ? &baseIt->second : nullptr;
             const std::uint32_t baseTick = base ? client.ackedTick : 0;
-            std::vector<std::pair<std::uint32_t, json::Value>> changed;
-            for (const auto& [id, entry] : state) {
+            struct Change {
+                std::uint32_t id;
+                json::Value entry; // Full or delta
+                bool owned;
+                float priority;
+            };
+            std::vector<Change> changed;
+            for (const auto& [id, weight] : relevant) {
+                const json::Value& entry = state[id];
+                float& priority = client.priority[id];
+                priority += elapsed * weight;
+                const bool owned = info[id].id.owner == clientId;
                 if (base) {
                     const auto old = base->find(id);
                     if (old != base->end() && old->second == entry) continue;
@@ -190,49 +305,110 @@ namespace mge::net {
                             if (old->second["c"][name] != value) c[name] = value;
                         for (const auto& [name, value] : old->second["c"].asObject())
                             if (!entry["c"].contains(name)) c[name] = nullptr;
-                        changed.emplace_back(id, std::move(delta));
+                        changed.push_back({id, std::move(delta), owned, priority});
                         continue;
                     }
                 }
-                changed.emplace_back(id, entry);
+                changed.push_back({id, entry, owned, priority});
             }
+            for (auto it = client.priority.begin(); it != client.priority.end();)
+                it = relevant.count(it->first) ? std::next(it) : client.priority.erase(it);
             json::Value::Array removed;
             if (base)
                 for (const auto& [id, entry] : *base)
-                    if (!state.count(id)) removed.emplace_back(double(id));
+                    if (!relevant.count(id)) removed.emplace_back(double(id));
+
+            // Budget order: own entities, then by accumulated priority
+            std::stable_sort(changed.begin(), changed.end(), [](const Change& a, const Change& b) {
+                if (a.owned != b.owned) return a.owned;
+                return a.priority > b.priority;
+            });
 
             // Split into parts that fit in a message; the client applies a tick once all parts arrived
-            std::vector<json::Value> parts;
-            json::Value current;
-            std::size_t size = 0;
-            auto startPart = [&]() {
-                current = json::Value();
-                current.object()["e"].object();
-                size = 0;
-            };
-            startPart();
-            for (auto& [id, entry] : changed) {
-                const std::size_t entrySize = encodeBinary(entry).size() + 8;
-                if (size > 0 && size + entrySize > kSnapshotBudget) {
-                    parts.push_back(std::move(current));
-                    startPart();
+            const auto build = [&](std::size_t count, bool complete) {
+                std::vector<json::Value> parts;
+                json::Value current;
+                std::size_t size = 0;
+                auto startPart = [&]() {
+                    current = json::Value();
+                    current.object()["e"].object();
+                    size = 0;
+                };
+                startPart();
+                for (std::size_t k = 0; k < count; ++k) {
+                    const std::size_t entrySize = encodeBinary(changed[k].entry).size() + 8;
+                    if (size > 0 && size + entrySize > kSnapshotBudget) {
+                        parts.push_back(std::move(current));
+                        startPart();
+                    }
+                    current.object()["e"].object()[std::to_string(changed[k].id)] = changed[k].entry;
+                    size += entrySize;
                 }
-                current.object()["e"].object()[std::to_string(id)] = std::move(entry);
-                size += entrySize;
+                parts.push_back(std::move(current));
+                std::vector<std::vector<std::uint8_t>> messages;
+                for (std::size_t i = 0; i < parts.size(); ++i) {
+                    json::Value& part = parts[i];
+                    part.object()["t"] = double(m_tick);
+                    part.object()["st"] = now; // Server time: snapshots aren't evenly spaced on a fixed step
+                    part.object()["b"] = double(baseTick);
+                    part.object()["li"] = double(client.lastInput);
+                    part.object()["p"] = double(i);
+                    part.object()["n"] = double(parts.size());
+                    if (i == 0) {
+                        part.object()["r"] = removed;
+                        // Only a complete snapshot without a base lets the client drop entities it lacks
+                        if (!complete) part.object()["f"] = 0.0;
+                    }
+                    messages.push_back(tagged(kSnapshot, part));
+                }
+                return messages;
+            };
+            const auto bytesOf = [](const std::vector<std::vector<std::uint8_t>>& messages) {
+                std::size_t total = 0;
+                for (const auto& m : messages) total += m.size();
+                return total;
+            };
+            std::size_t count = changed.size();
+            std::vector<std::vector<std::uint8_t>> messages = build(count, true);
+            if (m_config.snapshotByteBudget > 0 && bytesOf(messages) > m_config.snapshotByteBudget) {
+                // Estimate from the entry sizes, then trim until the real messages fit (own entities stay)
+                std::size_t owned = 0;
+                while (owned < changed.size() && changed[owned].owned) ++owned;
+                const std::size_t header = bytesOf(build(0, false));
+                std::size_t total = header;
+                count = 0;
+                while (count < changed.size()) {
+                    const std::size_t size = encodeBinary(changed[count].entry).size() + 16;
+                    if (count >= owned && total + size > m_config.snapshotByteBudget) break;
+                    total += size;
+                    ++count;
+                }
+                messages = build(count, count == changed.size());
+                while (count > owned && bytesOf(messages) > m_config.snapshotByteBudget)
+                    messages = build(--count, false);
             }
-            parts.push_back(std::move(current));
-            for (std::size_t i = 0; i < parts.size(); ++i) {
-                json::Value& part = parts[i];
-                part.object()["t"] = double(m_tick);
-                part.object()["st"] = now; // Server time: snapshots aren't evenly spaced on a fixed step
-                part.object()["b"] = double(baseTick);
-                part.object()["li"] = double(client.lastInput);
-                part.object()["p"] = double(i);
-                part.object()["n"] = double(parts.size());
-                if (i == 0) part.object()["r"] = removed;
-                m_server.send(clientId, Channel::Unreliable, tagged(kSnapshot, part));
+            for (const std::vector<std::uint8_t>& message : messages)
+                m_server.send(clientId, Channel::Unreliable, message);
+
+            // What the client will have after this tick: the sent entities' new state, the others' old one
+            std::map<std::uint32_t, json::Value> sentState;
+            for (std::size_t k = 0; k < count; ++k) {
+                sentState[changed[k].id] = state[changed[k].id];
+                client.priority[changed[k].id] = 0.0f;
             }
-            client.sent[m_tick] = state;
+            for (const auto& [id, weight] : relevant) {
+                if (sentState.count(id)) continue;
+                if (base) {
+                    if (const auto old = base->find(id); old != base->end()) sentState[id] = old->second;
+                }
+            }
+            client.stats.relevant = relevant.size();
+            client.stats.changed = changed.size();
+            client.stats.sent = count;
+            client.stats.snapshotBytes = bytesOf(messages);
+            client.stats.totalBytes += client.stats.snapshotBytes;
+
+            client.sent[m_tick] = std::move(sentState);
             while (client.sent.size() > kHistory) client.sent.erase(client.sent.begin());
             for (auto it = client.sent.begin(); it != client.sent.end() && it->first < client.ackedTick;)
                 it = client.sent.erase(it);
@@ -328,7 +504,9 @@ namespace mge::net {
     void ReplicationClient::applySnapshot(const json::Value& snapshot, double now) {
         const std::uint32_t tick = std::uint32_t(snapshot.number("t"));
         const std::uint32_t lastInput = std::uint32_t(snapshot.number("li"));
-        const bool full = snapshot.number("b") == 0.0;
+        // A full snapshot (no base) lists every entity the client should have, unless the server's byte
+        // budget cut it short ("f": 0, #374)
+        const bool full = snapshot.number("b") == 0.0 && snapshot.number("f", 1.0) != 0.0;
         // Entity references: network id → local entity (created first so references resolve)
         for (const auto& [key, entry] : snapshot["e"].asObject()) {
             const auto id = std::uint32_t(std::stoul(key));
