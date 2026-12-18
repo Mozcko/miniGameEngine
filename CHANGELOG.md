@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Mesh flash:** `MeshMaterial::flash` (rgb colour, a amount) mixes a mesh's lit colour toward a solid colour,
+  ignoring lighting and fog. It is for hit flashes and highlights, works for static, skinned and instanced draws
+  (instanced batches keep different flashes apart), and is off by default (#399).
 - **`TextureCache`** (`mge/graphics/TextureCache.h`): decodes and uploads each image file, or each embedded image
   (keyed by its bytes), once, and shares the texture between every model loaded through it:
   `uploadModel(device, model, baseDir, &cache)`. A game that loads many models from one pack (outfits, props) now

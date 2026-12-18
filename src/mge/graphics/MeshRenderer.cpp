@@ -21,6 +21,7 @@ namespace mge {
             glm::mat4 viewProjection;
             glm::mat4 model;
             glm::vec4 material; // x: detail scale, y: strength
+            glm::vec4 flash;    // MeshMaterial::flash
         };
 
         // mesh_skinned.vert's Transforms block
@@ -29,6 +30,7 @@ namespace mge {
             glm::mat4 model;
             glm::vec4 material;
             glm::uvec4 skin; // x: first joint, y: joint count
+            glm::vec4 flash;
         };
 
         // Matches the Lighting block in mesh.frag (all vec4: no std140 alignment surprises)
@@ -47,6 +49,7 @@ namespace mge {
             glm::mat4 viewProjection;
             glm::vec4 material;
             glm::uvec4 range; // x: first instance
+            glm::vec4 flash;
         };
 
         // mesh_skinned_instanced.vert's Transforms block
@@ -55,6 +58,7 @@ namespace mge {
             glm::vec4 material;
             glm::uvec4 range; // x: first instance
             glm::uvec4 skin;  // x: first joint of instance 0, y: joints per instance
+            glm::vec4 flash;
         };
 
         // Matches the Shadows block in lighting.glsl (MGE_SHADOWS)
@@ -364,7 +368,8 @@ namespace mge {
         prepareDraw(pipelineFor(pass, false), texture);
         pushLocalLights(mesh, model);
         const Transforms transforms{m_viewProjection, model,
-                                    glm::vec4(material.detailScale, material.detailStrength, 0.0f, 0.0f)};
+                                    glm::vec4(material.detailScale, material.detailStrength, 0.0f, 0.0f),
+                                    material.flash};
         SDL_PushGPUVertexUniformData(m_cmd->get(), 0, &transforms, sizeof(transforms));
 
         SDL_GPUBufferBinding vertices{mesh.vertices.get(), 0};
@@ -394,7 +399,7 @@ namespace mge {
         pushLocalLights(mesh, model);
         const SkinnedTransforms transforms{
             m_viewProjection, model, glm::vec4(material.detailScale, material.detailStrength, 0.0f, 0.0f),
-            glm::uvec4(firstJoint, jointCount, 0u, 0u)};
+            glm::uvec4(firstJoint, jointCount, 0u, 0u), material.flash};
         SDL_PushGPUVertexUniformData(m_cmd->get(), 0, &transforms, sizeof(transforms));
         SDL_GPUBuffer* storage = palette.buffer().get();
         SDL_BindGPUVertexStorageBuffers(m_pass.get(), 0, &storage, 1);
@@ -445,7 +450,7 @@ namespace mge {
         pushInstanceLights(mesh, instances, first, count);
         const InstancedTransforms transforms{
             m_viewProjection, glm::vec4(material.detailScale, material.detailStrength, 0.0f, 0.0f),
-            glm::uvec4(first, count, 0u, 0u)};
+            glm::uvec4(first, count, 0u, 0u), material.flash};
         SDL_PushGPUVertexUniformData(m_cmd->get(), 0, &transforms, sizeof(transforms));
         SDL_GPUBuffer* storage = instances.buffer().get();
         SDL_BindGPUVertexStorageBuffers(m_pass.get(), 0, &storage, 1);
@@ -495,7 +500,7 @@ namespace mge {
         pushInstanceLights(mesh, instances, first, count);
         const SkinnedInstancedTransforms transforms{
             m_viewProjection, glm::vec4(material.detailScale, material.detailStrength, 0.0f, 0.0f),
-            glm::uvec4(first, count, 0u, 0u), glm::uvec4(firstJoint, jointCount, 0u, 0u)};
+            glm::uvec4(first, count, 0u, 0u), glm::uvec4(firstJoint, jointCount, 0u, 0u), material.flash};
         SDL_PushGPUVertexUniformData(m_cmd->get(), 0, &transforms, sizeof(transforms));
         SDL_GPUBuffer* storage[2] = {palette.buffer().get(), instances.buffer().get()};
         SDL_BindGPUVertexStorageBuffers(m_pass.get(), 0, storage, 2);

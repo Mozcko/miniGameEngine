@@ -18,6 +18,7 @@ layout(set = 1, binding = 0) uniform Transforms {
     mat4 model;
     vec4 material; // x: procedural detail scale (per world unit), y: intensity (0 = no detail)
     uvec4 skin;    // x: first joint in the palette, y: joint count
+    vec4 flash;    // rgb: colour, a: amount (0 = off)
 };
 
 layout(location = 0) out vec4 outColor;
@@ -25,6 +26,7 @@ layout(location = 1) out vec2 outUv;
 layout(location = 2) out vec3 outWorldPosition;
 layout(location = 3) out vec3 outWorldNormal;
 layout(location = 4) flat out vec2 outDetail;
+layout(location = 5) flat out vec4 outFlash;
 
 mat4 jointMatrix(uint index) {
     return joints[skin.x + min(index, skin.y - 1u)]; // Out-of-range indices clamp instead of reading garbage
@@ -40,4 +42,5 @@ void main() {
     outWorldPosition = world.xyz;
     outWorldNormal = mat3(model) * (mat3(skinMatrix) * inNormal); // Rigid joints: no inverse-transpose
     outDetail = material.xy;
+    outFlash = flash;
 }
