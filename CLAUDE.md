@@ -73,7 +73,8 @@ No globbing: every target lists its sources explicitly – add new files to that
 5. No static singletons left (input, time and audio are owned by the app/modules; `AudioManager` was removed in #46).
 6. Rendering = SDL3 GPU (`mge_gpu` + `mge_graphics`): `device.uploadMesh(MeshData)` → `GpuMesh` (`GpuVertex{pos, normal, color, uv}`),
    `MeshRenderer::begin/setCamera/draw/end` (opaque, then transparent).
-7. Shaders are GLSL compiled to SPIR‑V at build time and embedded (`mge_add_shaders`); no shader files at runtime.
+7. Shaders are GLSL compiled to SPIR‑V at build time and embedded (`mge_add_shaders`); no shader files at runtime, except
+   hot reload (#361, `MGE_SHADER_HOT_RELOAD`, on in dev/ci presets): saved shaders are recompiled and pipelines swapped in place.
 8. `Texture2D` (move‑only) from file or pixels; stored flipped so engine UVs stay GL‑style (v up, (0,0) = image bottom‑left).
 9. Cameras (core, #32): ECS `Camera` component + `Transform`; `cameraMatrices(world, camera, viewport())` (Z in [0,1], `.frustum` for culling);
    `CameraSystem` sets `autoAspect` from `Application::viewport()` (set by GpuModule) before the Render phase; `FlyController` = free‑fly
@@ -226,9 +227,7 @@ Declare every program with `mge_add_game(<name> SOURCES … [LIBRARIES …] [MOD
 synth core) and adds `run-<name>` and a smoke test (runs from `<build>/smoke-cwd`).
 New project: `mge new` (wizard) or `mge new <name> --template 3d|2d|headless [--dir …] [--no-audio] [--license mit|apache|none]
 [--no-git] [--no-vscode] [-y]` → standalone project from `templates/<t>/` (`*.in`; placeholders `@GAME_NAME@ @GAME_CLASS@ @GAME_TITLE@
-@MGE_VERSION@`; `mge.project` marks it). Then `mge build|run|test|check|clean|pack|inspect|capture|doctor` (`docs/CLI.md`). `scripts/new-game.sh` wraps
-@MGE_VERSION@`; `mge.project` marks it). Then `mge build|run|test|check|clean|pack|inspect|doctor` (`docs/CLI.md`). `scripts/new-game.sh` wraps
-@MGE_VERSION@`; `mge.project` marks it). Then `mge build|run|test|check|clean|pack|validate|doctor` (`docs/CLI.md`). `scripts/new-game.sh` wraps
+@MGE_VERSION@`; `mge.project` marks it). Then `mge build|run|test|check|clean|pack|inspect|capture|snapshot|validate|doctor` (`docs/CLI.md`). `scripts/new-game.sh` wraps
 `mge new`. CI jobs `templates` and `cli` generate and build every template outside the repo.
 
 ## Procgen

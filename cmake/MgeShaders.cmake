@@ -91,8 +91,24 @@ function(mge_add_shaders target)
         list(APPEND include_args "-I${abs_inc}")
     endforeach()
 
+    # Hot reload (#361): the header also records the source path and include dirs ('|' on the command line)
+    set(hot_reload_args "")
+    if(MGE_SHADER_HOT_RELOAD)
+        set(include_dirs "")
+        foreach(arg IN LISTS include_args)
+            string(SUBSTRING "${arg}" 2 -1 dir)
+            list(APPEND include_dirs "${dir}")
+        endforeach()
+        string(REPLACE ";" "|" include_dirs "${include_dirs}")
+        set(hot_reload_args "-DINCLUDE_DIRS=${include_dirs}")
+    endif()
+
     foreach(shader IN LISTS ARG_SHADERS)
         get_filename_component(source "${shader}" ABSOLUTE)
+        set(source_arg "")
+        if(MGE_SHADER_HOT_RELOAD)
+            set(source_arg "-DSOURCE_PATH=${source}")
+        endif()
         get_filename_component(file_name "${shader}" NAME)
         if(NOT file_name MATCHES "\\.(vert|frag|comp)$")
             message(FATAL_ERROR "mge_add_shaders(${target}): ${file_name} must end in .vert, .frag or .comp")
@@ -117,7 +133,7 @@ function(mge_add_shaders target)
                         ${include_args} --depfile "${depfile}" -o "${spirv}" "${source}"
                 COMMAND ${MGE_SPIRV_CROSS_EXECUTABLE} "${spirv}" --msl --msl-version 20100 --output "${msl}"
                 COMMAND ${CMAKE_COMMAND} -DINPUT=${spirv} -DMSL_INPUT=${msl} -DOUTPUT=${header}
-                        -DSOURCE_NAME=${file_name} -P "${MGE_EMBED_SPIRV_SCRIPT}"
+                        -DSOURCE_NAME=${file_name} ${source_arg} ${hot_reload_args} -P "${MGE_EMBED_SPIRV_SCRIPT}"
                 DEPFILE "${depfile}"
                 DEPENDS "${source}" "${MGE_EMBED_SPIRV_SCRIPT}" ${MGE_GLSLANG_TARGET}
                 COMMENT "Shader ${file_name} → embedded SPIR-V + MSL"
@@ -129,7 +145,7 @@ function(mge_add_shaders target)
                 COMMAND ${MGE_GLSLANG_COMMAND} -V ${stage_flag} --target-env vulkan1.0 --quiet
                         ${include_args} --depfile "${depfile}" -o "${spirv}" "${source}"
                 COMMAND ${CMAKE_COMMAND} -DINPUT=${spirv} -DOUTPUT=${header} -DSOURCE_NAME=${file_name}
-                        -P "${MGE_EMBED_SPIRV_SCRIPT}"
+                        ${source_arg} ${hot_reload_args} -P "${MGE_EMBED_SPIRV_SCRIPT}"
                 DEPFILE "${depfile}"
                 DEPENDS "${source}" "${MGE_EMBED_SPIRV_SCRIPT}" ${MGE_GLSLANG_TARGET}
                 COMMENT "Shader ${file_name} → embedded SPIR-V"

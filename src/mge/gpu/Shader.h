@@ -20,6 +20,10 @@ namespace mge {
         ShaderStage stage = ShaderStage::Vertex;
         const std::uint8_t* mslCode = nullptr;
         std::size_t mslSize = 0;
+        // Shader hot reload (#361, MGE_SHADER_HOT_RELOAD builds only, else nullptr): the GLSL source and its
+        // include directories (separated by ';'), recompiled by GpuDevice::reloadChangedShaders
+        const char* sourcePath = nullptr;
+        const char* includeDirs = nullptr;
     };
 
     // How many resources of each kind a shader uses (SDL GPU does not deduce them from SPIR-V).
