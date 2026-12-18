@@ -5,6 +5,8 @@
 #include <mge/core/serial/Reflection.h>
 #include <mge/core/serial/Scene.h>
 
+#include <algorithm>
+#include <cstdlib>
 #include <fstream>
 #include <string>
 
@@ -20,6 +22,36 @@ namespace mge {
         }
         request.file = std::filesystem::path(std::string(spec.substr(colon + 1)));
         return request;
+    }
+
+    std::optional<CaptureRequest> parseCaptureRequest(std::string_view spec) {
+        const std::size_t colon = spec.find(':');
+        if (colon == std::string_view::npos || colon == 0 || colon + 1 >= spec.size()) return std::nullopt;
+        CaptureRequest request;
+        std::uint64_t value = 0;
+        bool digits = false;
+        for (const char c : spec.substr(0, colon + 1)) {
+            if (c >= '0' && c <= '9') {
+                value = value * 10 + std::uint64_t(c - '0');
+                digits = true;
+            } else if (c == ',' || c == ':') {
+                if (!digits || value == 0) return std::nullopt; // Empty item or frame 0
+                request.frames.push_back(value);
+                value = 0;
+                digits = false;
+            } else {
+                return std::nullopt;
+            }
+        }
+        std::sort(request.frames.begin(), request.frames.end());
+        request.frames.erase(std::unique(request.frames.begin(), request.frames.end()), request.frames.end());
+        request.dir = std::filesystem::path(std::string(spec.substr(colon + 1)));
+        return request;
+    }
+
+    bool envFlag(const char* name) {
+        const char* value = std::getenv(name);
+        return value && std::string_view(value) == "1";
     }
 
     json::Value inspectApplication(Application& app) {

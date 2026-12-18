@@ -24,8 +24,8 @@ Controls:
 | Lock on | Q / MMB | R3 |
 | Pause | Esc | Start |
 
-`ACTION3D_DEMO=1` plays by itself. `ACTION3D_CAPTURE=shot.png` saves frame 90 and quits; set
-`ACTION3D_CAPTURE_FRAME=n` to capture a different frame.
+`ACTION3D_DEMO=1` plays by itself. `mge capture --frames 90` (engine-wide `MGE_CAPTURE`, #357) saves
+frame 90 as PNG + JSON and quits.
 
 ## 1. Split the rules from the view
 

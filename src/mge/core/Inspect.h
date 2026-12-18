@@ -6,6 +6,7 @@
 #include <filesystem>
 #include <optional>
 #include <string_view>
+#include <vector>
 
 // Runtime inspection for agents and tools (#360): what the F1 overlay shows, as JSON.
 // MGE_INSPECT=<frame>:<file> makes Application::run write inspectApplication() to <file> after frame <frame>
@@ -24,6 +25,17 @@ namespace mge {
     };
     // "<frame>:<file>"; nullopt when malformed. Windows paths with a drive letter work ("10:C:\out.json").
     std::optional<InspectRequest> parseInspectRequest(std::string_view spec);
+
+    // Frame capture (#357, done by GpuModule): MGE_CAPTURE=<frame>[,<frame>…]:<dir> writes
+    // <dir>/frame_<n>.png and .json after each listed frame (1-based, like MGE_INSPECT). Frames come back
+    // sorted and unique; nullopt when malformed or empty.
+    struct CaptureRequest {
+        std::vector<std::uint64_t> frames;
+        std::filesystem::path dir;
+    };
+    std::optional<CaptureRequest> parseCaptureRequest(std::string_view spec);
+    // "1" in the environment variable (MGE_CAPTURE_EXIT, MGE_DETERMINISTIC)
+    bool envFlag(const char* name);
 
     // The application's state now. Components are written with app.reflection() (or the core components when
     // the game registered none).

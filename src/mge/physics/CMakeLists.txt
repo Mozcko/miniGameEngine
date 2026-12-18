@@ -8,6 +8,7 @@ add_library(mge_physics STATIC
     MeshCollider.h MeshCollider.cpp
     CollisionWorld.h CollisionWorld.cpp
     CapsuleCharacterController.h CapsuleCharacterController.cpp
+    RootMotionSystem.h RootMotionSystem.cpp
     SpatialHash.h SpatialHash.cpp
     RigidBody.h RigidBody.cpp
     Rebase.h Rebase.cpp
@@ -43,6 +44,7 @@ mge_install_headers(physics
     PhysicsWorld.h
     PhysicsWorld2D.h
     RigidBody.h
+    RootMotionSystem.h
     SpatialHash.h
     TileCollision2D.h
     VoxelCollision.h
