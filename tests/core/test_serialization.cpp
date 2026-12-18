@@ -394,3 +394,75 @@ TEST_CASE("Reflection: runtime components round-trip through scenes by their raw
     SceneLoadResult rejected = loadScene(tiny, reflection, scene);
     CHECK(rejected.warnings.size() == 1);
 }
+
+TEST_CASE("dumpWorld: lists every alive entity by index with component counts (#343)") {
+    Reflection reflection;
+    registerCoreComponents(reflection);
+    Registry registry;
+    const Entity a = registry.create();
+    const Entity gone = registry.create();
+    const Entity b = registry.create();
+    const Entity bare = registry.create(); // no reflected components
+    registry.add<Transform>(a).position = {0.0f, 1.0f, 0.0f};
+    registry.add<Transform>(b);
+    registry.add<Camera>(b);
+    registry.add<Parent>(b).entity = a;
+    registry.destroy(gone);
+    const Entity reused = registry.create(); // takes gone's index with a new generation
+    registry.add<Transform>(reused);
+
+    const json::Value dump = dumpWorld(registry, reflection);
+    CHECK(dump["entityCount"].asNumber() == 4.0);
+    CHECK_FALSE(dump["truncated"].asBool());
+    CHECK(dump["componentCounts"]["Transform"].asNumber() == 3.0);
+    CHECK(dump["componentCounts"]["Camera"].asNumber() == 1.0);
+    CHECK(dump["componentCounts"]["Parent"].asNumber() == 1.0);
+    const json::Value& entities = dump["entities"];
+    REQUIRE(entities.size() == 4);
+    CHECK(entities[0]["id"].asNumber() == double(a.index));
+    CHECK(entities[1]["id"].asNumber() == double(reused.index));
+    CHECK(entities[1]["generation"].asNumber() == double(reused.generation));
+    CHECK(entities[1]["generation"].asNumber() == 1.0);
+    CHECK(entities[3]["id"].asNumber() == double(bare.index));
+    CHECK(entities[3]["components"].size() == 0);
+    CHECK(entities[0]["components"]["Transform"]["position"][1].asNumber() == 1.0);
+    CHECK(entities[2]["components"]["Parent"]["entity"].asNumber() == double(a.index));
+
+    // Deterministic
+    CHECK(json::write(dump) == json::write(dumpWorld(registry, reflection)));
+}
+
+TEST_CASE("dumpWorld: maxEntities truncates the list but not the counts; components can be left out") {
+    Reflection reflection;
+    registerCoreComponents(reflection);
+    Registry registry;
+    for (int i = 0; i < 5; ++i) registry.add<Transform>(registry.create());
+    WorldDumpOptions options;
+    options.maxEntities = 2;
+    options.includeComponents = false;
+    const json::Value dump = dumpWorld(registry, reflection, options);
+    CHECK(dump["truncated"].asBool());
+    CHECK(dump["entityCount"].asNumber() == 5.0);
+    CHECK(dump["componentCounts"]["Transform"].asNumber() == 5.0);
+    REQUIRE(dump["entities"].size() == 2);
+    CHECK(dump["entities"][1]["id"].asNumber() == 1.0);
+    CHECK_FALSE(dump["entities"][0].contains("components"));
+}
+
+TEST_CASE("dumpWorld: runtime components described with reflectRuntime appear") {
+    Reflection reflection;
+    reflection.reflectRuntime("Stats")
+        .field("health", RuntimeFieldType::Float, offsetof(RawStats, health))
+        .field("level", RuntimeFieldType::Int32, offsetof(RawStats, level));
+    Registry registry;
+    const ComponentTypeId stats =
+        registry.registerRuntimeComponent("Stats", sizeof(RawStats), alignof(RawStats));
+    const Entity hero = registry.create();
+    auto* raw = static_cast<RawStats*>(registry.addRaw(hero, stats));
+    raw->health = 12.5f;
+    raw->level = 3;
+    const json::Value dump = dumpWorld(registry, reflection);
+    CHECK(dump["componentCounts"]["Stats"].asNumber() == 1.0);
+    CHECK(dump["entities"][0]["components"]["Stats"]["health"].asNumber() == 12.5);
+    CHECK(dump["entities"][0]["components"]["Stats"]["level"].asNumber() == 3.0);
+}
