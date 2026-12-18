@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Frame capture** (#357): `MGE_CAPTURE=<frame>[,<frame>…]:<dir>` makes `GpuModule` render those frames into a
+  readable offscreen copy of the swapchain and write `frame_<n>.png` + `.json`; `MGE_CAPTURE_EXIT=1` stops after the
+  last one, `MGE_DETERMINISTIC=1` runs on `ManualClock(1/60)`. `mge capture [--frames 60,120]` builds, runs offscreen and
+  lists the files. `downloadImage` (`mge/gpu/FrameCapture.h`). The examples' own `ACTION2D_CAPTURE`,
+  `ACTION3D_CAPTURE` and `CATAPULT_CAPTURE` variables are replaced by it.
 - **Hot reload for scenes and dialogue** (#362): `SceneInstance` (re)loads a scene by file id (edited entries update in
   place, new ones are created, removed ones destroyed, game-created entities untouched), `LiveScene` + `SceneAsset`
   re-apply it when `AssetManager` reloads the file, `DialogueRunner::reload(program)` keeps variables and visits and
@@ -34,6 +39,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `reverbs::` presets, blend distance) ease `SpatialAudio::reverbBus`'s reverb as the listener moves between them.
 - `Reverb` (`mge/synth/Reverb.h`): Freeverb-style stereo reverb with `roomSize`, `damping`, `wet`, `dry` and `width`;
   buffers are allocated up front, so `process` is safe on the audio thread (#352).
+- Root motion (#371): a `RootMotion` component next to an `Animator` extracts the root joint's movement every fixed
+  step, and `addRootMotionSystem` (mge_physics) feeds it to `CharacterController` / `CapsuleCharacterController`
+  through the new `CharacterInput::rootMotion`, so collisions still apply; `TranslationAndRotation` also turns the
+  character. glTF models with root motion keep their root joint in place horizontally.
 - Procedural IK (`mge/core/anim/Ik.h`, #372): `applyLookAt` with angle limits, FABRIK chains (`solveFabrik`,
   `applyFabrik`) with a bend limit, `applyFootPlacement` (feet probed through a game `GroundProbe`, pelvis lowered,
   two-bone legs, ankles aligned to the slope) and an `IkConstraints` component that `updateSkinnedModels` applies

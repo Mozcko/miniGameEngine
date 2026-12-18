@@ -16,6 +16,7 @@ and `<mge/mge.h>` exposes it automatically.
 | `MeshCollider.h/.cpp` | `CollisionTriangle`, `Capsule`, `MeshRaycastHit`, `ShapeCastHit`, `ShapeContact`, `MeshCollider` (flat BVH, `queryAabb`, `raycast`, `sphereCast`, `capsuleCast`, `overlapSphere`, `overlapCapsule`) |
 | `CollisionWorld.h/.cpp` | `Collider`, `TriggerEvent`, `CollisionWorld` (oriented Box, Sphere, Capsule, Mesh + `VoxelWorld`, layers/masks, `raycast`/`sphereCast`/`capsuleCast`/`overlap*`, deterministic Enter/Stay/Exit triggers, `addCollisionWorldSystem`) |
 | `CapsuleCharacterController.h/.cpp` | `moveCapsule`, `CapsuleCharacterController`, `CapsuleCharacterCamera`, slopes, steps, ground snapping (built on `MeshCollider`) |
+| `RootMotionSystem.h/.cpp` | `addRootMotionSystem` (#371): Animator + `RootMotion` → `CharacterInput::rootMotion` of a `CharacterController` / `CapsuleCharacterController` (collisions still apply; optional yaw) |
 | `SpatialHash.h/.cpp` | `SpatialHash`: 3D uniform-grid broadphase, `computePairs`, `query` |
 | `RigidBody.h/.cpp` | `ShapeType` (Box, Sphere), `RigidBody` component |
 | `Rebase.h/.cpp` | `rebasePhysics(registry, shift)`: moves the interpolation state of characters and rigid bodies with a `FloatingOrigin` rebase (#224) |

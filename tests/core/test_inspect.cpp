@@ -155,3 +155,47 @@ TEST_CASE("An invalid MGE_INSPECT is ignored (#360)") {
     CHECK(app.run() == 0);
     CHECK(app.frameSeenBySection == -1);
 }
+
+TEST_CASE("parseCaptureRequest: <frame>[,<frame>...]:<dir> (#357)") {
+    auto request = parseCaptureRequest("120,60,120:out/shots");
+    REQUIRE(request);
+    CHECK(request->frames == std::vector<std::uint64_t>{60, 120}); // Sorted, unique
+    CHECK(request->dir == fs::path("out/shots"));
+    request = parseCaptureRequest("5:C:\\shots");
+    REQUIRE(request);
+    CHECK(request->frames == std::vector<std::uint64_t>{5});
+    CHECK_FALSE(parseCaptureRequest("0:dir")); // Frames are 1-based
+    CHECK_FALSE(parseCaptureRequest("1,,2:dir"));
+    CHECK_FALSE(parseCaptureRequest("1,:dir"));
+    CHECK_FALSE(parseCaptureRequest(":dir"));
+    CHECK_FALSE(parseCaptureRequest("10"));
+    CHECK_FALSE(parseCaptureRequest("10:"));
+    CHECK_FALSE(parseCaptureRequest("ten:dir"));
+}
+
+namespace {
+    class ClockProbe : public Application {
+    public:
+        ClockProbe() : Application(makeConfig()) {}
+        double elapsedAtEnd = 0.0;
+
+    protected:
+        void onShutdown() override { elapsedAtEnd = time().elapsed(); }
+
+    private:
+        static ApplicationConfig makeConfig() {
+            ApplicationConfig config;
+            config.headless = true;
+            config.maxFrames = 30;
+            return config;
+        }
+    };
+} // namespace
+
+TEST_CASE("MGE_DETERMINISTIC=1 advances exactly 1/60 s per frame (#357)") {
+    ScopedEnv env("MGE_DETERMINISTIC", "1");
+    ClockProbe app;
+    REQUIRE(app.run() == 0);
+    CHECK(app.elapsedAtEnd == doctest::Approx(30.0 / 60.0).epsilon(1e-9));
+    CHECK(envFlag("MGE_DETERMINISTIC"));
+}
