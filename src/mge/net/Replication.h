@@ -31,6 +31,12 @@ namespace mge::net {
     struct NetworkId {
         std::uint32_t id = 0;
         ClientId owner = kNoClient; // kNoClient = server-owned
+        // Interest management (#374, server side only): sent to every client whatever the distance (game
+        // state, scoreboards)
+        bool alwaysRelevant = false;
+        // Relevance radius for this entity (its class: a mountain is seen from further than a coin); 0 =
+        // ReplicationConfig::interestRadius
+        float relevanceRadius = 0.0f;
     };
 
     struct ReplicationConfig {
@@ -39,6 +45,25 @@ namespace mge::net {
         double interpolationDelay = 0.1;                  // Seconds remote entities lag behind
         int inputRedundancy = 8;                          // Unacked inputs resent in every input message
         std::size_t inputBuffer = 2;                      // Inputs the server queues before applying them
+        // Interest management (#374). With interestRadius > 0 a client only receives the entities within that
+        // distance of its focus (its owned entity's Transform, or setFocus), its own entities and the
+        // alwaysRelevant ones; entities leaving the area are destroyed on the client, entering ones arrive in
+        // full. 0 = every entity is relevant to every client.
+        float interestRadius = 0.0f;
+        float interestCellSize = 32.0f; // Spatial grid cell (world units) used to find the nearby entities
+        // Per-client bytes per snapshot (0 = unlimited). Changed entities are sent in priority order: each
+        // accumulates priority with the time since it was last sent, faster when close to the focus; the
+        // client's own entities go first. Entities left out keep their old state on the client.
+        std::size_t snapshotByteBudget = 0;
+    };
+
+    // Per-client replication numbers from the last snapshot (#374)
+    struct ReplicationClientStats {
+        std::size_t relevant = 0;      // Entities relevant to the client
+        std::size_t changed = 0;       // Relevant entities whose state differs from what the client has
+        std::size_t sent = 0;          // Entities sent (≤ changed: the rest waits for the budget)
+        std::size_t snapshotBytes = 0; // Bytes of the last snapshot (all parts, message kind byte included)
+        std::uint64_t totalBytes = 0;  // Snapshot bytes since the client connected
     };
 
     // Applies one input to the entity it controls (the same function on the server and the predicting client)
@@ -63,6 +88,11 @@ namespace mge::net {
         std::vector<NetEvent> update(double now, float dt);
         std::uint32_t tick() const { return m_tick; }
         Entity entityOf(std::uint32_t networkId) const;
+        // Interest centre of a client instead of its owned entity (spectators, cameras); clearFocus reverts
+        void setFocus(ClientId client, const glm::vec3& position);
+        void clearFocus(ClientId client);
+        // Numbers of the client's last snapshot (zeros for an unknown client)
+        ReplicationClientStats clientStats(ClientId client) const;
 
     private:
         struct ClientState {
@@ -79,6 +109,10 @@ namespace mge::net {
             std::deque<QueuedInput> inputs;
             bool started = false;
             std::map<std::uint32_t, std::map<std::uint32_t, json::Value>> sent; // tick → id → components
+            bool hasFocus = false;                                              // setFocus
+            glm::vec3 focus{0.0f};
+            std::map<std::uint32_t, float> priority; // Network id → accumulated priority (#374)
+            ReplicationClientStats stats;
         };
         void sendSnapshots(double now);
         void handleMessage(ClientId from, const std::vector<std::uint8_t>& data);
@@ -93,6 +127,7 @@ namespace mge::net {
         std::uint32_t m_nextId = 1;
         std::uint32_t m_tick = 0;
         double m_lastSnapshot = -1e9;
+        double m_previousSnapshot = 0.0; // For priority accumulation
         std::map<ClientId, ClientState> m_clients;
     };
 

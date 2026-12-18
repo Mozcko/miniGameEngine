@@ -596,3 +596,113 @@ TEST_CASE("net lobby: players join by address, get ready and receive the match s
     CHECK(host.players().size() == 2);
     CHECK(alice.players().size() == 2);
 }
+
+// ---- Interest management (#374) ----
+TEST_CASE("net replication: interest management sends nearby entities within a byte budget") {
+    NetSimulator net{7};
+    Peer server, client;
+    server.transport = net.createEndpoint(4000);
+    client.transport = net.createEndpoint(5000);
+    NetServer netServer(*server.transport);
+    NetClient netClient(*client.transport);
+    ReplicationConfig config;
+    config.interestRadius = 60.0f;
+    config.snapshotByteBudget = 2000;
+    ReplicationServer repServer(server.registry, server.reflection, netServer, config);
+    ReplicationClient repClient(client.registry, client.reflection, netClient, config);
+    repServer.setInputFunction(move);
+    repClient.setInputFunction(move);
+
+    // 1000 drifting props on a 1 km² grid (31.6 m apart), a far-away scoreboard and a large landmark
+    std::vector<mge::Entity> props;
+    for (int i = 0; i < 1000; ++i) {
+        const mge::Entity e = server.registry.create();
+        server.registry.add<mge::Transform>(e).position = {float(i % 32) * 31.6f, 0.0f,
+                                                           float(i / 32) * 31.6f};
+        repServer.replicate(e);
+        props.push_back(e);
+    }
+    const mge::Entity scoreboard = server.registry.create();
+    server.registry.add<mge::Transform>(scoreboard).position = {5000.0f, 0.0f, 5000.0f};
+    repServer.replicate(scoreboard);
+    server.registry.get<NetworkId>(scoreboard).alwaysRelevant = true;
+    const mge::Entity landmark = server.registry.create();
+    server.registry.add<mge::Transform>(landmark).position = {400.0f, 50.0f, 0.0f};
+    repServer.replicate(landmark);
+    server.registry.get<NetworkId>(landmark).relevanceRadius = 500.0f;
+
+    ClientId clientId = kNoClient;
+    mge::Entity player = mge::kNullEntity;
+    std::size_t worstBytes = 0;
+    int frame = 0;
+    const auto tick = [&] {
+        net.advance(kDt);
+        const double now = net.now();
+        // Everything drifts, so every relevant entity changes in every snapshot
+        for (std::size_t i = 0; i < props.size(); ++i)
+            server.registry.get<mge::Transform>(props[i]).position.y =
+                0.1f * std::sin(float(frame + int(i)) * 0.1f);
+        ++frame;
+        netServer.update(now);
+        for (const NetEvent& e : repServer.update(now, kDt)) {
+            if (e.type != NetEventType::Connected) continue;
+            clientId = e.client;
+            player = server.registry.create();
+            server.registry.add<mge::Transform>(player).position = {100.0f, 0.0f, 100.0f};
+            repServer.replicate(player, e.client);
+        }
+        netClient.update(now);
+        repClient.update(now, kDt, {0, 0});
+        repClient.interpolate(now);
+        if (clientId != kNoClient)
+            worstBytes = std::max(worstBytes, repServer.clientStats(clientId).snapshotBytes);
+    };
+    netClient.connect(Address::loopback(4000), net.now());
+    for (int i = 0; i < 180; ++i) tick();
+    REQUIRE(netClient.state() == NetClient::State::Connected);
+
+    const auto hasOnClient = [&](mge::Entity serverEntity) {
+        const std::uint32_t id = server.registry.get<NetworkId>(serverEntity).id;
+        return !repClient.entityOf(id).isNull();
+    };
+    // Props within 60 m of (100, 0, 100): a 4×4 block of the grid at most
+    std::size_t nearby = 0;
+    for (const mge::Entity e : props)
+        nearby += glm::distance(server.registry.get<mge::Transform>(e).position,
+                                glm::vec3(100.0f, 0.0f, 100.0f)) <= 60.0f;
+    const ReplicationClientStats stats = repServer.clientStats(clientId);
+    MESSAGE("relevant ", stats.relevant, ", changed ", stats.changed, ", sent ", stats.sent,
+            ", worst snapshot ", worstBytes, " B");
+    CHECK(stats.relevant == nearby + 3); // Nearby props, the player, the scoreboard and the landmark
+    CHECK(repClient.entityCount() == nearby + 3);
+    CHECK(worstBytes <= config.snapshotByteBudget);
+    CHECK(stats.sent <= stats.changed);
+    CHECK(stats.sent < stats.relevant); // The budget is what limits this snapshot
+    CHECK(hasOnClient(scoreboard));
+    CHECK(hasOnClient(landmark));
+    CHECK_FALSE(hasOnClient(props.back()));
+
+    // Starved entities still get through: with the budget the client sees each nearby prop move
+    const mge::Entity nearProp = props[3 + 3 * 32]; // (94.8, 0, 94.8)
+    REQUIRE(hasOnClient(nearProp));
+    const auto clientY = [&] {
+        return client.registry
+            .get<mge::Transform>(repClient.entityOf(server.registry.get<NetworkId>(nearProp).id))
+            .position.y;
+    };
+    const float before = clientY();
+    for (int i = 0; i < 20; ++i) tick();
+    CHECK(clientY() != doctest::Approx(before));
+
+    // Move the interest focus to the far corner: the old props disappear, the corner arrives
+    repServer.setFocus(clientId, server.registry.get<mge::Transform>(props.back()).position);
+    for (int i = 0; i < 60; ++i) tick();
+    CHECK(hasOnClient(props.back()));
+    CHECK_FALSE(hasOnClient(nearProp));
+    CHECK(hasOnClient(scoreboard));
+    CHECK_FALSE(repClient.ownedEntity().isNull()); // Own entities stay relevant wherever the focus is
+    CHECK(worstBytes <= config.snapshotByteBudget);
+
+    // Without a radius everything is relevant (the pre-#374 behaviour)
+    CHECK(repServer.clientStats(kNoClient).relevant == 0);
+}

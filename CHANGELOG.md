@@ -119,6 +119,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `dumpWorld(registry, reflection, {maxEntities, includeComponents})` (`serial/Scene.h`): a deterministic, read-only
   JSON dump of every alive entity (also those without reflected components) with per-type component counts, for
   inspection tools; `Registry::aliveEntities()` lists alive entities by index (#343).
+- Interest management and per-client bandwidth budgets for replication (#374): `ReplicationConfig::interestRadius`
+  (spatial grid, `interestCellSize`) and `snapshotByteBudget`; `NetworkId::alwaysRelevant` / `relevanceRadius`;
+  `ReplicationServer::setFocus/clearFocus` and `clientStats(client)` (relevant, changed, sent, bytes). Changed
+  entities are sent by accumulated priority (closer = faster), so far ones are throttled instead of dropped;
+  entities leaving the area are destroyed on the client.
 - `ui::Context::textOverflows()`: the texts truncated or clipped in the current frame, with their rects, so games
   can catch strings that outgrow their panels in tests (#403).
 - `integrateBrdf(nDotV, roughness)` and `brdfLut(size)` (procgen `Brdf.h`): CPU reference of the split-sum GGX BRDF
