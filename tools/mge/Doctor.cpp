@@ -4,6 +4,8 @@
 #include "Process.h"
 #include "Project.h"
 
+#include <mge/core/Json.h>
+
 #include <cstdlib>
 #include <filesystem>
 #include <iostream>
@@ -657,8 +659,32 @@ namespace mge::cli {
         return items;
     }
 
+    bool doctorChecksPassed(const std::vector<DoctorItem>& items) {
+        for (const auto& item : items)
+            if (item.required && !item.ok) return false;
+        return true;
+    }
+
+    std::string doctorJson(const std::vector<DoctorItem>& items) {
+        json::Value::Array checks;
+        for (const auto& item : items) {
+            json::Value::Object check;
+            check["name"] = item.name;
+            check["ok"] = item.ok;
+            check["required"] = item.required;
+            check["detail"] = item.detail;
+            check["hint"] = item.hint;
+            checks.emplace_back(std::move(check));
+        }
+        json::Value::Object report;
+        report["ok"] = doctorChecksPassed(items);
+        report["checks"] = std::move(checks);
+        return json::write(report);
+    }
+
     int cmdDoctor(int argc, char* argv[]) {
         bool isPython = false;
+        bool asJson = false;
         for (int i = 0; i < argc; ++i) {
             std::string_view arg = argv[i];
             if (arg == "--lang" && i + 1 < argc) {
@@ -666,12 +692,15 @@ namespace mge::cli {
                 if (l == "python" || l == "py") {
                     isPython = true;
                 }
+            } else if (arg == "--json") {
+                asJson = true;
             } else if (arg == "--help" || arg == "-h") {
-                std::cout << "Usage: mge doctor [--lang <cpp|c|python>]\n\n"
+                std::cout << "Usage: mge doctor [--lang <cpp|c|python>] [--json]\n\n"
                           << "Checks that system tools and dependencies are installed\n"
                           << "and meet miniGameEngine minimum requirements:\n"
                           << "  - C/C++: Compiler, CMake, Ninja, SDL3, glslang, Vulkan, GLM\n"
-                          << "  - Python: python3 >= 3.10, pip, venv, import mge\n";
+                          << "  - Python: python3 >= 3.10, pip, venv, import mge\n"
+                          << "--json prints one JSON object {\"ok\", \"checks\": [...]} and nothing else\n";
                 return 0;
             }
         }
@@ -681,6 +710,12 @@ namespace mge::cli {
             if (proj.language == ProjectLanguage::Python) {
                 isPython = true;
             }
+        }
+
+        if (asJson) {
+            const auto items = isPython ? runPythonDoctorChecks() : runDoctorChecks();
+            std::cout << doctorJson(items) << "\n";
+            return doctorChecksPassed(items) ? 0 : 1;
         }
 
         std::cout << colors::bold()
