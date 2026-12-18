@@ -11,6 +11,7 @@
 #include <mge/physics/PhysicsReflection.h>
 #include <mge/physics/RigidBody.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cstdlib>
 #include <filesystem>
@@ -60,7 +61,9 @@ namespace {
             std::ofstream(golden, std::ios::binary) << actual;
             return;
         }
-        CHECK(actual == readFile(golden));
+        std::string expected = readFile(golden);
+        expected.erase(std::remove(expected.begin(), expected.end(), '\r'), expected.end()); // CRLF checkouts
+        CHECK(actual == expected);
     }
 } // namespace
 
