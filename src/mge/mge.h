@@ -26,6 +26,7 @@
 #include <mge/core/Log.h>
 #include <mge/core/Module.h>
 #include <mge/core/Particles.h>
+#include <mge/core/Inspect.h>
 #include <mge/core/Profiler.h>
 #include <mge/core/Random.h>
 #include <mge/core/Sequence.h>
@@ -98,6 +99,7 @@
 // --- Procedural audio (headless): mixer, synthesis ---
 #ifdef MGE_HAS_SYNTH
 #include <mge/synth/Delay.h>
+#include <mge/synth/Reverb.h>
 #include <mge/synth/Envelope.h>
 #include <mge/synth/Filter.h>
 #include <mge/synth/Instrument.h>

@@ -62,6 +62,12 @@ namespace mge {
         }
 
         std::size_t trackedCount() const { return m_entries.size(); }
+        // Live resources per kind ("mesh", "texture"…), for inspection (#360)
+        std::map<std::string, std::size_t> countsByKind() const {
+            std::map<std::string, std::size_t> counts;
+            for (const auto& entry : m_entries) counts[entry.kind]++;
+            return counts;
+        }
 
     private:
         std::uint64_t m_nextId = 0;
