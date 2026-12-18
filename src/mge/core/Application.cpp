@@ -2,6 +2,7 @@
 #include <mge/Version.h>
 #include <mge/core/Inspect.h>
 #include <mge/core/Log.h>
+#include <mge/core/System.h>
 #include <mge/core/ecs/Camera.h>
 
 #include <algorithm>
@@ -167,6 +168,9 @@ namespace mge {
 
     int Application::run() {
         MGE_LOG_INFO("App", "miniGameEngine v", kVersionString);
+        // Before any module: GPU drivers may hold a file descriptor per allocation (#447)
+        if (const OpenFileLimit files = raiseOpenFileLimit(); files.after != files.before)
+            MGE_LOG_INFO("App", "Open file limit raised from ", files.before, " to ", files.after);
         // "Running" from the start: this way a requestStop() in onInit (or in a module) is respected
         // and the loop never runs (previously m_running = true was overwritten after onInit).
         m_running = true;

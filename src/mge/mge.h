@@ -10,6 +10,7 @@
 #include <mge/core/2d/SpriteSheet.h>
 #include <mge/core/2d/Tilemap.h>
 #include <mge/core/Application.h>
+#include <mge/core/System.h>
 #include <mge/core/AssetManager.h>
 #include <mge/core/AssetPack.h>
 #include <mge/core/Assets.h>

@@ -1,6 +1,7 @@
 # Engine core: standard library and GLM (header-only) ONLY. Including SDL or GPU is forbidden.
 add_library(mge_core STATIC
     Application.h Application.cpp
+    System.h System.cpp
     Assets.h Assets.cpp
     AssetManager.h AssetManager.cpp
     AssetPack.h AssetPack.cpp
@@ -109,6 +110,7 @@ mge_install_headers(core
     serial/SceneInstance.h
     serial/SaveFile.h
     Application.h
+    System.h
     Assets.h
     AssetManager.h
     AssetPack.h
