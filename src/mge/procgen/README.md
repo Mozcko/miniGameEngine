@@ -7,7 +7,8 @@ core‑only CI job. Programs that link it see `MGE_HAS_PROCGEN`, and `<mge/mge.h
 | File | Contents |
 |------|----------|
 | `MeshData.h/.cpp` | `MeshData` (CPU mesh) and `writeObj` (Wavefront OBJ export) |
-| `Image.h/.cpp` | `Image` (RGBA8 CPU image) and `writePng` (dependency‑free PNG writer) |
+| `Image.h/.cpp` | `Image` (RGBA8 CPU image), `writePng`/`encodePng` (stored or compressed) and `readPng`/`decodePng` (dependency‑free PNG, #358) |
+| `Deflate.h/.cpp` | Dependency‑free deflate/zlib compress and decompress, used by the PNG code |
 | `ImageDiff.h/.cpp` | Headless RGBA8 comparisons, tolerance checks and visual diff maps |
 | `Font.h/.cpp`, `BitmapFont8x8.cpp` | `Font` (glyph atlas + metrics), `Font::builtin()` (embedded 8×8 font), `nextCodepoint` (UTF‑8) |
 | `TextureGen.h/.cpp` | `mge::texgen::`: palettes and texture generators (noise, speckle, bricks, planks, ore, stripes, rings, plant, leaves, frame), `tileRect` |

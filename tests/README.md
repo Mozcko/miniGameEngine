@@ -26,6 +26,7 @@ ctest --preset dev                      # all tests
 | `procgen/test_mesh_ops.cpp` | Transform (incl. mirror), merge, weld, flip, normals, triangulation, extrude, lathe, sweep |
 | `procgen/test_primitives.cpp` | Every primitive: counts, validity, unit normals, watertight, winding vs normals, outward normals, bounds (helpers in `procgen/MeshChecks.h`, reused by later procgen tests) |
 | `procgen/test_image.cpp` | `Image` clamp/out of range; `writePng` round trip through a minimal reader (CRCs, stored blocks, > 64 KB); texgen determinism and rect bounds; plant/leaves transparency |
+| `procgen/test_png.cpp` | deflate/zlib round trips and corrupt streams; PNG encode/decode (stored and compressed); files from another encoder (Adam7, 4-bit palette + tRNS, 16-bit grey, grey + alpha, every row filter) |
 | `procgen/test_meshdata.cpp` | `mge_procgen_tests`: MeshData building, validation errors, bounds, OBJ output |
 | `core/test_umbrella.cpp` | `<mge/mge.h>` with only `mge_core`: compiles without SDL and doesn't see module headers (`#error` otherwise) |
 | `platform/test_umbrella_platform.cpp` | `<mge/mge.h>` with `mge_platform`: `PlatformModule` is available |

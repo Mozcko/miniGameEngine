@@ -28,6 +28,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   pipelines, flipped back faces). `MeshMaterial::pbr(...)` for procedural meshes; Lambert stays the default.
   `uploadModel` maps glTF materials (now with occlusion) onto it, so glTF models render with PBR shading
   (`useModelMaterial = false` keeps the old look). Goldens: `pbr_spheres`, `pbr_material_maps`.
+- **Visual snapshot tests** (#358): `mge snapshot` captures the frames listed in `snapshots.json` (`name`, `frame`,
+  `tolerance`, `maxDifferentFraction`, optional `env`), compares them with `snapshots/<name>.png` via `diffImages`,
+  writes the captures and red diff images, prints a JSON report and exits 1 on a mismatch; `--update` /
+  `MGE_UPDATE_GOLDEN=1` rewrites the goldens. Specs for `sdf_scene`, `action2d`, `action3d` and `catapult` run as
+  CTest `snapshot: <example>` on lavapipe; CI uploads the diffs on failure. Dependency-free PNG reader and compressing
+  writer (`readPng`/`decodePng`, `encodePng`, `PngCompression::Deflate`, `mge/procgen/Deflate.h`); captures and the
+  render-test goldens now use them (render tests no longer need stb).
 - **`mge inspect` and `MGE_INSPECT`** (#360): `MGE_INSPECT=<frame>:<file.json>` makes any game write its world
   (`dumpWorld` with `Application::setReflection`), profiler scopes and extra sections (`addInspectSection`; `gpu` from
   `GpuModule`, `render` via `renderStatsJson`) after that frame. `mge inspect [--frame N] [--out f] [--json]` builds,

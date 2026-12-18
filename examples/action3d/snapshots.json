@@ -1,0 +1,4 @@
+[
+  {"name": "start", "frame": 30, "tolerance": 3, "maxDifferentFraction": 0.002},
+  {"name": "running", "frame": 120, "tolerance": 3, "maxDifferentFraction": 0.002}
+]

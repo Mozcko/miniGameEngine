@@ -7,6 +7,7 @@
 #include "Commands.h"
 #include "Doctor.h"
 #include "Inspect.h"
+#include "Snapshot.h"
 #include "Process.h"
 #include "Validate.h"
 
@@ -56,6 +57,9 @@ int main(int argc, char* argv[]) {
     }
     if (cmd == "capture") {
         return mge::cli::cmdCapture(argc - 2, argv + 2);
+    }
+    if (cmd == "snapshot") {
+        return mge::cli::cmdSnapshot(argc - 2, argv + 2);
     }
     if (cmd == "inspect") {
         return mge::cli::cmdInspect(argc - 2, argv + 2);

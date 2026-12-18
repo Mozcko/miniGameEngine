@@ -60,6 +60,15 @@ jobs:
           MGE_REQUIRE_VALIDATION: "1"
         run: ctest --preset ci
 
+      # Visual snapshots (#358, "snapshot: <example>" tests): captures and red diff images of failed snapshots
+      - name: Upload snapshot diffs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: snapshot-diffs-${{ matrix.compiler }}
+          path: build-ci/snapshots/
+          if-no-files-found: ignore
+
       # Las plantillas de scripts/new-game.sh no pueden quedar rotas: generar, compilar y correr
       - name: Template smoke (new-game.sh)
         if: matrix.compiler == 'gcc'
@@ -220,13 +229,21 @@ jobs:
           -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
 
       - name: Build
-        run: cmake --build --preset ci --target mge_jolt_tests catapult_tests catapult mge_lua_tests lua_spin
+        run: cmake --build --preset ci --target mge_jolt_tests catapult_tests catapult mge mge_lua_tests lua_spin
 
       - name: Test
         env:
           MGE_REQUIRE_GPU: "1"
           MGE_REQUIRE_VALIDATION: "1"
         run: ctest --preset ci -R "jolt|catapult|lua"
+
+      - name: Upload snapshot diffs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: snapshot-diffs-jolt
+          path: build-ci/snapshots/
+          if-no-files-found: ignore
 
   # Rust bindings (#185): mge-sys (bindgen) + the safe mge crate on the shared C library
   rust:

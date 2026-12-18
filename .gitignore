@@ -56,3 +56,4 @@ zig-out/
 examples/odin/odin_hello
 
 
+**/snapshots/out/
