@@ -482,6 +482,13 @@ namespace mge {
             }
             controller.velocity.x = currHoriz.x;
             controller.velocity.z = currHoriz.y;
+            if (controller.input.rootMotionActive) {
+                // Root motion drives the horizontal movement exactly (#371)
+                controller.velocity.x = controller.input.rootMotion.x / dt;
+                controller.velocity.z = controller.input.rootMotion.z / dt;
+                controller.input.rootMotion = glm::vec3(0.0f);
+                controller.input.rootMotionActive = false;
+            }
 
             const bool wasGrounded = controller.grounded;
             bool jumped = false;
