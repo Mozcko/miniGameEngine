@@ -39,6 +39,7 @@
 #include <mge/core/ai/StateMachine.h>
 #include <mge/core/anim/AnimationClip.h>
 #include <mge/core/anim/Animator.h>
+#include <mge/core/anim/AnimatorPose.h>
 #include <mge/core/anim/Skeleton.h>
 #include <mge/core/dialogue/Dialogue.h>
 #include <mge/core/ecs/Camera.h>
