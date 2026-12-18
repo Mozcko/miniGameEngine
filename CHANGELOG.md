@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   last one, `MGE_DETERMINISTIC=1` runs on `ManualClock(1/60)`. `mge capture [--frames 60,120]` builds, runs offscreen and
   lists the files. `downloadImage` (`mge/gpu/FrameCapture.h`). The examples' own `ACTION2D_CAPTURE`,
   `ACTION3D_CAPTURE` and `CATAPULT_CAPTURE` variables are replaced by it.
+- **`mge validate`** (#359): checks scenes/prefabs (generated JSON Schema `docs/schemas/scene.schema.json`, unknown or
+  misspelled components, field types, duplicate ids, dangling entity references), Yarn dialogue, localization CSVs
+  (duplicate keys, missing translations, broken or mismatched placeholders) and asset packs; JSON-lines output with
+  file, line, column and JSON pointer (`--human` for text). Small built-in schema validator, no new dependency.
 - **Hot reload for scenes and dialogue** (#362): `SceneInstance` (re)loads a scene by file id (edited entries update in
   place, new ones are created, removed ones destroyed, game-created entities untouched), `LiveScene` + `SceneAsset`
   re-apply it when `AssetManager` reloads the file, `DialogueRunner::reload(program)` keeps variables and visits and

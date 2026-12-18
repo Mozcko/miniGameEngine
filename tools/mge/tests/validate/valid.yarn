@@ -1,0 +1,7 @@
+title: Start
+---
+<<declare $gold = 5>>
+Guard: Halt! #line:halt
+-> A friend
+    <<set $gold to $gold + 1>>
+===
