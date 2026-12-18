@@ -5,6 +5,7 @@
 #include <mge/synth/Delay.h>
 #include <mge/synth/Instrument.h>
 #include <mge/synth/Music.h>
+#include <mge/synth/Reverb.h>
 #include <mge/synth/Sample.h>
 
 #include <array>
@@ -12,6 +13,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <string>
+#include <string_view>
 #include <vector>
 
 namespace mge {
@@ -32,7 +35,23 @@ namespace mge {
         Voice,
         Ui
     };
-    constexpr std::size_t kAudioBusCount = 4;
+    constexpr std::size_t kAudioBusCount = 4; // Built-in buses; Mixer::addBus adds more (#373)
+    // "No bus": the parent of top-level buses (they feed the master), or a failed addBus / findBus
+    constexpr AudioBus kNoBus = static_cast<AudioBus>(0xFF);
+
+    // Insert effect of a bus (#373), applied to everything routed through it before its volume
+    enum class BusEffectType : std::uint8_t {
+        None,
+        Reverb,  // ReverbSettings (dry/wet included)
+        LowPass, // lowpassHz, 12 dB/octave
+        Delay    // DelaySettings (echo added to the dry signal; up to Mixer::kMaxBusDelaySeconds)
+    };
+    struct BusEffect {
+        BusEffectType type = BusEffectType::None;
+        ReverbSettings reverb;
+        float lowpassHz = 1000.0f;
+        DelaySettings delay;
+    };
 
     // Identifies a playing note so it can be released or stopped (0 = none)
     struct VoiceHandle {
@@ -50,6 +69,7 @@ namespace mge {
         std::size_t startFrame = 0; // Wrapped into the sample when looping
         int priority = 0;           // Voice stealing never takes a voice with a higher priority
         float lowpassHz = 0.0f;     // 0 = off
+        float pitch = 1.0f;         // Playback rate (Doppler, #373): 2 = an octave up and twice as fast
     };
 
     using SongId = std::uint32_t;
@@ -80,6 +100,8 @@ namespace mge {
         static constexpr float kMaxDelaySeconds = 2.0f;
         static constexpr std::size_t kMaxSongs = 16;
         static constexpr std::size_t kMaxStreams = 16;
+        static constexpr std::size_t kMaxBuses = 16; // Built-in ones included
+        static constexpr float kMaxBusDelaySeconds = 1.0f;
 
         explicit Mixer(int sampleRate = kDefaultSampleRate);
         ~Mixer();
@@ -106,7 +128,8 @@ namespace mge {
         // higher than its own, or is dropped.
         VoiceHandle playSampleVoice(SampleId id, const SampleVoiceDesc& desc);
         // Changes a playing sample voice; the gain change is ramped over one block (no clicks)
-        bool setVoiceParams(VoiceHandle voice, float gain, float pan, float lowpassHz = 0.0f);
+        bool setVoiceParams(VoiceHandle voice, float gain, float pan, float lowpassHz = 0.0f,
+                            float pitch = 1.0f);
         bool releaseNote(VoiceHandle note); // Enters release (fades out via its envelope)
         bool stopNote(VoiceHandle note);    // Cuts off immediately (notes and sample voices)
         bool stopAll();                     // Voices and music
@@ -129,11 +152,24 @@ namespace mge {
         void setMasterVolume(float volume);
         float masterVolume() const { return m_masterVolume.load(std::memory_order_relaxed); }
         void setBusVolume(AudioBus bus, float volume);
-        float busVolume(AudioBus bus) const {
-            return m_busVolume[std::size_t(bus)].load(std::memory_order_relaxed);
-        }
+        float busVolume(AudioBus bus) const;
         void setMuted(bool muted) { m_muted.store(muted, std::memory_order_relaxed); }
         bool muted() const { return m_muted.load(std::memory_order_relaxed); }
+
+        // Bus graph (#373). The four AudioBus values are built-in top-level buses ("effects", "music",
+        // "voice", "ui"). addBus adds one routed into `parent` (kNoBus = straight to the master) and returns
+        // its id, to use wherever an AudioBus goes (voices, sources, volumes); kNoBus when full, the parent
+        // is unknown or the name is taken. Every bus mixes its voices and child buses, applies its effect,
+        // then its volume.
+        AudioBus addBus(std::string_view name, AudioBus parent = kNoBus);
+        AudioBus findBus(std::string_view name) const; // kNoBus if unknown
+        std::size_t busCount() const { return m_busCount.load(std::memory_order_acquire); }
+        AudioBus busParent(AudioBus bus) const;
+        void setBusMuted(AudioBus bus, bool muted);
+        bool busMuted(AudioBus bus) const;
+        // Sets the bus's insert effect. Its DSP state is allocated here, on the game thread, the first time;
+        // false: unknown bus or full command queue
+        bool setBusEffect(AudioBus bus, const BusEffect& effect);
 
         MixerStats stats() const;
 
@@ -153,7 +189,8 @@ namespace mge {
             PlaySong,
             StopMusic,
             SetVoice,
-            PlayStream
+            PlayStream,
+            SetBusEffect
         };
         struct Command {
             CommandType type = CommandType::StopAll;
@@ -172,6 +209,8 @@ namespace mge {
             std::size_t startFrame = 0;
             int priority = 0;
             float lowpassHz = 0.0f;
+            float pitch = 1.0f;
+            BusEffect effect; // SetBusEffect
         };
 
         // Song ready for the audio thread: notes sorted in time order
@@ -225,6 +264,8 @@ namespace mge {
             std::size_t fadeFrames = 0;
             // Sample
             const Sample* sample = nullptr;
+            float pitch = 1.0f;    // Playback rate; 1 = frame by frame (exact samples)
+            double position = 0.0; // Fractional frame when pitch != 1
             // Note
             Oscillator oscillator;
             Envelope envelope;
@@ -248,8 +289,12 @@ namespace mge {
         void advanceMusic(std::size_t frames);
         void stopPlayer(MusicPlayer& player, float fadeSeconds);
         MusicPlayer& startPlayer(float fadeSeconds); // Fades out the current one, returns the other
-        // Accumulates the voice into out (frames ≤ kBlockFrames) and its echo send into m_send
-        void mixVoice(Voice& voice, float* out, std::size_t frames, float busGain);
+        // Accumulates the voice into out (frames ≤ kBlockFrames) scaled by gain, and its echo send into
+        // m_send scaled by sendGain (the bus chain's volume)
+        void mixVoice(Voice& voice, float* out, std::size_t frames, float gain, float sendGain);
+        // Applies a bus's insert effect in place (audio thread)
+        void processBusEffect(std::size_t bus, float* buffer, std::size_t frames);
+        std::size_t busIndex(AudioBus bus) const; // Voices on an unknown bus play on Effects
         void renderBlock(float* out, std::size_t frames);
 
         int m_sampleRate;
@@ -279,8 +324,24 @@ namespace mge {
         std::atomic<std::uint64_t> m_droppedVoices{0};
 
         std::atomic<float> m_masterVolume{1.0f};
-        std::array<std::atomic<float>, kAudioBusCount> m_busVolume{};
+        std::array<std::atomic<float>, kMaxBuses> m_busVolume{};
         std::atomic<bool> m_muted{false};
+
+        // Bus graph: names and parents are written on the game thread before m_busCount publishes the bus
+        std::array<std::string, kMaxBuses> m_busNames;
+        std::array<std::uint8_t, kMaxBuses> m_busParent{};
+        std::atomic<std::size_t> m_busCount{kAudioBusCount};
+        std::array<std::atomic<bool>, kMaxBuses> m_busMuted{};
+        // Effect DSP, allocated on the game thread and published before the command that uses it
+        std::array<std::unique_ptr<Reverb>, kMaxBuses> m_busReverb;
+        std::array<std::unique_ptr<Delay>, kMaxBuses> m_busDelay;
+        struct BusState { // Audio thread
+            BusEffectType effect = BusEffectType::None;
+            float lowpass = 0.0f; // Coefficient
+            float lowLeft = 0.0f, lowRight = 0.0f, lowLeft2 = 0.0f, lowRight2 = 0.0f;
+        };
+        std::array<BusState, kMaxBuses> m_busState{};
+        std::unique_ptr<std::array<std::array<float, kBlockFrames * 2>, kMaxBuses>> m_busBuffers;
     };
 
     // Constant-power left/right gains for pan in [-1, 1]

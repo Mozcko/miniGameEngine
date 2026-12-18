@@ -15,6 +15,8 @@ namespace mge::cli {
 
     // Checks whether a command exists in the system PATH
     bool commandExists(const std::string& commandName);
+    // Sets an environment variable for this process and the commands it starts
+    void setEnvironmentVariable(const std::string& name, const std::string& value);
 
     // Returns the canonical absolute path of the running mge executable
     std::filesystem::path getExecutablePath();

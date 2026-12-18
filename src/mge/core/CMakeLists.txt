@@ -37,6 +37,7 @@ add_library(mge_core STATIC
     Log.h Log.cpp
     Module.h
     Profiler.h Profiler.cpp
+    Inspect.h Inspect.cpp
     Random.h
     SpscQueue.h
     Clock.h Clock.cpp
@@ -123,6 +124,7 @@ mge_install_headers(core
     Log.h
     Module.h
     Profiler.h
+    Inspect.h
     Random.h
     SpscQueue.h
     Clock.h

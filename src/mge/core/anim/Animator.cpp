@@ -28,6 +28,8 @@ namespace mge {
     } // namespace
 
     int AnimatorLayer::addState(AnimatorState state) {
+        if (!state.blendSpace2D.empty() && state.blendSpace2D.triangles.empty())
+            state.blendSpace2D.triangulate();
         states.push_back(std::move(state));
         return static_cast<int>(states.size()) - 1;
     }
@@ -83,6 +85,178 @@ namespace mge {
         const float t = (value - below->first) / (above->first - below->first);
         out[0] = {below->second, 1.0f - t};
         out[1] = {above->second, t};
+        return 2;
+    }
+
+    namespace {
+        struct P2 {
+            double x, y;
+        };
+
+        double cross(const P2& o, const P2& a, const P2& b) {
+            return (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+        }
+
+        // Is d strictly inside the circumcircle of the counter-clockwise triangle (a, b, c)?
+        bool inCircumcircle(const P2& a, const P2& b, const P2& c, const P2& d) {
+            const double ax = a.x - d.x, ay = a.y - d.y;
+            const double bx = b.x - d.x, by = b.y - d.y;
+            const double cx = c.x - d.x, cy = c.y - d.y;
+            const double det = (ax * ax + ay * ay) * (bx * cy - cx * by) -
+                               (bx * bx + by * by) * (ax * cy - cx * ay) +
+                               (cx * cx + cy * cy) * (ax * by - bx * ay);
+            return det > 1e-12;
+        }
+    } // namespace
+
+    void BlendSpace2D::triangulate() {
+        triangles.clear();
+        const int n = static_cast<int>(points.size());
+        if (n < 3) return;
+        std::vector<P2> p;
+        p.reserve(static_cast<std::size_t>(n) + 3);
+        double minX = points[0].x, maxX = minX, minY = points[0].y, maxY = minY;
+        for (const Point& point : points) {
+            p.push_back({point.x, point.y});
+            minX = std::min(minX, double(point.x));
+            maxX = std::max(maxX, double(point.x));
+            minY = std::min(minY, double(point.y));
+            maxY = std::max(maxY, double(point.y));
+        }
+        const double extent = std::max({maxX - minX, maxY - minY, 1e-6});
+        // Collinear (or coincident) points: no triangles, the sampler falls back to 1D
+        bool collinear = true;
+        for (int i = 2; i < n && collinear; ++i)
+            for (int j = 1; j < i && collinear; ++j)
+                if (std::abs(cross(p[0], p[std::size_t(j)], p[std::size_t(i)])) > 1e-9 * extent * extent)
+                    collinear = false;
+        if (collinear) return;
+
+        // Bowyer-Watson from a super triangle enclosing every point
+        const double cx = (minX + maxX) / 2.0, cy = (minY + maxY) / 2.0, r = extent * 20.0;
+        p.push_back({cx - r, cy - r});
+        p.push_back({cx + r, cy - r});
+        p.push_back({cx, cy + r});
+        std::vector<std::array<int, 3>> mesh = {{n, n + 1, n + 2}};
+        for (int i = 0; i < n; ++i) {
+            std::vector<std::array<int, 3>> bad, keep;
+            for (const auto& t : mesh)
+                (inCircumcircle(p[std::size_t(t[0])], p[std::size_t(t[1])], p[std::size_t(t[2])],
+                                p[std::size_t(i)])
+                     ? bad
+                     : keep)
+                    .push_back(t);
+            // Boundary of the cavity: edges of bad triangles not shared with another bad triangle
+            std::vector<std::array<int, 2>> boundary;
+            for (std::size_t a = 0; a < bad.size(); ++a)
+                for (int e = 0; e < 3; ++e) {
+                    const int u = bad[a][std::size_t(e)], v = bad[a][std::size_t((e + 1) % 3)];
+                    bool shared = false;
+                    for (std::size_t b = 0; b < bad.size() && !shared; ++b) {
+                        if (a == b) continue;
+                        for (int f = 0; f < 3; ++f) {
+                            const int x = bad[b][std::size_t(f)], y = bad[b][std::size_t((f + 1) % 3)];
+                            if ((x == u && y == v) || (x == v && y == u)) shared = true;
+                        }
+                    }
+                    if (!shared) boundary.push_back({u, v});
+                }
+            for (const auto& edge : boundary) {
+                std::array<int, 3> t = {edge[0], edge[1], i};
+                if (cross(p[std::size_t(t[0])], p[std::size_t(t[1])], p[std::size_t(t[2])]) < 0.0)
+                    std::swap(t[0], t[1]);
+                keep.push_back(t);
+            }
+            mesh = std::move(keep);
+        }
+        for (const auto& t : mesh)
+            if (t[0] < n && t[1] < n && t[2] < n &&
+                std::abs(cross(p[std::size_t(t[0])], p[std::size_t(t[1])], p[std::size_t(t[2])])) > 1e-12)
+                triangles.push_back(t);
+    }
+
+    int blendSpaceSamples(const BlendSpace2D& space, float x, float y, BlendSpaceSample out[3]) {
+        const std::size_t n = space.points.size();
+        if (n == 0) return 0;
+        if (n == 1) {
+            out[0] = {space.points[0].clip, 1.0f};
+            return 1;
+        }
+        auto pt = [&space](int i) {
+            return P2{space.points[std::size_t(i)].x, space.points[std::size_t(i)].y};
+        };
+        const P2 q{x, y};
+        if (space.triangles.empty()) {
+            // Collinear: 1D blend along the line through the two farthest-apart points
+            int a = 0, b = 1;
+            double best = -1.0;
+            for (int i = 0; i < int(n); ++i)
+                for (int j = i + 1; j < int(n); ++j) {
+                    const double dx = pt(j).x - pt(i).x, dy = pt(j).y - pt(i).y;
+                    if (dx * dx + dy * dy > best) {
+                        best = dx * dx + dy * dy;
+                        a = i;
+                        b = j;
+                    }
+                }
+            const double dx = pt(b).x - pt(a).x, dy = pt(b).y - pt(a).y;
+            const double length2 = std::max(dx * dx + dy * dy, 1e-12);
+            BlendSpace1D line;
+            for (int i = 0; i < int(n); ++i)
+                line.points.emplace_back(
+                    float(((pt(i).x - pt(a).x) * dx + (pt(i).y - pt(a).y) * dy) / length2),
+                    space.points[std::size_t(i)].clip);
+            return blendSpaceSamples(line, float(((q.x - pt(a).x) * dx + (q.y - pt(a).y) * dy) / length2),
+                                     out);
+        }
+
+        // Inside a triangle: barycentric weights
+        for (const auto& t : space.triangles) {
+            const P2 a = pt(t[0]), b = pt(t[1]), c = pt(t[2]);
+            const double area = cross(a, b, c);
+            if (std::abs(area) < 1e-12) continue;
+            const double wa = cross(q, b, c) / area, wb = cross(a, q, c) / area, wc = 1.0 - wa - wb;
+            const double eps = -1e-6;
+            if (wa >= eps && wb >= eps && wc >= eps) {
+                int count = 0;
+                const double weights[3] = {wa, wb, wc};
+                double total = 0.0;
+                for (int k = 0; k < 3; ++k) total += std::max(weights[k], 0.0);
+                for (int k = 0; k < 3; ++k) {
+                    const float w = float(std::max(weights[k], 0.0) / total);
+                    if (w > 0.0f) out[count++] = {space.points[std::size_t(t[std::size_t(k)])].clip, w};
+                }
+                return count;
+            }
+        }
+
+        // Outside the hull: the nearest point on any triangle edge (the nearest is on the hull)
+        double bestDistance = 1e300, bestT = 0.0;
+        int bestA = 0, bestB = 0;
+        for (const auto& t : space.triangles)
+            for (int e = 0; e < 3; ++e) {
+                const int ia = t[std::size_t(e)], ib = t[std::size_t((e + 1) % 3)];
+                const P2 a = pt(ia), b = pt(ib);
+                const double dx = b.x - a.x, dy = b.y - a.y;
+                const double length2 = dx * dx + dy * dy;
+                const double s = length2 > 0.0
+                                     ? std::clamp(((q.x - a.x) * dx + (q.y - a.y) * dy) / length2, 0.0, 1.0)
+                                     : 0.0;
+                const double px = a.x + s * dx - q.x, py = a.y + s * dy - q.y;
+                const double distance = px * px + py * py;
+                if (distance < bestDistance) {
+                    bestDistance = distance;
+                    bestT = s;
+                    bestA = ia;
+                    bestB = ib;
+                }
+            }
+        if (bestT <= 0.0 || bestT >= 1.0) {
+            out[0] = {space.points[std::size_t(bestT <= 0.0 ? bestA : bestB)].clip, 1.0f};
+            return 1;
+        }
+        out[0] = {space.points[std::size_t(bestA)].clip, float(1.0 - bestT)};
+        out[1] = {space.points[std::size_t(bestB)].clip, float(bestT)};
         return 2;
     }
 

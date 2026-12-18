@@ -28,25 +28,37 @@ namespace mge {
 
     void sampleAnimatorState(const Animator& animator, const AnimatorState& state, float time,
                              const Skeleton&, const std::vector<AnimationClip>& clips, Pose& pose) {
-        if (state.blendSpace.empty()) {
+        BlendSpaceSample samples[3];
+        int count = 0;
+        if (!state.blendSpace2D.empty()) {
+            count = blendSpaceSamples(state.blendSpace2D, animator.getFloat(state.blendSpace2D.parameterX),
+                                      animator.getFloat(state.blendSpace2D.parameterY), samples);
+        } else if (!state.blendSpace.empty()) {
+            count =
+                blendSpaceSamples(state.blendSpace, animator.getFloat(state.blendSpace.parameter), samples);
+        } else {
             if (const AnimationClip* clip = clipAt(clips, state.clip))
                 samplePose(*clip, time, state.loop, pose);
             return;
         }
-        BlendSpaceSample samples[2];
-        const int count =
-            blendSpaceSamples(state.blendSpace, animator.getFloat(state.blendSpace.parameter), samples);
         // Phase matching: every clip at the same normalised time of the state's cycle
         const float phase = animatorNormalizedTime(state, time);
         const Pose base = count > 1 ? pose : Pose{};
-        if (const AnimationClip* first = clipAt(clips, samples[0].clip))
-            samplePose(*first, phase * first->duration, false, pose);
-        if (count < 2) return;
-        const AnimationClip* second = clipAt(clips, samples[1].clip);
-        if (!second) return;
-        Pose other = base;
-        samplePose(*second, phase * second->duration, false, other);
-        blendPoses(pose, other, samples[1].weight, pose);
+        float accumulated = 0.0f;
+        for (int i = 0; i < count; ++i) {
+            const AnimationClip* clip = clipAt(clips, samples[i].clip);
+            if (!clip) continue;
+            if (accumulated <= 0.0f) {
+                samplePose(*clip, phase * clip->duration, false, pose);
+                accumulated = samples[i].weight;
+                continue;
+            }
+            // Running weighted average: blend the next clip in by its share of the weight so far
+            Pose other = base;
+            samplePose(*clip, phase * clip->duration, false, other);
+            accumulated += samples[i].weight;
+            blendPoses(pose, other, samples[i].weight / accumulated, pose);
+        }
     }
 
     void evaluateAnimatorLayer(const Animator& animator, int layer, const Skeleton& skeleton,

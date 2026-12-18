@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -59,6 +60,28 @@ namespace mge {
     // point.
     int blendSpaceSamples(const BlendSpace1D& space, float value, BlendSpaceSample out[2]);
 
+    // Clips placed on two float parameters (#370), e.g. strafing by (velocityX, velocityZ):
+    // Delaunay-triangulated, barycentric weights inside the triangles, projection onto the nearest edge
+    // outside the hull. Collinear points fall back to a 1D blend along their line.
+    struct BlendSpace2D {
+        struct Point {
+            float x = 0.0f, y = 0.0f;
+            int clip = -1;
+        };
+        std::string parameterX, parameterY; // Float parameters of the controller
+        std::vector<Point> points;
+        // Triangles as point indices, built by triangulate() (AnimatorLayer::addState calls it). Empty when
+        // the points are fewer than 3 or collinear.
+        std::vector<std::array<int, 3>> triangles;
+
+        bool empty() const { return points.empty(); }
+        void triangulate(); // Delaunay (Bowyer-Watson); call again after changing points
+    };
+
+    // The (at most three) clips a 2D blend space plays at (x, y) and their weights (summing to 1); returns
+    // how many
+    int blendSpaceSamples(const BlendSpace2D& space, float x, float y, BlendSpaceSample out[3]);
+
     struct AnimatorState {
         std::string name;
         float duration = 1.0f; // Clip length in seconds (> 0)
@@ -68,6 +91,8 @@ namespace mge {
         // Non-empty: the state plays these clips instead of `clip`, phase-matched: every clip runs at the
         // state's normalised time (phase * its own duration), so feet stay in sync. `duration` is the cycle.
         BlendSpace1D blendSpace;
+        // Non-empty: like blendSpace, on two parameters (#370); takes precedence over blendSpace
+        BlendSpace2D blendSpace2D;
         std::vector<AnimatorEventMarker> events;
     };
 

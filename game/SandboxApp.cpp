@@ -74,6 +74,9 @@ public:
         m_soundIds = sandbox::registerSandboxSounds(*m_audio, m_sounds);
         m_renderer = std::make_unique<MeshRenderer>(m_gpu->device(), m_gpu->swapchainFormat());
         if (!m_renderer->valid()) return false;
+        // MGE_INSPECT (#360)
+        addInspectSection(
+            "render", [this] { return m_renderer ? renderStatsJson(m_renderer->stats()) : json::Value(); });
         m_skyRenderer = std::make_unique<SkyRenderer>(m_gpu->device(), m_gpu->swapchainFormat(),
                                                       m_gpu->device().depthFormat());
         if (!m_skyRenderer->valid()) return false;
