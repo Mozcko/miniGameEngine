@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- `integrateBrdf(NdotV, roughness)` and `brdfLut(size)` (procgen `Brdf.h`): CPU reference of the split-sum GGX BRDF
+  integral for image-based lighting (Karis 2013); `examples/procgen_gallery` writes `gallery/brdf_lut.png` (#347).
 - **`TextureCache`** (`mge/graphics/TextureCache.h`): decodes and uploads each image file, or each embedded image
   (keyed by its bytes), once, and shares the texture between every model loaded through it:
   `uploadModel(device, model, baseDir, &cache)`. A game that loads many models from one pack (outfits, props) now

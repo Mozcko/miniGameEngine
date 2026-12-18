@@ -307,8 +307,10 @@ namespace {
             }
             if (!writeTextureSamples(outDir / "texture_generators.png")) setExitCode(1);
             if (!writeFontSample(outDir / "font_builtin.png")) setExitCode(1);
+            // Split-sum BRDF LUT (#347): R = scale, G = bias; NdotV left → right, roughness top → bottom
+            if (!mge::writePng(mge::brdfLut(128), outDir / "brdf_lut.png")) setExitCode(1);
             MGE_LOG_INFO("Gallery", written,
-                         " meshes, texture_generators.png and font_builtin.png exported to ",
+                         " meshes, texture_generators.png, font_builtin.png and brdf_lut.png exported to ",
                          outDir.string());
             requestStop();
             return true;
