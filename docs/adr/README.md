@@ -18,6 +18,7 @@ old one as *Superseded*.
 | [0010](0010-jolt-physics-module.md) | Full rigid-body dynamics: an optional `mge_jolt` module on Jolt Physics | Accepted |
 | [0011](0011-networking.md) | Networking: an in-house UDP transport, client–server sessions, then replication and rollback | Accepted |
 | [0012](0012-lua-scripting.md) | Gameplay scripting: embedded Lua 5.4 bound to the C++ API | Accepted |
+| [0013](0013-pbr-materials.md) | PBR materials: per-draw MeshMaterial, derivative tangent frames, opt-in shading | Accepted |
 
 ## Template
 

@@ -333,3 +333,31 @@ TEST_CASE("cli: inspect summary of an inspection file (#360)") {
     REQUIRE(headless);
     CHECK(inspectSummary(*headless.value).find("Frame 3 | headless (no modules)") != std::string::npos);
 }
+
+TEST_CASE("cli: mge capture arguments (#357)") {
+    auto parse = [](std::vector<std::string> words, CaptureArgs& args, std::string& error) {
+        std::vector<char*> argv;
+        for (std::string& w : words) argv.push_back(w.data());
+        return parseCaptureArgs(int(argv.size()), argv.data(), args, error);
+    };
+    CaptureArgs args;
+    std::string error;
+    REQUIRE(parse({"--frames", "60,120", "--out", "shots", "--realtime", "--", "--level", "2"}, args, error));
+    CHECK(args.frames == "60,120");
+    CHECK(args.out == std::filesystem::path("shots"));
+    CHECK_FALSE(args.deterministic);
+    CHECK(args.gameArgs == std::vector<std::string>{"--level", "2"});
+
+    CaptureArgs defaults;
+    REQUIRE(parse({}, defaults, error));
+    CHECK(defaults.frames == "90");
+    CHECK(defaults.deterministic);
+    CHECK(defaults.preset == "dev");
+
+    CaptureArgs bad;
+    CHECK_FALSE(parse({"--frames", "0"}, bad, error));
+    CHECK(error.find("--frames") != std::string::npos);
+    CHECK_FALSE(parse({"--frames"}, bad, error));
+    CHECK_FALSE(parse({"--bogus"}, bad, error));
+    CHECK(error.find("--bogus") != std::string::npos);
+}

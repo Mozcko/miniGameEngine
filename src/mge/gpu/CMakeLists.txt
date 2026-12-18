@@ -6,6 +6,7 @@ add_library(mge_gpu STATIC
     Pipeline.h
     GpuDevice.h GpuDevice.cpp
     CommandBuffer.h CommandBuffer.cpp
+    FrameCapture.h FrameCapture.cpp
     GpuMesh.h GpuMesh.cpp
     GpuModule.h GpuModule.cpp
     GpuNoiseField.h GpuNoiseField.cpp
@@ -37,6 +38,7 @@ target_compile_definitions(mge_gpu INTERFACE MGE_HAS_GPU=1)
 
 mge_install_headers(gpu
     CommandBuffer.h
+    FrameCapture.h
     GpuDevice.h
     GpuMesh.h
     GpuModule.h

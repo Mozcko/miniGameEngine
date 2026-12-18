@@ -8,11 +8,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Frame capture** (#357): `MGE_CAPTURE=<frame>[,<frame>…]:<dir>` makes `GpuModule` render those frames into a
+  readable offscreen copy of the swapchain and write `frame_<n>.png` + `.json`; `MGE_CAPTURE_EXIT=1` stops after the
+  last one, `MGE_DETERMINISTIC=1` runs on `ManualClock(1/60)`. `mge capture [--frames 60,120]` builds, runs offscreen and
+  lists the files. `downloadImage` (`mge/gpu/FrameCapture.h`). The examples' own `ACTION2D_CAPTURE`,
+  `ACTION3D_CAPTURE` and `CATAPULT_CAPTURE` variables are replaced by it.
 - **Hot reload for scenes and dialogue** (#362): `SceneInstance` (re)loads a scene by file id (edited entries update in
   place, new ones are created, removed ones destroyed, game-created entities untouched), `LiveScene` + `SceneAsset`
   re-apply it when `AssetManager` reloads the file, `DialogueRunner::reload(program)` keeps variables and visits and
   restarts the current node, and `DialogueAsset` loads Yarn scripts. `examples/dialogue` plays and live-reloads
   `DIALOGUE_FILE=path`.
+- **PBR materials** (#363, ADR 0013): `MeshMaterial` gains `Shading::Pbr` (Cook-Torrance GGX for the sun and local
+  lights, hemisphere ambient with a split-sum BRDF fit), metallic/roughness, emissive, and optional metallic-roughness,
+  normal (derivative tangent frames, no vertex tangents), occlusion and emissive maps, plus `doubleSided` (cull-none
+  pipelines, flipped back faces). `MeshMaterial::pbr(...)` for procedural meshes; Lambert stays the default.
+  `uploadModel` maps glTF materials (now with occlusion) onto it, so glTF models render with PBR shading
+  (`useModelMaterial = false` keeps the old look). Goldens: `pbr_spheres`, `pbr_material_maps`.
 - **`mge inspect` and `MGE_INSPECT`** (#360): `MGE_INSPECT=<frame>:<file.json>` makes any game write its world
   (`dumpWorld` with `Application::setReflection`), profiler scopes and extra sections (`addInspectSection`; `gpu` from
   `GpuModule`, `render` via `renderStatsJson`) after that frame. `mge inspect [--frame N] [--out f] [--json]` builds,

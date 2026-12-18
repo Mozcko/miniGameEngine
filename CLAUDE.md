@@ -14,7 +14,7 @@ and a `README.md` inside every folder of `src/` and `assets/`.
 - **GPU API: SDL3 GPU API (Vulkan/Metal/D3D12). Never add OpenGL** – the GL renderer was deleted in #40. Platform is SDL3.
 - Workflow & conventions: `CONTRIBUTING.md` (branch `type/<issue>-slug`, conventional commits, one issue
   per PR with "Closes #N", merge only when CI is green). Decisions: `docs/adr/` (0001 SDL3 GPU,
-  0003 headless core, 0004 procedural‑first/assets optional – supersedes 0002, 0005 wizard TUI, 0006 language bindings, 0007 scene/save formats, 0008 immediate-mode UI, 0009 dialogue) – supersede with a new ADR, never edit accepted ones.
+  0003 headless core, 0004 procedural‑first/assets optional – supersedes 0002, 0005 wizard TUI, 0006 language bindings, 0007 scene/save formats, 0008 immediate-mode UI, 0009 dialogue, 0013 PBR materials) – supersede with a new ADR, never edit accepted ones.
 
 ## What this is (current state)
 - C++17 mini game engine: **SDL3** (window/input/events/audio), **SDL3 GPU API** (Vulkan today; Metal/D3D12 later) for
@@ -97,6 +97,9 @@ No globbing: every target lists its sources explicitly – add new files to that
    `renderer.setShadows(&shadowMap)`; mesh shaders do 3×3 PCF (`MGE_SHADOWS` in `lighting.glsl`; SDF unshadowed). Sandbox: F5.
    Spot shadow (#212): `render(cmd, cascades, casters, &spotLight)` adds one shadowed spot (layer 3, `pass.spot()`); the identical
    light in `setLocalLights` is shadowed.
+   PBR (#363, ADR 0013): `MeshMaterial::pbr(metallic, roughness, emissive)` or `shading = Shading::Pbr` (default Lambert = the
+   procedural look) + optional `metallicRoughness/normal/occlusion/emissiveTexture` maps and `doubleSided`; GGX in `lighting.glsl`,
+   fragment body in `mge/mesh_shading.glsl`; no vertex tangents (derivative frames). `uploadModel` maps glTF materials onto it.
    Post-processing (#215): `PostProcess post(device, swapchainFormat)`; scene renderers use `PostProcess::kSceneFormat` (RGBA16F);
    per frame `post.beginScene(w, h)` → render into it at `sceneWidth/Height` (render scale) → `post.apply(cmd, swapchain, time)` → UI.
    `PostSettings` (bloom, `Tonemap::Aces/AgX` + exposure, `ColorGrade` → generated LUT, vignette, FXAA, `renderScale` nearest
@@ -221,7 +224,7 @@ Declare every program with `mge_add_game(<name> SOURCES … [LIBRARIES …] [MOD
 synth core) and adds `run-<name>` and a smoke test (runs from `<build>/smoke-cwd`).
 New project: `mge new` (wizard) or `mge new <name> --template 3d|2d|headless [--dir …] [--no-audio] [--license mit|apache|none]
 [--no-git] [--no-vscode] [-y]` → standalone project from `templates/<t>/` (`*.in`; placeholders `@GAME_NAME@ @GAME_CLASS@ @GAME_TITLE@
-@MGE_VERSION@`; `mge.project` marks it). Then `mge build|run|test|check|clean|pack|inspect|doctor` (`docs/CLI.md`). `scripts/new-game.sh` wraps
+@MGE_VERSION@`; `mge.project` marks it). Then `mge build|run|test|check|clean|pack|inspect|capture|doctor` (`docs/CLI.md`). `scripts/new-game.sh` wraps
 `mge new`. CI jobs `templates` and `cli` generate and build every template outside the repo.
 
 ## Procgen
@@ -317,7 +320,8 @@ default. `JoltWorld.cpp` is compiled with `-fno-rtti` (Jolt's interfaces). Examp
 `update`, `render`, `modules.*`) and every World system are timed automatically; `DebugOverlay::setProfile(profiler)`. Off at runtime
 with `MGE_PROFILE=0`, compiled out with `-DMGE_PROFILING=OFF`; optional Tracy `-DMGE_TRACY=ON` (scope names must be literals).
 No GPU timestamps (SDL GPU has none). Inspection (#360): `MGE_INSPECT=<frame>:<file>` / `mge inspect` → JSON (world, profiler,
-`addInspectSection` sections; `setReflection` names game components). Benchmarks: `bench/mge_bench [--json f] [--filter s] [--quick]` (noise, ECS, voxel, streaming,
+`addInspectSection` sections; `setReflection` names game components). Screenshots (#357): `MGE_CAPTURE=<frames>:<dir>` (+ `MGE_CAPTURE_EXIT=1`,
+`MGE_DETERMINISTIC=1`) or `mge capture --frames 90` – never add per-game capture code. Benchmarks: `bench/mge_bench [--json f] [--filter s] [--quick]` (noise, ECS, voxel, streaming,
 physics, profiler, GPU noise); CI compares with main and only warns; results < 1 ns/item are flagged "suspicious".
 Size: `minsize` preset (MinSizeRel, LTO, gc‑sections, strip) + `scripts/check-size.sh build-minsize`. LOD (#61):
 `StreamingSettings::lodRadius` rings (LOD 1/2 = 2×/4× downsampled meshes with skirts, water kept as flat quads) – `StreamMesh{coord,

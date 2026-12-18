@@ -26,4 +26,4 @@ defeat the guardian in the Arena. Rest at a save point to save; *Continue* on th
 - **Optional sprite pack**: put `assets/action2d/player.png` and `player.json` (an Aseprite JSON export with tags
   `idle`, `run`, `jump`, `fall`, `attack`, `hurt`) in the asset folder (or an asset pack) to replace the player.
 - Saves go to the user data folder (`MGE_USER_DATA_DIR` overrides it). `ACTION2D_START=play|map|pause` skips the title
-  screen (smoke tests); `ACTION2D_ROOM=n` starts in room n; `ACTION2D_CAPTURE=file.png` saves frame 90 and quits.
+  screen (smoke tests); `ACTION2D_ROOM=n` starts in room n; `mge capture --frames 90` (or `MGE_CAPTURE=90:dir MGE_CAPTURE_EXIT=1`) saves frame 90 and quits.
