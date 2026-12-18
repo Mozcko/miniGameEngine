@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Per-joint layer masks (#350): `AnimatorLayer::jointWeights` (empty = whole skeleton) and `maskFromJoint(skeleton,
+  joint)`; `evaluateAnimator` blends every layer over the ones below by layer weight × joint weight, so upper-body
+  actions can play over locomotion.
 - 1D blend spaces for Animator states (#349): `AnimatorState::blendSpace` places clips on a float parameter (walk →
   run by speed); the two neighbours are blended phase-matched. `evaluateAnimatorLayer` (`anim/AnimatorPose.h`) turns
   a layer into a skeletal pose, and glTF models driven by an `Animator` play blend spaces.
@@ -24,6 +27,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   can catch strings that outgrow their panels in tests (#403).
 
 ### Changed
+- `updateSkinnedModels` now plays every Animator layer (through `evaluateAnimator`), not only layer 0. Give extra
+  layers `weight = 0` to keep the old result.
 - The CI binary size check is now a report: binaries over `cmake/size-budget.txt` raise warnings and show in the job
   summary, but no longer fail CI. `scripts/check-size.sh --strict` (or `MGE_SIZE_STRICT=1`) restores the hard limit.
 - **Breaking:** `GpuModel::textures` is now `std::vector<std::shared_ptr<const Texture2D>>`, so models can share
