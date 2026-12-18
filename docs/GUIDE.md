@@ -27,6 +27,7 @@ MGE is designed around three architectural pillars:
 11. [Profiling & Debugging](#11-profiling--debugging)
 12. [Assets: Code vs Files](#12-assets-code-vs-files)
 13. [Step-by-Step Tutorial: Building a Code-Only Game](#13-step-by-step-tutorial-building-a-code-only-game)
+14. [Networking](#14-networking)
 
 ---
 
@@ -971,3 +972,83 @@ cmake --build --preset dev --target run-guide_game
 ```
 
 The game compiles into a single binary, runs from any working directory, and requires no external asset files.
+
+---
+
+## 14. Networking
+
+`mge_net` is headless and polled with explicit time, so the same code runs over UDP or over `NetSimulator`
+(deterministic latency, jitter and loss) in tests. The complete example is `examples/net_arena`: a dedicated
+server, bot clients and a first-person view, all on the classes below.
+
+### Server and client
+
+```cpp
+#include <mge/net/Replication.h>
+using namespace mge::net;
+
+// Server: owns the world
+auto transport = UdpTransport::open(27960);             // or simulator.createEndpoint(4000)
+NetServer net(*transport);
+ReplicationConfig config;
+config.compactTransforms = true;                         // Quantized Transforms (#375)
+config.interestRadius = 80.0f;                           // Only nearby entities per client (#374)
+ReplicationServer server(registry, reflection, net, config);
+server.setInputFunction(applyInput);                     // Same function on the client (prediction)
+
+// Every fixed step
+net.update(now);
+for (const NetEvent& e : server.update(now, dt))
+    if (e.type == NetEventType::Connected) {
+        const mge::Entity player = registry.create();
+        registry.add<mge::Transform>(player);
+        server.replicate(player, e.client);              // e.client controls it
+    }
+```
+
+```cpp
+// Client: mirrors the world, predicts its own entity
+NetClient net(*transport);
+net.connect(*Address::parse("127.0.0.1:27960"), now);
+ReplicationClient client(registry, reflection, net, config); // Same config as the server
+client.setInputFunction(applyInput);
+
+net.update(now);
+client.update(now, dt, encodeInput(input));              // Applies the input at once and sends it
+client.interpolate(now);                                 // Remote entities, before drawing
+```
+
+Inputs are opaque bytes: serialize your own input struct. `sendEvent(name, json)` sends reliable RPCs both
+ways (`setEventFunction` receives them).
+
+### Lag compensation
+
+A client draws remote entities about `interpolationDelay` + latency in the past. Every input carries that
+view time, so the server can check a shot against what the shooter saw:
+
+```cpp
+server.setInputFunction([&](mge::Registry& r, mge::Entity shooter, const std::vector<std::uint8_t>& bytes,
+                            float dt) {
+    const Input input = decodeInput(bytes);
+    if (input.fire) {
+        const ClientId owner = r.get<NetworkId>(shooter).owner;
+        server.rewind(server.viewTime(owner), owner);    // Everyone else back to the shooter's view
+        const bool hit = raycastPlayers(r, shooter, input);
+        server.restore();
+        if (hit) server.sendEvent(kNoClient, "hit", {});
+    }
+    move(r, shooter, input, dt);
+});
+```
+
+The server keeps `ReplicationConfig::historySeconds` (1 s) of Transform history. In `net_arena` at 100 ms,
+lag compensation confirms ~98 % of the hits the bots saw on screen; without it about a third.
+
+### Running net_arena
+
+```bash
+./build/net_arena                                         # Server + 2 bots over a simulated 100 ms link
+NET_ARENA=server ./build/net_arena                         # Dedicated UDP server (NET_ARENA_PORT, 27960)
+NET_ARENA=bot NET_ARENA_HOST=127.0.0.1:27960 ./build/net_arena   # A bot joins it
+NET_ARENA_HOST=127.0.0.1:27960 ./build/net_arena_view            # Play in a window (alone: in-process server + bot)
+```

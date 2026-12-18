@@ -129,6 +129,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `ReplicationServer::setFocus/clearFocus` and `clientStats(client)` (relevant, changed, sent, bytes). Changed
   entities are sent by accumulated priority (closer = faster), so far ones are throttled instead of dropped;
   entities leaving the area are destroyed on the client.
+- Lag compensation (#376): every replication input carries the client's interpolation time;
+  `ReplicationServer` keeps `ReplicationConfig::historySeconds` of Transform history and `rewind(viewTime(client),
+  client)` / `restore()` check a shot against what the shooter saw. `examples/net_arena`: a headless dedicated server
+  and bot clients (`NET_ARENA=local|server|bot`, UDP or in-process `NetSimulator`) plus `net_arena_view`, a
+  first-person window client; the smoke test plays 20 s at 100 ms and fails without confirmed hits. A networking
+  section in `docs/GUIDE.md`.
 - `ui::Context::textOverflows()`: the texts truncated or clipped in the current frame, with their rects, so games
   can catch strings that outgrow their panels in tests (#403).
 - SMAA 1x antialiasing (#369): `PostSettings::antialiasing = Antialiasing::None | Fxaa | Smaa` (+ `smaaThreshold`);

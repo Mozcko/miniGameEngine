@@ -62,6 +62,8 @@ namespace mge::net {
         bool compactTransforms = false;
         float compactCellSize = 64.0f;
         int compactPositionBits = 18; // 64 m / 2^18 ≈ 0.24 mm steps
+        // Lag compensation (#376): seconds of Transform history the server keeps for rewind()
+        double historySeconds = 1.0;
     };
 
     // Per-client bandwidth over the last full second (#375)
@@ -115,6 +117,17 @@ namespace mge::net {
         // Bandwidth of every connected client (#375)
         std::map<ClientId, ReplicationBandwidth> stats() const;
 
+        // Lag compensation (#376). Every input carries the server time the client was showing remote entities
+        // at (its interpolation time); while the InputFunction runs, viewTime(client) is that of the input
+        // being applied (otherwise the latest one). Typical hit check inside the InputFunction:
+        //     server.rewind(server.viewTime(owner), owner); hit = raycast(...); server.restore();
+        double viewTime(ClientId client) const;
+        // Moves every replicated Transform (except the entities `except` owns) to where it was at serverTime,
+        // interpolated from the history (clamped to the kept window); restore() puts them back. Not nestable.
+        void rewind(double serverTime, ClientId except = kNoClient);
+        void restore();
+        double historyStart() const { return m_history.empty() ? 0.0 : m_history.front().time; }
+
     private:
         struct ClientState {
             std::uint32_t ackedTick = 0;  // Latest snapshot the client confirmed (0 = none)
@@ -126,8 +139,10 @@ namespace mge::net {
                 std::uint32_t sequence;
                 std::vector<std::uint8_t> data;
                 float dt;
+                double viewTime;
             };
             std::deque<QueuedInput> inputs;
+            double viewTime = 0.0; // #376
             bool started = false;
             std::map<std::uint32_t, std::map<std::uint32_t, json::Value>> sent; // tick → id → components
             bool hasFocus = false;                                              // setFocus
@@ -141,6 +156,7 @@ namespace mge::net {
             ReplicationBandwidth bandwidth;
         };
         void sendSnapshots(double now);
+        void recordHistory(double now);
         void handleMessage(ClientId from, const std::vector<std::uint8_t>& data);
         void applyInputs();
 
@@ -154,6 +170,13 @@ namespace mge::net {
         std::uint32_t m_tick = 0;
         double m_lastSnapshot = -1e9;
         double m_previousSnapshot = 0.0; // For priority accumulation
+        // Transform history (#376): one frame per update, entries sorted by network id
+        struct HistoryFrame {
+            double time;
+            std::vector<std::pair<std::uint32_t, Transform>> transforms;
+        };
+        std::deque<HistoryFrame> m_history;
+        std::vector<std::pair<Entity, Transform>> m_rewound; // Current Transforms saved by rewind()
         std::map<ClientId, ClientState> m_clients;
     };
 
@@ -191,6 +214,7 @@ namespace mge::net {
             std::uint32_t sequence;
             std::vector<std::uint8_t> data;
             float dt;
+            double viewTime; // Interpolation time when it was made (#376)
         };
         void applySnapshot(const json::Value& snapshot, double now);
         void loadComponent(Entity entity, const std::string& name, const json::Value& value,

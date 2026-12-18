@@ -359,6 +359,12 @@ if(MGE_BUILD_MODULES)
     target_link_libraries(nav_dungeon_tests PRIVATE nav_dungeon_logic doctest_header)
     mge_set_warnings(nav_dungeon_tests)
     doctest_discover_tests(nav_dungeon_tests TEST_PREFIX "nav_dungeon: ")
+
+    # net_arena (#376): lag-compensated hitscan between bots over a simulated 100 ms link, headless
+    add_executable(net_arena_tests test_main.cpp examples/test_net_arena.cpp)
+    target_link_libraries(net_arena_tests PRIVATE net_arena_logic doctest_header)
+    mge_set_warnings(net_arena_tests)
+    doctest_discover_tests(net_arena_tests TEST_PREFIX "net_arena: ")
 endif()
 
 # --- mge CLI tests ---

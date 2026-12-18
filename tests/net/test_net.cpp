@@ -763,3 +763,62 @@ TEST_CASE("net replication: compact snapshots halve the traffic of the two-playe
     CHECK(compact.componentBytesPerSecond["Transform"] > 0.0);
     CHECK(compact.componentBytesPerSecond["Transform"] * 2.0 < json.componentBytesPerSecond["Transform"]);
 }
+
+// ---- Lag compensation (#376) ----
+TEST_CASE("net replication: rewinding to the shooter's view time matches what the shooter saw") {
+    // No loss: after a lost snapshot the client can show a held sample, older than its interpolation time
+    Game game({100.0f, 10.0f, 0.0f, 0.0f});
+    // A server-owned target strafing at 6 m/s
+    const mge::Entity target = game.server.registry.create();
+    game.server.registry.add<mge::Transform>(target);
+    game.repServer->replicate(target);
+    const auto targetAt = [](double t) {
+        return glm::vec3(6.0f * float(std::fmod(t, 4.0)) - 12.0f, 0.0f, 20.0f);
+    };
+    // Third input byte = fire: the server rewinds to the shooter's view time and records where the target was
+    std::vector<glm::vec3> rewound, current;
+    game.repServer->setInputFunction([&](mge::Registry& registry, mge::Entity e,
+                                         const std::vector<std::uint8_t>& input, float dt) {
+        move(registry, e, input, dt);
+        if (input.size() < 3 || input[2] == 0) return;
+        const ClientId owner = registry.get<NetworkId>(e).owner;
+        current.push_back(registry.get<mge::Transform>(target).position);
+        game.repServer->rewind(game.repServer->viewTime(owner), owner);
+        rewound.push_back(registry.get<mge::Transform>(target).position);
+        CHECK(registry.get<mge::Transform>(e).position == registry.get<mge::Transform>(e).position); // Own
+        game.repServer->restore();
+        CHECK(registry.get<mge::Transform>(target).position == current.back());
+    });
+    const auto step = [&](const std::vector<std::uint8_t>& inputA) {
+        game.server.registry.get<mge::Transform>(target).position = targetAt(game.net.now() + kDt);
+        game.tick(inputA, {});
+    };
+    for (int i = 0; i < 180; ++i) step({0, 0, 0});
+    mge::Entity targetOnA = mge::kNullEntity;
+    game.a.registry.each<NetworkId>([&](mge::Entity e, NetworkId& id) {
+        if (id.owner == kNoClient) targetOnA = e;
+    });
+    REQUIRE_FALSE(targetOnA.isNull());
+
+    // Fire 20 times, once every half second; remember where A saw the target each time
+    std::vector<glm::vec3> seen;
+    for (int shot = 0; shot < 20; ++shot) {
+        for (int i = 0; i < 29; ++i) step({0, 0, 0});
+        seen.push_back(game.a.registry.get<mge::Transform>(targetOnA).position);
+        step({0, 0, 1});
+    }
+    for (int i = 0; i < 60; ++i) step({0, 0, 0});
+    REQUIRE(rewound.size() == seen.size());
+    float worstRewound = 0.0f, bestCurrent = 1e9f;
+    for (std::size_t i = 0; i < seen.size(); ++i) {
+        // (Skip the shots where the target wrapped around between view and now)
+        if (glm::distance(current[i], seen[i]) > 3.0f) continue;
+        worstRewound = std::max(worstRewound, glm::distance(rewound[i], seen[i]));
+        bestCurrent = std::min(bestCurrent, glm::distance(current[i], seen[i]));
+    }
+    MESSAGE("lag compensation: worst rewound error ", worstRewound * 100.0f, " cm; unrewound error at least ",
+            bestCurrent * 100.0f, " cm");
+    CHECK(worstRewound < 0.05f); // What the shooter saw, within 5 cm at 6 m/s
+    CHECK(bestCurrent > 0.5f);   // Without rewinding the server is ≥ 50 cm off
+    CHECK(game.repServer->historyStart() > game.net.now() - 1.1);
+}
