@@ -155,6 +155,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `const Texture2D*` was taken before.
 
 ### Fixed
+- On Linux and macOS, `Application::run` raises the soft open-file limit to the hard one before the modules
+  start (`mge::raiseOpenFileLimit`, `mge/core/System.h`). The NVIDIA driver keeps a descriptor per GPU allocation, so
+  a game with a few hundred models passed the usual 1024 and failed to open files (#447).
 - `ui::label` without wrap, `toggle` and `slider` truncate text that doesn't fit with an ellipsis instead of
   drawing past their container; a slider label no longer squeezes the track below half its width (#403).
 

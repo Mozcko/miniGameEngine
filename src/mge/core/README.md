@@ -18,6 +18,7 @@ by the CI `core-only` job, which builds this target on a machine without SDL/GL 
 | `serial/Reflection.h/.cpp` | `mge` | `Reflection`, `MGE_REFLECT`, `FieldCodec<T>`, `SerialContext`, `registerCoreComponents`: opt-in component reflection (#208, ADR 0007); `reflectRuntime(name).field(name, RuntimeFieldType, offset)` for runtime (C API) components by raw layout |
 | `serial/Scene.h/.cpp` | `mge` | `saveScene` / `loadScene` / `instantiatePrefab`: JSON scenes and prefabs with entity remapping (#208); `dumpWorld` read-only inspection dump with component counts (#343) |
 | `serial/SaveFile.h/.cpp` | `mge` | `writeSaveFile` / `readSaveFile` (versioned, CRC-32, atomic, migrations), `encodeBinary` / `decodeBinary`, `crc32` (#208) |
+| `System.h/.cpp` | `mge` | `raiseOpenFileLimit()`: lifts the soft open-file limit to the hard one; `Application::run` calls it first (GPU drivers may hold a descriptor per allocation, #447) |
 | `AssetManager.h/.cpp` | `mge` | `AssetManager`, `Handle<T>`, `AssetLoader<T, Staged>`, `AssetProgress`, `TextAsset`: typed, de-duplicated, reference-counted assets loaded on the JobSystem (main-thread finish within a frame budget), progress, hot reload (#219) |
 | `AssetPack.h/.cpp` | `mge` | `AssetPack` (open/contains/read/paths), `writeAssetPack(sourceDir, output)`: the `mge pack` archive format (#219) |
 | `dialogue/Dialogue.h/.cpp` | `mge` | `DialogueProgram` (Yarn-subset parser, `stringTable`), `DialogueRunner` (lines, options, commands, variables, localization, save/load), `DialogueValue` (#221, ADR 0009) |
