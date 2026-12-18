@@ -24,6 +24,9 @@ namespace mge {
     struct MeshMaterial {
         float detailScale = 4.0f;    // Noise cells per world unit
         float detailStrength = 0.0f; // 0 = no detail; 0.1–0.3 = subtle
+        // Flash: the lit colour is mixed toward flash.rgb by flash.a (0 = off, 1 = solid colour). For hit
+        // flashes and highlights; it ignores lighting and fog
+        glm::vec4 flash{0.0f};
     };
 
     // A mesh to draw in the frame

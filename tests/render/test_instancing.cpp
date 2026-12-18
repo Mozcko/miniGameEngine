@@ -139,3 +139,59 @@ TEST_CASE(
     REQUIRE(instances.upload());
     CHECK(instances.capacity() >= 3000);
 }
+
+TEST_CASE("MeshMaterial::flash mixes the lit colour toward a solid colour; batches keep flashes apart") {
+    // Batching: the same mesh with and without a flash must not share an instanced batch
+    {
+        GpuMesh a;
+        a.indexCount = 36;
+        a.boundsRadius = 1.0f;
+        MeshMaterial flashed;
+        flashed.flash = {1.0f, 1.0f, 1.0f, 0.8f};
+        RenderQueue queue;
+        queue.add({&a, cubeModel(0), nullptr, MeshPass::Opaque, glm::vec3(0.0f), {}});
+        queue.add({&a, cubeModel(1), nullptr, MeshPass::Opaque, glm::vec3(1.0f), flashed});
+        queue.add({&a, cubeModel(2), nullptr, MeshPass::Opaque, glm::vec3(2.0f), {}});
+        std::vector<MeshInstance> instances;
+        const std::vector<InstanceBatch> batches = batchQueue(queue, instances);
+        REQUIRE(batches.size() == 2);
+        CHECK(batches[0].count == 2);
+        CHECK(batches[1].count == 1);
+        CHECK(batches[1].material.flash.a == doctest::Approx(0.8f));
+    }
+
+    GpuTestContext gpu;
+    if (!gpu.available()) return;
+    GpuDevice& device = gpu.device();
+    MeshRenderer renderer(device, SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM);
+    InstanceBuffer instances(device);
+    REQUIRE(renderer.valid());
+    const GpuMesh cube = device.uploadMesh(primitives::box(glm::vec3(2.0f), {0.2f, 0.4f, 0.8f, 1.0f}));
+    const glm::mat4 centre(1.0f);
+    auto centrePixel = [](const mge_test::Image& image) {
+        const std::size_t i = (std::size_t(kSize / 2) * kSize + kSize / 2) * 4;
+        return glm::ivec3(image.rgba[i], image.rgba[i + 1], image.rgba[i + 2]);
+    };
+
+    const glm::ivec3 plain = centrePixel(render(device, renderer, [&] { renderer.draw(cube, centre); }));
+    MeshMaterial red;
+    red.flash = {1.0f, 0.0f, 0.0f, 1.0f};
+    const glm::ivec3 solid = centrePixel(
+        render(device, renderer, [&] { renderer.draw(cube, centre, nullptr, MeshPass::Opaque, red); }));
+    CHECK(solid == glm::ivec3(255, 0, 0));
+    MeshMaterial half;
+    half.flash = {1.0f, 1.0f, 1.0f, 0.5f};
+    const glm::ivec3 mixed = centrePixel(
+        render(device, renderer, [&] { renderer.draw(cube, centre, nullptr, MeshPass::Opaque, half); }));
+    for (int c = 0; c < 3; ++c) CHECK(std::abs(mixed[c] - (plain[c] + 255) / 2) <= 2);
+
+    // The instanced path takes the flash from the batch's material
+    REQUIRE(instances.valid());
+    instances.clear();
+    instances.add({centre, glm::vec4(1.0f), glm::vec4(0.0f)});
+    REQUIRE(instances.upload());
+    const glm::ivec3 instanced = centrePixel(render(device, renderer, [&] {
+        renderer.drawInstanced(cube, instances, 0, 1, nullptr, MeshPass::Opaque, red);
+    }));
+    CHECK(instanced == glm::ivec3(255, 0, 0));
+}
