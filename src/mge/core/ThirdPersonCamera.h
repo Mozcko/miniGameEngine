@@ -105,10 +105,10 @@ namespace mge {
         const glm::vec3& lookDirection() const { return m_lookDirection; }
         float yaw() const { return m_yaw; }     // Degrees in [-180, 180); -90 = looking toward -Z
         float pitch() const { return m_pitch; } // Degrees, clamped to [minPitch, maxPitch]
-        float lift() const {
-            return m_lift;
-        }                        // Degrees the camera has risen over an obstacle (obstructionLift)
-        float viewPitch() const; // pitch() minus lift(), clamped: where it really looks from
+        // Degrees the camera has risen over an obstacle (obstructionLift)
+        float lift() const { return m_lift; }
+        // pitch() minus lift(), clamped: where the camera really looks from
+        float viewPitch() const;
         float desiredDistance() const { return m_desiredDistance; }
         float currentDistance() const { return m_currentDistance; }
         bool isColliding() const { return m_isColliding; }
