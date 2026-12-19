@@ -324,3 +324,45 @@ TEST_CASE("ThirdPersonCamera: selectLockOnTarget and switchLockOnTarget helpers"
     const std::vector<glm::vec3> invalidOnly = {{0.0f, 0.0f, 5.0f}, {0.0f, 0.0f, -50.0f}};
     CHECK_FALSE(selectLockOnTarget(origin, fwd, invalidOnly, 30.0f, 60.0f).has_value());
 }
+
+TEST_CASE("ThirdPersonCamera: rises over an open-topped wall instead of crowding the target") {
+    // A wall 4 m high, 2 m behind the target (the camera sits on +Z looking toward -Z at yaw -90)
+    bool wall = true;
+    auto probe = [&wall](const glm::vec3& o, const glm::vec3& d, float maxDistance) -> std::optional<float> {
+        if (!wall || d.z <= 1e-6f) return std::nullopt;
+        const float t = (2.0f - o.z) / d.z;
+        if (t < 0.0f || t > maxDistance) return std::nullopt;
+        return o.y + d.y * t < 4.0f ? std::optional<float>(t) : std::nullopt;
+    };
+    ThirdPersonCameraConfig cfg;
+    cfg.distance = 5.0f;
+    cfg.pivotOffset = {0.0f, 1.5f, 0.0f};
+    cfg.minPitch = -80.0f;
+
+    // Without the rise: pulled in close
+    ThirdPersonCamera flat(cfg, -90.0f, -18.0f);
+    flat.setCollisionProbe(probe);
+    flat.snap({0.0f, 0.0f, 0.0f});
+    CHECK(flat.isColliding());
+    CHECK(flat.currentDistance() < 2.5f);
+
+    // With it: looks down steeply enough to clear the wall, at its full distance, the chosen pitch kept
+    cfg.obstructionLift = 45.0f;
+    ThirdPersonCamera cam(cfg, -90.0f, -18.0f);
+    cam.setCollisionProbe(probe);
+    cam.snap({0.0f, 0.0f, 0.0f});
+    CHECK_FALSE(cam.isColliding());
+    CHECK(cam.currentDistance() == doctest::Approx(5.0f));
+    CHECK(cam.lift() > 30.0f);
+    CHECK(cam.lift() <= 45.0f);
+    CHECK(cam.pitch() == doctest::Approx(-18.0f));
+    CHECK(cam.viewPitch() == doctest::Approx(-18.0f - cam.lift()));
+    CHECK(cam.position().y > 4.0f);
+    CHECK(cam.lookDirection().y < -0.7f); // It looks at the target from above
+
+    // The wall gone: it settles back to the chosen pitch
+    wall = false;
+    for (int i = 0; i < 240; ++i) cam.update(1.0f / 60.0f, {0.0f, 0.0f, 0.0f});
+    CHECK(cam.lift() < 0.5f);
+    CHECK(cam.viewPitch() == doctest::Approx(-18.0f).epsilon(0.03));
+}

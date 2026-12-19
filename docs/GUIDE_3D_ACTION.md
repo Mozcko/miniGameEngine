@@ -102,7 +102,7 @@ rotation is `angleAxis(yaw, up)`.
 
 ## 4. Third-person camera and lock-on
 
-`mge::ThirdPersonCamera` (core) does three things:
+`mge::ThirdPersonCamera` (core) does four things:
 
 - It orbits the pivot (the player's feet plus `pivotOffset`) with mouse or right-stick input.
 - It smooths following and zoom.
@@ -114,6 +114,10 @@ m_camera.setCollisionProbe([this](const glm::vec3& o, const glm::vec3& d, float 
     return std::nullopt;
 });
 ```
+
+- In open-topped levels (rooms without ceilings), set `obstructionLift` (degrees, e.g. 40): when the boom is
+  blocked, the camera first looks down more steeply to see over the wall, and only pulls in for what that can't
+  clear. The player's chosen pitch is kept, and the camera settles back once the way is clear.
 
 For lock-on, Q first asks the rules for `lockOnCandidate()`, the closest living enemy in front of the player. If
 there is none, it falls back to `mge::selectLockOnTarget` from the camera's view. While locked, call
