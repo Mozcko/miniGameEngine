@@ -1,6 +1,6 @@
 .github/workflows/ci.yml 1e51f7708bb53770
 .gitignore 668d7124ecd80892
-CMakeLists.txt 8b1a6f2e11214ea7
+CMakeLists.txt b44ff15e4317096c
 CMakePresets.json a3baee64ebbfd7d2
 README.md b15d848054eb05ed
 mge.project a366971ca865bad1
