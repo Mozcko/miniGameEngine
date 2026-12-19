@@ -198,7 +198,7 @@ last frame) and `MGE_DETERMINISTIC=1` (`ManualClock(1/60)`). `frame_<n>.json`:
 
 ```json
 {"frame": 60, "image": "frame_60.png", "width": 960, "height": 540, "time": 1.0, "fixedDelta": 0.0167,
- "deterministic": true, "seed": null, "engineVersion": "1.3.2", "driver": "vulkan", "sections": {"gpu": {...}}}
+ "deterministic": true, "seed": null, "engineVersion": "1.4.0", "driver": "vulkan", "sections": {"gpu": {...}}}
 ```
 
 `seed` is `MGE_SEED` when set (for games that read it). See `docs/GUIDE.md`, "Seeing what your game renders", for what

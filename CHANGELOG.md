@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-19
+
 ### Added
 - `ThirdPersonCameraConfig::obstructionLift` / `obstructionLiftSpeed`: in open-topped levels the camera rises over
   a wall that blocks its arm (looks down more steeply, up to that many degrees) instead of pulling in against the
