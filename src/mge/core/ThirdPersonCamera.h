@@ -46,6 +46,12 @@ namespace mge {
         float minCollisionDistance = 0.5f;  // Floor distance when pulling in (never exceeds hit distance)
         float collisionPullInSpeed = 0.0f;  // Pull-in rate (1/s); <= 0 = instant to prevent clipping
         float collisionRecoverSpeed = 8.0f; // Extension recovery rate (1/s) once unobstructed
+        // Rising over obstacles: when something blocks the arm, the camera first tries looking down more
+        // steeply, up to this many degrees below the chosen pitch, and takes the smallest rise that sees the
+        // pivot clear (open-topped rooms, low walls); only what that can't clear pulls the arm in. The chosen
+        // pitch is kept: the rise comes back down once the way is clear. 0 = off
+        float obstructionLift = 0.0f;
+        float obstructionLiftSpeed = 5.0f; // Rate the rise follows (1/s); <= 0 = instant
 
         // --- Target lock-on ---
         float lockOnSmoothing = 10.0f;    // Tracking rate while locked on (1/s)
@@ -99,6 +105,10 @@ namespace mge {
         const glm::vec3& lookDirection() const { return m_lookDirection; }
         float yaw() const { return m_yaw; }     // Degrees in [-180, 180); -90 = looking toward -Z
         float pitch() const { return m_pitch; } // Degrees, clamped to [minPitch, maxPitch]
+        // Degrees the camera has risen over an obstacle (obstructionLift)
+        float lift() const { return m_lift; }
+        // pitch() minus lift(), clamped: where the camera really looks from
+        float viewPitch() const;
         float desiredDistance() const { return m_desiredDistance; }
         float currentDistance() const { return m_currentDistance; }
         bool isColliding() const { return m_isColliding; }
@@ -113,6 +123,8 @@ namespace mge {
         float clampedMinDistance() const;
         float clampedMaxDistance() const;
         glm::vec3 computeIdealPosition() const;
+        glm::vec3 idealPositionAt(float pitchDegrees) const;
+        float findObstructionLift() const; // The smallest rise (degrees) with a clear arm, else the clearest
         glm::vec3 computeDesiredLookDirection() const;
         float resolveCollisionDistance(const glm::vec3& armDir, float idealDist);
 
@@ -127,6 +139,7 @@ namespace mge {
         float m_pitch = -15.0f;
         float m_targetYaw = -90.0f;
         float m_targetPitch = -15.0f;
+        float m_lift = 0.0f;
 
         float m_desiredDistance = 5.0f;
         float m_smoothedDistance = 5.0f;

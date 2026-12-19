@@ -87,7 +87,11 @@ namespace mge {
     }
 
     glm::vec3 ThirdPersonCamera::forward() const {
-        return forwardFromAngles(m_yaw, m_pitch);
+        return forwardFromAngles(m_yaw, viewPitch());
+    }
+
+    float ThirdPersonCamera::viewPitch() const {
+        return std::clamp(m_pitch - m_lift, clampedMinPitch(), clampedMaxPitch());
     }
 
     glm::vec3 ThirdPersonCamera::flatForward() const {
@@ -100,7 +104,11 @@ namespace mge {
     }
 
     glm::vec3 ThirdPersonCamera::computeIdealPosition() const {
-        const glm::vec3 fwd = forward();
+        return idealPositionAt(viewPitch());
+    }
+
+    glm::vec3 ThirdPersonCamera::idealPositionAt(float pitchDegrees) const {
+        const glm::vec3 fwd = forwardFromAngles(m_yaw, pitchDegrees);
         const glm::vec3 r = right();
         const glm::vec3 up = glm::normalize(glm::cross(r, fwd));
         const glm::vec3 shoulderWorld =
@@ -114,6 +122,28 @@ namespace mge {
         const float bias = std::clamp(m_config.lockOnLookBias, 0.0f, 1.0f);
         const glm::vec3 focus = glm::mix(m_pivot, *m_lockOnTarget, bias);
         return safeLookDirection(focus - m_position, orbitFwd);
+    }
+
+    float ThirdPersonCamera::findObstructionLift() const {
+        if (!m_collisionProbe || m_config.obstructionLift <= 0.0f) return 0.0f;
+        constexpr int kSteps = 8;
+        float bestLift = 0.0f, bestFree = -1.0f;
+        for (int k = 0; k <= kSteps; ++k) {
+            const float lift = m_config.obstructionLift * float(k) / float(kSteps);
+            const float pitch = std::clamp(m_pitch - lift, clampedMinPitch(), clampedMaxPitch());
+            const glm::vec3 arm = idealPositionAt(pitch) - m_pivot;
+            const float length = glm::length(arm);
+            if (length <= kEpsilon) return 0.0f;
+            const auto hit = m_collisionProbe(m_pivot, arm / length, length);
+            const float free = hit ? std::clamp(*hit / length, 0.0f, 1.0f) : 1.0f;
+            if (free >= 0.95f) return lift; // The smallest rise that sees clear
+            if (free > bestFree + 0.05f) {  // Else the clearest (a clear gain, not noise)
+                bestFree = free;
+                bestLift = lift;
+            }
+            if (pitch <= clampedMinPitch()) break; // Can't look down any further
+        }
+        return bestLift;
     }
 
     float ThirdPersonCamera::resolveCollisionDistance(const glm::vec3& armDir, float idealDist) {
@@ -179,6 +209,7 @@ namespace mge {
         m_pitch = std::clamp(m_targetPitch, clampedMinPitch(), clampedMaxPitch());
         m_desiredDistance = std::clamp(m_desiredDistance, clampedMinDistance(), clampedMaxDistance());
         m_smoothedDistance = m_desiredDistance;
+        m_lift = findObstructionLift();
 
         const glm::vec3 idealPos = computeIdealPosition();
         const glm::vec3 toIdeal = idealPos - m_pivot;
@@ -253,7 +284,12 @@ namespace mge {
             m_pitch = std::clamp(glm::mix(m_pitch, m_targetPitch, rotAlpha), minP, maxP);
         }
 
-        // 5. Spring-arm collision avoidance (fast pull-in, smooth recovery)
+        // 5. Rise over what blocks the arm (obstructionLift), then spring-arm collision avoidance for
+        // whatever
+        //    is left (fast pull-in, smooth recovery)
+        const float wantLift = findObstructionLift();
+        m_lift = m_initialized ? glm::mix(m_lift, wantLift, dampAlpha(m_config.obstructionLiftSpeed, dt))
+                               : wantLift;
         const glm::vec3 idealPos = computeIdealPosition();
         const glm::vec3 toIdeal = idealPos - m_pivot;
         const float idealDist = glm::length(toIdeal);
