@@ -10,6 +10,7 @@
 #include <mge/procgen/Primitives.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstring>
 #include <filesystem>
@@ -138,7 +139,9 @@ TEST_CASE("Environment: a uniform white environment lights white surfaces to whi
     const GpuMesh sphere = device.uploadMesh(primitives::uvSphere(0.8f, 48, 24, {1.0f, 1.0f, 1.0f, 1.0f}));
     constexpr std::uint32_t kSize = 64;
     const View view = lookAt({0.0f, 0.0f, 3.0f}, 40.0f);
-    for (const MeshMaterial& material : {MeshMaterial{}, MeshMaterial::pbr(0.0f, 1.0f)}) {
+    // A named array, not a braced list: GCC 16 warns of a dangling reference on the list's temporaries.
+    const std::array<MeshMaterial, 2> materials{MeshMaterial{}, MeshMaterial::pbr(0.0f, 1.0f)};
+    for (const MeshMaterial& material : materials) {
         GpuTexture target = device.createRenderTarget(kSize, kSize);
         CommandBuffer cmd = device.acquireCommandBuffer();
         REQUIRE(renderer.begin(cmd, target.get(), kSize, kSize, {0.0f, 0.0f, 0.0f, 1.0f}));

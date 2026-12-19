@@ -81,7 +81,7 @@ namespace mge {
             for (const Composite& c : kComposites) {
                 if (c.codepoint != codepoint) continue;
                 const unsigned char* base = builtinFontGlyphBits(char32_t(c.base));
-                unsigned char rows[2];
+                unsigned char rows[2] = {0, 0}; // GCC 16 can't see accentRows' switch is exhaustive
                 unsigned char capitalRow = 0;
                 accentRows(c.accent, rows, capitalRow);
                 const bool capital = c.base >= 'A' && c.base <= 'Z';
