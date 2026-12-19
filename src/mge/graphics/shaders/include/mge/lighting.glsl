@@ -88,7 +88,7 @@ float calculateShadow(vec3 worldPosition, vec3 n) {
 #ifdef MGE_LOCAL_LIGHTS
 // Local point/spot lights (#212): up to 8 per draw, chosen on the CPU (MeshRenderer::setLocalLights).
 // Fragment: set 3, binding 1.
-#define MGE_MAX_LOCAL_LIGHTS 8u
+#define MGE_MAX_LOCAL_LIGHTS 32u // = kMaxLightsPerDraw (LocalLights.h)
 layout(set = 3, binding = 1) uniform LocalLights {
     uvec4 localLightCount;                      // x: lights in use
     vec4 localPositionRange[MGE_MAX_LOCAL_LIGHTS]; // xyz: position, w: range

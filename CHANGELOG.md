@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- A draw takes up to 32 local lights instead of 8 (`kMaxLightsPerDraw`, `MGE_MAX_LOCAL_LIGHTS`): in a room with more than 8 lights, neighbouring batches kept different sets of lights and the lighting stopped at straight seams along mesh edges (#457).
+
 ## [1.3.1] - 2026-12-19
 
 ### Fixed
