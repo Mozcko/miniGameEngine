@@ -8,5 +8,5 @@ game/__init__.py 84bb0e87a6c048e6
 game/logic.py bd7e36b54847da1b
 main.py 8a644f9bf3156609
 mge.project ef876268faac9b55
-pyproject.toml b260176ecfea2b53
+pyproject.toml da8ff55706ba7f3a
 tests/test_game.py a4603ab7013359bd
