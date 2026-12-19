@@ -72,9 +72,11 @@ namespace mge {
                                        count * std::uint32_t(sizeof(MeshInstance)), true);
     }
 
-    std::vector<InstanceBatch> batchQueue(const RenderQueue& queue, std::vector<MeshInstance>& instances) {
+    std::vector<InstanceBatch> batchQueue(const RenderQueue& queue, std::vector<MeshInstance>& instances,
+                                          float cellSize) {
         std::vector<InstanceBatch> batches;
-        using Key = std::tuple<const GpuMesh*, const Texture2D*, int, std::size_t>; // Material: index below
+        // Material: index below; cell: the grid cell of the bounds centre (#452), all zero when not split
+        using Key = std::tuple<const GpuMesh*, const Texture2D*, int, std::size_t, int, int, int>;
         std::vector<MeshMaterial> materials;
         // Opaque/cutout: group, then emit groups in order of first appearance
         std::map<Key, std::size_t> groupOf;
@@ -94,7 +96,10 @@ namespace mge {
             const auto material = std::find(materials.begin(), materials.end(), item.material);
             const std::size_t materialIndex = std::size_t(material - materials.begin());
             if (material == materials.end()) materials.push_back(item.material);
-            const Key key{item.mesh, item.texture, int(item.pass), materialIndex};
+            glm::ivec3 cell(0);
+            if (cellSize > 0.0f)
+                cell = glm::ivec3(glm::floor(worldBounds(*item.mesh, item.model).center / cellSize));
+            const Key key{item.mesh, item.texture, int(item.pass), materialIndex, cell.x, cell.y, cell.z};
             auto [it, inserted] = groupOf.emplace(key, groups.size());
             if (inserted) groups.emplace_back();
             groups[it->second].push_back(&item);
