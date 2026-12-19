@@ -71,7 +71,7 @@ namespace mge {
         // PostProcess::setDepth (SSAO, #366). Valid after end(), until the next begin() with another size
         SDL_GPUTexture* depthTexture() const { return m_depth.get(); }
         // Point/spot lights for this frame (#212; e.g. gatherLocalLights(world.registry(), lights)). Each
-        // draw uses the up to 8 that reach its bounding sphere (an instanced draw: the sphere around all its
+        // draw uses the up to 32 (kMaxLightsPerDraw) that reach its bounding sphere (an instanced draw: the sphere around all its
         // instances; batchQueue's cellSize keeps that local, #452). Kept until changed; empty = none.
         void setLocalLights(const std::vector<LocalLight>& lights) {
             m_localLights = lights;

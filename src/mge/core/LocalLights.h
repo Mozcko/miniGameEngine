@@ -58,7 +58,7 @@ namespace mge {
     // Every enabled PointLight / SpotLight with a Transform (WorldTransform when present), in entity order
     void gatherLocalLights(Registry& registry, std::vector<LocalLight>& out);
 
-    constexpr std::size_t kMaxLightsPerDraw = 8;
+    constexpr std::size_t kMaxLightsPerDraw = 32; // Enough that neighbouring batches agree (#457)
 
     // Indices of the (up to `maxLights`) lights that reach a sphere, strongest first (estimated brightness at
     // the sphere's nearest point; spots also by whether the sphere is inside their cone). Ties keep list
