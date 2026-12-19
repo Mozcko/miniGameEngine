@@ -208,7 +208,6 @@ namespace mge {
                 }
                 if (!value) return false;
                 auto& entry = static_cast<asset_detail::Entry<T>&>(base);
-                entry.value.reset();
                 entry.value.emplace(std::move(*value));
                 return true;
             };
