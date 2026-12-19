@@ -2,7 +2,7 @@
 
 Goal: a **heavily optimizable C++ engine** whose **core runs headless** (no window/GPU), with rendering, input and audio as optional modules. Games can be built from **pure math and code** (procedural meshes and shaders, SDF raymarching, synthesized audio, embedded font; even a single executable with no files) **or** use regular assets. Both paths are supported and can be mixed.
 
-**Current release: 1.3.0.** M0–M11 and M13 are done, with M12 languages (Rust, C#, Lua) and Python wheels. The engine is great today for voxel, procedural/SDF and
+**Current release: 1.3.1.** M0–M11 and M13 are done, with M12 languages (Rust, C#, Lua) and Python wheels. The engine is great today for voxel, procedural/SDF and
 simple 2D games written in C++, C or Python, and for asset-based 2D and 3D games. It also has an AI-first workflow (capture,
 visual regression, validation and inspection from the CLI) and production-quality 3D rendering (M13). **Next:** API parity
 across languages, a CLI asset pipeline and new platforms (M14).
