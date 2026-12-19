@@ -57,9 +57,25 @@ TEST_CASE("Local lights: gathered from components in entity order (#212)") {
     CHECK(lights[0].position == glm::vec3(7, 0, 0));
 }
 
+TEST_CASE("Local lights: neighbouring batches in a well-lit room get the same lights (#457)") {
+    // A dungeon room: 14 torches and candles around a 12 x 12 m floor, split into two 6 m wide batches
+    std::vector<LocalLight> lights;
+    for (int i = 0; i < 14; ++i)
+        lights.push_back(LocalLight::point({float(i % 7) * 2.0f, 2.0f, float(i / 7) * 12.0f}, {1, 0.6f, 0.3f},
+                                           0.9f, 9.0f));
+    std::uint32_t left[kMaxLightsPerDraw], right[kMaxLightsPerDraw];
+    const std::size_t a = selectLocalLights(lights, {3, 0, 6}, 4.5f, left);
+    const std::size_t b = selectLocalLights(lights, {9, 0, 6}, 4.5f, right);
+    REQUIRE(a == lights.size()); // Every light reaches both halves: none may be dropped, or the floor
+    REQUIRE(b == lights.size()); // shows a straight seam where one batch meets the other
+    std::sort(left, left + a);
+    std::sort(right, right + b);
+    CHECK(std::equal(left, left + a, right));
+}
+
 TEST_CASE("Local lights: per-draw selection keeps the strongest that reach the bounds (#212)") {
     std::vector<LocalLight> lights;
-    for (int i = 0; i < 20; ++i)
+    for (int i = 0; i < 40; ++i)
         lights.push_back(LocalLight::point({float(i) * 2.0f, 0, 0}, {1, 1, 1}, 1.0f, 3.0f));
     lights.push_back(
         LocalLight::point({100, 0, 0}, {5, 5, 5}, 1.0f, 50.0f)); // Far but strong and long-ranged
@@ -69,8 +85,8 @@ TEST_CASE("Local lights: per-draw selection keeps the strongest that reach the b
     std::size_t n = selectLocalLights(lights, {10, 0, 0}, 0.5f, chosen);
     REQUIRE(n == 3);
     CHECK(chosen[0] == 5); // On top of it
-    // A big object covers more lights than fit: 8, strongest first
-    n = selectLocalLights(lights, {20, 0, 0}, 30.0f, chosen);
+    // A big object covers more lights than fit: kMaxLightsPerDraw, strongest first
+    n = selectLocalLights(lights, {40, 0, 0}, 60.0f, chosen);
     CHECK(n == kMaxLightsPerDraw);
     // Fewer slots requested
     CHECK(selectLocalLights(lights, {10, 0, 0}, 0.5f, chosen, 2) == 2);
