@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- `mge_add_shaders` works in a game that pulls the engine with FetchContent: the glslang command, the embed script and the include folder were empty outside the engine's directory (#455). The consumer sample compiles a shader of its own, so CI covers it.
 - `batchQueue` takes an optional `cellSize`: groups are split by world-space grid cell, so an instanced batch no longer spans a whole level and picks its local lights among every light in it (#452).
 
 ## [1.3.0] - 2026-12-18

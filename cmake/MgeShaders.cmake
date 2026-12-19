@@ -12,12 +12,16 @@
 # glslang built from source (FetchContent, pinned version), just like SDL.
 include_guard(GLOBAL)
 
+# The values mge_add_shaders needs are kept in the cache (INTERNAL): this file is included once, from the
+# engine's directory when the engine is a subproject (FetchContent), and normal variables set there would be
+# empty when a game calls mge_add_shaders from its own directory (#455).
+
 find_program(MGE_GLSLANG_EXECUTABLE NAMES glslang glslangValidator
     DOC "GLSL → SPIR-V compiler (glslang)")
 if(MGE_GLSLANG_EXECUTABLE)
     message(STATUS "glslang: using system executable (${MGE_GLSLANG_EXECUTABLE})")
-    set(MGE_GLSLANG_COMMAND "${MGE_GLSLANG_EXECUTABLE}")
-    set(MGE_GLSLANG_TARGET "")
+    set(MGE_GLSLANG_COMMAND "${MGE_GLSLANG_EXECUTABLE}" CACHE INTERNAL "")
+    set(MGE_GLSLANG_TARGET "" CACHE INTERNAL "")
 else()
     if(NOT MGE_FROM_INSTALLED_PACKAGE)
         message(STATUS "glslang: not installed, building from source")
@@ -35,14 +39,14 @@ else()
             DOWNLOAD_EXTRACT_TIMESTAMP TRUE
         )
         FetchContent_MakeAvailable(glslang)
-        set(MGE_GLSLANG_COMMAND "$<TARGET_FILE:glslang-standalone>")
-        set(MGE_GLSLANG_TARGET glslang-standalone)
+        set(MGE_GLSLANG_COMMAND "$<TARGET_FILE:glslang-standalone>" CACHE INTERNAL "")
+        set(MGE_GLSLANG_TARGET glslang-standalone CACHE INTERNAL "")
     else()
         message(FATAL_ERROR "glslang not found on the system. mge_add_shaders requires glslang or glslangValidator.")
     endif()
 endif()
 
-set(MGE_EMBED_SPIRV_SCRIPT "${CMAKE_CURRENT_LIST_DIR}/MgeEmbedSpirv.cmake")
+set(MGE_EMBED_SPIRV_SCRIPT "${CMAKE_CURRENT_LIST_DIR}/MgeEmbedSpirv.cmake" CACHE INTERNAL "")
 
 # MSL shader generation (for Metal on macOS): SPIR-V → MSL via spirv-cross.
 # Enabled by default on Apple platforms; off elsewhere so Linux/Windows need no extra tool.
@@ -67,6 +71,7 @@ elseif(DEFINED mge_SOURCE_DIR AND EXISTS "${mge_SOURCE_DIR}/src/mge/graphics/sha
 elseif(EXISTS "${PROJECT_SOURCE_DIR}/src/mge/graphics/shaders/include")
     set(MGE_DEFAULT_SHADER_INCLUDE_DIR "${PROJECT_SOURCE_DIR}/src/mge/graphics/shaders/include")
 endif()
+set(MGE_DEFAULT_SHADER_INCLUDE_DIR "${MGE_DEFAULT_SHADER_INCLUDE_DIR}" CACHE INTERNAL "") # Seen by games too (#455)
 
 # All generated shader headers: scripts/lint.sh builds this before clang-tidy
 # (which needs the headers even if nothing else was built)
