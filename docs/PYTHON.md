@@ -42,7 +42,7 @@ pip install -v ".[test]"
 ### Git Tag Installation
 Install directly from GitHub repository tags:
 ```bash
-pip install "git+https://github.com/Mozcko/miniGameEngine@v1.3.1"
+pip install "git+https://github.com/Mozcko/miniGameEngine@v1.3.2"
 ```
 
 ### Building via CMake Directly
