@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- `batchQueue` takes an optional `cellSize`: groups are split by world-space grid cell, so an instanced batch no longer spans a whole level and picks its local lights among every light in it (#452).
+
 ## [1.3.0] - 2026-12-18
 
 All of M13 (#340):

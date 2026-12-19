@@ -85,6 +85,40 @@ TEST_CASE("batchQueue: opaque/cutout items sharing a mesh become one instanced b
     CHECK(s.radius == doctest::Approx(2.0f));
 }
 
+TEST_CASE("batchQueue: cellSize splits a group by world cell, so a batch stays local for its lights (#452)") {
+    GpuMesh a;
+    a.indexCount = 36;
+    a.boundsRadius = 1.0f;
+    RenderQueue queue;
+    const auto at = [](float x, float z) { return glm::translate(glm::mat4(1.0f), {x, 0.0f, z}); };
+    // Two clusters 100 m apart, three items each (the first two of each share a 10 m cell)
+    for (const glm::vec2 c : {glm::vec2(0.0f), glm::vec2(100.0f, 0.0f)}) {
+        queue.add({&a, at(c.x + 1.0f, c.y + 1.0f), nullptr, MeshPass::Opaque, glm::vec3(0.0f), {}});
+        queue.add({&a, at(c.x + 4.0f, c.y + 2.0f), nullptr, MeshPass::Opaque, glm::vec3(0.0f), {}});
+        queue.add({&a, at(c.x + 15.0f, c.y + 2.0f), nullptr, MeshPass::Opaque, glm::vec3(0.0f), {}});
+    }
+    std::vector<MeshInstance> instances;
+    CHECK(batchQueue(queue, instances).size() == 1); // Default: one batch across 115 m
+    instances.clear();
+    const std::vector<InstanceBatch> batches = batchQueue(queue, instances, 10.0f);
+    REQUIRE(batches.size() == 4); // {0,0}: 2, {1,0}: 1, {10,0}: 2, {11,0}: 1
+    CHECK(instances.size() == 6);
+    for (const InstanceBatch& batch : batches) {
+        glm::vec3 lo(1e9f), hi(-1e9f);
+        for (std::uint32_t i = batch.first; i < batch.first + batch.count; ++i) {
+            lo = glm::min(lo, glm::vec3(instances[i].model[3]));
+            hi = glm::max(hi, glm::vec3(instances[i].model[3]));
+        }
+        CHECK(glm::length(hi - lo) < 10.0f); // Every batch fits in a cell
+    }
+    // Negative coordinates fall in their own cells too (floor, not truncation)
+    RenderQueue around;
+    around.add({&a, at(-1.0f, 0.0f), nullptr, MeshPass::Opaque, glm::vec3(0.0f), {}});
+    around.add({&a, at(1.0f, 0.0f), nullptr, MeshPass::Opaque, glm::vec3(0.0f), {}});
+    instances.clear();
+    CHECK(batchQueue(around, instances, 10.0f).size() == 2);
+}
+
 TEST_CASE(
     "Render: 100 instanced cubes look exactly like 100 single draws; culling drops off-screen ones (#214)") {
     GpuTestContext gpu;
