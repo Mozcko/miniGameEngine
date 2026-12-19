@@ -11,3 +11,5 @@ else()
 endif()
 
 mge_add_game(consumer SOURCES Main.cpp SMOKE_FRAMES 30)
+# A game's own shader (a post pass), embedded at build time: consumers build shaders too (#455)
+mge_add_shaders(consumer SHADERS shaders/consumer_tint.frag)

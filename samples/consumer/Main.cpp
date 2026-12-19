@@ -2,6 +2,8 @@
 // Limpia la pantalla, dibuja un cubo procedural que gira y sale con Escape.
 #include <mge/mge.h>
 
+#include "shaders/consumer_tint_frag.h" // Built by mge_add_shaders (CMakeLists.txt)
+
 #include <glm/gtc/matrix_transform.hpp>
 #include <memory>
 
@@ -30,7 +32,8 @@ namespace consumer {
             m_cubeMesh =
                 device.uploadMesh(mge::primitives::box(glm::vec3(1.0f), glm::vec4(0.2f, 0.7f, 0.9f, 1.0f)));
 
-            MGE_LOG_INFO("Consumer", "Consumidor iniciado correctamente. Esc para salir.");
+            MGE_LOG_INFO("Consumer", "Consumidor iniciado correctamente. Esc para salir. Shader propio: ",
+                         mge::shaders::kConsumerTintFrag.size, " bytes");
             return true;
         }
 
