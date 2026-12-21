@@ -44,6 +44,7 @@ add_library(mge_core STATIC
     Random.h
     SpscQueue.h
     Clock.h Clock.cpp
+    FrameLimiter.h FrameLimiter.cpp
     EventBus.h EventBus.cpp
     FlyController.h FlyController.cpp
     ThirdPersonCamera.h ThirdPersonCamera.cpp
