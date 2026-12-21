@@ -3,6 +3,7 @@
 #include <mge/core/AssetManager.h>
 #include <mge/core/Clock.h>
 #include <mge/core/EventBus.h>
+#include <mge/core/FrameLimiter.h>
 #include <mge/core/Jobs.h>
 #include <mge/core/Json.h>
 #include <mge/core/Module.h>
@@ -45,6 +46,9 @@ namespace mge {
         // Synchronize presentation with the display (no tearing; caps FPS to the display refresh rate).
         // false = as fast as possible. Applied by platform/GPU if present; unused by the core.
         bool vsync = true;
+        // Frame rate cap (frames per second; 0 = unlimited). Works with or without vsync; change it at run
+        // time with Application::setMaxFps. MGE_MAX_FPS in the environment overrides it
+        double maxFps = 0.0;
         // Per-frame timing instrumentation (MGE_PROFILE=0 in the environment disables it)
         bool profiling = true;
     };
@@ -123,6 +127,12 @@ namespace mge {
         // Replaces the clock (before run()). Defaults to SteadyClock (real time).
         // Deterministic tests/headless runs: setClock(std::make_unique<ManualClock>(1.0 / 60.0)).
         void setClock(std::unique_ptr<Clock> clock) { m_clock = std::move(clock); }
+        // The frame rate cap (frames per second; <= 0 = unlimited), see ApplicationConfig::maxFps
+        void setMaxFps(double fps) {
+            m_config.maxFps = fps > 0.0 ? fps : 0.0;
+            m_frameLimiter.setMaxFps(m_config.maxFps);
+        }
+        double maxFps() const { return m_config.maxFps; }
 
         // Adds a module (before run()). Returns a reference to configure it.
         template <typename T, typename... Args> T& addModule(Args&&... args) {
@@ -185,6 +195,7 @@ namespace mge {
         glm::uvec2 m_viewport{0, 0};
         double m_fixedDeltaSeconds = 1.0 / 60.0; // Full precision for the accumulator
         std::unique_ptr<Clock> m_clock;
+        FrameLimiter m_frameLimiter;
     };
 
     // Defined by the game: returns its Application. Called by the engine's main() (mge_main).

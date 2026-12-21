@@ -20,6 +20,7 @@ include(${doctest_SOURCE_DIR}/scripts/cmake/doctest.cmake)
 add_executable(mge_core_tests
     test_main.cpp
     core/test_application.cpp
+    core/test_frame_limiter.cpp
     core/test_system.cpp
     core/test_inspect.cpp
     core/test_assets.cpp

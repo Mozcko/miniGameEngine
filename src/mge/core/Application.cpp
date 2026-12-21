@@ -39,6 +39,18 @@ namespace mge {
                 MGE_LOG_WARN("App", "Invalid MGE_VSYNC ('", env, "'): use 0 or 1; ignored");
             }
         }
+        // Frame rate cap from environment (MGE_MAX_FPS=0 lifts it)
+        if (const char* env = std::getenv("MGE_MAX_FPS")) {
+            char* end = nullptr;
+            const double value = std::strtod(env, &end);
+            if (end != env && *end == '\0' && value >= 0.0) {
+                m_config.maxFps = value;
+                MGE_LOG_INFO("App", "MGE_MAX_FPS=", value);
+            } else {
+                MGE_LOG_WARN("App", "Invalid MGE_MAX_FPS ('", env, "'): use a number >= 0; ignored");
+            }
+        }
+        m_frameLimiter.setMaxFps(m_config.maxFps);
         // Profiling from environment (MGE_PROFILE=0 disables the profiler at runtime)
         if (const char* env = std::getenv("MGE_PROFILE")) {
             const std::string value = env;
@@ -248,6 +260,8 @@ namespace mge {
             }
             m_profiler.endFrame();
             if (frameAborted) break;
+            // The FPS cap: wait out the rest of this frame's slot (real time, whatever the game clock is)
+            if (m_frameLimiter.limited()) waitUntil(m_frameLimiter.nextFrameAt(steadySeconds()));
 
             m_time.m_frameCount++;
             if (m_inspectPending && m_inspectFrame > 0 && m_time.m_frameCount == m_inspectFrame)

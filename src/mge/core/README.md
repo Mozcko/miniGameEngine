@@ -23,6 +23,7 @@ by the CI `core-only` job, which builds this target on a machine without SDL/GL 
 | `AssetPack.h/.cpp` | `mge` | `AssetPack` (open/contains/read/paths), `writeAssetPack(sourceDir, output)`: the `mge pack` archive format (#219) |
 | `dialogue/Dialogue.h/.cpp` | `mge` | `DialogueProgram` (Yarn-subset parser, `stringTable`), `DialogueRunner` (lines, options, commands, variables, localization, save/load), `DialogueValue` (#221, ADR 0009) |
 | `Assets.h/.cpp` | `mge` | `assetPath(rel)` / `assetRoot()` / `setAssetRoot()` / `executableDir()`: cwd‑independent asset paths (env `MGE_ASSET_DIR` → exe dir → exe/../assets → source tree); `readAssetFile` / `assetExists` / `mountAssetPack` / `unmountAssetPacks` (packs first, #219) |
+| `FrameLimiter.h/.cpp` | `mge` | The FPS cap: `FrameLimiter` schedules each frame's end from the previous one (no drift, no catch-up bursts); `waitUntil` sleeps then yields for a precise wake-up |
 | `Clock.h/.cpp` | `mge` | Time source: `SteadyClock` (real time), `ManualClock` (tests / deterministic headless runs, optional auto‑step) |
 | `Time.h` | `mge` | App‑owned time state (`app.time()`): scaled/unscaled delta, fixed delta, interpolation alpha, totals, time scale |
 | `Profiler.h/.cpp` | `mge` | Per-frame CPU profiling instrumentation: `Profiler`, `ScopedTimer`, `MGE_PROFILE_SCOPE` |
@@ -81,7 +82,8 @@ mge::Application* mge::createApplication() { return new MyGame(); }
 | `ApplicationConfig` | `title`, `width`, `height` (used by `PlatformModule`), `headless` (a hint for the game: add no platform module), `maxFrames` (0 = unlimited), `tickRate` (60), `maxFixedStepsPerFrame` (5), `maxFrameTime` (0.25 s), `vsync` (true; applied by the platform's GL context or by `GpuModule`, not by the core) |
 | `addModule<T>(args…)` / `getModule<T>()` | Register modules before `run()`. Lookup is by type (`dynamic_cast`); returns `nullptr` if absent |
 | `run()` | Init modules in order (stop at the first failure) → game `onInit` → loop → game `onShutdown` → shut down **only the initialised** modules in **reverse** order. Returns 0, or 1 if any init failed |
-| Loop | modules' `onFrameBegin` · (break if a module requested stop) · measure the frame with the `Clock`, clamp to `maxFrameTime` · **`onFixedUpdate(fixedDt)` 0..N times** · `onUpdate(scaledDt)` · `onRender()` · modules' `onFrameEnd` · `maxFrames` check |
+| Loop | modules' `onFrameBegin` · (break if a module requested stop) · measure the frame with the `Clock`, clamp to `maxFrameTime` · **`onFixedUpdate(fixedDt)` 0..N times** · `onUpdate(scaledDt)` · `onRender()` · modules' `onFrameEnd` · wait out the FPS cap (`maxFps`) · `maxFrames` check |
+| `setMaxFps(fps)` / `maxFps()` | The frame rate cap at run time (0 = unlimited; `ApplicationConfig::maxFps`, `MGE_MAX_FPS`) |
 | `time()` / `setClock(clock)` | Read the app's `Time` (and `time().setTimeScale(s)`); replace the clock before `run()` |
 | `requestStop()` | Ends the loop after the current frame. Called during `onInit` (or by a module's init), the loop never runs and shutdown follows directly |
 | `setExitCode(code)` | Value `run()` returns after a normal shutdown (default 0). Headless checks use it to fail the process |
