@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-21
+
 ### Added
 - A frame rate cap: `ApplicationConfig::maxFps` (0 = unlimited), `Application::setMaxFps` at run time and
   `MGE_MAX_FPS` in the environment. `FrameLimiter` spaces frames from the previous target (no drift, no bursts
