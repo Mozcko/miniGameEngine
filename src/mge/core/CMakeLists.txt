@@ -136,6 +136,7 @@ mge_install_headers(core
     Random.h
     SpscQueue.h
     Clock.h
+    FrameLimiter.h
     EventBus.h
     FlyController.h
     ThirdPersonCamera.h
