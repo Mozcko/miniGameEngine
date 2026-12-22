@@ -2,7 +2,7 @@
 
 Goal: a **heavily optimizable C++ engine** whose **core runs headless** (no window/GPU), with rendering, input and audio as optional modules. Games can be built from **pure math and code** (procedural meshes and shaders, SDF raymarching, synthesized audio, embedded font; even a single executable with no files) **or** use regular assets. Both paths are supported and can be mixed.
 
-**Current release: 1.4.0.** M0–M11 and M13 are done, with M12 languages (Rust, C#, Lua) and Python wheels. The engine is great today for voxel, procedural/SDF and
+**Current release: 1.5.0.** M0–M11 and M13 are done, with M12 languages (Rust, C#, Lua) and Python wheels. The engine is great today for voxel, procedural/SDF and
 simple 2D games written in C++, C or Python, and for asset-based 2D and 3D games. It also has an AI-first workflow (capture,
 visual regression, validation and inspection from the CLI) and production-quality 3D rendering (M13). **Next:** API parity
 across languages, a CLI asset pipeline and new platforms (M14).
@@ -41,7 +41,7 @@ Recorded as ADRs in [docs/adr/](adr/README.md). Contribution rules are in [CONTR
 | 1.1.0 | M11 engine features so far: glTF, skinning, animator, mesh collision, capsule controller, camera rig, gamepad, navigation, AI, point/spot lights, particles, positional audio + OGG streaming, instancing, 2D toolkit and collision, gameplay utilities, localization, first shadow cascades; Windows CLI and macOS CI | ✅ |
 | 1.2.0 | Rest of M11: UI toolkit, scenes and saves, post-processing, asset manager and packs, dialogue, sandbox shadows, spot shadow, skinned instancing, the 3D and 2D vertical slices, Jolt rigid bodies, large worlds, networking (replication, rollback, lobby); M12: Rust and C# bindings, Lua scripting, prebuilt Python wheels | ✅ |
 | 1.3.0 | M13: frame capture, `mge snapshot`/`validate`/`inspect`, shader/scene/dialogue hot reload, PBR + IBL, shadow atlas for local lights, SSAO, SMAA, LOD groups and occlusion culling, morph targets, 2D blend spaces, root motion, procedural IK, audio bus graph/Doppler/reverb zones, networking at scale (interest management, compact snapshots, lag compensation) | ✅ |
-| 1.4.0+ | M14 (C API/bindings parity, asset pipeline, WebAssembly and mobile); M12 leftovers (first PyPI upload) | planned |
+| 1.5.0+ | M14 (C API/bindings parity, asset pipeline, WebAssembly and mobile); M12 leftovers (first PyPI upload) | planned |
 
 Releases are cut regularly from what is merged, not only when a whole phase is done: a minor release (1.x.0) once a
 useful set of features has landed, a bug-fix release (1.x.y) whenever fixes land after a tag. Every release needs a

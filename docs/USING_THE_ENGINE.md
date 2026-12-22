@@ -62,7 +62,7 @@ include(FetchContent)
 FetchContent_Declare(
     mge
     GIT_REPOSITORY https://github.com/Mozcko/miniGameEngine.git
-    GIT_TAG        v1.4.0
+    GIT_TAG        v1.5.0
 )
 FetchContent_MakeAvailable(mge)
 

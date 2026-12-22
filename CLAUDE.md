@@ -7,7 +7,7 @@ and a `README.md` inside every folder of `src/` and `assets/`.
 - Goal: **headless C++ core** + optional modules; games built from **pure math/code** *or* with regular asset files
   (both supported; ADR 0004). Full plan: `docs/ROADMAP.md` (milestones M0–M14 and the release plan; epics #68–#76, #101, #107,
   #164, #189, #199, #190, #340, #341 on Mozcko/miniGameEngine). **M0–M10 + 1.0.x polish are done = release 1.0.x (engine MVP, package,
-  templates, `mge` CLI and wizard, C API and Python bindings). Current release 1.4.0 (the ThirdPersonCamera rises over walls; 1.3.1–1.3.2 fixed local lights); 1.3.0 = all of M13 (#340: frame capture, `mge snapshot`/`validate`/`inspect`, hot reload,
+  templates, `mge` CLI and wizard, C API and Python bindings). Current release 1.5.0 (a frame rate cap; 1.4.0 the ThirdPersonCamera rises over walls; 1.3.1–1.3.2 fixed local lights); 1.3.0 = all of M13 (#340: frame capture, `mge snapshot`/`validate`/`inspect`, hot reload,
   PBR + IBL, shadow atlas, SSAO, SMAA, LOD/occlusion, morph targets, blend spaces, root motion, IK, audio buses, networking at scale);
   1.2.0 = all of M11 (#199: glTF, animation, collision, UI, saves,
   navigation, lighting/shadows, post-processing, assets, dialogue, Jolt, large worlds, networking, the 3D and 2D vertical slices)
@@ -49,7 +49,7 @@ No globbing: every target lists its sources explicitly – add new files to that
   `mge_physics` (headless: swept voxel collision, character controller, rigid bodies), `mge_platform` (PlatformModule),
   `mge_gpu` (GpuModule, SDL3 GPU), `mge_graphics` (Texture2D, MeshRenderer), `mge_synth` (headless audio: Mixer, samples), `mge_audio` (AudioModule: the mixer on the SDL audio device), `mge_main` (main(), core‑only).
 - Each engine library provides an alias `mge::<module>` (e.g. `mge::core`, `mge::platform`, `mge::main`). Out-of-tree consumers use the
-  installed package (`-DMGE_INSTALL=ON`, needs a system SDL3; `find_package(mge 1.0)`) or `FetchContent` (`GIT_TAG v1.4.0`)
+  installed package (`-DMGE_INSTALL=ON`, needs a system SDL3; `find_package(mge 1.0)`) or `FetchContent` (`GIT_TAG v1.5.0`)
   (#103, `docs/USING_THE_ENGINE.md`, sample `samples/consumer`). Install rules: public headers listed per module with
   `mge_install_headers(<module> …)`; new modules must be added to `MGE_EXPORT_TARGETS` (src/mge/CMakeLists.txt) and mgeConfig.
 - `tools/mge/` = the `mge` CLI (`mge_cli_core` lib + exe; Linux, macOS, and Windows; prints with std::cout – the only place
