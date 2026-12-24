@@ -386,9 +386,9 @@ namespace mge {
             m_pushedMaterial = material;
             m_materialDirty = false;
         }
+        SDL_GPUSampler* const mapSampler = samplerFor(material.mapSampler);
         const auto map = [&](const Texture2D* t) {
-            return SDL_GPUTextureSamplerBinding{(valid(t) ? *t : m_white).gpu().get(),
-                                                m_materialSampler.get()};
+            return SDL_GPUTextureSamplerBinding{(valid(t) ? *t : m_white).gpu().get(), mapSampler};
         };
         const Texture2D& albedo = valid(texture) ? *texture : m_white;
         const bool shadows = m_shadows && m_shadows->valid() && m_shadows->settings().enabled;
@@ -398,7 +398,7 @@ namespace mge {
                        : SDL_GPUTextureSamplerBinding{m_noEnvironment.get(), m_materialSampler.get()};
         };
         const SDL_GPUTextureSamplerBinding bindings[9] = {
-            {albedo.gpu().get(), m_sampler.get()},
+            {albedo.gpu().get(), samplerFor(material.sampler)},
             {shadows ? m_shadows->texture().get() : m_noShadows.get(),
              shadows ? m_shadows->compareSampler() : m_shadowSampler.get()},
             map(material.metallicRoughnessTexture),
@@ -409,6 +409,46 @@ namespace mge {
             env ? cube(env->specular()) : cube(m_noEnvironment),
             env ? SDL_GPUTextureSamplerBinding{env->brdfLut().get(), env->sampler()} : map(nullptr)};
         SDL_BindGPUFragmentSamplers(m_pass.get(), 0, bindings, 9);
+    }
+
+    SDL_GPUSampler* MeshRenderer::samplerFor(const TextureSampler& sampler) {
+        // The two built-in samplers keep their exact settings (goldens)
+        static const std::uint32_t kDefault = TextureSampler{}.key();
+        static const std::uint32_t kMaps = TextureSampler::linearRepeat().key();
+        const std::uint32_t key = sampler.key();
+        if (key == kDefault) return m_sampler.get();
+        if (key == kMaps) return m_materialSampler.get();
+        if (auto found = m_samplers.find(key); found != m_samplers.end()) return found->second.get();
+        const auto filter = [](TextureFilter f) {
+            return f == TextureFilter::Linear ? SDL_GPU_FILTER_LINEAR : SDL_GPU_FILTER_NEAREST;
+        };
+        const auto wrap = [](TextureWrap w) {
+            switch (w) {
+            case TextureWrap::Repeat: return SDL_GPU_SAMPLERADDRESSMODE_REPEAT;
+            case TextureWrap::MirroredRepeat: return SDL_GPU_SAMPLERADDRESSMODE_MIRRORED_REPEAT;
+            case TextureWrap::ClampToEdge: break;
+            }
+            return SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
+        };
+        SDL_GPUSamplerCreateInfo info{};
+        info.mag_filter = filter(sampler.magFilter);
+        info.min_filter = filter(sampler.minFilter);
+        info.mipmap_mode = sampler.mipFilter == TextureFilter::Linear ? SDL_GPU_SAMPLERMIPMAPMODE_LINEAR
+                                                                      : SDL_GPU_SAMPLERMIPMAPMODE_NEAREST;
+        info.address_mode_u = wrap(sampler.wrapU);
+        info.address_mode_v = wrap(sampler.wrapV);
+        info.address_mode_w = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
+        info.max_lod = sampler.mipmaps ? 1000.0f : 0.0f;
+        const float anisotropy = std::clamp(sampler.maxAnisotropy, 1.0f, 16.0f);
+        if (anisotropy > 1.0f) {
+            info.enable_anisotropy = true;
+            info.max_anisotropy = anisotropy;
+        }
+        GpuSampler created = m_device.createSampler(info);
+        SDL_GPUSampler* raw = created.get();
+        if (!created) return m_sampler.get(); // Logged by the device; fall back to the default
+        m_samplers.emplace(key, std::move(created));
+        return raw;
     }
 
     void MeshRenderer::pushLocalLights(const GpuMesh& mesh, const glm::mat4& model) {

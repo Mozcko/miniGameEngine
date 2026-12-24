@@ -574,6 +574,14 @@ namespace mge {
         return cmd.submit();
     }
 
+    bool GpuDevice::generateMipmaps(const GpuTexture& texture) {
+        if (!texture) return false;
+        CommandBuffer cmd = acquireCommandBuffer();
+        if (!cmd) return false;
+        SDL_GenerateMipmapsForGPUTexture(cmd.get(), texture.get());
+        return cmd.submit();
+    }
+
     bool GpuDevice::supportsSampledFormat(SDL_GPUTextureFormat format) const {
         return m_device && SDL_GPUTextureSupportsFormat(m_device, format, SDL_GPU_TEXTURETYPE_2D,
                                                         SDL_GPU_TEXTUREUSAGE_SAMPLER);

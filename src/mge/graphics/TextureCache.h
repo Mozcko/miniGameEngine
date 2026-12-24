@@ -24,11 +24,13 @@ namespace mge {
     public:
         // The texture of an image file (relative to the assets root or absolute); null if it can't be read
         // (the reason is logged, and the next call tries again).
-        std::shared_ptr<const Texture2D> file(GpuDevice& device, const std::filesystem::path& path);
+        // mipmaps (#407): with a generated mip chain (cached apart from the plain texture)
+        std::shared_ptr<const Texture2D> file(GpuDevice& device, const std::filesystem::path& path,
+                                              bool mipmaps = false);
         // An encoded image in memory (e.g. embedded in a .glb), keyed by its size and a 64-bit hash of its
         // bytes; null if it can't be decoded.
         std::shared_ptr<const Texture2D> memory(GpuDevice& device, const std::uint8_t* bytes,
-                                                std::size_t size);
+                                                std::size_t size, bool mipmaps = false);
 
         std::size_t size() const { return m_textures.size(); }
         void clear() { m_textures.clear(); }

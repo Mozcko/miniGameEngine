@@ -177,7 +177,9 @@ namespace mge {
         std::array<GpuGraphicsPipeline, kMeshKindCount * kMeshPassCount * 2> m_pipelines;
         GpuGraphicsPipeline m_lines;
         GpuSampler m_sampler;
-        GpuSampler m_materialSampler; // Linear + repeat for the PBR maps (#363)
+        GpuSampler m_materialSampler;                             // Linear + repeat for the PBR maps (#363)
+        std::unordered_map<std::uint32_t, GpuSampler> m_samplers; // TextureSampler::key() → sampler (#407)
+        SDL_GPUSampler* samplerFor(const TextureSampler& sampler);
         Texture2D m_white;
         MeshMaterial m_pushedMaterial;
         bool m_materialDirty = true;

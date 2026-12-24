@@ -85,6 +85,8 @@ namespace mge {
                                 const void* data, std::uint32_t bytesPerPixel, std::uint32_t layer = 0,
                                 std::uint32_t mipLevel = 0);
         // One mip level from raw bytes in the texture's format, tightly packed (e.g. BC7 / ASTC blocks, #385)
+        // Fills mip levels 1.. of a texture from level 0 (needs SAMPLER | COLOR_TARGET usage, #407)
+        bool generateMipmaps(const GpuTexture& texture);
         bool uploadTextureLevel(const GpuTexture& texture, std::uint32_t mipLevel, std::uint32_t width,
                                 std::uint32_t height, const void* data, std::size_t size,
                                 std::uint32_t layer = 0);
