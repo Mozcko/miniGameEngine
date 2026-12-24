@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- C API effects and camera rigs (#379): particle emitters (presets or `mge_particle_params`, positioned or attached
+  to an entity, drawn as billboards in the scene pass), eased tweens, sequences, integer-typed events with copied
+  payloads, the third-person orbit camera and the 2D camera. Headless apps step them too.
 - KTX2 textures (#385): `Texture2D` loads BC7 / ASTC 4×4 / RGBA8 KTX2 files with their mip chains (detected by
   content in `fromFile`/`fromMemory`, so packs and glTF models pick them up), uploading the blocks when the GPU
   samples the format and decoding BC7 to RGBA8 otherwise; `Texture2D::fromKtx2`, `decodeKtx2Level`,

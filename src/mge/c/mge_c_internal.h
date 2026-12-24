@@ -17,6 +17,7 @@
 #include <mge/gpu/GpuModule.h>
 #include <mge/graphics/DayNight.h>
 #include <mge/graphics/MeshRenderer.h>
+#include <mge/graphics/ParticleDraw.h>
 #include <mge/graphics/Renderer2D.h>
 #include <mge/graphics/Sky.h>
 #include <mge/graphics/Texture2D.h>
@@ -47,6 +48,14 @@
 namespace mge::c_impl {
 
     void setLastError(std::string message);
+
+    // Render.cpp: opens the 3D pass of this frame (clear, camera, lighting, sky) if it is not open yet
+    bool beginScenePass(mge_app& app);
+    glm::vec3 cameraPosition(const mge_app& app);
+    // Fx.cpp (#379): particle emitters and sequences owned by the game but stepped and drawn by the app
+    void updateEffects(mge_app& app, float dt);
+    void drawEffects(mge_app& app);
+    void shutdownEffects(mge_app& app);
 
     class CApplication;
 
@@ -98,6 +107,10 @@ struct mge_app {
     std::unique_ptr<mge::SkyRenderer> skyRenderer;
     mge::DayNight dayNight;
     std::unique_ptr<mge::Renderer2D> uiRenderer;
+    // Effects (#379): live handles the app steps every frame; detached (app = nullptr) at shutdown
+    std::vector<mge_particle_emitter*> emitters;
+    std::vector<mge_sequence*> sequences;
+    std::unique_ptr<mge::ParticleRenderer> particleRenderer;
 
     // Camera view and projection
     glm::mat4 viewMatrix{1.0f};
@@ -189,6 +202,7 @@ namespace mge::c_impl {
             if (m_callbacks.on_update) {
                 m_callbacks.on_update(&m_cApp, dt, m_callbacks.user_data);
             }
+            updateEffects(m_cApp, dt);
         }
 
         void onRender() override {
@@ -209,6 +223,7 @@ namespace mge::c_impl {
             // exactly one frame
             if (!m_cApp.platform) m_cApp.headlessInput.beginFrame();
 
+            drawEffects(m_cApp);
             if (m_cApp.inRenderPass && m_cApp.meshRenderer) {
                 m_cApp.meshRenderer->end();
                 m_cApp.inRenderPass = false;
@@ -226,6 +241,7 @@ namespace mge::c_impl {
             if (m_callbacks.on_shutdown) {
                 m_callbacks.on_shutdown(&m_cApp, m_callbacks.user_data);
             }
+            shutdownEffects(m_cApp);
             // Destroy renderers before GpuModule destroys the device
             m_cApp.meshRenderer.reset();
             m_cApp.skyRenderer.reset();
