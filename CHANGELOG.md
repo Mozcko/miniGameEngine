@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- `ui::DialogueBox` (#410): lines are rich text (`{#rrggbb}`, `{b}`) and the typewriter never cuts a tag or a UTF-8
+  character; `{p=0.3}` pauses it (`typewriterReveal`). Optional timed choices (`choiceTimeoutSeconds`, countdown bar,
+  `onChoiceTimeout` or the option tagged `#timeout`/`#silence`), speaker portraits, a bounded `transcript()` and
+  `keepLineWithOptions`. `DialogueRunner::stepCount()`.
 - C API effects and camera rigs (#379): particle emitters (presets or `mge_particle_params`, positioned or attached
   to an entity, drawn as billboards in the scene pass), eased tweens, sequences, integer-typed events with copied
   payloads, the third-person orbit camera and the 2D camera. Headless apps step them too.
@@ -27,6 +31,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Primitives with morph targets keep their own buffers (#448).
 
 ### Fixed
+- `ui::DialogueBox` restarts the typewriter on two identical lines in a row and keeps the last line on screen while
+  the game runs `<<commands>>` instead of drawing nothing for those frames (#410).
 - A game whose `onInit` fails now gets `onShutdown` (after in-flight jobs finish) before the modules shut down,
   so GPU resources created during start-up are released while the device still exists instead of in the game's
   destructor after it, which corrupted the heap at exit (#449).
