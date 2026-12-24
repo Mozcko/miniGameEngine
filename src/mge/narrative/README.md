@@ -10,6 +10,9 @@ Link it with `mge_add_game(<name> ... MODULES ... narrative)` or `target_link_li
 | File | Contents |
 |---|---|
 | `Narrative.h/.cpp` | `kDataFormatVersion` (version of the module's JSON formats), `moduleName()` |
+| `ClueJournal.h/.cpp` | `ClueJournal`: clue and deduction definitions (optional protagonist filter), `discover`, order-independent `combine`, `availableDeductions`, progress as JSON (`toJson/fromJson`) (#412) |
+| `AcousticStealth.h/.cpp` | `AcousticStealth`: noises (`emit`) vs masking sources (power sum, inverse-square, optional occlusion callback) at sensors with a dB margin; suspicion → `Heard`/`Alert`/`Calmed` events, `thresholdFor` (#412) |
+| `ActionPrompt.h/.cpp` | `ActionPrompt`: press / hold / mash QTEs on `StateMachine` + `Timer` (window, retries, retry delay) → `PromptOutcome` per `update(dt, input)` (#412) |
 | `ChapterManifest.h/.cpp` | `ChapterManifest` (`*.chapter.json`, format `mge-chapter`: id, order, protagonist, `entryRequires`/`exitProvides` flags, `canonicalDefaults`, beats, yarn/scene paths), `checkContinuity` (#415) |
 | `StorySave.h/.cpp` | `StorySave` over `SaveFile`: semantic `ChapterState` checkpoints (chapter, beat, flags, game data; missing flags backfilled from `canonicalDefaults`, game `SaveMigration`s) and `QuickSave`s tagged with `contentHash(parts)` that fall back to their checkpoint when the content changed (#415) |
 | `NarrativeTrace.h/.cpp` | `NarrativeTrace`: bounded ring of story events (Yarn variables/lines, camera cuts, hotspot rejections, audio cues) as JSON lines with the `MGE_LOG_FORMAT=json` keys (#415) |
