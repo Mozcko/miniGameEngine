@@ -463,6 +463,201 @@ MGE_C_API bool mge_voxel_world_set_block(mge_voxel_world* world, int32_t x, int3
 MGE_C_API bool mge_voxel_world_raycast(mge_voxel_world* world, const float origin[3], const float dir[3],
                                        float max_dist, mge_voxel_raycast_hit* out_hit);
 
+/* --- Particles (#379) ---
+ * Emitters are stepped every frame by the app (after on_update) and drawn in the 3D pass as camera-facing
+ * billboards; headless apps step them too. Destroy them before mge_app_run returns or after: at shutdown they
+ * are detached and only mge_particles_destroy is still valid. */
+typedef struct mge_particle_emitter mge_particle_emitter;
+
+typedef enum mge_particle_preset {
+    MGE_PARTICLES_SPARKS = 0,
+    MGE_PARTICLES_FIRE = 1,
+    MGE_PARTICLES_SMOKE = 2,
+    MGE_PARTICLES_EXPLOSION = 3,
+    MGE_PARTICLES_RAIN = 4
+} mge_particle_preset;
+
+typedef enum mge_particle_shape {
+    MGE_PARTICLE_SHAPE_POINT = 0,
+    MGE_PARTICLE_SHAPE_SPHERE = 1,
+    MGE_PARTICLE_SHAPE_CONE = 2,
+    MGE_PARTICLE_SHAPE_BOX = 3
+} mge_particle_shape;
+
+typedef struct mge_particle_params {
+    size_t struct_size;
+    uint32_t capacity;    /* Pool size (default 256) */
+    float rate;           /* Particles per second (default 20) */
+    int32_t burst_count;  /* Emitted at once… */
+    float burst_interval; /* …every this many seconds (0 = once) */
+    float duration;       /* Seconds of emission (<= 0 = forever) */
+    bool loop;            /* Restart after duration */
+    mge_particle_shape shape;
+    float direction[3]; /* Cone axis (default up) */
+    float cone_angle;   /* Degrees (default 25) */
+    float radius;       /* Sphere / cone base radius */
+    float box_half_extents[3];
+    float life_min, life_max;
+    float speed_min, speed_max;
+    float size_min, size_max;
+    float gravity[3];     /* default 0, -9.81, 0 */
+    float drag;           /* Fraction of velocity lost per second */
+    float color_start[4]; /* Colour over life: start → end (default white → transparent white) */
+    float color_end[4];
+    float size_end; /* Size multiplier at the end of life (default 1) */
+    bool additive;  /* Additive blending instead of alpha */
+    uint64_t seed;
+} mge_particle_params;
+
+/* Fills params with the defaults of a preset (struct_size included), to tweak before mge_particles_create. */
+MGE_C_API void mge_particle_params_preset(mge_particle_params* params, mge_particle_preset preset);
+MGE_C_API mge_particle_emitter* mge_particles_create(mge_app* app, const mge_particle_params* params);
+MGE_C_API mge_particle_emitter* mge_particles_create_preset(mge_app* app, mge_particle_preset preset);
+MGE_C_API void mge_particles_destroy(mge_particle_emitter* emitter);
+/* Emits from a fixed position, or follows an entity's Transform (MGE_NULL_ENTITY detaches). */
+MGE_C_API void mge_particles_set_position(mge_particle_emitter* emitter, const float position[3]);
+MGE_C_API void mge_particles_attach(mge_particle_emitter* emitter, mge_entity entity);
+MGE_C_API void mge_particles_burst(mge_particle_emitter* emitter, int32_t count);
+MGE_C_API void mge_particles_play(mge_particle_emitter* emitter);
+MGE_C_API void mge_particles_stop(mge_particle_emitter* emitter); /* Living particles finish */
+MGE_C_API size_t mge_particles_alive(const mge_particle_emitter* emitter);
+/* Emission over and every particle dead. */
+MGE_C_API bool mge_particles_finished(const mge_particle_emitter* emitter);
+
+/* --- Tweens, sequences and events (#379) --- */
+typedef enum mge_ease {
+    MGE_EASE_LINEAR = 0,
+    MGE_EASE_IN_QUAD,
+    MGE_EASE_OUT_QUAD,
+    MGE_EASE_IN_OUT_QUAD,
+    MGE_EASE_IN_CUBIC,
+    MGE_EASE_OUT_CUBIC,
+    MGE_EASE_IN_OUT_CUBIC,
+    MGE_EASE_IN_SINE,
+    MGE_EASE_OUT_SINE,
+    MGE_EASE_IN_OUT_SINE,
+    MGE_EASE_IN_EXPO,
+    MGE_EASE_OUT_EXPO,
+    MGE_EASE_IN_OUT_EXPO,
+    MGE_EASE_IN_BACK,
+    MGE_EASE_OUT_BACK,
+    MGE_EASE_IN_OUT_BACK,
+    MGE_EASE_IN_ELASTIC,
+    MGE_EASE_OUT_ELASTIC,
+    MGE_EASE_IN_BOUNCE,
+    MGE_EASE_OUT_BOUNCE,
+    MGE_EASE_IN_OUT_BOUNCE
+} mge_ease;
+
+/* The curve at t (clamped to [0, 1]). */
+MGE_C_API float mge_ease_apply(mge_ease ease, float t);
+
+typedef uint32_t mge_tween_id;
+#define MGE_INVALID_TWEEN 0u
+
+typedef struct mge_tween_desc {
+    size_t struct_size;
+    float from, to;
+    float duration; /* Seconds of one play */
+    float delay;
+    mge_ease ease;
+    int32_t plays; /* 1 = once (default; 0 is read as 1), -1 = forever */
+    bool yoyo;     /* Every other play runs backwards */
+    bool unscaled; /* Keeps running with mge_time_set_scale(0) (menus) */
+    void (*on_update)(float value, void* user_data);
+    void (*on_complete)(void* user_data);
+    void* user_data;
+} mge_tween_desc;
+
+/* Starts a tween driven by the app clock (on_update gets the eased value every frame). */
+MGE_C_API mge_tween_id mge_tween_play(mge_app* app, const mge_tween_desc* desc);
+MGE_C_API bool mge_tween_cancel(mge_app* app, mge_tween_id tween);
+MGE_C_API bool mge_tween_is_active(mge_app* app, mge_tween_id tween);
+MGE_C_API size_t mge_tween_count(mge_app* app);
+
+/* Sequences: steps run one after another on the app clock (scaled) once played. */
+typedef struct mge_sequence mge_sequence;
+
+MGE_C_API mge_sequence* mge_sequence_create(mge_app* app);
+MGE_C_API void mge_sequence_destroy(mge_sequence* sequence);
+MGE_C_API void mge_sequence_wait(mge_sequence* sequence, float seconds);
+MGE_C_API void mge_sequence_call(mge_sequence* sequence, void (*fn)(void* user_data), void* user_data);
+/* fn(t) every frame for `seconds`, t from 0 to 1 (exactly 1 on the last call). */
+MGE_C_API void mge_sequence_during(mge_sequence* sequence, float seconds,
+                                   void (*fn)(float t, void* user_data), void* user_data);
+MGE_C_API void mge_sequence_wait_until(mge_sequence* sequence, bool (*condition)(void* user_data),
+                                       void* user_data);
+MGE_C_API void mge_sequence_set_loop(mge_sequence* sequence, bool loop);
+/* Starts (or restarts) it from the first step. */
+MGE_C_API void mge_sequence_play(mge_sequence* sequence);
+MGE_C_API void mge_sequence_stop(mge_sequence* sequence);
+MGE_C_API bool mge_sequence_finished(const mge_sequence* sequence);
+
+/* Event bus: integer event types with a payload copied at emit. Queued events are delivered after on_update;
+ * publish delivers at once. Handlers may emit, subscribe and unsubscribe. */
+typedef uint64_t mge_subscription;
+typedef void (*mge_event_fn)(uint32_t type, const void* payload, size_t size, void* user_data);
+
+MGE_C_API mge_subscription mge_event_subscribe(mge_app* app, uint32_t type, mge_event_fn fn, void* user_data);
+MGE_C_API bool mge_event_unsubscribe(mge_app* app, mge_subscription subscription);
+MGE_C_API void mge_event_emit(mge_app* app, uint32_t type, const void* payload, size_t size);
+MGE_C_API void mge_event_publish(mge_app* app, uint32_t type, const void* payload, size_t size);
+
+/* --- Camera rigs (#379) --- */
+typedef struct mge_third_person_camera mge_third_person_camera;
+typedef struct mge_camera2d mge_camera2d;
+
+typedef struct mge_third_person_config {
+    size_t struct_size;
+    float pivot_offset[3]; /* From the target (default 0, 1.5, 0) */
+    float distance;        /* default 5 */
+    float min_distance, max_distance;
+    float min_pitch, max_pitch; /* Degrees */
+    float sensitivity;          /* Degrees per look unit (default 0.15) */
+    float follow_smoothing;     /* 1/s; <= 0 snaps */
+    float rotation_smoothing;
+    bool invert_y;
+} mge_third_person_config;
+
+MGE_C_API void mge_third_person_config_default(mge_third_person_config* config);
+/* config NULL = defaults. yaw -90 looks towards -Z. */
+MGE_C_API mge_third_person_camera* mge_third_person_camera_create(const mge_third_person_config* config,
+                                                                  float yaw_degrees, float pitch_degrees);
+MGE_C_API void mge_third_person_camera_destroy(mge_third_person_camera* camera);
+/* Follows target with look deltas (e.g. mouse pixels) and zoom (+ in). dt <= 0 freezes it. */
+MGE_C_API void mge_third_person_camera_update(mge_third_person_camera* camera, float dt,
+                                              const float target[3], float look_x, float look_y, float zoom);
+MGE_C_API void mge_third_person_camera_snap(mge_third_person_camera* camera, const float target[3]);
+MGE_C_API void mge_third_person_camera_position(const mge_third_person_camera* camera, float out_position[3]);
+/* Horizontal forward / right on XZ (for moving the character relative to the view). */
+MGE_C_API void mge_third_person_camera_flat_forward(const mge_third_person_camera* camera, float out[3]);
+MGE_C_API void mge_third_person_camera_right(const mge_third_person_camera* camera, float out[3]);
+MGE_C_API void mge_third_person_camera_view(const mge_third_person_camera* camera, float out_view[16]);
+/* Drives the app camera: sets the view matrix (keeps the projection; if none was set, a 60° perspective
+ * matching the window). Optionally also writes an entity's Transform (MGE_NULL_ENTITY = none). */
+MGE_C_API void mge_third_person_camera_apply(const mge_third_person_camera* camera, mge_app* app,
+                                             mge_entity entity);
+
+/* 2D camera in world units: position at the view centre, zoom = screen pixels per unit, y down. */
+MGE_C_API mge_camera2d* mge_camera2d_create(float viewport_width, float viewport_height);
+MGE_C_API void mge_camera2d_destroy(mge_camera2d* camera);
+MGE_C_API void mge_camera2d_set_viewport(mge_camera2d* camera, float width, float height);
+MGE_C_API void mge_camera2d_set_position(mge_camera2d* camera, float x, float y);
+MGE_C_API void mge_camera2d_get_position(const mge_camera2d* camera, float* x, float* y);
+MGE_C_API void mge_camera2d_set_zoom(mge_camera2d* camera, float zoom);
+/* follow(): moves only when the target leaves the deadzone, then catches up (half-life seconds, 0 = snap). */
+MGE_C_API void mge_camera2d_set_follow(mge_camera2d* camera, float deadzone_half_width,
+                                       float deadzone_half_height, float half_life);
+MGE_C_API void mge_camera2d_set_bounds(mge_camera2d* camera, bool enabled, float min_x, float min_y,
+                                       float max_x, float max_y);
+MGE_C_API void mge_camera2d_follow(mge_camera2d* camera, float target_x, float target_y, float dt);
+MGE_C_API void mge_camera2d_shake(mge_camera2d* camera, float intensity, float duration, uint32_t seed);
+MGE_C_API void mge_camera2d_update(mge_camera2d* camera, float dt); /* Advances the shake */
+MGE_C_API void mge_camera2d_world_to_screen(const mge_camera2d* camera, float x, float y, float* out_x,
+                                            float* out_y);
+MGE_C_API void mge_camera2d_screen_to_world(const mge_camera2d* camera, float x, float y, float* out_x,
+                                            float* out_y);
+
 #ifdef __cplusplus
 }
 #endif

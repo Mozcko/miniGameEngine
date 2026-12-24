@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- C API effects and camera rigs (#379): particle emitters (presets or `mge_particle_params`, positioned or attached
+  to an entity, drawn as billboards in the scene pass), eased tweens, sequences, integer-typed events with copied
+  payloads, the third-person orbit camera and the 2D camera. Headless apps step them too.
+
 ### Changed
 - `uploadModel` packs a model's primitives into one vertex buffer and one index buffer (plus one skin buffer for
   the skinned ones) instead of a pair per primitive: fewer GPU allocations (each may hold a file descriptor on
