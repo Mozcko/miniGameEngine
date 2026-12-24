@@ -74,6 +74,35 @@ void mge_mesh_destroy(mge_mesh* mesh) {
     mesh->app = nullptr;
     delete mesh;
 }
+}
+
+namespace mge::c_impl {
+
+    bool beginScenePass(mge_app& app) {
+        if (app.inRenderPass) return true;
+        if (!app.gpu || !app.meshRenderer) return false;
+        const auto* frame = app.gpu->frame();
+        if (!frame) return false;
+        const glm::vec4 clearColor(app.dayNight.sky().zenithColor, 1.0f);
+        if (!app.meshRenderer->begin(*frame->cmd, frame->swapchain, frame->width, frame->height, clearColor))
+            return false;
+        const glm::mat4 viewProj = app.projMatrix * app.viewMatrix;
+        app.meshRenderer->setCamera(viewProj, cameraPosition(app));
+        app.meshRenderer->setLighting(app.currentLighting);
+        if (app.skyRenderer)
+            app.skyRenderer->draw(*app.meshRenderer, glm::inverse(viewProj), cameraPosition(app),
+                                  app.dayNight.sky());
+        app.inRenderPass = true;
+        return true;
+    }
+
+    glm::vec3 cameraPosition(const mge_app& app) {
+        return app.customCamera ? glm::vec3(glm::inverse(app.viewMatrix)[3]) : glm::vec3(0.0f);
+    }
+
+} // namespace mge::c_impl
+
+extern "C" {
 
 void mge_renderer_draw_mesh(mge_app* app, mge_mesh* mesh, const float model[16], const float color[4]) {
     if (!app || !mesh || !mesh->alive || !app->gpu || !app->meshRenderer) return;
@@ -83,29 +112,7 @@ void mge_renderer_draw_mesh(mge_app* app, mge_mesh* mesh, const float model[16],
 
     glm::mat4 modelMat = model ? glm::make_mat4(model) : glm::mat4(1.0f);
 
-    if (!app->inRenderPass) {
-        glm::vec4 clearColor(0.08f, 0.12f, 0.18f, 1.0f);
-        clearColor = glm::vec4(app->dayNight.sky().zenithColor, 1.0f);
-        if (!app->meshRenderer->begin(*frame->cmd, frame->swapchain, frame->width, frame->height,
-                                      clearColor)) {
-            return;
-        }
-
-        glm::mat4 viewProj = app->projMatrix * app->viewMatrix;
-        glm::vec3 camPos(0.0f);
-        if (app->customCamera) {
-            glm::mat4 invView = glm::inverse(app->viewMatrix);
-            camPos = glm::vec3(invView[3]);
-        }
-        app->meshRenderer->setCamera(viewProj, camPos);
-        app->meshRenderer->setLighting(app->currentLighting);
-
-        if (app->skyRenderer) {
-            app->skyRenderer->draw(*app->meshRenderer, glm::inverse(viewProj), camPos, app->dayNight.sky());
-        }
-
-        app->inRenderPass = true;
-    }
+    if (!mge::c_impl::beginScenePass(*app)) return;
 
     (void)color;
     mge::MeshMaterial mat;
