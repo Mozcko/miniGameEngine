@@ -1,0 +1,20 @@
+# Narrative toolkit (#405, ADR 0014), headless: framed room cameras, shot direction, hotspots, clue journals,
+# stealth and chapter saves for 3D narrative games. Opt-in; no SDL or GPU.
+add_library(mge_narrative STATIC
+    Narrative.h Narrative.cpp
+)
+add_library(mge::narrative ALIAS mge_narrative)
+set_target_properties(mge_narrative PROPERTIES EXPORT_NAME narrative)
+target_include_directories(mge_narrative PUBLIC
+    $<BUILD_INTERFACE:${miniGameEngine_SOURCE_DIR}/src>
+    $<INSTALL_INTERFACE:include>
+)
+target_link_libraries(mge_narrative PUBLIC mge_core mge_physics mge_gltf)
+mge_set_warnings(mge_narrative)
+
+# For <mge/mge.h>: targets linking this module see MGE_HAS_NARRATIVE
+target_compile_definitions(mge_narrative INTERFACE MGE_HAS_NARRATIVE=1)
+
+mge_install_headers(narrative
+    Narrative.h
+)
