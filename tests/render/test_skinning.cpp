@@ -271,7 +271,8 @@ TEST_CASE("Render: skinned glTF model through ECS (AnimationPlayer / Animator) m
     REQUIRE(model.skins.size() == 1);
     CHECK(model.skins[0].skeleton.jointCount() == 2);
     CHECK(model.skins[0].findClip("Bend") == 0);
-    REQUIRE(static_cast<bool>(model.meshes[0].primitives[0].skin));
+    REQUIRE(model.meshes[0].primitives[0].skinned());
+    CHECK(model.meshes[0].primitives[0].mesh.skinBuffer() != nullptr); // Packed (#448)
 
     Registry registry;
     const ModelInstance instance = instantiateModel(registry, model);

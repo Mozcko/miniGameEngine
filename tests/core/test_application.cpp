@@ -129,14 +129,15 @@ TEST_CASE("If a module fails to initialize, only previous ones shut down and the
     CHECK(app.updates == 0);
 }
 
-TEST_CASE("If game onInit fails, modules shut down and run() returns 1") {
+TEST_CASE("If game onInit fails, the game shuts down before the modules and run() returns 1") {
+    // #449: resources created in onInit must be released while the modules (the GPU device) live
     QuietLog quiet;
     CallLog log;
     TestApp app(headlessConfig(5), log, /*initOk=*/false);
     app.addModule<RecordingModule>("A", log);
     CHECK(app.run() == 1);
 
-    CallLog expected = {"A.init", "game.init", "A.shutdown"};
+    CallLog expected = {"A.init", "game.init", "game.shutdown", "A.shutdown"};
     CHECK(log == expected);
 }
 

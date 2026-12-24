@@ -12,6 +12,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   to an entity, drawn as billboards in the scene pass), eased tweens, sequences, integer-typed events with copied
   payloads, the third-person orbit camera and the 2D camera. Headless apps step them too.
 
+### Changed
+- `uploadModel` packs a model's primitives into one vertex buffer and one index buffer (plus one skin buffer for
+  the skinned ones) instead of a pair per primitive: fewer GPU allocations (each may hold a file descriptor on
+  NVIDIA/Linux, #447) and fewer binds. New `GpuDevice::uploadMeshesPacked`; `GpuMesh` gains `shared`,
+  `firstIndex`, `vertexOffset` and `vertexBuffer()/indexBuffer()/skinBuffer()`; `GpuModelPrimitive::skinned()`.
+  Primitives with morph targets keep their own buffers (#448).
+
+### Fixed
+- A game whose `onInit` fails now gets `onShutdown` (after in-flight jobs finish) before the modules shut down,
+  so GPU resources created during start-up are released while the device still exists instead of in the game's
+  destructor after it, which corrupted the heap at exit (#449).
+
 ## [1.5.0] - 2026-12-21
 
 ### Added
