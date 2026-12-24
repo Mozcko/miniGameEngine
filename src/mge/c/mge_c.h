@@ -380,6 +380,52 @@ MGE_C_API void mge_texture_destroy(mge_texture* texture);
 MGE_C_API void mge_ui_image(mge_app* app, mge_texture* texture, float x, float y, float w, float h,
                             const float color[4]);
 
+/* --- Immediate-mode UI toolkit (#378, ADR 0008) ---
+ * Menus and HUDs with layout, focus and keyboard/gamepad navigation (arrows / D-pad move, Enter / Space /
+ * South confirm, Escape / East back). Build it every frame in on_render: mge_ui_begin, panels and widgets,
+ * mge_ui_end (which draws it). Coordinates are logical pixels, y down. Widget ids are their labels;
+ * "Play##menu" shows "Play" with a distinct id. Calls outside begin/end are ignored. */
+typedef enum mge_ui_anchor {
+    MGE_UI_TOP_LEFT = 0,
+    MGE_UI_TOP,
+    MGE_UI_TOP_RIGHT,
+    MGE_UI_LEFT,
+    MGE_UI_CENTER,
+    MGE_UI_RIGHT,
+    MGE_UI_BOTTOM_LEFT,
+    MGE_UI_BOTTOM,
+    MGE_UI_BOTTOM_RIGHT
+} mge_ui_anchor;
+
+/* width/height <= 0: the window's logical size (required headless). */
+MGE_C_API void mge_ui_begin(mge_app* app, float width, float height);
+MGE_C_API void mge_ui_end(mge_app* app);
+MGE_C_API void mge_ui_set_scale(mge_app* app, float scale);
+/* Panel with a background; children stack vertically. A 0 width/height fits the content. */
+MGE_C_API void mge_ui_begin_panel(mge_app* app, const char* id, float x, float y, float width, float height);
+MGE_C_API void mge_ui_begin_panel_anchored(mge_app* app, const char* id, mge_ui_anchor anchor, float width,
+                                           float height);
+MGE_C_API void mge_ui_end_panel(mge_app* app);
+MGE_C_API void mge_ui_begin_row(mge_app* app);
+MGE_C_API void mge_ui_begin_column(mge_app* app);
+MGE_C_API void mge_ui_end_layout(mge_app* app);
+MGE_C_API void mge_ui_spacer(mge_app* app, float pixels);
+MGE_C_API void mge_ui_label(mge_app* app, const char* text);
+/* True on the frame it is clicked or confirmed. */
+MGE_C_API bool mge_ui_button(mge_app* app, const char* label);
+/* These return true when they changed *value. */
+MGE_C_API bool mge_ui_toggle(mge_app* app, const char* label, bool* value);
+MGE_C_API bool mge_ui_slider(mge_app* app, const char* label, float* value, float min, float max, float step);
+/* Single-line input editing a NUL-terminated buffer (at most capacity - 1 bytes). */
+MGE_C_API bool mge_ui_text_field(mge_app* app, const char* label, char* buffer, size_t capacity);
+MGE_C_API void mge_ui_progress_bar(mge_app* app, float fraction, const char* overlay);
+MGE_C_API bool mge_ui_back_pressed(mge_app* app);
+/* The mouse is over a panel (ignore the click in the game) / a text field has the focus. */
+MGE_C_API bool mge_ui_wants_mouse(mge_app* app);
+MGE_C_API bool mge_ui_wants_text_input(mge_app* app);
+/* Draw commands of the last frame (for tests). */
+MGE_C_API size_t mge_ui_command_count(mge_app* app);
+
 /* --- Audio --- */
 typedef enum mge_sfx_preset {
     MGE_SFX_JUMP = 0,
@@ -462,6 +508,73 @@ MGE_C_API bool mge_voxel_world_set_block(mge_voxel_world* world, int32_t x, int3
                                          mge_block_id block);
 MGE_C_API bool mge_voxel_world_raycast(mge_voxel_world* world, const float origin[3], const float dir[3],
                                        float max_dist, mge_voxel_raycast_hit* out_hit);
+
+/* --- Localization (#378, headless) ---
+ * CSV tables "key,en,es,…". Strings returned are owned by the table and valid until the next call on it. */
+typedef struct mge_localization mge_localization;
+
+MGE_C_API mge_localization* mge_localization_create(void);
+MGE_C_API void mge_localization_destroy(mge_localization* loc);
+/* Adds the CSV's languages and keys (later loads override). False + mge_last_error on malformed CSV. */
+MGE_C_API bool mge_localization_load_csv(mge_localization* loc, const char* csv);
+/* Path relative to the asset root (or absolute); asset packs first. */
+MGE_C_API bool mge_localization_load_csv_file(mge_localization* loc, const char* path);
+MGE_C_API void mge_localization_set_language(mge_localization* loc, const char* language);
+MGE_C_API const char* mge_localization_language(const mge_localization* loc);
+/* Text in the current language, else the fallback language ("en"), else the key itself. */
+MGE_C_API const char* mge_tr(mge_localization* loc, const char* key);
+/* Plural: key.one / key.few / key.other… for count in the current language; {n} is replaced by count. */
+MGE_C_API const char* mge_tr_plural(mge_localization* loc, const char* key, int64_t count);
+
+/* --- Dialogue (#378, ADR 0009: a Yarn Spinner subset, headless) ---
+ * Load a script, start a node and call mge_dialogue_advance until MGE_DIALOGUE_END; on OPTIONS pick one with
+ * mge_dialogue_choose, then advance. Strings returned are valid until the next call on the same dialogue. */
+typedef struct mge_dialogue mge_dialogue;
+
+typedef enum mge_dialogue_step {
+    MGE_DIALOGUE_LINE = 0,
+    MGE_DIALOGUE_OPTIONS = 1,
+    MGE_DIALOGUE_COMMAND = 2,
+    MGE_DIALOGUE_END = 3
+} mge_dialogue_step;
+
+/* Parses a script (several nodes). NULL + mge_last_error ("line N: …") on a syntax error. */
+MGE_C_API mge_dialogue* mge_dialogue_create(const char* script);
+/* The same from a file under the asset root (asset packs first). */
+MGE_C_API mge_dialogue* mge_dialogue_load(const char* path);
+MGE_C_API void mge_dialogue_destroy(mge_dialogue* dialogue);
+MGE_C_API bool mge_dialogue_has_node(const mge_dialogue* dialogue, const char* node);
+/* Starts at a node (variables are kept); false if it does not exist. */
+MGE_C_API bool mge_dialogue_start(mge_dialogue* dialogue, const char* node);
+MGE_C_API mge_dialogue_step mge_dialogue_advance(mge_dialogue* dialogue);
+MGE_C_API mge_dialogue_step mge_dialogue_current_step(const mge_dialogue* dialogue);
+MGE_C_API const char* mge_dialogue_line_text(mge_dialogue* dialogue);
+MGE_C_API const char* mge_dialogue_line_speaker(mge_dialogue* dialogue); /* "" for narration */
+MGE_C_API const char* mge_dialogue_line_id(mge_dialogue* dialogue);      /* From #line:id, or "" */
+MGE_C_API size_t mge_dialogue_option_count(const mge_dialogue* dialogue);
+MGE_C_API const char* mge_dialogue_option_text(mge_dialogue* dialogue, size_t index);
+/* False when the option's <<if>> failed (grey it out or hide it). */
+MGE_C_API bool mge_dialogue_option_available(const mge_dialogue* dialogue, size_t index);
+MGE_C_API mge_result mge_dialogue_choose(mge_dialogue* dialogue, size_t index);
+/* A <<command args>> for the game: its name and its arguments (split on spaces, quotes kept together). */
+MGE_C_API const char* mge_dialogue_command_name(mge_dialogue* dialogue);
+MGE_C_API size_t mge_dialogue_command_arg_count(const mge_dialogue* dialogue);
+MGE_C_API const char* mge_dialogue_command_arg(mge_dialogue* dialogue, size_t index);
+/* Variables ($name without the '$'), shared with the script */
+MGE_C_API void mge_dialogue_set_number(mge_dialogue* dialogue, const char* variable, double value);
+MGE_C_API void mge_dialogue_set_bool(mge_dialogue* dialogue, const char* variable, bool value);
+MGE_C_API void mge_dialogue_set_string(mge_dialogue* dialogue, const char* variable, const char* value);
+MGE_C_API double mge_dialogue_get_number(const mge_dialogue* dialogue, const char* variable);
+MGE_C_API bool mge_dialogue_get_bool(const mge_dialogue* dialogue, const char* variable);
+MGE_C_API const char* mge_dialogue_get_string(mge_dialogue* dialogue, const char* variable);
+MGE_C_API int32_t mge_dialogue_visit_count(const mge_dialogue* dialogue, const char* node);
+/* Lines and options with a #line:id are looked up in `loc` (NULL turns it off). loc must outlive the
+ * dialogue or be cleared first. */
+MGE_C_API void mge_dialogue_set_localization(mge_dialogue* dialogue, const mge_localization* loc);
+/* Mid-conversation state as JSON (node, position, variables, visits); restore re-presents the current line or
+ * options and returns false (state unchanged) when it does not match the script. */
+MGE_C_API const char* mge_dialogue_save(mge_dialogue* dialogue);
+MGE_C_API bool mge_dialogue_restore(mge_dialogue* dialogue, const char* json);
 
 #ifdef __cplusplus
 }
