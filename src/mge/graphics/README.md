@@ -7,7 +7,7 @@ by default (`MODULES platform gpu graphics audio`).
 
 | File | Contents |
 |------|----------|
-| `Texture2D.h/.cpp` | `Texture2D`: RGBA8 texture from a file (stb_image) or from pixels, region updates, tile copies from the original image |
+| `Texture2D.h/.cpp` | `Texture2D`: RGBA8 texture from a file (stb_image) or from pixels, region updates, tile copies from the original image; KTX2 files (BC7 / ASTC / RGBA8 + mips, `fromKtx2`, #385) |
 | `TextureCache.h/.cpp` | `TextureCache`: decodes and uploads each image file (or embedded image) once and shares it between models; pass it to `uploadModel` |
 | `ParticleDraw.h/.cpp` | `drawParticles2D` (Batch2D quads/sprites) and `ParticleRenderer` (3D billboards, alpha/additive pipelines, `particle.vert/.frag`) (#213) |
 | `MeshRenderer.h/.cpp` | `MeshRenderer`, `RenderStats`: draws `GpuMesh`es with texture × vertex colour, camera, depth, in three passes; `drawSkinned` for `GpuSkinnedMesh` (#201); `setLocalLights` (≤ 32 point/spot lights per draw, #212, #457) |
@@ -43,6 +43,7 @@ and fog (#33), procedural materials (#34) and debug drawing (#38).
 mge::GpuDevice& device = getModule<mge::GpuModule>()->device();
 mge::Texture2D atlas = mge::Texture2D::fromFile(device, "textures/atlas.png");   // relative to asset root
 mge::Texture2D noise = mge::Texture2D::fromPixels(device, 64, 64, pixels.data());               // code path
+mge::Texture2D wall = mge::Texture2D::fromFile(device, "textures/wall.ktx2");  // KTX2 (BC7/ASTC + mips, #385)
 ```
 
 Both paths are supported ([ADR 0004](../../../docs/adr/0004-procedural-first-assets-optional.md)).

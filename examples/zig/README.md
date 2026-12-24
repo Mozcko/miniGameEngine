@@ -4,6 +4,10 @@ A minimal **Zig** program using the miniGameEngine C API (`<mge/c/mge_c.h>`) dir
 It renders a spinning procedural cube with a dynamic sky, plays a synthesized coin sound on `Space`,
 displays 2D bitmap text, and exits on `Esc`.
 
+The cube's rotation lives in a runtime `Spin { speed, angle }` component whose fields are described with
+`mge_component_add_field`, `mge_scene_save` and `mge_scene_load`. `S` saves the world to `zig_scene.json` in the working directory
+(headless runs save when they end), and the next start loads it, so the cube resumes where it stopped.
+
 ## Prerequisites
 
 - **Zig** 0.14 or 0.15

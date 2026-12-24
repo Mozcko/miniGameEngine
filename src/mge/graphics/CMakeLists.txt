@@ -25,7 +25,11 @@ add_library(mge_graphics STATIC
     Environment.h Environment.cpp
     SdfRenderer.h SdfRenderer.cpp
     GpuModel.h GpuModel.cpp
+    ${miniGameEngine_SOURCE_DIR}/third_party/bc7enc/bc7decomp.cpp
 )
+# Vendored BC7 decoder (#385): compiled without the engine's warnings (it is not ours to fix)
+set_source_files_properties(${miniGameEngine_SOURCE_DIR}/third_party/bc7enc/bc7decomp.cpp PROPERTIES
+    COMPILE_OPTIONS "$<IF:$<CXX_COMPILER_ID:MSVC>,/w,-w>")
 add_library(mge::graphics ALIAS mge_graphics)
 set_target_properties(mge_graphics PROPERTIES EXPORT_NAME graphics)
 target_include_directories(mge_graphics PUBLIC
@@ -37,6 +41,7 @@ find_path(MGE_STB_INCLUDE_DIR stb/stb_image.h)
 if(MGE_STB_INCLUDE_DIR AND NOT MGE_STB_INCLUDE_DIR STREQUAL "/usr/include")
     target_include_directories(mge_graphics SYSTEM PRIVATE $<BUILD_INTERFACE:${MGE_STB_INCLUDE_DIR}>)
 endif()
+target_include_directories(mge_graphics SYSTEM PRIVATE $<BUILD_INTERFACE:${miniGameEngine_SOURCE_DIR}/third_party/bc7enc>)
 target_link_libraries(mge_graphics PUBLIC mge_gpu mge_procgen mge_gltf mge_ui)
 mge_set_warnings(mge_graphics)
 mge_add_shaders(mge_graphics SHADERS shaders/mesh.vert shaders/mesh_skinned.vert shaders/mesh_morph.vert shaders/mesh_skinned_morph.vert shaders/mesh.frag shaders/mesh_cutout.frag

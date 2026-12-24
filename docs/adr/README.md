@@ -19,6 +19,7 @@ old one as *Superseded*.
 | [0011](0011-networking.md) | Networking: an in-house UDP transport, client–server sessions, then replication and rollback | Accepted |
 | [0012](0012-lua-scripting.md) | Gameplay scripting: embedded Lua 5.4 bound to the C++ API | Accepted |
 | [0013](0013-pbr-materials.md) | PBR materials: per-draw MeshMaterial, derivative tangent frames, opt-in shading | Accepted |
+| [0014](0014-narrative-module-and-cpp-focus.md) | Narrative toolkit: an opt-in headless `mge_narrative` module, C++ only | Accepted |
 
 ## Template
 
