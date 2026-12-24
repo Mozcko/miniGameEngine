@@ -591,14 +591,8 @@ namespace mge {
 
     GpuBuffer GpuDevice::uploadSkinAttributes(const std::vector<glm::u16vec4>& joints,
                                               const std::vector<glm::vec4>& weights) {
-        if (joints.empty() || joints.size() != weights.size()) return GpuBuffer{};
-        std::vector<GpuSkinVertex> skin(joints.size());
-        for (std::size_t i = 0; i < skin.size(); ++i) {
-            // Weights normalised to sum 1 (exporters may leave them slightly off); all zero → joint 0
-            const float sum = weights[i].x + weights[i].y + weights[i].z + weights[i].w;
-            skin[i].joints = joints[i];
-            skin[i].weights = sum > 0.0f ? weights[i] / sum : glm::vec4(1.0f, 0.0f, 0.0f, 0.0f);
-        }
+        const std::vector<GpuSkinVertex> skin = skinVertices(joints, weights);
+        if (skin.empty()) return GpuBuffer{};
         const auto bytes = static_cast<std::uint32_t>(skin.size() * sizeof(GpuSkinVertex));
         GpuBuffer buffer = createBuffer(SDL_GPU_BUFFERUSAGE_VERTEX, bytes);
         if (!uploadToBuffer(buffer, skin.data(), bytes)) return GpuBuffer{};
@@ -617,6 +611,79 @@ namespace mge {
         if (result.mesh.empty()) return GpuSkinnedMesh{};
         result.skin = uploadSkinAttributes(joints, weights);
         if (!result.skin) return GpuSkinnedMesh{};
+        return result;
+    }
+
+    std::vector<GpuMesh> GpuDevice::uploadMeshesPacked(const std::vector<MeshSource>& sources) {
+        std::vector<GpuMesh> result(sources.size());
+        bool skinned = !sources.empty();
+        std::uint64_t vertexTotal = 0, indexTotal = 0;
+        for (const MeshSource& source : sources) {
+            if (!source.mesh || source.mesh->indices.empty()) continue;
+            const std::size_t count = source.mesh->positions.size();
+            vertexTotal += count;
+            indexTotal += source.mesh->indices.size();
+            skinned = skinned && source.joints && source.weights && source.joints->size() == count &&
+                      source.weights->size() == count;
+        }
+        if (indexTotal == 0) return result;
+        constexpr std::uint64_t kMaxBytes = 0xFFFFFFFFull;
+        if (vertexTotal * sizeof(GpuVertex) > kMaxBytes || indexTotal * sizeof(std::uint32_t) > kMaxBytes ||
+            vertexTotal > 0x7FFFFFFFull) {
+            MGE_LOG_ERROR("Gpu", "uploadMeshesPacked: ", vertexTotal, " vertices / ", indexTotal,
+                          " indices do not fit one buffer");
+            return std::vector<GpuMesh>(sources.size());
+        }
+
+        std::vector<GpuVertex> vertices;
+        std::vector<std::uint32_t> indices;
+        std::vector<GpuSkinVertex> skin;
+        vertices.reserve(vertexTotal);
+        indices.reserve(indexTotal);
+        if (skinned) skin.reserve(vertexTotal);
+        for (std::size_t i = 0; i < sources.size(); ++i) {
+            const MeshData* mesh = sources[i].mesh;
+            if (!mesh || mesh->indices.empty()) continue;
+            GpuMesh& out = result[i];
+            out.firstIndex = static_cast<std::uint32_t>(indices.size());
+            out.vertexOffset = static_cast<std::int32_t>(vertices.size());
+            out.vertexCount = static_cast<std::uint32_t>(mesh->positions.size());
+            out.indexCount = static_cast<std::uint32_t>(mesh->indices.size());
+            const std::vector<GpuVertex> interleaved = interleave(*mesh);
+            vertices.insert(vertices.end(), interleaved.begin(), interleaved.end());
+            indices.insert(indices.end(), mesh->indices.begin(), mesh->indices.end());
+            if (skinned) {
+                const std::vector<GpuSkinVertex> attributes =
+                    skinVertices(*sources[i].joints, *sources[i].weights);
+                skin.insert(skin.end(), attributes.begin(), attributes.end());
+            }
+            if (!mesh->positions.empty()) {
+                glm::vec3 lo = mesh->positions.front(), hi = lo;
+                for (const glm::vec3& p : mesh->positions) {
+                    lo = glm::min(lo, p);
+                    hi = glm::max(hi, p);
+                }
+                out.boundsCenter = (lo + hi) * 0.5f;
+                out.boundsRadius = glm::length(hi - lo) * 0.5f;
+            }
+        }
+
+        auto buffers = std::make_shared<GpuMeshBuffers>();
+        const auto vertexBytes = static_cast<std::uint32_t>(vertices.size() * sizeof(GpuVertex));
+        const auto indexBytes = static_cast<std::uint32_t>(indices.size() * sizeof(std::uint32_t));
+        buffers->vertices = createBuffer(SDL_GPU_BUFFERUSAGE_VERTEX, vertexBytes);
+        buffers->indices = createBuffer(SDL_GPU_BUFFERUSAGE_INDEX, indexBytes);
+        bool ok = uploadToBuffer(buffers->vertices, vertices.data(), vertexBytes) &&
+                  uploadToBuffer(buffers->indices, indices.data(), indexBytes);
+        if (ok && skinned) {
+            const auto skinBytes = static_cast<std::uint32_t>(skin.size() * sizeof(GpuSkinVertex));
+            buffers->skin = createBuffer(SDL_GPU_BUFFERUSAGE_VERTEX, skinBytes);
+            ok = uploadToBuffer(buffers->skin, skin.data(), skinBytes);
+        }
+        if (!ok) return std::vector<GpuMesh>(sources.size());
+        const std::shared_ptr<const GpuMeshBuffers> shared = std::move(buffers);
+        for (GpuMesh& mesh : result)
+            if (!mesh.empty()) mesh.shared = shared;
         return result;
     }
 

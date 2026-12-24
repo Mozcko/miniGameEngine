@@ -491,11 +491,11 @@ namespace mge {
                                     material.flash};
         SDL_PushGPUVertexUniformData(m_cmd->get(), 0, &transforms, sizeof(transforms));
 
-        SDL_GPUBufferBinding vertices{mesh.vertices.get(), 0};
-        SDL_GPUBufferBinding indices{mesh.indices.get(), 0};
+        SDL_GPUBufferBinding vertices{mesh.vertexBuffer(), 0};
+        SDL_GPUBufferBinding indices{mesh.indexBuffer(), 0};
         SDL_BindGPUVertexBuffers(m_pass.get(), 0, &vertices, 1);
         SDL_BindGPUIndexBuffer(m_pass.get(), &indices, SDL_GPU_INDEXELEMENTSIZE_32BIT);
-        SDL_DrawGPUIndexedPrimitives(m_pass.get(), mesh.indexCount, 1, 0, 0, 0);
+        SDL_DrawGPUIndexedPrimitives(m_pass.get(), mesh.indexCount, 1, mesh.firstIndex, mesh.vertexOffset, 0);
         countDraw(pass, mesh.indexCount);
     }
 
@@ -508,7 +508,8 @@ namespace mge {
     void MeshRenderer::drawSkinned(const GpuMesh& mesh, const GpuBuffer& skin, const JointPalette& palette,
                                    std::uint32_t firstJoint, std::uint32_t jointCount, const glm::mat4& model,
                                    const Texture2D* texture, MeshPass pass, const MeshMaterial& material) {
-        if (!m_pass || mesh.empty() || !skin || !palette.valid() || jointCount == 0) return;
+        if (!m_pass || mesh.empty() || !skinBufferOf(mesh, skin) || !palette.valid() || jointCount == 0)
+            return;
         if (std::uint64_t(firstJoint) + jointCount > palette.capacity()) {
             MGE_LOG_ERROR("Graphics", "drawSkinned: joints [", firstJoint, ", ", firstJoint + jointCount,
                           ") outside the palette (", palette.capacity(), ")");
@@ -523,11 +524,11 @@ namespace mge {
         SDL_GPUBuffer* storage = palette.buffer().get();
         SDL_BindGPUVertexStorageBuffers(m_pass.get(), 0, &storage, 1);
 
-        const SDL_GPUBufferBinding vertices[2] = {{mesh.vertices.get(), 0}, {skin.get(), 0}};
-        SDL_GPUBufferBinding indices{mesh.indices.get(), 0};
+        const SDL_GPUBufferBinding vertices[2] = {{mesh.vertexBuffer(), 0}, {skinBufferOf(mesh, skin), 0}};
+        SDL_GPUBufferBinding indices{mesh.indexBuffer(), 0};
         SDL_BindGPUVertexBuffers(m_pass.get(), 0, vertices, 2);
         SDL_BindGPUIndexBuffer(m_pass.get(), &indices, SDL_GPU_INDEXELEMENTSIZE_32BIT);
-        SDL_DrawGPUIndexedPrimitives(m_pass.get(), mesh.indexCount, 1, 0, 0, 0);
+        SDL_DrawGPUIndexedPrimitives(m_pass.get(), mesh.indexCount, 1, mesh.firstIndex, mesh.vertexOffset, 0);
         countDraw(pass, mesh.indexCount);
     }
 
@@ -548,11 +549,11 @@ namespace mge {
         SDL_PushGPUVertexUniformData(m_cmd->get(), 0, &transforms, sizeof(transforms));
         SDL_GPUBuffer* storage = morph.targets->deltas.get();
         SDL_BindGPUVertexStorageBuffers(m_pass.get(), 0, &storage, 1);
-        SDL_GPUBufferBinding vertices{mesh.vertices.get(), 0};
-        SDL_GPUBufferBinding indices{mesh.indices.get(), 0};
+        SDL_GPUBufferBinding vertices{mesh.vertexBuffer(), 0};
+        SDL_GPUBufferBinding indices{mesh.indexBuffer(), 0};
         SDL_BindGPUVertexBuffers(m_pass.get(), 0, &vertices, 1);
         SDL_BindGPUIndexBuffer(m_pass.get(), &indices, SDL_GPU_INDEXELEMENTSIZE_32BIT);
-        SDL_DrawGPUIndexedPrimitives(m_pass.get(), mesh.indexCount, 1, 0, 0, 0);
+        SDL_DrawGPUIndexedPrimitives(m_pass.get(), mesh.indexCount, 1, mesh.firstIndex, mesh.vertexOffset, 0);
         countDraw(pass, mesh.indexCount);
     }
 
@@ -565,7 +566,8 @@ namespace mge {
             drawSkinned(mesh, skin, palette, firstJoint, jointCount, model, texture, pass, material);
             return;
         }
-        if (!m_pass || mesh.empty() || !skin || !palette.valid() || jointCount == 0) return;
+        if (!m_pass || mesh.empty() || !skinBufferOf(mesh, skin) || !palette.valid() || jointCount == 0)
+            return;
         if (std::uint64_t(firstJoint) + jointCount > palette.capacity()) {
             MGE_LOG_ERROR("Graphics", "drawSkinnedMorphed: joints [", firstJoint, ", ",
                           firstJoint + jointCount, ") outside the palette (", palette.capacity(), ")");
@@ -585,11 +587,11 @@ namespace mge {
         SDL_PushGPUVertexUniformData(m_cmd->get(), 0, &transforms, sizeof(transforms));
         SDL_GPUBuffer* storage[2] = {palette.buffer().get(), morph.targets->deltas.get()};
         SDL_BindGPUVertexStorageBuffers(m_pass.get(), 0, storage, 2);
-        const SDL_GPUBufferBinding vertices[2] = {{mesh.vertices.get(), 0}, {skin.get(), 0}};
-        SDL_GPUBufferBinding indices{mesh.indices.get(), 0};
+        const SDL_GPUBufferBinding vertices[2] = {{mesh.vertexBuffer(), 0}, {skinBufferOf(mesh, skin), 0}};
+        SDL_GPUBufferBinding indices{mesh.indexBuffer(), 0};
         SDL_BindGPUVertexBuffers(m_pass.get(), 0, vertices, 2);
         SDL_BindGPUIndexBuffer(m_pass.get(), &indices, SDL_GPU_INDEXELEMENTSIZE_32BIT);
-        SDL_DrawGPUIndexedPrimitives(m_pass.get(), mesh.indexCount, 1, 0, 0, 0);
+        SDL_DrawGPUIndexedPrimitives(m_pass.get(), mesh.indexCount, 1, mesh.firstIndex, mesh.vertexOffset, 0);
         countDraw(pass, mesh.indexCount);
     }
 
@@ -632,11 +634,12 @@ namespace mge {
         SDL_PushGPUVertexUniformData(m_cmd->get(), 0, &transforms, sizeof(transforms));
         SDL_GPUBuffer* storage = instances.buffer().get();
         SDL_BindGPUVertexStorageBuffers(m_pass.get(), 0, &storage, 1);
-        SDL_GPUBufferBinding vertices{mesh.vertices.get(), 0};
-        SDL_GPUBufferBinding indices{mesh.indices.get(), 0};
+        SDL_GPUBufferBinding vertices{mesh.vertexBuffer(), 0};
+        SDL_GPUBufferBinding indices{mesh.indexBuffer(), 0};
         SDL_BindGPUVertexBuffers(m_pass.get(), 0, &vertices, 1);
         SDL_BindGPUIndexBuffer(m_pass.get(), &indices, SDL_GPU_INDEXELEMENTSIZE_32BIT);
-        SDL_DrawGPUIndexedPrimitives(m_pass.get(), mesh.indexCount, count, 0, 0, 0);
+        SDL_DrawGPUIndexedPrimitives(m_pass.get(), mesh.indexCount, count, mesh.firstIndex, mesh.vertexOffset,
+                                     0);
         countDraw(pass, mesh.indexCount * count);
         m_stats.instances += count;
     }
@@ -656,8 +659,8 @@ namespace mge {
                                             std::uint32_t first, std::uint32_t count,
                                             const Texture2D* texture, MeshPass pass,
                                             const MeshMaterial& material) {
-        if (!m_pass || mesh.empty() || !skin || !palette.valid() || jointCount == 0 || count == 0 ||
-            !instances.valid())
+        if (!m_pass || mesh.empty() || !skinBufferOf(mesh, skin) || !palette.valid() || jointCount == 0 ||
+            count == 0 || !instances.valid())
             return;
         if (std::uint64_t(first) + count > instances.capacity() ||
             std::uint64_t(first) + count > instances.size()) {
@@ -679,11 +682,12 @@ namespace mge {
         SDL_PushGPUVertexUniformData(m_cmd->get(), 0, &transforms, sizeof(transforms));
         SDL_GPUBuffer* storage[2] = {palette.buffer().get(), instances.buffer().get()};
         SDL_BindGPUVertexStorageBuffers(m_pass.get(), 0, storage, 2);
-        const SDL_GPUBufferBinding vertices[2] = {{mesh.vertices.get(), 0}, {skin.get(), 0}};
-        SDL_GPUBufferBinding indices{mesh.indices.get(), 0};
+        const SDL_GPUBufferBinding vertices[2] = {{mesh.vertexBuffer(), 0}, {skinBufferOf(mesh, skin), 0}};
+        SDL_GPUBufferBinding indices{mesh.indexBuffer(), 0};
         SDL_BindGPUVertexBuffers(m_pass.get(), 0, vertices, 2);
         SDL_BindGPUIndexBuffer(m_pass.get(), &indices, SDL_GPU_INDEXELEMENTSIZE_32BIT);
-        SDL_DrawGPUIndexedPrimitives(m_pass.get(), mesh.indexCount, count, 0, 0, 0);
+        SDL_DrawGPUIndexedPrimitives(m_pass.get(), mesh.indexCount, count, mesh.firstIndex, mesh.vertexOffset,
+                                     0);
         countDraw(pass, mesh.indexCount * count);
         m_stats.instances += count;
     }
