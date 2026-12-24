@@ -20,6 +20,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `#line:id` localization, save/restore).
 
 ### Changed
+- The Zig and Odin examples show scenes (#355): a runtime `Spin` component described with `mge_component_add_field`,
+  saved with `S` (or at the end of a headless run) and loaded at start. The Odin bindings gain `Field_Type`,
+  `component_add_field`, `scene_save` and `scene_load`; `scripts/check-c-api-examples.sh` checks the round trip.
 - `uploadModel` packs a model's primitives into one vertex buffer and one index buffer (plus one skin buffer for
   the skinned ones) instead of a pair per primitive: fewer GPU allocations (each may hold a file descriptor on
   NVIDIA/Linux, #447) and fewer binds. New `GpuDevice::uploadMeshesPacked`; `GpuMesh` gains `shared`,
