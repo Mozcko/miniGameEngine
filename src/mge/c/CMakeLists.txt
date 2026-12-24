@@ -6,6 +6,7 @@ add_library(mge_c STATIC
     Fx.cpp
     Models.cpp
     Input.cpp
+    Nav.cpp
     Render.cpp
     VoxelPhysics.cpp
     mge_c.h
@@ -50,6 +51,7 @@ if(MGE_BUILD_C_SHARED)
         Fx.cpp
         Models.cpp
         Input.cpp
+        Nav.cpp
         Render.cpp
         VoxelPhysics.cpp
         mge_c.h

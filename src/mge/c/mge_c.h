@@ -539,6 +539,82 @@ MGE_C_API bool mge_voxel_world_set_block(mge_voxel_world* world, int32_t x, int3
 MGE_C_API bool mge_voxel_world_raycast(mge_voxel_world* world, const float origin[3], const float dir[3],
                                        float max_dist, mge_voxel_raycast_hit* out_hit);
 
+/* --- Navigation (#380, headless: no app needed) ---
+ * Y is up. Positions are float[3]; grid cells are int32 (x, y) pairs. Option structs may be NULL (defaults);
+ * otherwise set struct_size = sizeof(struct). Results that fill caller buffers return the total count, which
+ * may be larger than the capacity given (only `capacity` entries are written: call again with a bigger
+ * buffer), 0 when there is no path, or -1 on invalid arguments (mge_last_error). */
+typedef struct mge_navmesh mge_navmesh;
+typedef struct mge_flow_field mge_flow_field;
+
+typedef struct mge_nav_query_options {
+    size_t struct_size;
+    float max_snap_distance; /* Start/end farther than this from the mesh → no path (default 2) */
+    int32_t max_expanded;    /* A* gives up after this many triangles (default 65536) */
+    bool shortcut;           /* Drop corners that can be skipped in a straight line (default true) */
+} mge_nav_query_options;
+
+typedef struct mge_grid_path_options {
+    size_t struct_size;
+    bool allow_diagonal;  /* default true */
+    bool cut_corners;     /* Diagonals need one free orthogonal neighbour instead of two (default false) */
+    int32_t max_expanded; /* default 100000 */
+} mge_grid_path_options;
+
+/* Fills an options struct with the defaults (struct_size included). */
+MGE_C_API void mge_nav_query_options_default(mge_nav_query_options* options);
+MGE_C_API void mge_grid_path_options_default(mge_grid_path_options* options);
+
+/* Builds a navmesh from a triangle list (positions: vertex_count × xyz; counter-clockwise front faces).
+ * Steeper triangles than max_slope_degrees (<= 0 → 45) are not walkable. NULL on invalid input. */
+MGE_C_API mge_navmesh* mge_navmesh_build(const float* positions, size_t vertex_count, const uint32_t* indices,
+                                         size_t index_count, float max_slope_degrees);
+MGE_C_API void mge_navmesh_destroy(mge_navmesh* mesh);
+MGE_C_API int32_t mge_navmesh_triangle_count(const mge_navmesh* mesh);
+MGE_C_API int32_t mge_navmesh_region_count(const mge_navmesh* mesh);
+/* Off-mesh link (jump, ladder, teleport). cost < 0 → straight-line distance. Returns its index (reported in
+ * paths), or -1 if an end is farther than max_snap_distance from the mesh. */
+MGE_C_API int32_t mge_navmesh_add_link(mge_navmesh* mesh, const float start[3], const float end[3],
+                                       bool bidirectional, float cost, uint32_t user_id,
+                                       float max_snap_distance);
+/* Path start → end: out_points gets xyz per point (capacity × 3 floats), out_links (optional) the off-mesh
+ * link taken to reach each point or -1. Returns the number of points (see above). */
+MGE_C_API int32_t mge_navmesh_find_path(const mge_navmesh* mesh, const float start[3], const float end[3],
+                                        const mge_nav_query_options* options, float* out_points,
+                                        int32_t* out_links, size_t capacity);
+/* Straight line over the surface; true when it leaves the mesh (wall or drop) before `end`. out_fraction
+ * (of start → end) and out_position are optional. */
+MGE_C_API bool mge_navmesh_raycast(const mge_navmesh* mesh, const float start[3], const float end[3],
+                                   float max_snap_distance, float* out_fraction, float out_position[3]);
+/* Closest walkable point within max_distance; false when there is none. */
+MGE_C_API bool mge_navmesh_find_nearest(const mge_navmesh* mesh, const float point[3], float max_distance,
+                                        float out_position[3]);
+
+/* A* on a grid of costs (width × height floats, row-major: costs[y * width + x]; <= 0 blocked, else the cost
+ * of entering the cell). out_cells gets x, y per cell, start and goal included (capacity × 2 ints). Returns
+ * the number of cells (see above). */
+MGE_C_API int32_t mge_grid_find_path(int32_t width, int32_t height, const float* costs, int32_t start_x,
+                                     int32_t start_y, int32_t goal_x, int32_t goal_y,
+                                     const mge_grid_path_options* options, int32_t* out_cells,
+                                     size_t capacity);
+/* Flow field towards the nearest goal (goals: goal_count x, y pairs; same cost grid and rules as above). NULL
+ * when no goal is usable or on invalid input. The costs are not kept. */
+MGE_C_API mge_flow_field* mge_flow_field_build(int32_t width, int32_t height, const float* costs,
+                                               const int32_t* goals, size_t goal_count,
+                                               const mge_grid_path_options* options);
+MGE_C_API void mge_flow_field_destroy(mge_flow_field* field);
+/* Path cost from the cell to the nearest goal; INFINITY when blocked, outside or cut off. */
+MGE_C_API float mge_flow_field_distance(const mge_flow_field* field, int32_t x, int32_t y);
+/* The next cell towards the goal; false when the cell is a goal or unreachable. */
+MGE_C_API bool mge_flow_field_next(const mge_flow_field* field, int32_t x, int32_t y, int32_t* out_x,
+                                   int32_t* out_y);
+/* Unit direction towards the goal at a cell, or smoothly at a position in cell units (cell (x, y) spans
+ * [x, x + 1) × [y, y + 1)); 0, 0 when unreachable. */
+MGE_C_API void mge_flow_field_direction(const mge_flow_field* field, int32_t x, int32_t y, float* out_dx,
+                                        float* out_dy);
+MGE_C_API void mge_flow_field_sample(const mge_flow_field* field, float x, float y, float* out_dx,
+                                     float* out_dy);
+
 /* --- Particles (#379) ---
  * Emitters are stepped every frame by the app (after on_update) and drawn in the 3D pass as camera-facing
  * billboards; headless apps step them too. Destroy them before mge_app_run returns or after: at shutdown they
