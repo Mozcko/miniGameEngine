@@ -296,6 +296,23 @@ mge_add_c_game(my_c_game
 | `mge_texture_destroy(texture)` | Frees texture GPU memory. |
 | `mge_ui_image(app, texture, x, y, w, h, color)` | Renders textured 2D sprite. |
 
+### UI toolkit, localization and dialogue (#378)
+The immediate-mode toolkit (ADR 0008) adds layout, focus and keyboard/gamepad navigation. Build it every frame in
+`on_render`; `mge_ui_end` draws it. Headless games pass the screen size to `mge_ui_begin`. Localization and dialogue are
+headless and need no app; strings they return stay valid until the next call on the same object.
+
+| `mge_ui_begin(app, w, h)` / `mge_ui_end(app)` | Opens / closes (and draws) a UI frame; `w, h <= 0` = window size. |
+| `mge_ui_begin_panel(app, id, x, y, w, h)` / `_anchored(app, id, anchor, w, h)` / `mge_ui_end_panel` | Panels (0 size = fit content). |
+| `mge_ui_begin_row` / `mge_ui_begin_column` / `mge_ui_end_layout` / `mge_ui_spacer` | Nested layouts. |
+| `mge_ui_label`, `mge_ui_button`, `mge_ui_toggle`, `mge_ui_slider`, `mge_ui_text_field`, `mge_ui_progress_bar` | Widgets (ids = labels, `"Play##menu"`). |
+| `mge_ui_back_pressed`, `mge_ui_wants_mouse`, `mge_ui_wants_text_input`, `mge_ui_set_scale` | Navigation and input state. |
+| `mge_localization_create/destroy`, `_load_csv(loc, text)`, `_load_csv_file(loc, path)`, `_set_language` | CSV string tables (`key,en,es…`). |
+| `mge_tr(loc, key)` / `mge_tr_plural(loc, key, n)` | Lookup with fallback language; CLDR plural keys, `{n}`. |
+| `mge_dialogue_create(script)` / `mge_dialogue_load(path)` / `mge_dialogue_destroy` | Yarn Spinner subset (ADR 0009). |
+| `mge_dialogue_start(d, node)` / `mge_dialogue_advance(d)` → `MGE_DIALOGUE_LINE/OPTIONS/COMMAND/END` | Runs the conversation. |
+| `mge_dialogue_line_text/speaker/id`, `_option_count/text/available`, `_choose`, `_command_name/arg_count/arg` | Current step. |
+| `mge_dialogue_set/get_number/bool/string`, `_visit_count` | Variables shared with the script. |
+| `mge_dialogue_set_localization(d, loc)`, `mge_dialogue_save(d)` / `mge_dialogue_restore(d, json)` | `#line:id` lookups; mid-conversation saves. |
 ### glTF models and animation (#377)
 | Function | Description |
 | :--- | :--- |

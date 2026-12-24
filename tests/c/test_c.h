@@ -44,5 +44,6 @@ int test_c_voxel(void);
 int test_c_model(void);
 int test_c_safety(void);
 int test_c_nav(void);
+int test_c_ui(void);
 
 #endif /* TEST_C_H */

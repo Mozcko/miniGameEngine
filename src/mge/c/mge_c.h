@@ -456,6 +456,52 @@ MGE_C_API void mge_texture_destroy(mge_texture* texture);
 MGE_C_API void mge_ui_image(mge_app* app, mge_texture* texture, float x, float y, float w, float h,
                             const float color[4]);
 
+/* --- Immediate-mode UI toolkit (#378, ADR 0008) ---
+ * Menus and HUDs with layout, focus and keyboard/gamepad navigation (arrows / D-pad move, Enter / Space /
+ * South confirm, Escape / East back). Build it every frame in on_render: mge_ui_begin, panels and widgets,
+ * mge_ui_end (which draws it). Coordinates are logical pixels, y down. Widget ids are their labels;
+ * "Play##menu" shows "Play" with a distinct id. Calls outside begin/end are ignored. */
+typedef enum mge_ui_anchor {
+    MGE_UI_TOP_LEFT = 0,
+    MGE_UI_TOP,
+    MGE_UI_TOP_RIGHT,
+    MGE_UI_LEFT,
+    MGE_UI_CENTER,
+    MGE_UI_RIGHT,
+    MGE_UI_BOTTOM_LEFT,
+    MGE_UI_BOTTOM,
+    MGE_UI_BOTTOM_RIGHT
+} mge_ui_anchor;
+
+/* width/height <= 0: the window's logical size (required headless). */
+MGE_C_API void mge_ui_begin(mge_app* app, float width, float height);
+MGE_C_API void mge_ui_end(mge_app* app);
+MGE_C_API void mge_ui_set_scale(mge_app* app, float scale);
+/* Panel with a background; children stack vertically. A 0 width/height fits the content. */
+MGE_C_API void mge_ui_begin_panel(mge_app* app, const char* id, float x, float y, float width, float height);
+MGE_C_API void mge_ui_begin_panel_anchored(mge_app* app, const char* id, mge_ui_anchor anchor, float width,
+                                           float height);
+MGE_C_API void mge_ui_end_panel(mge_app* app);
+MGE_C_API void mge_ui_begin_row(mge_app* app);
+MGE_C_API void mge_ui_begin_column(mge_app* app);
+MGE_C_API void mge_ui_end_layout(mge_app* app);
+MGE_C_API void mge_ui_spacer(mge_app* app, float pixels);
+MGE_C_API void mge_ui_label(mge_app* app, const char* text);
+/* True on the frame it is clicked or confirmed. */
+MGE_C_API bool mge_ui_button(mge_app* app, const char* label);
+/* These return true when they changed *value. */
+MGE_C_API bool mge_ui_toggle(mge_app* app, const char* label, bool* value);
+MGE_C_API bool mge_ui_slider(mge_app* app, const char* label, float* value, float min, float max, float step);
+/* Single-line input editing a NUL-terminated buffer (at most capacity - 1 bytes). */
+MGE_C_API bool mge_ui_text_field(mge_app* app, const char* label, char* buffer, size_t capacity);
+MGE_C_API void mge_ui_progress_bar(mge_app* app, float fraction, const char* overlay);
+MGE_C_API bool mge_ui_back_pressed(mge_app* app);
+/* The mouse is over a panel (ignore the click in the game) / a text field has the focus. */
+MGE_C_API bool mge_ui_wants_mouse(mge_app* app);
+MGE_C_API bool mge_ui_wants_text_input(mge_app* app);
+/* Draw commands of the last frame (for tests). */
+MGE_C_API size_t mge_ui_command_count(mge_app* app);
+
 /* --- Audio --- */
 typedef enum mge_sfx_preset {
     MGE_SFX_JUMP = 0,
@@ -620,7 +666,6 @@ MGE_C_API void mge_flow_field_sample(const mge_flow_field* field, float x, float
  * billboards; headless apps step them too. Destroy them before mge_app_run returns or after: at shutdown they
  * are detached and only mge_particles_destroy is still valid. */
 typedef struct mge_particle_emitter mge_particle_emitter;
-
 typedef enum mge_particle_preset {
     MGE_PARTICLES_SPARKS = 0,
     MGE_PARTICLES_FIRE = 1,
@@ -628,14 +673,12 @@ typedef enum mge_particle_preset {
     MGE_PARTICLES_EXPLOSION = 3,
     MGE_PARTICLES_RAIN = 4
 } mge_particle_preset;
-
 typedef enum mge_particle_shape {
     MGE_PARTICLE_SHAPE_POINT = 0,
     MGE_PARTICLE_SHAPE_SPHERE = 1,
     MGE_PARTICLE_SHAPE_CONE = 2,
     MGE_PARTICLE_SHAPE_BOX = 3
 } mge_particle_shape;
-
 typedef struct mge_particle_params {
     size_t struct_size;
     uint32_t capacity;    /* Pool size (default 256) */
@@ -660,7 +703,6 @@ typedef struct mge_particle_params {
     bool additive;  /* Additive blending instead of alpha */
     uint64_t seed;
 } mge_particle_params;
-
 /* Fills params with the defaults of a preset (struct_size included), to tweak before mge_particles_create. */
 MGE_C_API void mge_particle_params_preset(mge_particle_params* params, mge_particle_preset preset);
 MGE_C_API mge_particle_emitter* mge_particles_create(mge_app* app, const mge_particle_params* params);
@@ -675,7 +717,6 @@ MGE_C_API void mge_particles_stop(mge_particle_emitter* emitter); /* Living part
 MGE_C_API size_t mge_particles_alive(const mge_particle_emitter* emitter);
 /* Emission over and every particle dead. */
 MGE_C_API bool mge_particles_finished(const mge_particle_emitter* emitter);
-
 /* --- Tweens, sequences and events (#379) --- */
 typedef enum mge_ease {
     MGE_EASE_LINEAR = 0,
@@ -700,13 +741,10 @@ typedef enum mge_ease {
     MGE_EASE_OUT_BOUNCE,
     MGE_EASE_IN_OUT_BOUNCE
 } mge_ease;
-
 /* The curve at t (clamped to [0, 1]). */
 MGE_C_API float mge_ease_apply(mge_ease ease, float t);
-
 typedef uint32_t mge_tween_id;
 #define MGE_INVALID_TWEEN 0u
-
 typedef struct mge_tween_desc {
     size_t struct_size;
     float from, to;
@@ -720,16 +758,13 @@ typedef struct mge_tween_desc {
     void (*on_complete)(void* user_data);
     void* user_data;
 } mge_tween_desc;
-
 /* Starts a tween driven by the app clock (on_update gets the eased value every frame). */
 MGE_C_API mge_tween_id mge_tween_play(mge_app* app, const mge_tween_desc* desc);
 MGE_C_API bool mge_tween_cancel(mge_app* app, mge_tween_id tween);
 MGE_C_API bool mge_tween_is_active(mge_app* app, mge_tween_id tween);
 MGE_C_API size_t mge_tween_count(mge_app* app);
-
 /* Sequences: steps run one after another on the app clock (scaled) once played. */
 typedef struct mge_sequence mge_sequence;
-
 MGE_C_API mge_sequence* mge_sequence_create(mge_app* app);
 MGE_C_API void mge_sequence_destroy(mge_sequence* sequence);
 MGE_C_API void mge_sequence_wait(mge_sequence* sequence, float seconds);
@@ -744,21 +779,17 @@ MGE_C_API void mge_sequence_set_loop(mge_sequence* sequence, bool loop);
 MGE_C_API void mge_sequence_play(mge_sequence* sequence);
 MGE_C_API void mge_sequence_stop(mge_sequence* sequence);
 MGE_C_API bool mge_sequence_finished(const mge_sequence* sequence);
-
 /* Event bus: integer event types with a payload copied at emit. Queued events are delivered after on_update;
  * publish delivers at once. Handlers may emit, subscribe and unsubscribe. */
 typedef uint64_t mge_subscription;
 typedef void (*mge_event_fn)(uint32_t type, const void* payload, size_t size, void* user_data);
-
 MGE_C_API mge_subscription mge_event_subscribe(mge_app* app, uint32_t type, mge_event_fn fn, void* user_data);
 MGE_C_API bool mge_event_unsubscribe(mge_app* app, mge_subscription subscription);
 MGE_C_API void mge_event_emit(mge_app* app, uint32_t type, const void* payload, size_t size);
 MGE_C_API void mge_event_publish(mge_app* app, uint32_t type, const void* payload, size_t size);
-
 /* --- Camera rigs (#379) --- */
 typedef struct mge_third_person_camera mge_third_person_camera;
 typedef struct mge_camera2d mge_camera2d;
-
 typedef struct mge_third_person_config {
     size_t struct_size;
     float pivot_offset[3]; /* From the target (default 0, 1.5, 0) */
@@ -770,7 +801,6 @@ typedef struct mge_third_person_config {
     float rotation_smoothing;
     bool invert_y;
 } mge_third_person_config;
-
 MGE_C_API void mge_third_person_config_default(mge_third_person_config* config);
 /* config NULL = defaults. yaw -90 looks towards -Z. */
 MGE_C_API mge_third_person_camera* mge_third_person_camera_create(const mge_third_person_config* config,
@@ -789,7 +819,6 @@ MGE_C_API void mge_third_person_camera_view(const mge_third_person_camera* camer
  * matching the window). Optionally also writes an entity's Transform (MGE_NULL_ENTITY = none). */
 MGE_C_API void mge_third_person_camera_apply(const mge_third_person_camera* camera, mge_app* app,
                                              mge_entity entity);
-
 /* 2D camera in world units: position at the view centre, zoom = screen pixels per unit, y down. */
 MGE_C_API mge_camera2d* mge_camera2d_create(float viewport_width, float viewport_height);
 MGE_C_API void mge_camera2d_destroy(mge_camera2d* camera);
@@ -809,6 +838,72 @@ MGE_C_API void mge_camera2d_world_to_screen(const mge_camera2d* camera, float x,
                                             float* out_y);
 MGE_C_API void mge_camera2d_screen_to_world(const mge_camera2d* camera, float x, float y, float* out_x,
                                             float* out_y);
+/* --- Localization (#378, headless) ---
+ * CSV tables "key,en,es,…". Strings returned are owned by the table and valid until the next call on it. */
+typedef struct mge_localization mge_localization;
+
+MGE_C_API mge_localization* mge_localization_create(void);
+MGE_C_API void mge_localization_destroy(mge_localization* loc);
+/* Adds the CSV's languages and keys (later loads override). False + mge_last_error on malformed CSV. */
+MGE_C_API bool mge_localization_load_csv(mge_localization* loc, const char* csv);
+/* Path relative to the asset root (or absolute); asset packs first. */
+MGE_C_API bool mge_localization_load_csv_file(mge_localization* loc, const char* path);
+MGE_C_API void mge_localization_set_language(mge_localization* loc, const char* language);
+MGE_C_API const char* mge_localization_language(const mge_localization* loc);
+/* Text in the current language, else the fallback language ("en"), else the key itself. */
+MGE_C_API const char* mge_tr(mge_localization* loc, const char* key);
+/* Plural: key.one / key.few / key.other… for count in the current language; {n} is replaced by count. */
+MGE_C_API const char* mge_tr_plural(mge_localization* loc, const char* key, int64_t count);
+
+/* --- Dialogue (#378, ADR 0009: a Yarn Spinner subset, headless) ---
+ * Load a script, start a node and call mge_dialogue_advance until MGE_DIALOGUE_END; on OPTIONS pick one with
+ * mge_dialogue_choose, then advance. Strings returned are valid until the next call on the same dialogue. */
+typedef struct mge_dialogue mge_dialogue;
+
+typedef enum mge_dialogue_step {
+    MGE_DIALOGUE_LINE = 0,
+    MGE_DIALOGUE_OPTIONS = 1,
+    MGE_DIALOGUE_COMMAND = 2,
+    MGE_DIALOGUE_END = 3
+} mge_dialogue_step;
+
+/* Parses a script (several nodes). NULL + mge_last_error ("line N: …") on a syntax error. */
+MGE_C_API mge_dialogue* mge_dialogue_create(const char* script);
+/* The same from a file under the asset root (asset packs first). */
+MGE_C_API mge_dialogue* mge_dialogue_load(const char* path);
+MGE_C_API void mge_dialogue_destroy(mge_dialogue* dialogue);
+MGE_C_API bool mge_dialogue_has_node(const mge_dialogue* dialogue, const char* node);
+/* Starts at a node (variables are kept); false if it does not exist. */
+MGE_C_API bool mge_dialogue_start(mge_dialogue* dialogue, const char* node);
+MGE_C_API mge_dialogue_step mge_dialogue_advance(mge_dialogue* dialogue);
+MGE_C_API mge_dialogue_step mge_dialogue_current_step(const mge_dialogue* dialogue);
+MGE_C_API const char* mge_dialogue_line_text(mge_dialogue* dialogue);
+MGE_C_API const char* mge_dialogue_line_speaker(mge_dialogue* dialogue); /* "" for narration */
+MGE_C_API const char* mge_dialogue_line_id(mge_dialogue* dialogue);      /* From #line:id, or "" */
+MGE_C_API size_t mge_dialogue_option_count(const mge_dialogue* dialogue);
+MGE_C_API const char* mge_dialogue_option_text(mge_dialogue* dialogue, size_t index);
+/* False when the option's <<if>> failed (grey it out or hide it). */
+MGE_C_API bool mge_dialogue_option_available(const mge_dialogue* dialogue, size_t index);
+MGE_C_API mge_result mge_dialogue_choose(mge_dialogue* dialogue, size_t index);
+/* A <<command args>> for the game: its name and its arguments (split on spaces, quotes kept together). */
+MGE_C_API const char* mge_dialogue_command_name(mge_dialogue* dialogue);
+MGE_C_API size_t mge_dialogue_command_arg_count(const mge_dialogue* dialogue);
+MGE_C_API const char* mge_dialogue_command_arg(mge_dialogue* dialogue, size_t index);
+/* Variables ($name without the '$'), shared with the script */
+MGE_C_API void mge_dialogue_set_number(mge_dialogue* dialogue, const char* variable, double value);
+MGE_C_API void mge_dialogue_set_bool(mge_dialogue* dialogue, const char* variable, bool value);
+MGE_C_API void mge_dialogue_set_string(mge_dialogue* dialogue, const char* variable, const char* value);
+MGE_C_API double mge_dialogue_get_number(const mge_dialogue* dialogue, const char* variable);
+MGE_C_API bool mge_dialogue_get_bool(const mge_dialogue* dialogue, const char* variable);
+MGE_C_API const char* mge_dialogue_get_string(mge_dialogue* dialogue, const char* variable);
+MGE_C_API int32_t mge_dialogue_visit_count(const mge_dialogue* dialogue, const char* node);
+/* Lines and options with a #line:id are looked up in `loc` (NULL turns it off). loc must outlive the
+ * dialogue or be cleared first. */
+MGE_C_API void mge_dialogue_set_localization(mge_dialogue* dialogue, const mge_localization* loc);
+/* Mid-conversation state as JSON (node, position, variables, visits); restore re-presents the current line or
+ * options and returns false (state unchanged) when it does not match the script. */
+MGE_C_API const char* mge_dialogue_save(mge_dialogue* dialogue);
+MGE_C_API bool mge_dialogue_restore(mge_dialogue* dialogue, const char* json);
 
 #ifdef __cplusplus
 }
