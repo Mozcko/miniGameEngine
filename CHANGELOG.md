@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- KTX2 textures (#385): `Texture2D` loads BC7 / ASTC 4×4 / RGBA8 KTX2 files with their mip chains (detected by
+  content in `fromFile`/`fromMemory`, so packs and glTF models pick them up), uploading the blocks when the GPU
+  samples the format and decoding BC7 to RGBA8 otherwise; `Texture2D::fromKtx2`, `decodeKtx2Level`,
+  `GpuDevice::uploadTextureLevel`/`supportsSampledFormat`; headless `parseKtx2`/`writeKtx2` (`<mge/procgen/Ktx2.h>`).
+  New CLI `mge texture compress|info` (bc7enc + astcenc, CLI only) and `mge pack --compress-textures`. Material
+  samplers now use mip levels. The runtime loader adds about 20 KiB to games using `Texture2D`.
+
 ### Changed
 - `uploadModel` packs a model's primitives into one vertex buffer and one index buffer (plus one skin buffer for
   the skinned ones) instead of a pair per primitive: fewer GPU allocations (each may hold a file descriptor on
