@@ -10,10 +10,12 @@ Link it with `mge_add_game(<name> ... MODULES ... narrative)` or `target_link_li
 | File | Contents |
 |---|---|
 | `Narrative.h/.cpp` | `kDataFormatVersion` (version of the module's JSON formats), `moduleName()` |
+| `CameraZone.h/.cpp` | `CameraZone` component (shot, priority, cut/blend, exit margin) on trigger `Collider`s; `CameraZoneDirector::update(registry, collision, subject, camera, dt)` picks the active zone with hysteresis and writes the camera's `Transform` + `Camera::fovY` (#411) |
+| `MovementLatch.h/.cpp` | `MovementLatch::update(input, cameraRotation, cut)` → world XZ move that keeps the previous camera's basis across a cut until the input is released or re-aimed; `setWorldMove(controller, move, input)` for `CapsuleCharacterController` (#411) |
 | `ClueJournal.h/.cpp` | `ClueJournal`: clue and deduction definitions (optional protagonist filter), `discover`, order-independent `combine`, `availableDeductions`, progress as JSON (`toJson/fromJson`) (#412) |
 | `AcousticStealth.h/.cpp` | `AcousticStealth`: noises (`emit`) vs masking sources (power sum, inverse-square, optional occlusion callback) at sensors with a dB margin; suspicion → `Heard`/`Alert`/`Calmed` events, `thresholdFor` (#412) |
 | `ActionPrompt.h/.cpp` | `ActionPrompt`: press / hold / mash QTEs on `StateMachine` + `Timer` (window, retries, retry delay) → `PromptOutcome` per `update(dt, input)` (#412) |
 
-Planned (epic #405): framed room camera zones (#411), `ClueJournal` / `AcousticStealth` / `ActionPrompt` (#412),
+Planned (epic #405): `ClueJournal` / `AcousticStealth` / `ActionPrompt` (#412),
 `ShotDirector` and the Yarn command bridge (#413), hotspots and inspection (#414), `ChapterManifest`, `StorySave` and
 `NarrativeTrace` (#415), glTF node conventions (#416); vertical slice `examples/noir_room` (#417).
