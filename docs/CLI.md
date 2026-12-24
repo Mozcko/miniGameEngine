@@ -295,6 +295,35 @@ out of date (regenerate with `MGE_UPDATE_GOLDEN=1`). The validator implements th
 (type, const, enum, properties, required, additionalProperties, items, prefixItems, min/maxItems, minimum, maximum,
 minLength, anyOf, `$ref` to `$defs`), with no extra dependency.
 
+### `mge mesh`
+
+glTF mesh processing with [meshoptimizer](https://github.com/zeux/meshoptimizer) (MIT, linked into the CLI only, never
+into the runtime libraries; #384). It edits the glTF JSON and binary data directly, so materials, images, skins,
+animations and extensions it doesn't touch are kept as authored.
+
+```bash
+mge mesh optimize models/rock.glb -o build/rock.glb            # vertex cache, overdraw, vertex fetch
+mge mesh optimize models/rock.glb -o build/rock.glb --quantize # + KHR_mesh_quantization
+mge mesh lod build/rock.glb -o build/rock_lod.glb --ratios 0.5,0.25,0.1 --json
+```
+
+- **`optimize`**: reorders every triangle primitive for the GPU vertex cache (`meshopt_optimizeVertexCache`), overdraw
+  (`meshopt_optimizeOverdraw`) and vertex fetch (`meshopt_optimizeVertexFetchRemap`, applied to every attribute and morph
+  target). Primitives whose vertex accessors other primitives share only get their indices reordered. `--quantize` stores
+  normals and tangents as normalized bytes and UVs in [0, 1] as normalized 16-bit (`KHR_mesh_quantization`, marked
+  required), and colours as bytes; positions stay float.
+- **`lod`**: simplifies every mesh with a node (`meshopt_simplify`, `--ratios` = index-count ratios, `--error` = the largest
+  relative error, default 0.02, which may stop a level above its ratio on curved surfaces) and attaches the levels to the node
+  as `MSFT_lod` with `MSFT_screencoverage` in its extras (`--coverage`, one value per level including LOD 0; default 0.4,
+  halving; the last one culls). The engine's loader turns them into a `LodGroup` (#367). Levels share the original
+  vertices: only index buffers are added.
+- The output is a `.glb`, or a `.gltf` with the buffer embedded as a data URI for any other extension. Unused accessors and
+  buffer views are dropped (kept when the file uses extensions the tool doesn't know). External image URIs are rewritten
+  relative to the output.
+- The summary goes to stdout; `--json` prints the report instead: vertices, triangles, ACMR, ATVR and overdraw before and
+  after per primitive (`optimize`), or triangles and error per level (`lod`). Exit code 0 on success, 1 on a read/write
+  error, 2 for bad arguments.
+
 ### `mge doctor`
 
 Audits your system environment and dependencies required to build and run games with `miniGameEngine`:

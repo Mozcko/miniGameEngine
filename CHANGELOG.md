@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `mge mesh optimize` and `mge mesh lod` (#384): meshoptimizer in the CLI only. `optimize` reorders glTF primitives for
+  the vertex cache, overdraw and vertex fetch (optional `--quantize`: `KHR_mesh_quantization`) and reports
+  vertices, triangles, ACMR/ATVR and overdraw before and after (`--json`); `lod` adds simplified levels as `MSFT_lod`
+  with `MSFT_screencoverage` hints, which the loader turns into `LodGroup`s.
+
 ### Changed
 - `uploadModel` packs a model's primitives into one vertex buffer and one index buffer (plus one skin buffer for
   the skinned ones) instead of a pair per primitive: fewer GPU allocations (each may hold a file descriptor on

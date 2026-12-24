@@ -1,5 +1,17 @@
 # Engine command-line tool (mge CLI)
 
+# meshoptimizer (MIT) for mge mesh optimize / lod (#384): CLI only, never linked into the runtime libraries.
+# Local builds without network: -DFETCHCONTENT_SOURCE_DIR_MESHOPTIMIZER=<clone>
+include(FetchContent)
+set(MESHOPT_INSTALL OFF CACHE BOOL "" FORCE)
+set(MESHOPT_BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+FetchContent_Declare(meshoptimizer
+    GIT_REPOSITORY https://github.com/zeux/meshoptimizer.git
+    GIT_TAG v1.3
+    GIT_SHALLOW TRUE
+)
+FetchContent_MakeAvailable(meshoptimizer)
+
 add_library(mge_cli_core STATIC
     Process.h Process.cpp
     Colors.h
@@ -8,6 +20,7 @@ add_library(mge_cli_core STATIC
     Inspect.h Inspect.cpp
     Validate.h Validate.cpp
     Snapshot.h Snapshot.cpp
+    MeshTools.h MeshTools.cpp
     Commands.h Commands.cpp
     wizard/WizardModel.h wizard/WizardModel.cpp
     wizard/TerminalView.h wizard/TerminalView.cpp
@@ -30,6 +43,7 @@ endif()
 
 target_link_libraries(mge_cli_core PUBLIC mge_core mge_physics) # physics: its components for mge validate
 target_link_libraries(mge_cli_core PUBLIC mge_core mge_procgen)
+target_link_libraries(mge_cli_core PRIVATE meshoptimizer)
 mge_set_warnings(mge_cli_core)
 
 add_executable(mge Main.cpp)

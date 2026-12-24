@@ -767,6 +767,7 @@ namespace mge::cli {
                   << "  capture   Run the game offscreen and save chosen frames as PNG + JSON\n"
                   << "  validate  Check scenes, prefabs, dialogue, localization CSVs and packs\n"
                   << "  snapshot  Compare captured frames with golden images (snapshots.json)\n"
+                  << "  mesh      Optimize glTF meshes or add LOD levels (meshoptimizer)\n"
                   << "  doctor    Check status and versions of system tools\n\n"
                   << "Global options:\n"
                   << "  -h, --help       Show this help message\n"

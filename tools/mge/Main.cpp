@@ -7,6 +7,7 @@
 #include "Commands.h"
 #include "Doctor.h"
 #include "Inspect.h"
+#include "MeshTools.h"
 #include "Snapshot.h"
 #include "Process.h"
 #include "Validate.h"
@@ -66,6 +67,9 @@ int main(int argc, char* argv[]) {
     }
     if (cmd == "validate") {
         return mge::cli::cmdValidate(argc - 2, argv + 2);
+    }
+    if (cmd == "mesh") {
+        return mge::cli::cmdMesh(argc - 2, argv + 2);
     }
     if (cmd == "doctor") {
         return mge::cli::cmdDoctor(argc - 2, argv + 2);
