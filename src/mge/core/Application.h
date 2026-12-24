@@ -161,12 +161,15 @@ namespace mge {
         virtual void onUpdate(float /*dt*/) {}
         // Once per frame. time().alpha() = fraction of the next fixed step (for interpolation)
         virtual void onRender() {}
-        // Before shutting down the modules (the game's GPU resources are still valid)
+        // Before shutting down the modules (the game's GPU resources are still valid). Also runs when
+        // onInit returns false, so release whatever onInit created here, and tolerate a partial init.
         virtual void onShutdown() {}
 
     private:
         bool initModules();
         void shutdownModules();
+        // The game's onShutdown, then tweens/events, then the modules in reverse
+        void shutdownGame();
         // Advances time with the real frame delta and runs the due fixed steps
         void advanceTime(double rawFrameTime);
         void writeInspection();
