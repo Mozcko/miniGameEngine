@@ -14,6 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - C API navigation (#380): `mge_navmesh_*` (build from triangles, off-mesh links, `find_path` into a caller buffer,
   `raycast`, `find_nearest`), `mge_grid_find_path` and `mge_flow_field_*` over a caller-provided cost grid. Headless, with
   extensible option structs (`mge_nav_query_options`, `mge_grid_path_options`).
+- C API UI toolkit, dialogue and localization (#378): `mge_ui_begin/end` with panels, rows/columns, label, button, toggle,
+  slider, text field and progress bar (focus and gamepad/keyboard navigation from `mge::ui::Context`);
+  `mge_localization_*` + `mge_tr`/`mge_tr_plural`; `mge_dialogue_*` (Yarn subset: lines, options, commands, variables,
+  `#line:id` localization, save/restore).
 
 ### Changed
 - `uploadModel` packs a model's primitives into one vertex buffer and one index buffer (plus one skin buffer for
@@ -26,6 +30,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A game whose `onInit` fails now gets `onShutdown` (after in-flight jobs finish) before the modules shut down,
   so GPU resources created during start-up are released while the device still exists instead of in the game's
   destructor after it, which corrupted the heap at exit (#449).
+- C games never showed their 2D layer (`mge_ui_rect/text/image`): the flush was gated on the previous flush's vertex count,
+  which starts at 0. `examples/c_hello` now shows its text and a UI slider.
 
 ## [1.5.0] - 2026-12-21
 
