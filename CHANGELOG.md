@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- `uploadModel` packs a model's primitives into one vertex buffer and one index buffer (plus one skin buffer for
+  the skinned ones) instead of a pair per primitive: fewer GPU allocations (each may hold a file descriptor on
+  NVIDIA/Linux, #447) and fewer binds. New `GpuDevice::uploadMeshesPacked`; `GpuMesh` gains `shared`,
+  `firstIndex`, `vertexOffset` and `vertexBuffer()/indexBuffer()/skinBuffer()`; `GpuModelPrimitive::skinned()`.
+  Primitives with morph targets keep their own buffers (#448).
+
 ## [1.5.0] - 2026-12-21
 
 ### Added

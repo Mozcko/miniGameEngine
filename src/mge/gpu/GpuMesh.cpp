@@ -4,6 +4,19 @@
 
 namespace mge {
 
+    std::vector<GpuSkinVertex> skinVertices(const std::vector<glm::u16vec4>& joints,
+                                            const std::vector<glm::vec4>& weights) {
+        if (joints.size() != weights.size()) return {};
+        std::vector<GpuSkinVertex> skin(joints.size());
+        for (std::size_t i = 0; i < skin.size(); ++i) {
+            // Weights normalised to sum 1 (exporters may leave them slightly off); all zero → joint 0
+            const float sum = weights[i].x + weights[i].y + weights[i].z + weights[i].w;
+            skin[i].joints = joints[i];
+            skin[i].weights = sum > 0.0f ? weights[i] / sum : glm::vec4(1.0f, 0.0f, 0.0f, 0.0f);
+        }
+        return skin;
+    }
+
     std::vector<GpuVertex> interleave(const MeshData& mesh) {
         std::vector<GpuVertex> vertices(mesh.vertexCount());
         for (std::size_t i = 0; i < vertices.size(); i++)
