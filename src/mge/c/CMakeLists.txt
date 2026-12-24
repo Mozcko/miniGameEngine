@@ -1,6 +1,7 @@
 add_library(mge_c STATIC
     App.cpp
     Audio.cpp
+    Dialogue.cpp
     Ecs.cpp
     Errors.cpp
     Fx.cpp
@@ -9,6 +10,7 @@ add_library(mge_c STATIC
     Nav.cpp
     Net.cpp
     Render.cpp
+    Ui.cpp
     VoxelPhysics.cpp
     Worlds.cpp
     mge_c.h
@@ -27,6 +29,7 @@ target_link_libraries(mge_c PUBLIC
     mge_voxel
     mge_synth
     mge_physics
+    mge_ui
     mge_net
 )
 
@@ -61,6 +64,7 @@ if(MGE_BUILD_C_SHARED)
     add_library(mge_c_shared SHARED
         App.cpp
         Audio.cpp
+        Dialogue.cpp
         Ecs.cpp
         Errors.cpp
         Fx.cpp
@@ -69,6 +73,7 @@ if(MGE_BUILD_C_SHARED)
         Nav.cpp
         Net.cpp
         Render.cpp
+        Ui.cpp
         VoxelPhysics.cpp
         Worlds.cpp
         mge_c.h
@@ -88,6 +93,7 @@ if(MGE_BUILD_C_SHARED)
         mge_voxel
         mge_synth
         mge_physics
+        mge_ui
         mge_net
     )
     if(MGE_BUILD_MODULES)

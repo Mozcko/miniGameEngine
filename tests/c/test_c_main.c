@@ -38,6 +38,11 @@ int main(int argc, char** argv) {
         if (test_c_fx() != 0) return 1;
     }
 
+    if (!filter || strcmp(filter, "ui") == 0) {
+        printf("Running test: c:ui: UI toolkit, dialogue and localization\n");
+        if (test_c_ui() != 0) return 1;
+    }
+
     if (!filter || strcmp(filter, "voxel") == 0) {
         printf("Running test: c:voxel: world, C generator, and raycast\n");
         if (test_c_voxel() != 0) return 1;

@@ -408,6 +408,7 @@ if(MGE_BUILD_MODULES)
         c/test_c_input.c
         c/test_c_audio.c
         c/test_c_fx.c
+        c/test_c_ui.c
         c/test_c_voxel.c
         c/test_c_safety.c
         c/test_c_nav.c
@@ -425,6 +426,7 @@ if(MGE_BUILD_MODULES)
     add_test(NAME "c:gamepad: state, bindings and injection" COMMAND mge_c_tests gamepad)
     add_test(NAME "c:audio: offline render and sfx generation" COMMAND mge_c_tests audio)
     add_test(NAME "c:fx: particles, tweens, sequences, events and camera rigs" COMMAND mge_c_tests fx)
+    add_test(NAME "c:ui: ui toolkit, dialogue and localization" COMMAND mge_c_tests ui)
     add_test(NAME "c:voxel: world, c generator and raycast" COMMAND mge_c_tests voxel)
     add_test(NAME "c:safety: safe gpu resource release on shutdown" COMMAND mge_c_tests safety)
     add_test(NAME "c:nav: navmesh, grid paths and flow fields" COMMAND mge_c_tests nav)
