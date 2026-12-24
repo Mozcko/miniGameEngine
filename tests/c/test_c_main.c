@@ -38,6 +38,11 @@ int main(int argc, char** argv) {
         if (test_c_voxel() != 0) return 1;
     }
 
+    if (!filter || strcmp(filter, "nav") == 0) {
+        printf("Running test: c:nav: navmesh, grid paths and flow fields\n");
+        if (test_c_nav() != 0) return 1;
+    }
+
     if (!filter || strcmp(filter, "safety") == 0) {
         printf("Running test: c:safety: safe GPU resource release on shutdown\n");
         if (test_c_safety() != 0) return 1;

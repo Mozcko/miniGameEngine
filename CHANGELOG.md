@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- C API navigation (#380): `mge_navmesh_*` (build from triangles, off-mesh links, `find_path` into a caller buffer,
+  `raycast`, `find_nearest`), `mge_grid_find_path` and `mge_flow_field_*` over a caller-provided cost grid. Headless, with
+  extensible option structs (`mge_nav_query_options`, `mge_grid_path_options`).
+
 ## [1.5.0] - 2026-12-21
 
 ### Added
