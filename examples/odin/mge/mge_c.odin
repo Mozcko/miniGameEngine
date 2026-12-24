@@ -52,6 +52,21 @@ NULL_ENTITY :: Entity(0xFFFFFFFFFFFFFFFF)
 Component_Id :: u32
 INVALID_COMPONENT_ID :: Component_Id(0xFFFFFFFF)
 
+/* Field types for component_add_field (scenes and saves, #208). ENTITY is an Entity (remapped on load). */
+Field_Type :: enum c.int {
+	BOOL = 0,
+	I32,
+	U32,
+	I64,
+	F32,
+	F64,
+	VEC2, /* [2]f32 */
+	VEC3, /* [3]f32 */
+	VEC4, /* [4]f32 */
+	QUAT, /* [4]f32: x, y, z, w */
+	ENTITY,
+}
+
 Block_Id :: u16
 BLOCK_AIR :: Block_Id(0)
 
@@ -256,6 +271,11 @@ foreign lib {
 	component_has :: proc(app: ^App, entity: Entity, comp_id: Component_Id) -> bool ---
 	component_remove :: proc(app: ^App, entity: Entity, comp_id: Component_Id) ---
 	component_each :: proc(app: ^App, comp_ids: [^]Component_Id, comp_count: c.size_t, callback: proc "c" (entity: Entity, components: [^]rawptr, user_data: rawptr), user_data: rawptr) ---
+
+	/* Scenes and saves with runtime components (#208) */
+	component_add_field :: proc(app: ^App, comp_id: Component_Id, name: cstring, type: Field_Type, offset: c.size_t) -> bool ---
+	scene_save :: proc(app: ^App, path: cstring) -> Result ---
+	scene_load :: proc(app: ^App, path: cstring) -> c.int --- /* Entities created, -1 on error */
 
 	system_add :: proc(app: ^App, phase: System_Phase, name: cstring, fn: proc "c" (app: ^App, dt: f32, user_data: rawptr), user_data: rawptr) -> Result ---
 

@@ -3,11 +3,40 @@ const c = @cImport({
     @cInclude("mge/c/mge_c.h");
 });
 
+// A runtime component saved in scenes: its fields are described with mge_component_add_field
+const Spin = extern struct {
+    speed: f32, // Radians per second
+    angle: f32,
+};
+
+const scene_path = "zig_scene.json";
+
 const GameState = struct {
     cube: ?*c.mge_mesh = null,
     coin_sound: ?*c.mge_audio_sample = null,
-    rotation_y: f32 = 0.0,
+    spin_id: c.mge_component_id = c.MGE_INVALID_COMPONENT_ID,
+    spinner: c.mge_entity = c.MGE_NULL_ENTITY,
+    headless: bool = false,
 };
+
+fn findSpinner(entity: c.mge_entity, components: [*c]?*anyopaque, user_data: ?*anyopaque) callconv(.c) void {
+    _ = components;
+    const state: *GameState = @ptrCast(@alignCast(user_data orelse return));
+    state.spinner = entity;
+}
+
+fn spinOf(app: ?*c.mge_app, state: *GameState) ?*Spin {
+    const ptr = c.mge_component_get(app, state.spinner, state.spin_id) orelse return null;
+    return @ptrCast(@alignCast(ptr));
+}
+
+fn saveScene(app: ?*c.mge_app) void {
+    if (c.mge_scene_save(app, scene_path) == c.MGE_OK) {
+        c.mge_log_info("ZigExample", "Saved " ++ scene_path);
+    } else {
+        c.mge_log_error("ZigExample", c.mge_last_error());
+    }
+}
 
 fn onInit(app: ?*c.mge_app, user_data: ?*anyopaque) callconv(.c) bool {
     const state: *GameState = @ptrCast(@alignCast(user_data orelse return false));
@@ -23,9 +52,32 @@ fn onInit(app: ?*c.mge_app, user_data: ?*anyopaque) callconv(.c) bool {
     // Procedural coin sound effect
     state.coin_sound = c.mge_audio_sfx_create_preset(app, c.MGE_SFX_COIN, 0);
 
+    // Spin component: described field by field so mge_scene_save / mge_scene_load include it
+    state.spin_id = c.mge_component_register(app, "Spin", @sizeOf(Spin), @alignOf(Spin));
+    if (state.spin_id == c.MGE_INVALID_COMPONENT_ID or
+        !c.mge_component_add_field(app, state.spin_id, "speed", c.MGE_FIELD_F32, @offsetOf(Spin, "speed")) or
+        !c.mge_component_add_field(app, state.spin_id, "angle", c.MGE_FIELD_F32, @offsetOf(Spin, "angle")))
+    {
+        return false;
+    }
+
+    // Load the saved spinner, or create one
+    if (c.mge_scene_load(app, scene_path) > 0) {
+        var ids = [_]c.mge_component_id{state.spin_id};
+        c.mge_component_each(app, &ids, ids.len, findSpinner, state);
+    }
+    if (spinOf(app, state) != null) {
+        c.mge_log_info("ZigExample", "Loaded the spinner from " ++ scene_path);
+    } else {
+        state.spinner = c.mge_entity_create(app);
+        const spin: *Spin = @ptrCast(@alignCast(c.mge_component_add(app, state.spinner, state.spin_id) orelse return false));
+        spin.* = .{ .speed = 1.5, .angle = 0.0 };
+    }
+
     // Input actions
     _ = c.mge_input_bind_action(app, "Quit", "Escape");
     _ = c.mge_input_bind_action(app, "Coin", "Space");
+    _ = c.mge_input_bind_action(app, "Save", "S");
 
     // View matrix looking at the origin from (0, 2, 4)
     const view = [16]f32{
@@ -66,15 +118,22 @@ fn onUpdate(app: ?*c.mge_app, dt: f32, user_data: ?*anyopaque) callconv(.c) void
         }
     }
 
-    state.rotation_y += dt * 1.5;
+    if (c.mge_input_is_action_pressed(app, "Save")) {
+        saveScene(app);
+    }
+
+    if (spinOf(app, state)) |spin| {
+        spin.angle += dt * spin.speed;
+    }
     c.mge_sky_advance_time(app, dt * 0.1);
 }
 
 fn onRender(app: ?*c.mge_app, user_data: ?*anyopaque) callconv(.c) void {
     const state: *GameState = @ptrCast(@alignCast(user_data orelse return));
 
-    const cos_y: f32 = @cos(state.rotation_y);
-    const sin_y: f32 = @sin(state.rotation_y);
+    const angle: f32 = if (spinOf(app, state)) |spin| spin.angle else 0.0;
+    const cos_y: f32 = @cos(angle);
+    const sin_y: f32 = @sin(angle);
     const model = [16]f32{
         cos_y, 0.0, -sin_y, 0.0,
         0.0, 1.0, 0.0, 0.0,
@@ -89,12 +148,16 @@ fn onRender(app: ?*c.mge_app, user_data: ?*anyopaque) callconv(.c) void {
     c.mge_ui_text(app, 20.0, 20.0, "Hello from Zig", 2.0, &text_color);
 
     const hint_color = [4]f32{ 0.8, 0.8, 0.8, 1.0 };
-    c.mge_ui_text(app, 20.0, 60.0, "Space: Coin sound | Esc: Quit", 1.0, &hint_color);
+    c.mge_ui_text(app, 20.0, 60.0, "Space: Coin sound | S: Save | Esc: Quit", 1.0, &hint_color);
 }
 
 fn onShutdown(app: ?*c.mge_app, user_data: ?*anyopaque) callconv(.c) void {
-    _ = app;
     const state: *GameState = @ptrCast(@alignCast(user_data orelse return));
+
+    // Headless runs have no keyboard: save at the end, so the next run loads the spinner
+    if (state.headless) {
+        saveScene(app);
+    }
 
     if (state.coin_sound) |sound| {
         c.mge_audio_sample_destroy(sound);
@@ -128,7 +191,7 @@ pub fn main() u8 {
         config.modules = c.MGE_MODULE_NONE;
     }
 
-    var state = GameState{};
+    var state = GameState{ .headless = headless };
 
     var callbacks = std.mem.zeroes(c.mge_app_callbacks);
     callbacks.struct_size = @sizeOf(c.mge_app_callbacks);
