@@ -11,6 +11,9 @@ FetchContent_Declare(meshoptimizer
     GIT_SHALLOW TRUE
 )
 FetchContent_MakeAvailable(meshoptimizer)
+# Its headers are third-party: system includes, so warnings and clang-tidy's naming checks skip them
+get_target_property(_mge_meshopt_includes meshoptimizer INTERFACE_INCLUDE_DIRECTORIES)
+set_target_properties(meshoptimizer PROPERTIES INTERFACE_SYSTEM_INCLUDE_DIRECTORIES "${_mge_meshopt_includes}")
 
 add_library(mge_cli_core STATIC
     Process.h Process.cpp
