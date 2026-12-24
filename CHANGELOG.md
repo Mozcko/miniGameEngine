@@ -13,6 +13,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `mge_localization_*` + `mge_tr`/`mge_tr_plural`; `mge_dialogue_*` (Yarn subset: lines, options, commands, variables,
   `#line:id` localization, save/restore).
 
+### Changed
+- `uploadModel` packs a model's primitives into one vertex buffer and one index buffer (plus one skin buffer for
+  the skinned ones) instead of a pair per primitive: fewer GPU allocations (each may hold a file descriptor on
+  NVIDIA/Linux, #447) and fewer binds. New `GpuDevice::uploadMeshesPacked`; `GpuMesh` gains `shared`,
+  `firstIndex`, `vertexOffset` and `vertexBuffer()/indexBuffer()/skinBuffer()`; `GpuModelPrimitive::skinned()`.
+  Primitives with morph targets keep their own buffers (#448).
+
 ### Fixed
 - C games never showed their 2D layer (`mge_ui_rect/text/image`): the flush was gated on the previous flush's vertex count,
   which starts at 0. `examples/c_hello` now shows its text and a UI slider.

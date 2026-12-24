@@ -958,3 +958,69 @@ TEST_CASE("Render: models loaded through one TextureCache share their texture fi
     alone.clear();
     std::filesystem::remove_all(dir);
 }
+
+TEST_CASE("Render: a model's primitives share one vertex and one index buffer and draw as before (#448)") {
+    GpuTestContext gpu;
+    if (!gpu.available()) return;
+    GpuDevice& device = gpu.device();
+
+    MeshData box = primitives::box(glm::vec3(0.8f));
+    for (glm::vec3& p : box.positions) p.x -= 0.7f;
+    MeshData ball = primitives::uvSphere(0.5f, 16, 12);
+    for (glm::vec3& p : ball.positions) p.x += 0.7f;
+    for (glm::vec4& c : ball.colors) c = glm::vec4(0.3f, 0.6f, 0.9f, 1.0f);
+
+    GltfModel source;
+    for (const MeshData* mesh : {&box, &ball}) {
+        GltfMesh gltfMesh;
+        gltfMesh.primitives.push_back(GltfPrimitive{*mesh, -1, {}, {}, {}, {}});
+        source.meshes.push_back(std::move(gltfMesh));
+    }
+    // An empty primitive is skipped
+    source.meshes[1].primitives.push_back(GltfPrimitive{MeshData{}, -1, {}, {}, {}, {}});
+    GpuModel model = uploadModel(device, source);
+    REQUIRE(model.meshes.size() == 2);
+    REQUIRE(model.meshes[0].primitives.size() == 1);
+    REQUIRE(model.meshes[1].primitives.size() == 1);
+    const GpuMesh& packedBox = model.meshes[0].primitives[0].mesh;
+    const GpuMesh& packedBall = model.meshes[1].primitives[0].mesh;
+    REQUIRE(packedBox.shared);
+    CHECK(packedBox.shared == packedBall.shared);
+    CHECK_FALSE(packedBox.vertices);
+    CHECK(packedBox.vertexBuffer() == packedBall.vertexBuffer());
+    CHECK(packedBox.indexBuffer() == packedBall.indexBuffer());
+    CHECK(packedBox.firstIndex == 0);
+    CHECK(packedBox.vertexOffset == 0);
+    CHECK(packedBall.firstIndex == box.indices.size());
+    CHECK(packedBall.vertexOffset == static_cast<std::int32_t>(box.positions.size()));
+    CHECK(packedBall.indexCount == ball.indices.size());
+    CHECK(packedBall.boundsRadius > 0.0f);
+    CHECK_FALSE(model.meshes[0].primitives[0].skinned());
+
+    // The packed ranges render exactly like meshes with buffers of their own
+    const GpuMesh ownBox = device.uploadMesh(box);
+    const GpuMesh ownBall = device.uploadMesh(ball);
+    MeshRenderer renderer(device, SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM);
+    REQUIRE(renderer.valid());
+    constexpr std::uint32_t kSize = 96;
+    const glm::vec3 eye(0.0f, 1.2f, 3.2f);
+    const glm::mat4 viewProjection = glm::perspectiveRH_ZO(glm::radians(50.0f), 1.0f, 0.1f, 20.0f) *
+                                     glm::lookAt(eye, glm::vec3(0.0f), {0, 1, 0});
+    const auto render = [&](const GpuMesh& a, const GpuMesh& b) {
+        GpuTexture target = device.createRenderTarget(kSize, kSize);
+        CommandBuffer cmd = device.acquireCommandBuffer();
+        REQUIRE(renderer.begin(cmd, target.get(), kSize, kSize, {0.1f, 0.1f, 0.1f, 1.0f}));
+        renderer.setCamera(viewProjection, eye);
+        renderer.draw(a, glm::mat4(1.0f));
+        renderer.draw(b, glm::mat4(1.0f));
+        renderer.end();
+        REQUIRE(cmd.submitAndWait());
+        return device.downloadTexture(target, kSize, kSize);
+    };
+    const std::vector<std::uint8_t> packed = render(packedBox, packedBall);
+    const std::vector<std::uint8_t> own = render(ownBox, ownBall);
+    CHECK(packed == own);
+    // Both objects are on screen (not just the clear colour)
+    CHECK(std::count(packed.begin(), packed.end(), std::uint8_t(26)) <
+          static_cast<long>(packed.size() * 3 / 4));
+}
