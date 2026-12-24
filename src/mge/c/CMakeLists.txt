@@ -5,6 +5,7 @@ add_library(mge_c STATIC
     Errors.cpp
     Fx.cpp
     Input.cpp
+    Nav.cpp
     Render.cpp
     VoxelPhysics.cpp
     mge_c.h
@@ -48,6 +49,7 @@ if(MGE_BUILD_C_SHARED)
         Errors.cpp
         Fx.cpp
         Input.cpp
+        Nav.cpp
         Render.cpp
         VoxelPhysics.cpp
         mge_c.h
