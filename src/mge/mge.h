@@ -156,7 +156,10 @@
 
 // --- Narrative toolkit (headless, opt-in, ADR 0014) ---
 #ifdef MGE_HAS_NARRATIVE
+#include <mge/narrative/ChapterManifest.h>
 #include <mge/narrative/Narrative.h>
+#include <mge/narrative/NarrativeTrace.h>
+#include <mge/narrative/StorySave.h>
 #endif
 
 // --- Networking (headless): transports, connections, sessions ---

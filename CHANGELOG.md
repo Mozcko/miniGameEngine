@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- `mge_narrative`: `ChapterManifest` + `checkContinuity`, `StorySave` (semantic checkpoints with default backfill, content-hashed quicksaves that fall back to their beat) and `NarrativeTrace` (bounded JSON-lines playtest trace); `mge validate` checks chapter continuity and `#line:id` parity across Yarn, localization CSV and voice-over manifests (#415).
 - `mge_narrative` (#406, ADR 0014): an opt-in headless module for 3D narrative games (links core, physics and glTF
   only; `MODULES narrative` in `mge_add_game`, `MGE_HAS_NARRATIVE` in `<mge/mge.h>`), exempt from M14 binding parity.
   Scaffold only; the systems arrive with #411–#416.

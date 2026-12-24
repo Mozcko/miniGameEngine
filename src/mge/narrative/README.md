@@ -10,7 +10,9 @@ Link it with `mge_add_game(<name> ... MODULES ... narrative)` or `target_link_li
 | File | Contents |
 |---|---|
 | `Narrative.h/.cpp` | `kDataFormatVersion` (version of the module's JSON formats), `moduleName()` |
+| `ChapterManifest.h/.cpp` | `ChapterManifest` (`*.chapter.json`, format `mge-chapter`: id, order, protagonist, `entryRequires`/`exitProvides` flags, `canonicalDefaults`, beats, yarn/scene paths), `checkContinuity` (#415) |
+| `StorySave.h/.cpp` | `StorySave` over `SaveFile`: semantic `ChapterState` checkpoints (chapter, beat, flags, game data; missing flags backfilled from `canonicalDefaults`, game `SaveMigration`s) and `QuickSave`s tagged with `contentHash(parts)` that fall back to their checkpoint when the content changed (#415) |
+| `NarrativeTrace.h/.cpp` | `NarrativeTrace`: bounded ring of story events (Yarn variables/lines, camera cuts, hotspot rejections, audio cues) as JSON lines with the `MGE_LOG_FORMAT=json` keys (#415) |
 
 Planned (epic #405): framed room camera zones (#411), `ClueJournal` / `AcousticStealth` / `ActionPrompt` (#412),
-`ShotDirector` and the Yarn command bridge (#413), hotspots and inspection (#414), `ChapterManifest`, `StorySave` and
-`NarrativeTrace` (#415), glTF node conventions (#416); vertical slice `examples/noir_room` (#417).
+`ShotDirector` and the Yarn command bridge (#413), hotspots and inspection (#414), glTF node conventions (#416); vertical slice `examples/noir_room` (#417).

@@ -300,13 +300,16 @@ mge validate --print-schema scene > docs/schemas/scene.schema.json
 ```
 
 Exit code 1 if there is any error, 0 with warnings only, 2 for bad arguments. The type comes from the name
-(`.scene.json`, `.prefab.json`, `.yarn`, `.csv`, `.pak`) or, for other `.json` files, `"format": "mge-scene"`.
+(`.scene.json`, `.prefab.json`, `.chapter.json`, `.vo.json`, `.yarn`, `.csv`, `.pak`) or, for other `.json` files, `"format": "mge-scene"` / `"mge-chapter"` / `"mge-vo"`.
 
 | Kind | Checks (codes) |
 |------|----------------|
 | Scene / prefab | JSON syntax (`json.syntax`); the JSON Schema `docs/schemas/scene.schema.json` (`schema.*`: shapes of core and physics components, unknown fields); component names against the engine's reflection (`scene.unknown-component`: an error when it looks like a typo of a known or `--component` name, otherwise a warning, or an error with `--strict`); field types (`scene.field-type`); duplicate ids (`scene.duplicate-id`); entity references to ids not in the file (`scene.dangling-reference`) |
 | Yarn dialogue | `DialogueProgram::parse` errors with their line (`dialogue.syntax`), no nodes (`dialogue.empty`) |
 | Localization CSV | header `key,<lang>,…` (`localization.header`), duplicate keys, empty keys, missing translations (warning), more cells than languages, unbalanced `{ }`, placeholders that differ between languages (`localization.placeholder-mismatch`) |
+| Chapter manifest | `narrative::parseChapterManifest` errors (`chapter.invalid`); across the chapters given: every `entryRequires` flag provided by an earlier chapter's `exitProvides`, unique ids and orders (`chapter.continuity`) (#415) |
+| Voice-over manifest | `{"lines": {"line:id": "path"}}` shape (`vo.invalid`) |
+| Across files | every Yarn `#line:id` is a key of each localization CSV and voice-over manifest given (`lines.missing-key`, with the Yarn line) (#415) |
 | Asset pack | opens with `AssetPack` (`pack.invalid`) and reads every entry (`pack.entry`) |
 
 The scene schema is generated from the reflection (`--print-schema scene`); a test fails when the checked-in file is
