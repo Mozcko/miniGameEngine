@@ -3,6 +3,7 @@ add_library(mge_c STATIC
     Audio.cpp
     Ecs.cpp
     Errors.cpp
+    Fx.cpp
     Input.cpp
     Nav.cpp
     Render.cpp
@@ -46,6 +47,7 @@ if(MGE_BUILD_C_SHARED)
         Audio.cpp
         Ecs.cpp
         Errors.cpp
+        Fx.cpp
         Input.cpp
         Nav.cpp
         Render.cpp

@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- C API effects and camera rigs (#379): particle emitters (presets or `mge_particle_params`, positioned or attached
+  to an entity, drawn as billboards in the scene pass), eased tweens, sequences, integer-typed events with copied
+  payloads, the third-person orbit camera and the 2D camera. Headless apps step them too.
 - C API navigation (#380): `mge_navmesh_*` (build from triangles, off-mesh links, `find_path` into a caller buffer,
   `raycast`, `find_nearest`), `mge_grid_find_path` and `mge_flow_field_*` over a caller-provided cost grid. Headless, with
   extensible option structs (`mge_nav_query_options`, `mge_grid_path_options`).
@@ -18,6 +21,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   NVIDIA/Linux, #447) and fewer binds. New `GpuDevice::uploadMeshesPacked`; `GpuMesh` gains `shared`,
   `firstIndex`, `vertexOffset` and `vertexBuffer()/indexBuffer()/skinBuffer()`; `GpuModelPrimitive::skinned()`.
   Primitives with morph targets keep their own buffers (#448).
+
+### Fixed
+- A game whose `onInit` fails now gets `onShutdown` (after in-flight jobs finish) before the modules shut down,
+  so GPU resources created during start-up are released while the device still exists instead of in the game's
+  destructor after it, which corrupted the heap at exit (#449).
 
 ## [1.5.0] - 2026-12-21
 

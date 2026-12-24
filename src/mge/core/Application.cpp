@@ -192,7 +192,10 @@ namespace mge {
         }
         if (!onInit()) {
             MGE_LOG_FATAL("App", "Game failed to initialize; exiting");
-            shutdownModules();
+            // Same teardown as a normal exit (#449): whatever onInit created (models, textures, jobs in
+            // flight) is released while the modules, and so the GPU device, are still alive
+            if (m_jobs) m_jobs->waitIdle();
+            shutdownGame();
             return 1;
         }
 
@@ -277,11 +280,15 @@ namespace mge {
                              " before frame ", m_inspectFrame, "; writing the last state");
             writeInspection();
         }
+        shutdownGame();
+        return m_exitCode;
+    }
+
+    void Application::shutdownGame() {
         onShutdown();
         // Callbacks may capture game objects: drop them before the modules go away
         m_tweens.clear();
         m_events.clear();
         shutdownModules();
-        return m_exitCode;
     }
 }
