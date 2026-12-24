@@ -366,6 +366,136 @@ MGE_C_API void mge_renderer_set_camera(mge_app* app, const float view[16], const
 MGE_C_API void mge_sky_set_time_of_day(mge_app* app, float hour);
 MGE_C_API void mge_sky_advance_time(mge_app* app, float hours);
 
+/* --- Rendering setup: assets, post-processing, lights, shadows, sky (#381) ---
+ * 3D draws (mge_renderer_draw_mesh / _textured) made in on_render are recorded and drawn at its end, after
+ * the shadow pass, so keep their meshes and textures alive until on_render returns. */
+
+/* Asset packs (mge pack): every loader reads them first, with the same relative paths as loose files. */
+MGE_C_API mge_result mge_asset_pack_mount(const char* path); /* The last mounted wins */
+MGE_C_API void mge_asset_packs_unmount_all(void);
+MGE_C_API bool mge_asset_exists(const char* path); /* In a mounted pack or under the asset root */
+
+typedef enum mge_asset_state {
+    MGE_ASSET_LOADING = 0,
+    MGE_ASSET_READY = 1,
+    MGE_ASSET_FAILED = 2
+} mge_asset_state;
+
+/* PNG / JPG / … file relative to the asset root (or absolute). NULL + mge_last_error when it can't be read.
+ */
+MGE_C_API mge_texture* mge_texture_load(mge_app* app, const char* path);
+/* Returns at once: the file is read and decoded on a worker thread and uploaded during a later frame. The
+ * handle draws nothing until mge_texture_state is MGE_ASSET_READY; a failed load stays MGE_ASSET_FAILED.
+ * Destroy it as any texture (also while loading). */
+MGE_C_API mge_texture* mge_texture_load_async(mge_app* app, const char* path);
+MGE_C_API mge_asset_state mge_texture_state(const mge_texture* texture);
+MGE_C_API void mge_texture_size(const mge_texture* texture, int32_t* out_width, int32_t* out_height);
+
+typedef struct mge_asset_progress {
+    uint32_t requested; /* Asynchronous loads started since the last mge_assets_reset_progress */
+    uint32_t completed; /* Finished, ready or failed */
+    uint32_t failed;
+    float fraction; /* completed / requested (1 when nothing was requested) */
+} mge_asset_progress;
+
+MGE_C_API mge_asset_progress mge_assets_progress(const mge_app* app);
+MGE_C_API void mge_assets_reset_progress(mge_app* app);
+MGE_C_API void mge_assets_finish_all(mge_app* app); /* Blocks until every pending load is uploaded */
+
+/* Like mge_renderer_draw_mesh, sampling a texture (NULL = white) with the mesh's UVs. */
+MGE_C_API void mge_renderer_draw_textured(mge_app* app, mge_mesh* mesh, const float model[16],
+                                          mge_texture* texture);
+
+/* Post-processing: the scene renders into an HDR target that these passes write to the screen (before
+ * the 2D UI). Off until mge_renderer_set_post is called; NULL turns every effect off again. */
+typedef enum mge_tonemap {
+    MGE_TONEMAP_NONE = 0,
+    MGE_TONEMAP_ACES = 1,
+    MGE_TONEMAP_AGX = 2
+} mge_tonemap;
+
+typedef enum mge_antialiasing {
+    MGE_AA_NONE = 0,
+    MGE_AA_FXAA = 1,
+    MGE_AA_SMAA = 2
+} mge_antialiasing;
+
+typedef struct mge_post_settings {
+    size_t struct_size;
+    bool bloom;
+    float bloom_threshold; /* Brightness where bloom starts (default 0.8) */
+    float bloom_intensity; /* default 0.6 */
+    mge_tonemap tonemap;
+    float exposure; /* default 1 */
+    mge_antialiasing antialiasing;
+    float vignette;     /* 0 = off … 1 = black corners */
+    float saturation;   /* Colour grade: 1 = unchanged */
+    float contrast;     /* 1 = unchanged */
+    float render_scale; /* < 1 renders smaller and upscales (pixelated look); default 1 */
+} mge_post_settings;
+
+/* Every effect off (struct_size set). */
+MGE_C_API void mge_post_settings_default(mge_post_settings* settings);
+/* Bloom, ACES, FXAA and a soft vignette. */
+MGE_C_API void mge_post_settings_modern(mge_post_settings* settings);
+MGE_C_API mge_result mge_renderer_set_post(mge_app* app, const mge_post_settings* settings);
+
+/* Point and spot lights: components lit at their entity's Transform (spots shine along its rotation's -Z).
+ * Up to 32 reach each draw. */
+typedef struct mge_point_light {
+    float color[3];
+    float intensity;
+    float range; /* Light reaches 0 here */
+    bool enabled;
+    bool cast_shadow; /* Shadowed through the shadow atlas when shadows are on (see local_lights) */
+} mge_point_light;
+
+typedef struct mge_spot_light {
+    float color[3];
+    float intensity;
+    float range;
+    float inner_angle; /* Degrees from the axis: full intensity inside */
+    float outer_angle; /* Fades to 0 here */
+    bool enabled;
+    bool cast_shadow;
+} mge_spot_light;
+
+MGE_C_API void mge_point_light_default(mge_point_light* light);
+MGE_C_API void mge_spot_light_default(mge_spot_light* light);
+MGE_C_API mge_result mge_point_light_set(mge_app* app, mge_entity entity, const mge_point_light* light);
+MGE_C_API mge_result mge_point_light_get(mge_app* app, mge_entity entity, mge_point_light* out_light);
+MGE_C_API bool mge_point_light_has(mge_app* app, mge_entity entity);
+MGE_C_API void mge_point_light_remove(mge_app* app, mge_entity entity);
+MGE_C_API mge_result mge_spot_light_set(mge_app* app, mge_entity entity, const mge_spot_light* light);
+MGE_C_API mge_result mge_spot_light_get(mge_app* app, mge_entity entity, mge_spot_light* out_light);
+MGE_C_API bool mge_spot_light_has(mge_app* app, mge_entity entity);
+MGE_C_API void mge_spot_light_remove(mge_app* app, mge_entity entity);
+
+/* Sun shadows (cascaded shadow maps from mge_lighting's sun direction) for the recorded 3D draws. */
+typedef struct mge_shadow_settings {
+    size_t struct_size;
+    bool enabled;
+    uint32_t resolution;   /* Per cascade, default 2048 */
+    int32_t cascade_count; /* 1–4, default 3 */
+    float max_distance;    /* Shadows fade out at this view distance (default 60) */
+    float depth_bias;      /* Against acne (default 0.0008) */
+    float normal_offset;   /* In shadow texels (default 1.5) */
+    int32_t local_lights;  /* Shadow-casting point/spot lights that get atlas tiles (default 4) */
+} mge_shadow_settings;
+
+MGE_C_API void mge_shadow_settings_default(mge_shadow_settings* settings); /* enabled = true */
+MGE_C_API mge_result mge_renderer_set_shadows(mge_app* app, const mge_shadow_settings* settings);
+
+/* Sky and day/night. The sky is drawn behind the 3D pass (on by default). With auto_lighting the sun, ambient
+ * and fog follow the time of day instead of mge_renderer_set_lighting; a day length > 0 advances it every
+ * frame (seconds per 24 hours). */
+MGE_C_API void mge_sky_set_enabled(mge_app* app, bool enabled);
+MGE_C_API float mge_sky_get_time_of_day(const mge_app* app);
+MGE_C_API void mge_sky_set_day_length(mge_app* app, float seconds);
+MGE_C_API void mge_sky_set_auto_lighting(mge_app* app, bool enabled);
+/* The lighting used this frame (the set one, or the day/night one with auto_lighting). */
+MGE_C_API void mge_renderer_get_lighting(const mge_app* app, mge_lighting* out_lighting);
+
 /* --- 2D UI & Text --- */
 MGE_C_API void mge_ui_rect(mge_app* app, float x, float y, float w, float h, const float color[4]);
 MGE_C_API void mge_ui_rect_outline(mge_app* app, float x, float y, float w, float h, const float color[4],

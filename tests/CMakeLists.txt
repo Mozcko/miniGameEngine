@@ -409,6 +409,7 @@ if(MGE_BUILD_MODULES)
         c/test_c_audio.c
         c/test_c_fx.c
         c/test_c_voxel.c
+        c/test_c_render.c
         c/test_c_safety.c
     )
     set_target_properties(mge_c_tests PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON)
@@ -424,5 +425,6 @@ if(MGE_BUILD_MODULES)
     add_test(NAME "c:audio: offline render and sfx generation" COMMAND mge_c_tests audio)
     add_test(NAME "c:fx: particles, tweens, sequences, events and camera rigs" COMMAND mge_c_tests fx)
     add_test(NAME "c:voxel: world, c generator and raycast" COMMAND mge_c_tests voxel)
+    add_test(NAME "c:render: post-processing, lights, shadows, sky and assets" COMMAND mge_c_tests render)
     add_test(NAME "c:safety: safe gpu resource release on shutdown" COMMAND mge_c_tests safety)
 endif()

@@ -43,6 +43,11 @@ int main(int argc, char** argv) {
         if (test_c_voxel() != 0) return 1;
     }
 
+    if (!filter || strcmp(filter, "render") == 0) {
+        printf("Running test: c:render: post-processing, lights, shadows, sky and assets\n");
+        if (test_c_render() != 0) return 1;
+    }
+
     if (!filter || strcmp(filter, "safety") == 0) {
         printf("Running test: c:safety: safe GPU resource release on shutdown\n");
         if (test_c_safety() != 0) return 1;

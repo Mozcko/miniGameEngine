@@ -5,6 +5,7 @@
 #include <mge/audio/AudioModule.h>
 #include <mge/core/Application.h>
 #include <mge/core/Clock.h>
+#include <mge/core/LocalLights.h>
 #include <mge/core/Log.h>
 #include <mge/core/Time.h>
 #include <mge/core/ecs/Camera.h>
@@ -18,6 +19,8 @@
 #include <mge/graphics/DayNight.h>
 #include <mge/graphics/MeshRenderer.h>
 #include <mge/graphics/ParticleDraw.h>
+#include <mge/graphics/PostProcess.h>
+#include <mge/graphics/ShadowMap.h>
 #include <mge/graphics/Renderer2D.h>
 #include <mge/graphics/Sky.h>
 #include <mge/graphics/Texture2D.h>
@@ -40,6 +43,8 @@
 #include <glm/gtc/type_ptr.hpp>
 
 #include <cstdint>
+#include <future>
+#include <optional>
 #include <memory>
 #include <string>
 #include <unordered_map>
@@ -56,6 +61,16 @@ namespace mge::c_impl {
     void updateEffects(mge_app& app, float dt);
     void drawEffects(mge_app& app);
     void shutdownEffects(mge_app& app);
+    // RenderSetup.cpp (#381): asset uploads, day/night and lighting before on_update; the 3D pass's end
+    // (post- processing) after on_render; renderer format for the 3D pass (HDR when post-processing is on)
+    void updateRenderSetup(mge_app& app, float dt);
+    void endScenePass(mge_app& app);
+    void shutdownRenderSetup(mge_app& app);
+    SDL_GPUTextureFormat sceneFormat(const mge_app& app);
+    // The lighting of this frame: the game's, or the day/night cycle's with auto lighting
+    mge::Lighting frameLighting(const mge_app& app);
+    // Before the 3D pass opens: gathers lights and renders the shadow map from the recorded draws
+    void prepareScenePass(mge_app& app);
 
     class CApplication;
 
@@ -74,6 +89,7 @@ struct mge_texture {
     mge::GpuResourceId trackerId = 0;
     bool alive = false;
     mge::Texture2D texture;
+    mge_asset_state state = MGE_ASSET_READY; // mge_texture_load_async: Loading until uploaded (#381)
 };
 
 struct mge_audio_sample {
@@ -111,6 +127,27 @@ struct mge_app {
     std::vector<mge_particle_emitter*> emitters;
     std::vector<mge_sequence*> sequences;
     std::unique_ptr<mge::ParticleRenderer> particleRenderer;
+
+    // Rendering setup (#381): 3D draws recorded during on_render, drawn when the pass opens (after shadows)
+    struct DrawItem {
+        mge_mesh* mesh = nullptr;
+        glm::mat4 model{1.0f};
+        mge_texture* texture = nullptr;
+    };
+    std::vector<DrawItem> drawList;
+    std::unique_ptr<mge::PostProcess> post; // Created by the first mge_renderer_set_post
+    std::unique_ptr<mge::ShadowMap> shadowMap;
+    mge::ShadowSettings shadowSettings;
+    std::vector<mge::LocalLight> localLights;
+    bool skyEnabled = true;
+    bool autoLighting = false;
+    float dayLengthSeconds = 0.0f; // 0 = the time of day only changes when the game sets it
+    struct PendingTexture {
+        mge_texture* texture = nullptr;
+        std::future<std::optional<mge::DecodedImage>> image;
+    };
+    std::vector<PendingTexture> pendingTextures;
+    mge_asset_progress assetProgress{0, 0, 0, 1.0f};
 
     // Camera view and projection
     glm::mat4 viewMatrix{1.0f};
@@ -188,6 +225,7 @@ namespace mge::c_impl {
         }
 
         void onUpdate(float dt) override {
+            updateRenderSetup(m_cApp, dt);
             if (m_cApp.platform) {
                 const auto mousePos = m_cApp.platform->input().mousePosition();
                 const glm::vec2 curPos{mousePos.x, mousePos.y};
@@ -224,10 +262,7 @@ namespace mge::c_impl {
             if (!m_cApp.platform) m_cApp.headlessInput.beginFrame();
 
             drawEffects(m_cApp);
-            if (m_cApp.inRenderPass && m_cApp.meshRenderer) {
-                m_cApp.meshRenderer->end();
-                m_cApp.inRenderPass = false;
-            }
+            endScenePass(m_cApp);
 
             if (m_cApp.gpu) {
                 const auto* frame = m_cApp.gpu->frame();
@@ -242,6 +277,7 @@ namespace mge::c_impl {
                 m_callbacks.on_shutdown(&m_cApp, m_callbacks.user_data);
             }
             shutdownEffects(m_cApp);
+            shutdownRenderSetup(m_cApp);
             // Destroy renderers before GpuModule destroys the device
             m_cApp.meshRenderer.reset();
             m_cApp.skyRenderer.reset();
