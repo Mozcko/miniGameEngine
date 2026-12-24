@@ -1,0 +1,16 @@
+# `mge_narrative` – narrative and investigative toolkit (#405, ADR 0014)
+
+Headless (links `mge_core`, `mge_physics` and `mge_gltf` only; no SDL or GPU), opt-in and C++ only: it is exempt from
+the C API and binding parity of M14 (see [ADR 0014](../../../docs/adr/0014-narrative-module-and-cpp-focus.md)).
+Built in every configuration, including `-DMGE_BUILD_MODULES=OFF`; tests in `tests/narrative` (`mge_narrative_tests`).
+
+Link it with `mge_add_game(<name> ... MODULES ... narrative)` or `target_link_libraries(<target> PRIVATE mge::narrative)`.
+`<mge/mge.h>` includes its headers when it is linked (`MGE_HAS_NARRATIVE`).
+
+| File | Contents |
+|---|---|
+| `Narrative.h/.cpp` | `kDataFormatVersion` (version of the module's JSON formats), `moduleName()` |
+
+Planned (epic #405): framed room camera zones (#411), `ClueJournal` / `AcousticStealth` / `ActionPrompt` (#412),
+`ShotDirector` and the Yarn command bridge (#413), hotspots and inspection (#414), `ChapterManifest`, `StorySave` and
+`NarrativeTrace` (#415), glTF node conventions (#416); vertical slice `examples/noir_room` (#417).
