@@ -162,6 +162,7 @@
 #include <mge/narrative/ActionPrompt.h>
 #include <mge/narrative/ClueJournal.h>
 #include <mge/narrative/Narrative.h>
+#include <mge/narrative/ShotDirector.h>
 #endif
 
 // --- Networking (headless): transports, connections, sessions ---
