@@ -26,7 +26,8 @@ namespace mge {
     class MeshRenderer;
     class ShadowPass;
 
-    // One uploaded draw primitive inside a GpuModelMesh.
+    // One uploaded draw primitive inside a GpuModelMesh. A model's primitives share buffers (#448): `mesh` is
+    // a range of them (GpuMesh::shared), except for primitives with morph targets, which own theirs.
     struct GpuModelPrimitive {
         GpuMesh mesh;
         int textureIndex = -1; // Index into GpuModel::textures (-1 = untextured)
@@ -36,8 +37,12 @@ namespace mge {
         // doubleSided
         MeshMaterial material;
         Aabb localBounds;
-        GpuBuffer skin;        // Skinning attributes (JOINTS_0/WEIGHTS_0) when the primitive has them (#201)
+        // Skinning attributes (JOINTS_0/WEIGHTS_0) of an unpacked primitive (#201); packed skinned primitives
+        // use mesh.skinBuffer(). Draw calls take either (skinBufferOf)
+        GpuBuffer skin;
         GpuMorphTargets morph; // Morph target deltas when the primitive has targets (#368)
+
+        bool skinned() const { return skinBufferOf(mesh, skin) != nullptr; }
     };
 
     // Uploaded mesh (one or more primitives) inside a GpuModel.

@@ -92,6 +92,17 @@ namespace mge {
                                        const std::vector<glm::vec4>& weights);
         GpuSkinnedMesh uploadSkinnedMesh(const MeshData& mesh, const std::vector<glm::u16vec4>& joints,
                                          const std::vector<glm::vec4>& weights);
+        // Several meshes in one vertex buffer and one index buffer (#448): result[i] is sources[i] as a range
+        // of the shared buffers (GpuMesh::shared). With joints and weights on every source (one per
+        // vertex), the skin attributes go in one shared skin buffer too (GpuMesh::skinBuffer()). Sources
+        // without indices give empty meshes. Fewer GPU allocations (each may hold a file descriptor, #447)
+        // and fewer binds. All empty on failure, or when the data doesn't fit 32-bit offsets.
+        struct MeshSource {
+            const MeshData* mesh = nullptr;
+            const std::vector<glm::u16vec4>* joints = nullptr;
+            const std::vector<glm::vec4>* weights = nullptr;
+        };
+        std::vector<GpuMesh> uploadMeshesPacked(const std::vector<MeshSource>& sources);
         // Reads an RGBA8 texture back to the CPU (blocks until the GPU finishes). For tests and screenshots.
         std::vector<std::uint8_t> downloadTexture(const GpuTexture& texture, std::uint32_t width,
                                                   std::uint32_t height);
