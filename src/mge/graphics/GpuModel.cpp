@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <deque>
 #include <optional>
 
 namespace mge {
@@ -26,6 +27,61 @@ namespace mge {
             case GltfAlphaMode::Opaque: break;
             }
             return MeshPass::Opaque;
+        }
+
+        // A model primitive whose vertex data is still on the CPU (uploadModel)
+        struct PendingPrimitive {
+            std::size_t mesh = 0, primitive = 0;
+            const MeshData* data = nullptr;
+            const GltfPrimitive* source = nullptr;
+            bool skinned = false;
+        };
+
+        // Uploads one primitive into buffers of its own (morph targets, or when packing failed)
+        void uploadAlone(GpuDevice& device, GpuModelPrimitive& primitive, const PendingPrimitive& p) {
+            primitive.mesh = device.uploadMesh(*p.data);
+            if (primitive.mesh.empty()) return;
+            if (p.skinned) primitive.skin = device.uploadSkinAttributes(p.source->joints, p.source->weights);
+            if (!p.source->targets.empty())
+                primitive.morph =
+                    uploadMorphTargets(device, p.source->targets, p.source->mesh.positions.size());
+        }
+
+        // #448: the primitives share one vertex and one index buffer (plus one skin buffer for the skinned
+        // ones) instead of a pair each. Morph-target primitives keep their own buffers: morph.glsl indexes
+        // the deltas with gl_VertexIndex, which a packed draw would offset. Primitives that fail to upload
+        // are dropped.
+        void uploadPrimitives(GpuDevice& device, GpuModel& model,
+                              const std::vector<PendingPrimitive>& pending) {
+            const auto primitiveOf = [&](const PendingPrimitive& p) -> GpuModelPrimitive& {
+                return model.meshes[p.mesh].primitives[p.primitive];
+            };
+            for (const bool skinned : {false, true}) {
+                std::vector<const PendingPrimitive*> group;
+                std::vector<GpuDevice::MeshSource> sources;
+                for (const PendingPrimitive& p : pending) {
+                    if (p.skinned != skinned || !p.source->targets.empty()) continue;
+                    group.push_back(&p);
+                    sources.push_back({p.data, skinned ? &p.source->joints : nullptr,
+                                       skinned ? &p.source->weights : nullptr});
+                }
+                if (group.empty()) continue;
+                std::vector<GpuMesh> meshes = device.uploadMeshesPacked(sources);
+                for (std::size_t i = 0; i < group.size(); ++i) {
+                    GpuModelPrimitive& primitive = primitiveOf(*group[i]);
+                    if (!meshes[i].empty() && (!skinned || meshes[i].skinBuffer()))
+                        primitive.mesh = std::move(meshes[i]);
+                    else
+                        uploadAlone(device, primitive, *group[i]); // Too large or failed: one by one
+                }
+            }
+            for (const PendingPrimitive& p : pending)
+                if (!p.source->targets.empty()) uploadAlone(device, primitiveOf(p), p);
+            for (GpuModelMesh& mesh : model.meshes)
+                mesh.primitives.erase(
+                    std::remove_if(mesh.primitives.begin(), mesh.primitives.end(),
+                                   [](const GpuModelPrimitive& p) { return p.mesh.empty(); }),
+                    mesh.primitives.end());
         }
 
     } // namespace
@@ -61,7 +117,9 @@ namespace mge {
             out.textures.push_back(std::move(tex));
         }
 
-        // 2. Upload mesh primitives with material baseColorFactor baked into vertex colors
+        // 2. Mesh primitives with material baseColorFactor baked into vertex colors; uploaded below
+        std::vector<PendingPrimitive> pending;
+        std::deque<MeshData> tinted; // Stable addresses
         out.meshes.reserve(model.meshes.size());
         for (const GltfMesh& srcMesh : model.meshes) {
             GpuModelMesh dstMesh;
@@ -114,35 +172,23 @@ namespace mge {
                 }
 
                 dstPrim.localBounds = srcPrim.mesh.bounds();
+                const MeshData* data = &srcPrim.mesh;
                 if (factor != glm::vec4(1.0f)) {
-                    MeshData tinted = srcPrim.mesh;
-                    for (glm::vec4& c : tinted.colors) {
-                        c *= factor;
-                    }
-                    dstPrim.mesh = device.uploadMesh(tinted);
-                } else {
-                    dstPrim.mesh = device.uploadMesh(srcPrim.mesh);
+                    MeshData& copy = tinted.emplace_back(srcPrim.mesh);
+                    for (glm::vec4& c : copy.colors) c *= factor;
+                    data = &copy;
                 }
-
                 // Skinning attributes (#201): only when they cover every vertex
                 const std::size_t vertices = srcPrim.mesh.positions.size();
-                if (!dstPrim.mesh.empty() && srcPrim.joints.size() == vertices &&
-                    srcPrim.weights.size() == vertices) {
-                    dstPrim.skin = device.uploadSkinAttributes(srcPrim.joints, srcPrim.weights);
-                }
-
-                // Morph targets (#368)
-                if (!dstPrim.mesh.empty() && !srcPrim.targets.empty())
-                    dstPrim.morph = uploadMorphTargets(device, srcPrim.targets, vertices);
-
-                if (!dstPrim.mesh.empty()) {
-                    dstMesh.primitives.push_back(std::move(dstPrim));
-                }
+                const bool skinned = srcPrim.joints.size() == vertices && srcPrim.weights.size() == vertices;
+                pending.push_back({out.meshes.size(), dstMesh.primitives.size(), data, &srcPrim, skinned});
+                dstMesh.primitives.push_back(std::move(dstPrim));
             }
             dstMesh.morphWeights = srcMesh.weights;
             dstMesh.targetNames = srcMesh.targetNames;
             out.meshes.push_back(std::move(dstMesh));
         }
+        uploadPrimitives(device, out, pending);
 
         // 3. Copy node hierarchy and root node list
         out.nodes.reserve(model.nodes.size());
@@ -245,7 +291,7 @@ namespace mge {
                     node.skinIndex >= 0 && static_cast<std::size_t>(node.skinIndex) < model.skins.size() &&
                     model.skins[static_cast<std::size_t>(node.skinIndex)].skeleton.jointCount() > 0 &&
                     std::any_of(mesh.primitives.begin(), mesh.primitives.end(),
-                                [](const GpuModelPrimitive& p) { return static_cast<bool>(p.skin); });
+                                [](const GpuModelPrimitive& p) { return p.skinned(); });
                 if (skinned) {
                     SkinnedModelComponent comp;
                     comp.model = &model;
@@ -453,7 +499,7 @@ namespace mge {
                     static_cast<std::size_t>(prim.textureIndex) < comp.model->textures.size())
                     tex = comp.model->textures[static_cast<std::size_t>(prim.textureIndex)].get();
                 const MeshMaterial material = modelMaterial(prim, comp.material, comp.useModelMaterial);
-                if (prim.skin) {
+                if (prim.skinned()) {
                     renderer.drawSkinnedMorphed(prim.mesh, prim.skin, palette, comp.firstJoint,
                                                 static_cast<std::uint32_t>(comp.skin.size()), morphDraw,
                                                 placement, tex, prim.pass, material);
@@ -474,7 +520,7 @@ namespace mge {
             for (const GpuModelPrimitive& prim :
                  comp.model->meshes[static_cast<std::size_t>(comp.meshIndex)].primitives) {
                 if (prim.pass == MeshPass::Transparent) continue;
-                if (prim.skin) {
+                if (prim.skinned()) {
                     pass.drawSkinned(prim.mesh, prim.skin, palette, comp.firstJoint,
                                      static_cast<std::uint32_t>(comp.skin.size()), placement);
                 } else {
