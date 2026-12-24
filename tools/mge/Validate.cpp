@@ -1,5 +1,6 @@
 #include "Validate.h"
 
+#include <mge/narrative/ShotDirector.h>
 #include <mge/core/AssetPack.h>
 #include <mge/core/dialogue/Dialogue.h>
 #include <mge/core/ecs/Registry.h>
@@ -558,6 +559,9 @@ namespace mge::cli {
         if (endsWith(name, ".scene.json") || endsWith(name, ".prefab.json") || endsWith(name, ".scene") ||
             endsWith(name, ".prefab"))
             return FileKind::Scene;
+        if (endsWith(name, ".shots.json") ||
+            (endsWith(name, ".json") && text.find("\"mge-shots\"") != std::string_view::npos))
+            return FileKind::Shots;
         if (endsWith(name, ".json") && text.find("\"mge-scene\"") != std::string_view::npos)
             return FileKind::Scene;
         if (text.find("title:") != std::string_view::npos && text.find("\n---") != std::string_view::npos)
@@ -691,6 +695,31 @@ namespace mge::cli {
         return out;
     }
 
+    std::vector<Diagnostic> validateShotsText(std::string_view text, const std::string& file) {
+        std::vector<Diagnostic> out;
+        json::ParseResult parsed = json::parse(text);
+        if (!parsed) {
+            out.push_back(make(file, "json.syntax", parsed.error));
+            return out;
+        }
+        static const json::Value kSchema = narrative::shotManifestSchema();
+        validateSchema(kSchema, *parsed.value, out);
+        for (Diagnostic& d : out) d.file = file;
+        if (!out.empty()) return out;
+        // References between sections (grades of shots, shots of timelines)
+        std::vector<std::string> errors;
+        narrative::parseShotManifest(*parsed.value, &errors);
+        for (const std::string& error : errors) {
+            Diagnostic d = make(file, "shots.reference", error);
+            if (const std::size_t colon = error.find(": "); colon != std::string::npos) {
+                d.path = error.substr(0, colon);
+                d.message = error.substr(colon + 2);
+            }
+            out.push_back(std::move(d));
+        }
+        return out;
+    }
+
     std::vector<Diagnostic> validateDialogueText(std::string_view text, const std::string& file) {
         std::vector<Diagnostic> out;
         DialogueProgram program;
@@ -803,11 +832,13 @@ namespace mge::cli {
         case FileKind::Dialogue: return validateDialogueText(text, name);
         case FileKind::Localization: return validateLocalizationText(text, name);
         case FileKind::Pack: return validatePackFile(file);
+        case FileKind::Shots: return validateShotsText(text, name);
         case FileKind::Unknown: break;
         }
-        return {make(name, "file.unknown-type",
-                     "unknown file type (expected .scene.json/.prefab.json, .yarn, .csv or .pak)", 0,
-                     "warning")};
+        return {
+            make(name, "file.unknown-type",
+                 "unknown file type (expected .scene.json/.prefab.json, .shots.json, .yarn, .csv or .pak)", 0,
+                 "warning")};
     }
 
     int cmdValidate(int argc, char* argv[]) {
@@ -831,6 +862,8 @@ namespace mge::cli {
                     << "                       they look like a typo of a known component)\n"
                     << "  --component <name>   Accept a game component (repeatable)\n"
                     << "  --print-schema scene Print the scene JSON Schema (docs/schemas/scene.schema.json)\n"
+                    << "  --print-schema shots Print the shot manifest JSON Schema "
+                       "(docs/schemas/shots.schema.json)\n"
                     << "  -h, --help           Show this help message\n";
                 return 0;
             } else if (arg == "--human") {
@@ -844,11 +877,16 @@ namespace mge::cli {
                 }
                 options.extraComponents.insert(argv[++i]);
             } else if (arg == "--print-schema") {
-                if (i + 1 >= argc || std::string_view(argv[i + 1]) != "scene") {
-                    std::cerr << "Error: --print-schema supports: scene\n";
+                const std::string_view kind =
+                    i + 1 < argc ? std::string_view(argv[i + 1]) : std::string_view();
+                if (kind != "scene" && kind != "shots") {
+                    std::cerr << "Error: --print-schema supports: scene, shots\n";
                     return 2;
                 }
-                std::cout << json::write(sceneSchema(validationReflection()), 2) << '\n';
+                std::cout << json::write(kind == "scene" ? sceneSchema(validationReflection())
+                                                         : narrative::shotManifestSchema(),
+                                         2)
+                          << '\n';
                 return 0;
             } else if (!arg.empty() && arg[0] == '-') {
                 std::cerr << "Error: unknown option '" << arg << "'.\n";
