@@ -82,6 +82,7 @@ add_executable(mge_procgen_tests
     procgen/test_image.cpp
     procgen/test_image_diff.cpp
     procgen/test_png.cpp
+    procgen/test_ktx2.cpp
     procgen/test_meshdata.cpp
     procgen/test_primitives.cpp
     procgen/test_mesh_ops.cpp
@@ -274,8 +275,13 @@ if(MGE_BUILD_MODULES)
         render/test_ui_widgets.cpp
         render/test_asset_loaders.cpp
         render/test_postfx.cpp
+        render/test_ktx2.cpp
     )
     target_link_libraries(render_tests PRIVATE mge_graphics sandbox_world platformer2d_view doctest_header)
+    if(MGE_BUILD_CLI) # KTX2 render tests encode with the CLI's mge texture compress (#385)
+        target_link_libraries(render_tests PRIVATE mge_cli_core)
+        target_compile_definitions(render_tests PRIVATE MGE_TEST_HAS_TEXTURE_TOOLS=1)
+    endif()
     target_compile_definitions(render_tests PRIVATE
         MGE_TEST_ASSET_DIR="${PROJECT_SOURCE_DIR}/assets"
         MGE_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/render/golden"
@@ -377,6 +383,7 @@ if(MGE_BUILD_CLI)
         cli/test_wizard.cpp
         cli/test_validate.cpp
         cli/test_snapshot.cpp
+        cli/test_texture.cpp
     )
     target_link_libraries(mge_cli_tests PRIVATE mge_cli_core doctest_header)
     target_compile_definitions(mge_cli_tests PRIVATE

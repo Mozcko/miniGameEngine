@@ -3,6 +3,7 @@
 #include "Colors.h"
 #include "Process.h"
 #include "Project.h"
+#include "TextureTools.h"
 #include "wizard/TerminalView.h"
 #include "wizard/WizardModel.h"
 #include <mge/Version.h>
@@ -10,6 +11,7 @@
 
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <iostream>
 #include <memory>
 #include <string>
@@ -699,24 +701,49 @@ namespace mge::cli {
         std::filesystem::path source;
         std::filesystem::path output = "assets.pak";
         std::filesystem::path listFile;
+        bool compressTextures = false;
+        TextureCompressOptions textureOptions;
+        std::vector<std::string> texturePrefixes;
         for (int i = 0; i < argc; ++i) {
             const std::string_view arg = argv[i];
             if (arg == "--help" || arg == "-h") {
                 std::cout
-                    << "Usage: mge pack [<assets-dir>] [-o <file>]\n"
+                    << "Usage: mge pack [<assets-dir>] [-o <file>] [--compress-textures [--texture-format "
+                       "bc7|astc|rgba]\n"
+                    << "                [--texture-dir <prefix>]... [--srgb]]\n"
                     << "       mge pack --list <file>\n\n"
                     << "Packs every file under <assets-dir> (default: the project's assets/ folder) into "
                        "one\n"
                     << "archive (default: assets.pak in the current directory). Hidden files are skipped.\n"
                     << "A game mounts <executable directory>/assets.pak (or MGE_ASSET_PACK) automatically "
                        "and\n"
-                    << "reads its assets from it, with the same paths as the loose files.\n";
+                    << "reads its assets from it, with the same paths as the loose files.\n\n"
+                    << "--compress-textures stores PNGs as KTX2 (BC7 by default, with mipmaps) under the "
+                       "same "
+                       "names;\n"
+                    << "Texture2D and model textures load them unchanged. --texture-dir limits it to paths "
+                       "starting\n"
+                    << "with a prefix (e.g. textures/), for packs that also hold PNGs read as plain "
+                       "images.\n";
                 return 0;
             }
             if ((arg == "-o" || arg == "--output") && i + 1 < argc) {
                 output = argv[++i];
             } else if (arg == "--list" && i + 1 < argc) {
                 listFile = argv[++i];
+            } else if (arg == "--compress-textures") {
+                compressTextures = true;
+            } else if (arg == "--texture-format" && i + 1 < argc) {
+                const std::optional<TextureEncoding> encoding = parseTextureEncoding(argv[++i]);
+                if (!encoding) {
+                    std::cerr << "Error: unknown texture format '" << argv[i] << "' (bc7, astc, rgba).\n";
+                    return 1;
+                }
+                textureOptions.encoding = *encoding;
+            } else if (arg == "--texture-dir" && i + 1 < argc) {
+                texturePrefixes.emplace_back(argv[++i]);
+            } else if (arg == "--srgb") {
+                textureOptions.srgb = true;
             } else if (!arg.empty() && arg[0] == '-') {
                 std::cerr << "Error: unknown option '" << arg << "'.\n";
                 return 1;
@@ -743,7 +770,29 @@ namespace mge::cli {
         }
         std::string error;
         AssetPackStats stats;
-        if (!writeAssetPack(source, output, &error, &stats)) {
+        std::filesystem::path packed = source;
+        std::filesystem::path staging;
+        if (compressTextures) {
+            staging =
+                std::filesystem::temp_directory_path() /
+                ("mge-pack-" + std::to_string(std::hash<std::string>{}(output.string() + source.string())));
+            int compressed = 0;
+            if (!stageCompressedTextures(source, staging, textureOptions, texturePrefixes, &compressed,
+                                         &error)) {
+                std::error_code ec;
+                std::filesystem::remove_all(staging, ec);
+                std::cerr << "Error: " << error << "\n";
+                return 1;
+            }
+            std::cout << "Compressed " << compressed << " textures to KTX2\n";
+            packed = staging;
+        }
+        const bool ok = writeAssetPack(packed, output, &error, &stats);
+        if (!staging.empty()) {
+            std::error_code ec;
+            std::filesystem::remove_all(staging, ec);
+        }
+        if (!ok) {
             std::cerr << "Error: " << error << "\n";
             return 1;
         }
@@ -763,6 +812,7 @@ namespace mge::cli {
                   << "  check     Check code formatting (use --fix to auto-format)\n"
                   << "  clean     Remove generated build directories (build*)\n"
                   << "  pack      Pack the assets folder into one archive (assets.pak)\n"
+                  << "  texture   Compress PNG textures to KTX2 (BC7 / ASTC) with mipmaps\n"
                   << "  inspect   Run the game and summarize its state (ECS, profiler, render) as JSON\n"
                   << "  capture   Run the game offscreen and save chosen frames as PNG + JSON\n"
                   << "  validate  Check scenes, prefabs, dialogue, localization CSVs and packs\n"
