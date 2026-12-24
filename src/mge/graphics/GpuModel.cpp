@@ -94,6 +94,76 @@ namespace mge {
         skins.clear();
     }
 
+    namespace {
+        // Nodes, root nodes, skins with their clips and morph clips: everything but GPU data (uploadModel,
+        // modelStructure)
+        void copyStructure(const GltfModel& model, GpuModel& out) {
+            // 3. Copy node hierarchy and root node list
+            out.nodes.reserve(model.nodes.size());
+            std::vector<bool> hasParent(model.nodes.size(), false);
+            const std::vector<glm::mat4> modelMatrices = model.computeWorldTransforms();
+            for (std::size_t n = 0; n < model.nodes.size(); ++n) {
+                const GltfNode& srcNode = model.nodes[n];
+                GpuModelNode dstNode;
+                dstNode.name = srcNode.name;
+                dstNode.transform = srcNode.transform;
+                dstNode.meshIndex = srcNode.meshIndex;
+                dstNode.skinIndex = srcNode.skinIndex;
+                if (n < modelMatrices.size()) dstNode.modelMatrix = modelMatrices[n];
+                dstNode.children = srcNode.children;
+                dstNode.lodNodes = srcNode.lodNodes;
+                dstNode.lodScreenCoverage = srcNode.lodScreenCoverage;
+                for (const int childIdx : srcNode.children) {
+                    if (childIdx >= 0 && static_cast<std::size_t>(childIdx) < hasParent.size()) {
+                        hasParent[static_cast<std::size_t>(childIdx)] = true;
+                    }
+                }
+                out.nodes.push_back(std::move(dstNode));
+            }
+
+            // 4. Skins and their animation clips (#201)
+            out.morphClips = buildMorphClips(model);
+            out.skins.resize(model.skins.size());
+            for (std::size_t s = 0; s < model.skins.size(); ++s) {
+                if (std::optional<Skeleton> skeleton = buildSkeleton(model, static_cast<int>(s))) {
+                    out.skins[s].skeleton = std::move(*skeleton);
+                    out.skins[s].clips = buildAnimationClips(model, static_cast<int>(s));
+                }
+            }
+
+            if (model.defaultScene >= 0 &&
+                static_cast<std::size_t>(model.defaultScene) < model.scenes.size()) {
+                out.rootNodes = model.scenes[static_cast<std::size_t>(model.defaultScene)].rootNodes;
+            } else if (!model.scenes.empty()) {
+                out.rootNodes = model.scenes[0].rootNodes;
+            } else {
+                for (std::size_t i = 0; i < out.nodes.size(); ++i) {
+                    if (!hasParent[i]) out.rootNodes.push_back(static_cast<int>(i));
+                }
+            }
+        }
+    } // namespace
+
+    GpuModel modelStructure(const GltfModel& model) {
+        GpuModel out;
+        if (model.empty()) return out;
+        out.meshes.reserve(model.meshes.size());
+        for (const GltfMesh& srcMesh : model.meshes) {
+            GpuModelMesh mesh;
+            mesh.name = srcMesh.name;
+            mesh.morphWeights = srcMesh.weights;
+            mesh.targetNames = srcMesh.targetNames;
+            for (const GltfPrimitive& prim : srcMesh.primitives) {
+                const std::size_t vertices = prim.mesh.positions.size();
+                mesh.skinned = mesh.skinned || (vertices > 0 && prim.joints.size() == vertices &&
+                                                prim.weights.size() == vertices);
+            }
+            out.meshes.push_back(std::move(mesh));
+        }
+        copyStructure(model, out);
+        return out;
+    }
+
     GpuModel uploadModel(GpuDevice& device, const GltfModel& model, const std::filesystem::path& baseDir,
                          TextureCache* cache) {
         GpuModel out;
@@ -182,6 +252,7 @@ namespace mge {
                 const std::size_t vertices = srcPrim.mesh.positions.size();
                 const bool skinned = srcPrim.joints.size() == vertices && srcPrim.weights.size() == vertices;
                 pending.push_back({out.meshes.size(), dstMesh.primitives.size(), data, &srcPrim, skinned});
+                dstMesh.skinned = dstMesh.skinned || skinned;
                 dstMesh.primitives.push_back(std::move(dstPrim));
             }
             dstMesh.morphWeights = srcMesh.weights;
@@ -190,49 +261,10 @@ namespace mge {
         }
         uploadPrimitives(device, out, pending);
 
-        // 3. Copy node hierarchy and root node list
-        out.nodes.reserve(model.nodes.size());
-        std::vector<bool> hasParent(model.nodes.size(), false);
-        const std::vector<glm::mat4> modelMatrices = model.computeWorldTransforms();
-        for (std::size_t n = 0; n < model.nodes.size(); ++n) {
-            const GltfNode& srcNode = model.nodes[n];
-            GpuModelNode dstNode;
-            dstNode.name = srcNode.name;
-            dstNode.transform = srcNode.transform;
-            dstNode.meshIndex = srcNode.meshIndex;
-            dstNode.skinIndex = srcNode.skinIndex;
-            if (n < modelMatrices.size()) dstNode.modelMatrix = modelMatrices[n];
-            dstNode.children = srcNode.children;
-            dstNode.lodNodes = srcNode.lodNodes;
-            dstNode.lodScreenCoverage = srcNode.lodScreenCoverage;
-            for (const int childIdx : srcNode.children) {
-                if (childIdx >= 0 && static_cast<std::size_t>(childIdx) < hasParent.size()) {
-                    hasParent[static_cast<std::size_t>(childIdx)] = true;
-                }
-            }
-            out.nodes.push_back(std::move(dstNode));
-        }
-
-        // 4. Skins and their animation clips (#201)
-        out.morphClips = buildMorphClips(model);
-        out.skins.resize(model.skins.size());
-        for (std::size_t s = 0; s < model.skins.size(); ++s) {
-            if (std::optional<Skeleton> skeleton = buildSkeleton(model, static_cast<int>(s))) {
-                out.skins[s].skeleton = std::move(*skeleton);
-                out.skins[s].clips = buildAnimationClips(model, static_cast<int>(s));
-            }
-        }
-
-        if (model.defaultScene >= 0 && static_cast<std::size_t>(model.defaultScene) < model.scenes.size()) {
-            out.rootNodes = model.scenes[static_cast<std::size_t>(model.defaultScene)].rootNodes;
-        } else if (!model.scenes.empty()) {
-            out.rootNodes = model.scenes[0].rootNodes;
-        } else {
-            for (std::size_t i = 0; i < out.nodes.size(); ++i) {
-                if (!hasParent[i]) out.rootNodes.push_back(static_cast<int>(i));
-            }
-        }
-
+        for (GpuModelMesh& mesh : out.meshes)
+            mesh.skinned = std::any_of(mesh.primitives.begin(), mesh.primitives.end(),
+                                       [](const GpuModelPrimitive& p) { return p.skinned(); });
+        copyStructure(model, out);
         return out;
     }
 
@@ -290,8 +322,8 @@ namespace mge {
                 const bool skinned =
                     node.skinIndex >= 0 && static_cast<std::size_t>(node.skinIndex) < model.skins.size() &&
                     model.skins[static_cast<std::size_t>(node.skinIndex)].skeleton.jointCount() > 0 &&
-                    std::any_of(mesh.primitives.begin(), mesh.primitives.end(),
-                                [](const GpuModelPrimitive& p) { return p.skinned(); });
+                    (mesh.skinned || std::any_of(mesh.primitives.begin(), mesh.primitives.end(),
+                                                 [](const GpuModelPrimitive& p) { return p.skinned(); }));
                 if (skinned) {
                     SkinnedModelComponent comp;
                     comp.model = &model;

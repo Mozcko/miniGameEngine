@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- C API glTF models and animation (#377): `mge_model_load` / `_load_memory`, `mge_model_instantiate` (a root entity
+  parenting the model's nodes, drawn by the built-in renderer), clips by name, `mge_animation_play`, and an
+  Animator controller (parameters, states, transitions, events) attached to instances. Headless apps load the
+  node tree, skins and clips without GPU data: `modelStructure(gltf)` (mge_graphics) and `GpuModelMesh::skinned`.
+
 ### Changed
 - `uploadModel` packs a model's primitives into one vertex buffer and one index buffer (plus one skin buffer for
   the skinned ones) instead of a pair per primitive: fewer GPU allocations (each may hold a file descriptor on

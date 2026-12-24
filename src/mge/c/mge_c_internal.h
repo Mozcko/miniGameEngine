@@ -16,6 +16,7 @@
 #include <mge/gpu/GpuMesh.h>
 #include <mge/gpu/GpuModule.h>
 #include <mge/graphics/DayNight.h>
+#include <mge/graphics/JointPalette.h>
 #include <mge/graphics/MeshRenderer.h>
 #include <mge/graphics/Renderer2D.h>
 #include <mge/graphics/Sky.h>
@@ -47,6 +48,14 @@
 namespace mge::c_impl {
 
     void setLastError(std::string message);
+
+    // Render.cpp: opens the 3D pass of this frame (clear, camera, lighting, sky) if it is not open yet
+    bool beginScenePass(mge_app& app);
+    glm::vec3 cameraPosition(const mge_app& app);
+    // Models.cpp (#377): animators and poses step and joints upload before on_render; models draw at its end
+    void prepareModels(mge_app& app, float dt);
+    void drawModels(mge_app& app);
+    void shutdownModels(mge_app& app);
 
     class CApplication;
 
@@ -131,6 +140,10 @@ struct mge_app {
     glm::vec2 mouseDelta{0.0f};
     glm::vec2 lastMousePos{0.0f};
     bool firstMouse = true;
+
+    // glTF models (#377): loaded models (detached, app = nullptr, at shutdown) and the skinning joints
+    std::vector<mge_model*> models;
+    std::unique_ptr<mge::JointPalette> palette;
 };
 
 namespace mge::c_impl {
@@ -193,6 +206,7 @@ namespace mge::c_impl {
 
         void onRender() override {
             m_cApp.inRenderPass = false;
+            prepareModels(m_cApp, time().delta());
 
             if (m_cApp.gpu) {
                 const auto* frame = m_cApp.gpu->frame();
@@ -208,6 +222,8 @@ namespace mge::c_impl {
             // Without a platform module nobody starts the input frame: do it here, so injected edges last
             // exactly one frame
             if (!m_cApp.platform) m_cApp.headlessInput.beginFrame();
+
+            drawModels(m_cApp);
 
             if (m_cApp.inRenderPass && m_cApp.meshRenderer) {
                 m_cApp.meshRenderer->end();
@@ -226,6 +242,7 @@ namespace mge::c_impl {
             if (m_callbacks.on_shutdown) {
                 m_callbacks.on_shutdown(&m_cApp, m_callbacks.user_data);
             }
+            shutdownModels(m_cApp);
             // Destroy renderers before GpuModule destroys the device
             m_cApp.meshRenderer.reset();
             m_cApp.skyRenderer.reset();

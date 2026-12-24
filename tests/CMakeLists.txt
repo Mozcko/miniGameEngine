@@ -408,6 +408,7 @@ if(MGE_BUILD_MODULES)
         c/test_c_input.c
         c/test_c_audio.c
         c/test_c_voxel.c
+        c/test_c_model.c
         c/test_c_safety.c
     )
     set_target_properties(mge_c_tests PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON)
@@ -422,5 +423,6 @@ if(MGE_BUILD_MODULES)
     add_test(NAME "c:gamepad: state, bindings and injection" COMMAND mge_c_tests gamepad)
     add_test(NAME "c:audio: offline render and sfx generation" COMMAND mge_c_tests audio)
     add_test(NAME "c:voxel: world, c generator and raycast" COMMAND mge_c_tests voxel)
+    add_test(NAME "c:model: gltf models, animation and the animator" COMMAND mge_c_tests model)
     add_test(NAME "c:safety: safe gpu resource release on shutdown" COMMAND mge_c_tests safety)
 endif()

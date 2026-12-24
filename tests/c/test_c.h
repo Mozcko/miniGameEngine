@@ -40,6 +40,7 @@ int test_c_input(void);
 int test_c_gamepad(void);
 int test_c_audio(void);
 int test_c_voxel(void);
+int test_c_model(void);
 int test_c_safety(void);
 
 #endif /* TEST_C_H */

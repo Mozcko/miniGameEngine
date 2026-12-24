@@ -296,6 +296,17 @@ mge_add_c_game(my_c_game
 | `mge_texture_destroy(texture)` | Frees texture GPU memory. |
 | `mge_ui_image(app, texture, x, y, w, h, color)` | Renders textured 2D sprite. |
 
+### glTF models and animation (#377)
+| Function | Description |
+| :--- | :--- |
+| `mge_model_load(app, path)` / `mge_model_load_memory(app, data, size)` | Loads a `.gltf`/`.glb` (asset root and packs). With a GPU it is uploaded and every instance is drawn by the built-in renderer after `on_render`'s own draws; headless apps get nodes, skins and clips without GPU data. |
+| `mge_model_instantiate(app, model)` | Creates the model's entities under a new root entity (returned): move it with `mge_transform_set`. `mge_model_find_node(app, root, name)` finds a node's entity. |
+| `mge_model_clip_count/clip_name/clip_duration/find_clip` | The file's animations, in file order. |
+| `mge_model_destroy(model)` | Destroys the model and its instances (also safe after the app ended). |
+| `mge_animation_play(app, root, clip, loop, speed)` | Plays a clip on every skinned or morphed node of an instance; `mge_animation_stop`, `mge_animation_time`. |
+| `mge_animator_controller_create()` | One-layer state machine: `_add_parameter` (float/bool/trigger), `_add_state(name, clip, duration, speed, loop)`, `_add_event`, `_add_transition(from, to, crossfade, exit_time)`, `_add_condition`, `_set_default_state`. |
+| `mge_animator_attach(app, root, controller)` | Attaches a copy to an instance; then `mge_animator_set_float/bool/trigger`, `_current_state(_name)`, `_normalized_time`, `_event_count/_event_name` (events of the last step, valid until the next frame). |
+
 ### Audio & Synthesis
 | Function | Description |
 | :--- | :--- |
