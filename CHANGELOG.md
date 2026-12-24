@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Room hotspots and close-up prop inspection (#414): `narrative::selectHotspot` (player proximity + facing cone, then the framed camera's line of sight via `CollisionWorld::raycast`; rejection reasons per candidate), `projectToScreen` for prompt anchors, `PropInspect` (clamped orbit/zoom, pages, sub-hotspots picked on the rotated prop's exact `MeshCollider` surface), `InspectRenderer` + `MeshRenderer::beginOverlay` (prop drawn over the frame with cleared depth and a key/fill/rim light rig).
 - `mge_narrative`: `ShotDirector` – JSON shot manifests (camera, FOV, easing, letterbox, grade presets, light cues, timelines) with live reload, a Yarn command bridge (`<<shot>>`, `<<cut>>`, `<<grade>>`, `<<wait>>`, `<<sfx>>`, `<<voice>>`) and `mge validate` support (`docs/schemas/shots.schema.json`, `--print-schema shots`) (#413).
 - `mge_narrative`: framed room cameras – `CameraZone` + `CameraZoneDirector` (priorities, exit-margin hysteresis, cut or blend) and `MovementLatch` (camera-relative movement that survives cuts) (#411).
 - `mge_narrative`: `ClueJournal` (clues, protagonist filters, deductions, JSON progress), `AcousticStealth` (noise vs masking at sensors, suspicion events) and `ActionPrompt` (press/hold/mash QTEs with retries) (#412).

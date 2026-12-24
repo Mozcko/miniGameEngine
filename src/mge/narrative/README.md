@@ -10,6 +10,9 @@ Link it with `mge_add_game(<name> ... MODULES ... narrative)` or `target_link_li
 | File | Contents |
 |---|---|
 | `Narrative.h/.cpp` | `kDataFormatVersion` (version of the module's JSON formats), `moduleName()` |
+| `Hotspot.h/.cpp` | `Hotspot` component, `selectHotspot` (dual gate: player proximity + facing cone, then the framed camera's line of sight; per-candidate rejection reasons), `projectToScreen` (#414) |
+| `PropInspect.h/.cpp` | Close-up inspection: clamped orbit/zoom, pages, sub-hotspots picked on the rotated prop's `MeshCollider` (#414). Drawn with `mge::InspectRenderer` (mge_graphics) |
+
 | `ShotDirector.h/.cpp` | `ShotDirector`: shot manifests (`*.shots.json`, format `mge-shots`, schema `docs/schemas/shots.schema.json`: shots with camera, FOV, easing, letterbox, grade preset and light cues; grade presets; timelines of verbs) driven with `Tween`/`Sequence`; `handleCommand` bridges Yarn `<<shot>>`, `<<cut>>`, `<<grade>>`, `<<wait>>`, `<<sfx>>`, `<<voice>>`, `<<timeline>>`, `<<letterbox>>`, `<<light>>` (`blocking()` holds the dialogue, frames keep running); `takeEvents()` for sound/voice/lights/unknown verbs; live reload from `ShotManifestAsset` (`registerShotManifestLoader`). `ShotGrade` mirrors `ColorGrade` (#413) |
 Planned (epic #405): framed room camera zones (#411), `ClueJournal` / `AcousticStealth` / `ActionPrompt` (#412),
 hotspots and inspection (#414), `ChapterManifest`, `StorySave` and

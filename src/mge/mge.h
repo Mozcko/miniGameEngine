@@ -156,6 +156,8 @@
 
 // --- Narrative toolkit (headless, opt-in, ADR 0014) ---
 #ifdef MGE_HAS_NARRATIVE
+#include <mge/narrative/Hotspot.h>
+#include <mge/narrative/PropInspect.h>
 #include <mge/narrative/CameraZone.h>
 #include <mge/narrative/MovementLatch.h>
 #include <mge/narrative/AcousticStealth.h>
@@ -207,6 +209,7 @@
 #include <mge/graphics/InstanceBuffer.h>
 #include <mge/graphics/JointPalette.h>
 #include <mge/graphics/Lighting.h>
+#include <mge/graphics/InspectRenderer.h>
 #include <mge/graphics/MeshRenderer.h>
 #include <mge/graphics/ParticleDraw.h>
 #include <mge/graphics/PostProcess.h>
