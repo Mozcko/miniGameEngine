@@ -156,6 +156,8 @@
 
 // --- Narrative toolkit (headless, opt-in, ADR 0014) ---
 #ifdef MGE_HAS_NARRATIVE
+#include <mge/narrative/CameraZone.h>
+#include <mge/narrative/MovementLatch.h>
 #include <mge/narrative/Narrative.h>
 #endif
 
