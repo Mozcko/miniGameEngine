@@ -4,6 +4,7 @@ add_library(mge_c STATIC
     Dialogue.cpp
     Ecs.cpp
     Errors.cpp
+    Fx.cpp
     Input.cpp
     Render.cpp
     Ui.cpp
@@ -49,6 +50,7 @@ if(MGE_BUILD_C_SHARED)
         Dialogue.cpp
         Ecs.cpp
         Errors.cpp
+        Fx.cpp
         Input.cpp
         Render.cpp
         Ui.cpp

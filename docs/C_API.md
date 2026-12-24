@@ -333,6 +333,19 @@ headless and need no app; strings they return stay valid until the next call on 
 | `mge_audio_set_music_volume(app, volume)` | Sets music bus volume. |
 | `mge_audio_set_mute(app, mute)` | Mutes or unmutes all audio playback. |
 
+### Particles, tweens, sequences, events and camera rigs (#379)
+| Function | Description |
+| :--- | :--- |
+| `mge_particles_create_preset(app, preset)` | Emitter from a preset (`SPARKS`, `FIRE`, `SMOKE`, `EXPLOSION`, `RAIN`); stepped every frame and drawn as billboards in the scene pass. |
+| `mge_particle_params_preset(&params, preset)` + `mge_particles_create(app, &params)` | Tweak a preset's capacity, rate, bursts, shape, ranges, gravity, colour/size over life and blending. |
+| `mge_particles_set_position` / `mge_particles_attach(e, entity)` | Emit from a point, or follow an entity's Transform. |
+| `mge_particles_burst/play/stop/alive/finished` | Control and query an emitter; `mge_particles_destroy` frees it (also safe after the app ended). |
+| `mge_tween_play(app, &desc)` | Eased float tween on the app clock (delay, plays, yoyo, unscaled); `on_update(value)` every frame, `on_complete` once. `mge_tween_cancel/is_active/count`, `mge_ease_apply`. |
+| `mge_sequence_create(app)` | Script of steps: `_call`, `_wait`, `_during(seconds, fn(t))`, `_wait_until(cond)`; `_set_loop`, `_play`, `_stop`, `_finished`. |
+| `mge_event_subscribe(app, type, fn, user)` | Integer-typed events with a copied payload: `mge_event_emit` (queued, delivered after `on_update`) or `mge_event_publish` (immediate); `mge_event_unsubscribe`. |
+| `mge_third_person_camera_create(&config, yaw, pitch)` | Orbit camera: `_update(dt, target, look_x, look_y, zoom)`, `_snap`, `_position`, `_flat_forward`, `_right`, `_view`; `_apply(rig, app, entity)` drives the app camera. |
+| `mge_camera2d_create(w, h)` | 2D camera: position, zoom, deadzone follow, bounds, shake, `world_to_screen` / `screen_to_world`. |
+
 ### Voxel World & Physics
 | Function | Description |
 | :--- | :--- |

@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- C API effects and camera rigs (#379): particle emitters (presets or `mge_particle_params`, positioned or attached
+  to an entity, drawn as billboards in the scene pass), eased tweens, sequences, integer-typed events with copied
+  payloads, the third-person orbit camera and the 2D camera. Headless apps step them too.
 - C API UI toolkit, dialogue and localization (#378): `mge_ui_begin/end` with panels, rows/columns, label, button, toggle,
   slider, text field and progress bar (focus and gamepad/keyboard navigation from `mge::ui::Context`);
   `mge_localization_*` + `mge_tr`/`mge_tr_plural`; `mge_dialogue_*` (Yarn subset: lines, options, commands, variables,

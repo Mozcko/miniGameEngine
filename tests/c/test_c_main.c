@@ -33,6 +33,11 @@ int main(int argc, char** argv) {
         if (test_c_audio() != 0) return 1;
     }
 
+    if (!filter || strcmp(filter, "fx") == 0) {
+        printf("Running test: c:fx: particles, tweens, sequences, events and camera rigs\n");
+        if (test_c_fx() != 0) return 1;
+    }
+
     if (!filter || strcmp(filter, "ui") == 0) {
         printf("Running test: c:ui: UI toolkit, dialogue and localization\n");
         if (test_c_ui() != 0) return 1;
