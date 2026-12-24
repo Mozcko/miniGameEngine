@@ -33,6 +33,7 @@
 #include <mge/synth/Mixer.h>
 #include <mge/synth/Music.h>
 #include <mge/synth/Sfx.h>
+#include <mge/ui/Ui.h>
 #include <mge/voxel/Block.h>
 #include <mge/voxel/Chunk.h>
 #include <mge/voxel/VoxelRaycast.h>
@@ -127,6 +128,9 @@ struct mge_app {
     std::vector<mge_particle_emitter*> emitters;
     std::vector<mge_sequence*> sequences;
     std::unique_ptr<mge::ParticleRenderer> particleRenderer;
+    // Immediate-mode UI toolkit (#378), created by the first mge_ui_begin
+    std::unique_ptr<mge::ui::Context> ui;
+    bool uiOpen = false;
 
     // Rendering setup (#381): 3D draws recorded during on_render, drawn when the pass opens (after shadows)
     struct DrawItem {
@@ -266,7 +270,9 @@ namespace mge::c_impl {
 
             if (m_cApp.gpu) {
                 const auto* frame = m_cApp.gpu->frame();
-                if (frame && m_cApp.uiRenderer && m_cApp.uiRenderer->vertexCount() > 0) {
+                // vertexCount() reports the last flush, so it can't gate the first one: flush skips an empty
+                // batch itself
+                if (frame && m_cApp.uiRenderer) {
                     m_cApp.uiRenderer->flush(*frame->cmd, frame->swapchain);
                 }
             }

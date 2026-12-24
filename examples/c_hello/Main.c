@@ -9,6 +9,7 @@ typedef struct GameState {
     mge_mesh* cube;
     mge_audio_sample* coinSound;
     float rotationY;
+    float spinSpeed; /* Radians per second, set by the HUD slider */
 } GameState;
 
 static bool on_init(mge_app* app, void* user_data) {
@@ -65,7 +66,7 @@ static void on_update(mge_app* app, float dt, void* user_data) {
     }
 
     /* Rotate the cube around the Y axis */
-    state->rotationY += dt * 1.5f;
+    state->rotationY += dt * state->spinSpeed;
 
     /* Smoothly advance the sky cycle */
     mge_sky_advance_time(app, dt * 0.1f);
@@ -93,6 +94,13 @@ static void on_render(mge_app* app, void* user_data) {
 
     float hintColor[4] = {0.8f, 0.8f, 0.8f, 1.0f};
     mge_ui_text(app, 20.0f, 60.0f, "Space: Coin sound | Esc: Quit", 1.0f, hintColor);
+
+    /* UI toolkit (#378): a small panel with a slider for the cube's spin speed */
+    mge_ui_begin(app, 0.0f, 0.0f);
+    mge_ui_begin_panel_anchored(app, "hud", MGE_UI_BOTTOM_LEFT, 220.0f, 0.0f);
+    mge_ui_slider(app, "Spin", &state->spinSpeed, 0.0f, 4.0f, 0.25f);
+    mge_ui_end_panel(app);
+    mge_ui_end(app);
 }
 
 static void on_shutdown(mge_app* app, void* user_data) {
@@ -121,6 +129,7 @@ int main(int argc, char* argv[]) {
 
     GameState state;
     memset(&state, 0, sizeof(state));
+    state.spinSpeed = 1.5f;
 
     mge_app_callbacks callbacks;
     callbacks.struct_size = sizeof(mge_app_callbacks);
