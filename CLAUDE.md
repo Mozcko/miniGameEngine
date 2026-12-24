@@ -232,7 +232,7 @@ Declare every program with `mge_add_game(<name> SOURCES … [LIBRARIES …] [MOD
 synth core) and adds `run-<name>` and a smoke test (runs from `<build>/smoke-cwd`).
 New project: `mge new` (wizard) or `mge new <name> --template 3d|2d|headless [--dir …] [--no-audio] [--license mit|apache|none]
 [--no-git] [--no-vscode] [-y]` → standalone project from `templates/<t>/` (`*.in`; placeholders `@GAME_NAME@ @GAME_CLASS@ @GAME_TITLE@
-@MGE_VERSION@`; `mge.project` marks it). Then `mge build|run|test|check|clean|pack|inspect|capture|snapshot|validate|doctor` (`docs/CLI.md`). `scripts/new-game.sh` wraps
+@MGE_VERSION@`; `mge.project` marks it). Then `mge build|run|test|check|clean|pack|texture|inspect|capture|snapshot|validate|doctor` (`docs/CLI.md`). `scripts/new-game.sh` wraps
 `mge new`. CI jobs `templates` and `cli` generate and build every template outside the repo.
 
 ## Procgen
@@ -391,6 +391,8 @@ budget `setFrameBudget(ms)`), `loadNow`, `finishAll`, `progress()`; de-duplicate
 `registerGraphicsAssetLoaders(assets, device)` (Texture2D, GpuModel), `registerTextAssetLoader` (`TextAsset`).
 Packs (#219): `mge pack` → `assets.pak` (`writeAssetPack`/`AssetPack`); auto-mounted from `MGE_ASSET_PACK` or `<exe dir>/assets.pak`,
 `mountAssetPack(file)`; **every loader reads through `readAssetFile(path)`** (packs first, then disk) – new loaders must too.
+KTX2 (#385): `Texture2D` detects KTX2 by content (BC7 / ASTC 4×4 / RGBA8 + mips; BC7 decoded when unsupported, no ASTC fallback);
+`mge texture compress` (bc7enc/astcenc in the CLI only) writes them bottom-up; `mge pack --compress-textures [--texture-dir p]`.
 
 ## Serialization (#208, core, headless, ADR 0007)
 `<mge/core/serial/Reflection.h>`: `Reflection` + `MGE_REFLECT(reflection, Type, field…)` (member pointers; `FieldCodec<T>` for

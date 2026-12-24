@@ -82,6 +82,7 @@ add_executable(mge_procgen_tests
     procgen/test_image.cpp
     procgen/test_image_diff.cpp
     procgen/test_png.cpp
+    procgen/test_ktx2.cpp
     procgen/test_meshdata.cpp
     procgen/test_primitives.cpp
     procgen/test_mesh_ops.cpp
@@ -274,8 +275,13 @@ if(MGE_BUILD_MODULES)
         render/test_ui_widgets.cpp
         render/test_asset_loaders.cpp
         render/test_postfx.cpp
+        render/test_ktx2.cpp
     )
     target_link_libraries(render_tests PRIVATE mge_graphics sandbox_world platformer2d_view doctest_header)
+    if(MGE_BUILD_CLI) # KTX2 render tests encode with the CLI's mge texture compress (#385)
+        target_link_libraries(render_tests PRIVATE mge_cli_core)
+        target_compile_definitions(render_tests PRIVATE MGE_TEST_HAS_TEXTURE_TOOLS=1)
+    endif()
     target_compile_definitions(render_tests PRIVATE
         MGE_TEST_ASSET_DIR="${PROJECT_SOURCE_DIR}/assets"
         MGE_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/render/golden"
@@ -309,7 +315,11 @@ mge_set_warnings(mge_net_tests)
 doctest_discover_tests(mge_net_tests TEST_PREFIX "net: ")
 
 # Narrative toolkit (#406, ADR 0014): headless, also built by the core-only job
-add_executable(mge_narrative_tests test_main.cpp narrative/test_narrative.cpp narrative/test_camera_zones.cpp)
+add_executable(mge_narrative_tests test_main.cpp
+    narrative/test_narrative.cpp
+    narrative/test_gameplay_systems.cpp
+    narrative/test_camera_zones.cpp
+)
 target_link_libraries(mge_narrative_tests PRIVATE mge_narrative doctest_header)
 mge_set_warnings(mge_narrative_tests)
 doctest_discover_tests(mge_narrative_tests TEST_PREFIX "narrative: ")
@@ -383,6 +393,7 @@ if(MGE_BUILD_CLI)
         cli/test_wizard.cpp
         cli/test_validate.cpp
         cli/test_snapshot.cpp
+        cli/test_texture.cpp
     )
     target_link_libraries(mge_cli_tests PRIVATE mge_cli_core doctest_header)
     target_compile_definitions(mge_cli_tests PRIVATE
@@ -414,6 +425,7 @@ if(MGE_BUILD_MODULES)
         c/test_c_input.c
         c/test_c_audio.c
         c/test_c_fx.c
+        c/test_c_ui.c
         c/test_c_voxel.c
         c/test_c_safety.c
         c/test_c_nav.c
@@ -430,6 +442,7 @@ if(MGE_BUILD_MODULES)
     add_test(NAME "c:gamepad: state, bindings and injection" COMMAND mge_c_tests gamepad)
     add_test(NAME "c:audio: offline render and sfx generation" COMMAND mge_c_tests audio)
     add_test(NAME "c:fx: particles, tweens, sequences, events and camera rigs" COMMAND mge_c_tests fx)
+    add_test(NAME "c:ui: ui toolkit, dialogue and localization" COMMAND mge_c_tests ui)
     add_test(NAME "c:voxel: world, c generator and raycast" COMMAND mge_c_tests voxel)
     add_test(NAME "c:safety: safe gpu resource release on shutdown" COMMAND mge_c_tests safety)
     add_test(NAME "c:nav: navmesh, grid paths and flow fields" COMMAND mge_c_tests nav)
