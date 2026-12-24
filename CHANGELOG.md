@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Voice-over streaming (#409): `AudioModule::playVoiceStream(path)` streams OGG lines on the Voice bus in their own
+  replaceable slot (music keeps playing; no sample or stream slots are used, so thousands of `#line:id` files are fine),
+  `stopVoiceStream`, `voiceStreamPlaying`, `voiceLevel()` for lip sync. Music ducking under voices
+  (`Mixer::setDucking(DuckingSettings)`, smoothed, independent of bus volumes), `Mixer::busLevel`,
+  `analysis::amplitudeEnvelope`.
 - C API effects and camera rigs (#379): particle emitters (presets or `mge_particle_params`, positioned or attached
   to an entity, drawn as billboards in the scene pass), eased tweens, sequences, integer-typed events with copied
   payloads, the third-person orbit camera and the 2D camera. Headless apps step them too.
