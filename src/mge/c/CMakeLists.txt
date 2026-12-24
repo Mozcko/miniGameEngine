@@ -5,9 +5,12 @@ add_library(mge_c STATIC
     Errors.cpp
     Fx.cpp
     Input.cpp
+    Jolt.cpp
     Nav.cpp
+    Net.cpp
     Render.cpp
     VoxelPhysics.cpp
+    Worlds.cpp
     mge_c.h
     mge_c_internal.h
 )
@@ -24,6 +27,7 @@ target_link_libraries(mge_c PUBLIC
     mge_voxel
     mge_synth
     mge_physics
+    mge_net
 )
 
 if(UNIX AND NOT APPLE)
@@ -41,6 +45,18 @@ endif()
 
 mge_set_warnings(mge_c)
 
+# Jolt (#382) is optional and not installed: the C API wraps it only in-tree builds with -DMGE_WITH_JOLT=ON,
+# otherwise the mge_jolt_* functions report MGE_ERROR_UNSUPPORTED.
+if(TARGET mge_jolt AND NOT MGE_INSTALL)
+    set(MGE_C_HAS_JOLT 1)
+else()
+    set(MGE_C_HAS_JOLT 0)
+endif()
+target_compile_definitions(mge_c PRIVATE MGE_C_HAS_JOLT=${MGE_C_HAS_JOLT})
+if(MGE_C_HAS_JOLT)
+    target_link_libraries(mge_c PRIVATE mge_jolt)
+endif()
+
 if(MGE_BUILD_C_SHARED)
     add_library(mge_c_shared SHARED
         App.cpp
@@ -49,13 +65,19 @@ if(MGE_BUILD_C_SHARED)
         Errors.cpp
         Fx.cpp
         Input.cpp
+        Jolt.cpp
         Nav.cpp
+        Net.cpp
         Render.cpp
         VoxelPhysics.cpp
+        Worlds.cpp
         mge_c.h
         mge_c_internal.h
     )
-    target_compile_definitions(mge_c_shared PRIVATE MGE_C_BUILD_SHARED=1)
+    target_compile_definitions(mge_c_shared PRIVATE MGE_C_BUILD_SHARED=1 MGE_C_HAS_JOLT=${MGE_C_HAS_JOLT})
+    if(MGE_C_HAS_JOLT)
+        target_link_libraries(mge_c_shared PRIVATE mge_jolt)
+    endif()
     target_include_directories(mge_c_shared PUBLIC
         $<BUILD_INTERFACE:${miniGameEngine_SOURCE_DIR}/src>
         $<INSTALL_INTERFACE:include>
@@ -66,6 +88,7 @@ if(MGE_BUILD_C_SHARED)
         mge_voxel
         mge_synth
         mge_physics
+        mge_net
     )
     if(MGE_BUILD_MODULES)
         target_link_libraries(mge_c_shared PUBLIC

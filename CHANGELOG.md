@@ -14,6 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - C API navigation (#380): `mge_navmesh_*` (build from triangles, off-mesh links, `find_path` into a caller buffer,
   `raycast`, `find_nearest`), `mge_grid_find_path` and `mge_flow_field_*` over a caller-provided cost grid. Headless, with
   extensible option structs (`mge_nav_query_options`, `mge_grid_path_options`).
+- C API physics, networking and large worlds (#382): optional Jolt worlds (`mge_jolt_*`: bodies, five joint types with
+  break forces, raycasts, ECS bodies; `MGE_ERROR_UNSUPPORTED` without `-DMGE_WITH_JOLT=ON`), UDP and simulated
+  transports with server/client sessions (`mge_net_*`), replication with client prediction (`mge_replication_*`), the
+  floating origin and cell streaming through a C scene loader (`mge_floating_origin_*`, `mge_cell_streamer_*`).
 
 ### Changed
 - `uploadModel` packs a model's primitives into one vertex buffer and one index buffer (plus one skin buffer for
