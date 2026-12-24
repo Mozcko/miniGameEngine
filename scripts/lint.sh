@@ -10,9 +10,10 @@ if [[ "${1:-}" == "--fix" ]]; then fix=1; shift; fi
 build_dir="${1:-build-ci}"
 
 # Tracked files + untracked non-ignored files (so new files are checked too)
-mapfile -t sources < <(git ls-files -co --exclude-standard '*.h' '*.cpp')
+# (vendored code in third_party/ keeps its upstream style and names)
+mapfile -t sources < <(git ls-files -co --exclude-standard '*.h' '*.cpp' | grep -Ev '^third_party/' || true)
 # samples/ and bindings/ are not part of the default ci preset compile_commands.json
-mapfile -t units < <(git ls-files -co --exclude-standard '*.cpp' | grep -Ev '^(samples|bindings)/' || true)
+mapfile -t units < <(git ls-files -co --exclude-standard '*.cpp' | grep -Ev '^(samples|bindings|third_party)/' || true)
 
 if (( fix )); then
     clang-format -i "${sources[@]}"

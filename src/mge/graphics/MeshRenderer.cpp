@@ -229,6 +229,7 @@ namespace mge {
         linear.address_mode_u = SDL_GPU_SAMPLERADDRESSMODE_REPEAT;
         linear.address_mode_v = SDL_GPU_SAMPLERADDRESSMODE_REPEAT;
         linear.address_mode_w = SDL_GPU_SAMPLERADDRESSMODE_REPEAT;
+        linear.max_lod = 1000.0f; // KTX2 maps carry mip chains (#385)
         m_materialSampler = device.createSampler(linear);
         m_white = Texture2D::white(device);
         // Shadow sampling (#211): a comparison sampler and a 1×1 stand-in when no shadow map is set

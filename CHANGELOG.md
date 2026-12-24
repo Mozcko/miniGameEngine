@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- `mge_narrative` (#406, ADR 0014): an opt-in headless module for 3D narrative games (links core, physics and glTF
+  only; `MODULES narrative` in `mge_add_game`, `MGE_HAS_NARRATIVE` in `<mge/mge.h>`), exempt from M14 binding parity.
+  Scaffold only; the systems arrive with #411–#416.
 - C API rendering setup (#381): asset packs (`mge_asset_pack_mount`, `mge_asset_exists`), texture loading
   (`mge_texture_load`, `mge_texture_load_async` + `mge_texture_state`, `mge_assets_progress/finish_all`) and
   `mge_renderer_draw_textured`; post-processing (`mge_post_settings`, `mge_renderer_set_post`: bloom, tonemap,
@@ -25,8 +28,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   slider, text field and progress bar (focus and gamepad/keyboard navigation from `mge::ui::Context`);
   `mge_localization_*` + `mge_tr`/`mge_tr_plural`; `mge_dialogue_*` (Yarn subset: lines, options, commands, variables,
   `#line:id` localization, save/restore).
+- KTX2 textures (#385): `Texture2D` loads BC7 / ASTC 4×4 / RGBA8 KTX2 files with their mip chains (detected by
+  content in `fromFile`/`fromMemory`, so packs and glTF models pick them up), uploading the blocks when the GPU
+  samples the format and decoding BC7 to RGBA8 otherwise; `Texture2D::fromKtx2`, `decodeKtx2Level`,
+  `GpuDevice::uploadTextureLevel`/`supportsSampledFormat`; headless `parseKtx2`/`writeKtx2` (`<mge/procgen/Ktx2.h>`).
+  New CLI `mge texture compress|info` (bc7enc + astcenc, CLI only) and `mge pack --compress-textures`. Material
+  samplers now use mip levels. The runtime loader adds about 20 KiB to games using `Texture2D`.
 
 ### Changed
+- The Zig and Odin examples show scenes (#355): a runtime `Spin` component described with `mge_component_add_field`,
+  saved with `S` (or at the end of a headless run) and loaded at start. The Odin bindings gain `Field_Type`,
+  `component_add_field`, `scene_save` and `scene_load`; `scripts/check-c-api-examples.sh` checks the round trip.
 - `uploadModel` packs a model's primitives into one vertex buffer and one index buffer (plus one skin buffer for
   the skinned ones) instead of a pair per primitive: fewer GPU allocations (each may hold a file descriptor on
   NVIDIA/Linux, #447) and fewer binds. New `GpuDevice::uploadMeshesPacked`; `GpuMesh` gains `shared`,

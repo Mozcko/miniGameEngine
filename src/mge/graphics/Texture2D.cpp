@@ -12,6 +12,8 @@
 #define STB_IMAGE_IMPLEMENTATION
 #include <stb/stb_image.h>
 
+#include <bc7decomp.h>
+
 namespace mge {
 
     namespace {
@@ -24,6 +26,128 @@ namespace mge {
                 std::memcpy(&flipped[(height - 1 - y) * row], &rgba[y * row], row);
             return flipped;
         }
+
+        SDL_GPUTextureFormat sdlFormat(Ktx2Format format) {
+            switch (format) {
+            case Ktx2Format::Rgba8: return SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
+            case Ktx2Format::Rgba8Srgb: return SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM_SRGB;
+            case Ktx2Format::Bc7: return SDL_GPU_TEXTUREFORMAT_BC7_RGBA_UNORM;
+            case Ktx2Format::Bc7Srgb: return SDL_GPU_TEXTUREFORMAT_BC7_RGBA_UNORM_SRGB;
+            case Ktx2Format::Astc4x4: return SDL_GPU_TEXTUREFORMAT_ASTC_4x4_UNORM;
+            case Ktx2Format::Astc4x4Srgb: return SDL_GPU_TEXTUREFORMAT_ASTC_4x4_UNORM_SRGB;
+            default: return SDL_GPU_TEXTUREFORMAT_INVALID;
+            }
+        }
+
+        bool isAstc(Ktx2Format format) {
+            return format == Ktx2Format::Astc4x4 || format == Ktx2Format::Astc4x4Srgb;
+        }
+
+        // RGBA8 rows of a level in the file's row order (BC7 blocks decoded, cropped to the level size)
+        std::optional<std::vector<std::uint8_t>> levelRgba(const Ktx2Image& image, std::size_t level) {
+            if (level >= image.levels.size()) return std::nullopt;
+            const Ktx2Level& l = image.levels[level];
+            if (!ktx2Compressed(image.format)) return l.data;
+            if (isAstc(image.format)) return std::nullopt;
+            const std::uint32_t blocksX = (l.width + 3) / 4, blocksY = (l.height + 3) / 4;
+            std::vector<std::uint8_t> rgba(std::size_t(l.width) * l.height * 4);
+            bc7decomp::color_rgba block[16];
+            for (std::uint32_t by = 0; by < blocksY; ++by)
+                for (std::uint32_t bx = 0; bx < blocksX; ++bx) {
+                    if (!bc7decomp::unpack_bc7(&l.data[(std::size_t(by) * blocksX + bx) * 16], block))
+                        for (bc7decomp::color_rgba& c : block) c = bc7decomp::color_rgba{};
+                    for (std::uint32_t y = 0; y < 4 && by * 4 + y < l.height; ++y)
+                        for (std::uint32_t x = 0; x < 4 && bx * 4 + x < l.width; ++x)
+                            std::memcpy(&rgba[((std::size_t(by) * 4 + y) * l.width + bx * 4 + x) * 4],
+                                        &block[y * 4 + x], 4);
+                }
+            return rgba;
+        }
+    }
+
+    std::optional<DecodedImage> decodeKtx2Level(const Ktx2Image& image, std::size_t level) {
+        std::optional<std::vector<std::uint8_t>> rgba = levelRgba(image, level);
+        if (!rgba) return std::nullopt;
+        DecodedImage out;
+        out.width = image.levels[level].width;
+        out.height = image.levels[level].height;
+        out.rgba = image.yUp ? flipRows(rgba->data(), out.width, out.height) : std::move(*rgba);
+        return out;
+    }
+
+    Texture2D Texture2D::fromKtx2(GpuDevice& device, const Ktx2Image& image, bool keepCpuCopy) {
+        if (image.levels.empty() || image.levels[0].width != image.width ||
+            image.levels[0].height != image.height) {
+            MGE_LOG_ERROR("Texture", "KTX2: no level 0");
+            return {};
+        }
+        const bool compressed = ktx2Compressed(image.format);
+        SDL_GPUTextureFormat format = sdlFormat(image.format);
+        if (format == SDL_GPU_TEXTUREFORMAT_INVALID) {
+            MGE_LOG_ERROR("Texture", "KTX2: unsupported format ", ktx2FormatName(image.format));
+            return {};
+        }
+        // Compressed blocks can't be flipped: upload them only when they are already bottom-up
+        const bool sampled = device.supportsSampledFormat(format);
+        const bool decode = compressed && (!sampled || !image.yUp);
+        if (decode && isAstc(image.format)) {
+            MGE_LOG_ERROR("Texture",
+                          "KTX2: ", sampled ? "top-down ASTC can't be flipped" : "this GPU can't sample ASTC",
+                          " and there is no CPU decoder (use BC7 on desktop, or mge texture compress)");
+            return {};
+        }
+        if (decode) {
+            if (!sampled)
+                MGE_LOG_INFO("Texture", "KTX2: the GPU can't sample ", ktx2FormatName(image.format),
+                             ", decoding to RGBA8");
+            else
+                MGE_LOG_WARN("Texture", "KTX2: top-down BC7 is decoded to flip it (write it with mge texture "
+                                        "compress, which stores it bottom-up)");
+            format = ktx2Srgb(image.format) ? SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM_SRGB
+                                            : SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
+        }
+
+        Texture2D texture;
+        SDL_GPUTextureCreateInfo info{};
+        info.type = SDL_GPU_TEXTURETYPE_2D;
+        info.format = format;
+        info.usage = SDL_GPU_TEXTUREUSAGE_SAMPLER;
+        info.width = image.width;
+        info.height = image.height;
+        info.layer_count_or_depth = 1;
+        info.num_levels = static_cast<std::uint32_t>(image.levels.size());
+        info.sample_count = SDL_GPU_SAMPLECOUNT_1;
+        texture.m_texture = device.createTexture(info);
+        if (!texture.m_texture) return {};
+        texture.m_width = image.width;
+        texture.m_height = image.height;
+        texture.m_levels = info.num_levels;
+        texture.m_format = format;
+
+        for (std::size_t level = 0; level < image.levels.size(); ++level) {
+            const Ktx2Level& l = image.levels[level];
+            bool ok = false;
+            if (compressed && !decode) {
+                ok = device.uploadTextureLevel(texture.m_texture, static_cast<std::uint32_t>(level), l.width,
+                                               l.height, l.data.data(), l.data.size());
+            } else {
+                std::optional<std::vector<std::uint8_t>> rgba = levelRgba(image, level);
+                if (rgba && !image.yUp) *rgba = flipRows(rgba->data(), l.width, l.height);
+                ok = rgba && device.uploadTextureLevel(texture.m_texture, static_cast<std::uint32_t>(level),
+                                                       l.width, l.height, rgba->data(), rgba->size());
+            }
+            if (!ok) {
+                MGE_LOG_ERROR("Texture", "KTX2: failed to upload level ", level);
+                return {};
+            }
+        }
+        if (keepCpuCopy) {
+            if (std::optional<DecodedImage> pixels = decodeKtx2Level(image, 0))
+                texture.m_original = std::move(pixels->rgba);
+            else
+                MGE_LOG_WARN("Texture", "KTX2: no CPU copy of an ASTC texture");
+        }
+        return texture;
     }
 
     Texture2D Texture2D::fromPixels(GpuDevice& device, std::uint32_t width, std::uint32_t height,
@@ -51,7 +175,20 @@ namespace mge {
     std::optional<DecodedImage> decodeImageFile(const std::filesystem::path& path) {
         const std::filesystem::path full = path.is_absolute() ? path : assetPath(path.generic_string());
         int width = 0, height = 0, channels = 0;
-        const std::optional<std::vector<std::uint8_t>> bytes = readAssetFile(path);
+        std::optional<std::vector<std::uint8_t>> bytes = readAssetFile(path);
+        if (bytes && isKtx2(bytes->data(), bytes->size())) {
+            std::string error;
+            const std::optional<Ktx2Image> ktx2 = parseKtx2(bytes->data(), bytes->size(), &error);
+            if (!ktx2) {
+                MGE_LOG_ERROR("Texture", "Failed to read ", full.string(), ": ", error);
+                return std::nullopt;
+            }
+            DecodedImage image;
+            image.width = ktx2->width;
+            image.height = ktx2->height;
+            image.ktx2 = std::move(*bytes);
+            return image;
+        }
         stbi_uc* pixels = bytes && bytes->size() <= static_cast<std::size_t>(std::numeric_limits<int>::max())
                               ? stbi_load_from_memory(bytes->data(), static_cast<int>(bytes->size()), &width,
                                                       &height, &channels, 4) // Always RGBA
@@ -73,6 +210,15 @@ namespace mge {
         const std::filesystem::path full = path.is_absolute() ? path : assetPath(path.generic_string());
         int width = 0, height = 0, channels = 0;
         const std::optional<std::vector<std::uint8_t>> bytes = readAssetFile(path);
+        if (bytes && isKtx2(bytes->data(), bytes->size())) {
+            std::string error;
+            const std::optional<Ktx2Image> ktx2 = parseKtx2(bytes->data(), bytes->size(), &error);
+            if (!ktx2) {
+                MGE_LOG_ERROR("Texture", "Failed to read ", full.string(), ": ", error);
+                return {};
+            }
+            return fromKtx2(device, *ktx2, keepCpuCopy);
+        }
         stbi_uc* pixels = bytes && bytes->size() <= static_cast<std::size_t>(std::numeric_limits<int>::max())
                               ? stbi_load_from_memory(bytes->data(), static_cast<int>(bytes->size()), &width,
                                                       &height, &channels, 4) // Always RGBA
@@ -95,6 +241,15 @@ namespace mge {
             MGE_LOG_ERROR("Texture", "fromMemory: invalid input buffer");
             return {};
         }
+        if (isKtx2(bytes, size)) {
+            std::string error;
+            const std::optional<Ktx2Image> ktx2 = parseKtx2(bytes, size, &error);
+            if (!ktx2) {
+                MGE_LOG_ERROR("Texture", "Failed to read KTX2 from memory: ", error);
+                return {};
+            }
+            return fromKtx2(device, *ktx2, keepCpuCopy);
+        }
         int width = 0, height = 0, channels = 0;
         stbi_uc* pixels = stbi_load_from_memory(bytes, static_cast<int>(size), &width, &height, &channels, 4);
         if (!pixels) {
@@ -115,6 +270,7 @@ namespace mge {
     bool Texture2D::updateRegion(GpuDevice& device, std::uint32_t x, std::uint32_t y, std::uint32_t width,
                                  std::uint32_t height, const std::uint8_t* rgba) {
         if (!m_texture || x + width > m_width || y + height > m_height) return false;
+        if (m_format != SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM) return false; // Compressed / sRGB KTX2
         const std::vector<std::uint8_t> flipped = flipRows(rgba, width, height);
         // On the GPU the region is flipped vertically
         return device.uploadToTexture(m_texture, x, m_height - y - height, width, height, flipped.data());
