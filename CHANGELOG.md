@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- A game whose `onInit` fails now gets `onShutdown` (after in-flight jobs finish) before the modules shut down,
+  so GPU resources created during start-up are released while the device still exists instead of in the game's
+  destructor after it, which corrupted the heap at exit (#449).
+
 ## [1.5.0] - 2026-12-21
 
 ### Added
