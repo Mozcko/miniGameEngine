@@ -74,12 +74,17 @@ if command -v zig >/dev/null 2>&1; then
             -Dmge-include="$repo_root/src" \
             -Dmge-lib="$lib_dir"
     )
-    echo "== Running Zig example (headless)"
-    "$zig_prefix/bin/zig_hello" --headless
-    if (( ! headless_only )); then
-        echo "== Running Zig example (offscreen 60 frames)"
-        "$zig_prefix/bin/zig_hello"
-    fi
+    echo "== Running Zig example (headless: saves zig_scene.json, the second run loads it)"
+    (
+        cd "$tmp_dir"
+        "$zig_prefix/bin/zig_hello" --headless
+        "$zig_prefix/bin/zig_hello" --headless 2>&1 | tee "$tmp_dir/zig.log"
+        grep -q "Loaded the spinner" "$tmp_dir/zig.log" || { echo "Error: the Zig example didn't load its scene" >&2; exit 1; }
+        if (( ! headless_only )); then
+            echo "== Running Zig example (offscreen 60 frames)"
+            "$zig_prefix/bin/zig_hello"
+        fi
+    )
     echo "OK: Zig example passed"
     checked=$((checked + 1))
 elif (( require_zig )); then
@@ -99,12 +104,17 @@ if command -v odin >/dev/null 2>&1; then
             -out:"$odin_bin" \
             -extra-linker-flags:"-L${lib_dir} -Wl,-rpath,${lib_dir}"
     )
-    echo "== Running Odin example (headless)"
-    "$odin_bin" --headless
-    if (( ! headless_only )); then
-        echo "== Running Odin example (offscreen 60 frames)"
-        "$odin_bin"
-    fi
+    echo "== Running Odin example (headless: saves odin_scene.json, the second run loads it)"
+    (
+        cd "$tmp_dir"
+        "$odin_bin" --headless
+        "$odin_bin" --headless 2>&1 | tee "$tmp_dir/odin.log"
+        grep -q "Loaded the spinner" "$tmp_dir/odin.log" || { echo "Error: the Odin example didn't load its scene" >&2; exit 1; }
+        if (( ! headless_only )); then
+            echo "== Running Odin example (offscreen 60 frames)"
+            "$odin_bin"
+        fi
+    )
     echo "OK: Odin example passed"
     checked=$((checked + 1))
 elif (( require_odin )); then
