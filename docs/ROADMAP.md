@@ -261,6 +261,22 @@ texture compression), and prepare WebAssembly and mobile._ Continues M12 ([#190]
 | [#355](https://github.com/Mozcko/miniGameEngine/issues/355) | Zig and Odin examples: scenes and runtime component fields | enhancement, good first issue, priority:low, size:S |
 | [#356](https://github.com/Mozcko/miniGameEngine/issues/356) | Parity report: C API symbols vs Rust, C# and Python bindings | testing, good first issue, priority:medium, size:S |
 
+### M15 · 3D narrative and investigative toolkit — [epic #405](https://github.com/Mozcko/miniGameEngine/issues/405)
+
+_An opt-in headless `mge_narrative` module (ADR 0014: C++ only, exempt from M14 binding parity) plus the rendering, audio
+and UI primitives that fixed-camera narrative games need, validated on a zero-asset vertical slice._
+
+| # | Issue | Labels |
+|---|---|---|
+| [#406](https://github.com/Mozcko/miniGameEngine/issues/406) | ADR 0014 and `mge_narrative` headless module scaffold | |
+| [#407](https://github.com/Mozcko/miniGameEngine/issues/407) | `Texture2D` and `MeshRenderer`: mipmaps and `GltfSampler` filter/wrap modes | |
+| [#408](https://github.com/Mozcko/miniGameEngine/issues/408) | Depth of field and depth-aware HDR custom passes in `PostProcess` | |
+| [#409](https://github.com/Mozcko/miniGameEngine/issues/409) | Streamed voice-over on the Voice bus, lip-sync envelope and ducking | |
+| [#410](https://github.com/Mozcko/miniGameEngine/issues/410) | `DialogueBox`: rich-text typewriter, line-id keying, timed choices, transcript | |
+| [#411](https://github.com/Mozcko/miniGameEngine/issues/411)–[#415](https://github.com/Mozcko/miniGameEngine/issues/415) | `mge_narrative`: camera zones, clues/stealth/prompts, shot director, hotspots, chapter saves | |
+| [#416](https://github.com/Mozcko/miniGameEngine/issues/416) | glTF node conventions and freecam shot dumper | |
+| [#417](https://github.com/Mozcko/miniGameEngine/issues/417) | Vertical slice: zero-asset 3D detective room (`examples/noir_room`) | |
+
 ## Suggested order
 
 1. **M11.0 step 1** (the English convention change, [#236](https://github.com/Mozcko/miniGameEngine/issues/236)); the translation sub-issues can then run in parallel with everything else.
