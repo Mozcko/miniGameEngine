@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Room hotspots and close-up prop inspection (#414): `narrative::selectHotspot` (player proximity + facing cone, then the framed camera's line of sight via `CollisionWorld::raycast`; rejection reasons per candidate), `projectToScreen` for prompt anchors, `PropInspect` (clamped orbit/zoom, pages, sub-hotspots picked on the rotated prop's exact `MeshCollider` surface), `InspectRenderer` + `MeshRenderer::beginOverlay` (prop drawn over the frame with cleared depth and a key/fill/rim light rig).
 - `mge_narrative` (#406, ADR 0014): an opt-in headless module for 3D narrative games (links core, physics and glTF
   only; `MODULES narrative` in `mge_add_game`, `MGE_HAS_NARRATIVE` in `<mge/mge.h>`), exempt from M14 binding parity.
   Scaffold only; the systems arrive with #411–#416.

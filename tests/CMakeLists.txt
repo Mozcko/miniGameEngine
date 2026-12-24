@@ -269,6 +269,7 @@ if(MGE_BUILD_MODULES)
         render/test_pbr.cpp
         render/test_environment.cpp
         render/test_ssao.cpp
+        render/test_inspect.cpp
         render/test_instancing.cpp
         render/test_particles3d.cpp
         render/test_shadows.cpp
@@ -315,7 +316,7 @@ mge_set_warnings(mge_net_tests)
 doctest_discover_tests(mge_net_tests TEST_PREFIX "net: ")
 
 # Narrative toolkit (#406, ADR 0014): headless, also built by the core-only job
-add_executable(mge_narrative_tests test_main.cpp narrative/test_narrative.cpp)
+add_executable(mge_narrative_tests test_main.cpp narrative/test_narrative.cpp narrative/test_hotspots.cpp)
 target_link_libraries(mge_narrative_tests PRIVATE mge_narrative doctest_header)
 mge_set_warnings(mge_narrative_tests)
 doctest_discover_tests(mge_narrative_tests TEST_PREFIX "narrative: ")
