@@ -10,6 +10,9 @@ Link it with `mge_add_game(<name> ... MODULES ... narrative)` or `target_link_li
 | File | Contents |
 |---|---|
 | `Narrative.h/.cpp` | `kDataFormatVersion` (version of the module's JSON formats), `moduleName()` |
+| `ClueJournal.h/.cpp` | `ClueJournal`: clue and deduction definitions (optional protagonist filter), `discover`, order-independent `combine`, `availableDeductions`, progress as JSON (`toJson/fromJson`) (#412) |
+| `AcousticStealth.h/.cpp` | `AcousticStealth`: noises (`emit`) vs masking sources (power sum, inverse-square, optional occlusion callback) at sensors with a dB margin; suspicion → `Heard`/`Alert`/`Calmed` events, `thresholdFor` (#412) |
+| `ActionPrompt.h/.cpp` | `ActionPrompt`: press / hold / mash QTEs on `StateMachine` + `Timer` (window, retries, retry delay) → `PromptOutcome` per `update(dt, input)` (#412) |
 | `Hotspot.h/.cpp` | `Hotspot` component, `selectHotspot` (dual gate: player proximity + facing cone, then the framed camera's line of sight; per-candidate rejection reasons), `projectToScreen` (#414) |
 | `PropInspect.h/.cpp` | Close-up inspection: clamped orbit/zoom, pages, sub-hotspots picked on the rotated prop's `MeshCollider` (#414). Drawn with `mge::InspectRenderer` (mge_graphics) |
 

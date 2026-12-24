@@ -156,6 +156,9 @@
 
 // --- Narrative toolkit (headless, opt-in, ADR 0014) ---
 #ifdef MGE_HAS_NARRATIVE
+#include <mge/narrative/AcousticStealth.h>
+#include <mge/narrative/ActionPrompt.h>
+#include <mge/narrative/ClueJournal.h>
 #include <mge/narrative/Hotspot.h>
 #include <mge/narrative/Narrative.h>
 #include <mge/narrative/PropInspect.h>
