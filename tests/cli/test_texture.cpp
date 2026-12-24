@@ -105,9 +105,11 @@ TEST_CASE("texture: mge texture compress and info on files") {
         char* argv[] = {a0, const_cast<char*>(in.c_str()), a2, a3, a4, a5, out.data()};
         CHECK(cmdTexture(7, argv) == 0);
     }
-    std::ifstream file(out, std::ios::binary);
-    const std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(file)),
-                                          std::istreambuf_iterator<char>());
+    std::vector<std::uint8_t> bytes;
+    {
+        std::ifstream file(out, std::ios::binary); // Closed before the folder is removed (Windows)
+        bytes.assign(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
+    }
     const std::optional<Ktx2Image> parsed = parseKtx2(bytes.data(), bytes.size());
     REQUIRE(parsed);
     CHECK(parsed->format == Ktx2Format::Astc4x4Srgb);
