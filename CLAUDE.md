@@ -112,6 +112,8 @@ No globbing: every target lists its sources explicitly – add new files to that
    upscale, `quantizeLevels` + Bayer dither; presets `modern()`/`ps1()`); game passes: `addPass(fragment)` including `mge/post.glsl`.
    SSAO (#366): `settings.ssao` + per frame `post.setDepth(renderer.depthTexture(), projection)` before `apply` (half-res, blurred,
    multiplies the scene in linear light; no depth → off).
+   Depth of field (#408): `settings.dof` + `focalDistance/focalRegion/focalFalloff/maxBlurRadius` (needs `setDepth`; HDR, before
+   tonemapping). `addPass(fragment, {PostStage::Hdr, depth})` = game pass on the linear scene (`MGE_POST_DEPTH` → `uDepth`, `mgeLinearDepth`).
 
 ## Conventions
 - **One engine namespace `mge`** (game code: `sandbox`). Naming, enforced by

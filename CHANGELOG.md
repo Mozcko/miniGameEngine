@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Depth of field in `PostProcess` (`PostSettings::dof`, focal distance/region/falloff, max blur radius) and HDR game passes with optional scene depth (`addPass(fragment, {PostStage::Hdr, true})`, `mgeLinearDepth` in `mge/post.glsl`) (#408).
 - C API effects and camera rigs (#379): particle emitters (presets or `mge_particle_params`, positioned or attached
   to an entity, drawn as billboards in the scene pass), eased tweens, sequences, integer-typed events with copied
   payloads, the third-person orbit camera and the 2D camera. Headless apps step them too.

@@ -44,7 +44,7 @@ mge_add_shaders(mge_graphics SHADERS shaders/mesh.vert shaders/mesh_skinned.vert
     shaders/sky.vert shaders/sky.frag shaders/mesh_instanced.vert shaders/mesh_skinned_instanced.vert shaders/particle.vert shaders/particle.frag
     shaders/shadow.frag shaders/shadow_cutout.frag
     shaders/post.vert shaders/post_bloom_down.frag shaders/post_bloom_up.frag shaders/post_composite.frag
-    shaders/post_fxaa.frag shaders/post_ssao.frag shaders/post_ssao_blur.frag
+    shaders/post_fxaa.frag shaders/post_ssao.frag shaders/post_ssao_blur.frag shaders/post_dof.frag
     shaders/post_smaa_edges.frag shaders/post_smaa_weights.frag shaders/post_smaa_blend.frag
     shaders/env_sky.comp shaders/env_equirect.comp shaders/env_irradiance.comp shaders/env_specular.comp
     shaders/env_brdf_lut.comp)

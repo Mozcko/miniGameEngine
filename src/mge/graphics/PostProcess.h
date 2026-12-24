@@ -90,11 +90,29 @@ namespace mge {
         float ssaoBias = 0.02f;      // Depth bias (view units) against self-occlusion
         int ssaoSamples = 12;        // 4–32
         float ssaoSharpness = 20.0f; // Blur: falloff with the relative depth difference
+        // Depth of field (#408): needs setDepth() each frame (perspective). Runs on the HDR scene before
+        // tonemapping. Sharp within focalDistance ± focalRegion, then the blur grows over focalFalloff to
+        // maxBlurRadius scene pixels (near and far). Off: no extra pass or target
+        bool dof = false;
+        float focalDistance = 5.0f;
+        float focalRegion = 0.5f;
+        float focalFalloff = 3.0f;
+        float maxBlurRadius = 8.0f; // 1–32
 
         // "Modern": SSAO (when given depth) + bloom + ACES + slight grade + FXAA + soft vignette
         static PostSettings modern();
         // "PS1": quarter-ish render scale (nearest upscale), 15-bit colour with dithering
         static PostSettings ps1();
+    };
+
+    // Where a game pass runs (#408)
+    enum class PostStage {
+        Ldr, // After tonemapping, antialiasing: display-encoded, output size (the default)
+        Hdr  // Before tonemapping: linear HDR scene, scene size (after depth of field)
+    };
+    struct PostPassOptions {
+        PostStage stage = PostStage::Ldr;
+        bool depth = false; // Bind the scene depth as uDepth (MGE_POST_DEPTH); needs setDepth()
     };
 
     class PostProcess {
@@ -108,16 +126,17 @@ namespace mge {
         void setSettings(const PostSettings& settings);
         const PostSettings& settings() const { return m_settings; }
 
-        // Game passes, run after the built-in ones in the order added. `fragment` includes "mge/post.glsl"
-        // (one sampler, one uniform buffer). Returns the pass index, or −1 if the pipeline failed.
-        int addPass(const ShaderCode& fragment);
+        // Game passes, run in the order added: LDR ones after the built-in passes, HDR ones on the scene
+        // before the composite. `fragment` includes "mge/post.glsl". Returns the pass index, or −1 if the
+        // pipeline failed.
+        int addPass(const ShaderCode& fragment, const PostPassOptions& options = {});
         void setPassEnabled(int pass, bool enabled);
         void setPassParams(int pass, const std::array<glm::vec4, 4>& params);
         int passCount() const { return static_cast<int>(m_custom.size()); }
 
-        // Scene depth for SSAO (#366): the depth buffer the scene was drawn with
-        // (MeshRenderer::depthTexture(), sampleable, sceneWidth × sceneHeight) and the camera's projection
-        // (not view-projection). Per frame; nullptr turns SSAO off
+        // Scene depth for SSAO (#366), depth of field and depth passes (#408): the depth buffer the scene was
+        // drawn with (MeshRenderer::depthTexture(), sampleable, sceneWidth × sceneHeight) and the camera's
+        // projection (not view-projection). Per frame; nullptr turns SSAO off
         void setDepth(SDL_GPUTexture* depth, const glm::mat4& projection);
         // Ambient visibility from the last apply() with SSAO (R8, half the scene size); for tests and
         // debugging
@@ -140,6 +159,7 @@ namespace mge {
             GpuGraphicsPipeline pipeline;
             std::array<glm::vec4, 4> params{};
             bool enabled = true;
+            PostPassOptions options;
         };
         void createTargets(std::uint32_t outputWidth, std::uint32_t outputHeight);
         void rebuildLut();
@@ -164,6 +184,8 @@ namespace mge {
         std::array<GpuTexture, 2> m_smaaTargets; // Edges (RG8), blending weights (RGBA8), output size
         GpuGraphicsPipeline m_ssao;
         GpuGraphicsPipeline m_ssaoBlur;
+        GpuGraphicsPipeline m_dof;
+        std::array<GpuTexture, 2> m_hdr; // Scene-size HDR ping-pong for DoF and HDR passes, made on first use
         std::vector<CustomPass> m_custom;
         GpuSampler m_linear;
         GpuSampler m_nearest;
