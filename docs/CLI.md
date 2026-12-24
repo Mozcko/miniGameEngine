@@ -179,6 +179,25 @@ Every regular file is packed (uncompressed), with paths relative to the folder; 
 [ASSETS.md](ASSETS.md#asset-packs)). Don't put the pack next to a development build: it takes priority over the loose
 files (and hot reload).
 
+`--compress-textures` stores the PNGs as KTX2 (BC7 with mipmaps; `--texture-format astc|rgba`, `--srgb`) under the
+same paths, so the game loads them unchanged (#385). `--texture-dir <prefix>` (repeatable) limits it to PNGs whose
+path starts with the prefix, for packs that also hold PNGs read as plain images (e.g. with `readPng`).
+
+### `mge texture`
+Compresses textures to KTX2 for the GPU (#385, see [ASSETS.md](ASSETS.md#compressed-textures-ktx2-385)).
+
+```bash
+mge texture compress albedo.png --srgb                  # → albedo.ktx2 (BC7, mip chain)
+mge texture compress normal.png -o n.ktx2 --format astc # ASTC 4x4 for mobile GPUs
+mge texture compress ui.png --format rgba --no-mips     # uncompressed, single level
+mge texture info albedo.ktx2                            # {"format": "bc7-srgb", "width": …, "levels": …}
+```
+
+`--format` is `bc7` (default; `auto` picks it), `astc` or `rgba`; `--fast` trades quality for speed. Mips are
+box-filtered down to 1×1. Files are written bottom-up (`KTXorientation` "ru") so the engine uploads the blocks
+without touching them. The encoders are bc7enc (vendored, MIT/public domain) and Arm's astcenc 5.7.1 (Apache-2.0),
+linked into the CLI only.
+
 ### `mge capture`
 
 Builds the game, runs it offscreen (`SDL_VIDEODRIVER=offscreen` unless set) with deterministic 1/60 s frames, and saves

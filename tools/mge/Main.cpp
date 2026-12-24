@@ -9,6 +9,7 @@
 #include "Inspect.h"
 #include "MeshTools.h"
 #include "Snapshot.h"
+#include "TextureTools.h"
 #include "Process.h"
 #include "Validate.h"
 
@@ -52,6 +53,9 @@ int main(int argc, char* argv[]) {
     }
     if (cmd == "clean") {
         return mge::cli::cmdClean(argc - 2, argv + 2);
+    }
+    if (cmd == "texture") {
+        return mge::cli::cmdTexture(argc - 2, argv + 2);
     }
     if (cmd == "pack") {
         return mge::cli::cmdPack(argc - 2, argv + 2);

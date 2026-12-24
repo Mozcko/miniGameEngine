@@ -151,6 +151,31 @@ mge pack                      # <project>/assets → ./assets.pak; copy it next 
 - Format: uncompressed, a sorted table of `{path, offset, size}` and the data (`AssetPack`, `writeAssetPack` in
   `<mge/core/AssetPack.h>`). Hot reload only watches loose files.
 
+## Compressed Textures (KTX2, #385)
+
+Big asset-based games can ship GPU-compressed textures instead of PNGs: 4× less memory than RGBA8 and a
+ready mip chain.
+
+```bash
+mge texture compress albedo.png --srgb          # → albedo.ktx2, BC7 + mipmaps (desktop GPUs)
+mge texture compress albedo.png --format astc   # ASTC 4x4 (mobile GPUs)
+mge pack --compress-textures --texture-dir textures/   # PNGs under textures/ become KTX2 inside the pack
+```
+
+- `Texture2D::fromFile` / `fromMemory` (and so `TextureCache`, glTF models and the `AssetManager` loaders) detect
+  KTX2 by its bytes, whatever the file is called, so `mge pack --compress-textures` keeps the `.png` names and no
+  game code changes. `Texture2D::fromKtx2(device, image)` takes a parsed file (`parseKtx2` in
+  `<mge/procgen/Ktx2.h>`, headless).
+- Formats: BC7, ASTC 4×4 and RGBA8 (each also sRGB), with mip levels, no supercompression (BasisLZ / zstd files are
+  refused with a clear error). Blocks upload as is when the GPU samples the format
+  (`GpuDevice::supportsSampledFormat`, i.e. `SDL_GPUTextureSupportsFormat`) and the file is stored bottom-up
+  (`KTXorientation` "ru", as `mge texture` writes it). Otherwise BC7 is decoded to RGBA8 on the CPU (bundled
+  bc7decomp) and flipped; ASTC has no CPU fallback, so the load fails on GPUs without it (use BC7 on desktop).
+- `--srgb` is for colour (albedo) maps; leave it off for normal / roughness / data maps. Without it the texture
+  samples exactly like the PNG did (UNORM).
+- The encoders (bc7enc, astcenc) live only in the `mge` CLI. The runtime loader adds about 20 KiB to a game that
+  uses `Texture2D` (KTX2 parser ~8 KiB, BC7 decoder ~7.5 KiB at `-Os`).
+
 ## Zero-Asset Verification in CI
 
 The CI pipeline includes a dedicated **`zero-asset`** job (`.github/workflows/ci.yml`) to enforce that the engine's procedural promise is never broken by regressions:

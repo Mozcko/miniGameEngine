@@ -23,6 +23,8 @@ add_library(mge_cli_core STATIC
     Inspect.h Inspect.cpp
     Validate.h Validate.cpp
     Snapshot.h Snapshot.cpp
+    TextureTools.h TextureTools.cpp
+    ${miniGameEngine_SOURCE_DIR}/third_party/bc7enc/bc7enc.cpp
     MeshTools.h MeshTools.cpp
     Commands.h Commands.cpp
     wizard/WizardModel.h wizard/WizardModel.cpp
@@ -48,6 +50,29 @@ target_link_libraries(mge_cli_core PUBLIC mge_core mge_physics) # physics: its c
 target_link_libraries(mge_cli_core PUBLIC mge_core mge_procgen)
 target_link_libraries(mge_cli_core PRIVATE meshoptimizer)
 mge_set_warnings(mge_cli_core)
+
+# Texture encoders for mge texture compress (#385): vendored bc7enc (BC7) and Arm's astcenc (ASTC 4x4), both
+# compiled without the engine's warnings. astcenc is built portable (no SIMD) so one binary runs everywhere.
+set_source_files_properties(${miniGameEngine_SOURCE_DIR}/third_party/bc7enc/bc7enc.cpp PROPERTIES
+    COMPILE_OPTIONS "$<IF:$<CXX_COMPILER_ID:MSVC>,/w,-w>")
+target_include_directories(mge_cli_core SYSTEM PRIVATE ${miniGameEngine_SOURCE_DIR}/third_party/bc7enc)
+include(FetchContent)
+set(ASTCENC_ISA_NONE ON CACHE BOOL "" FORCE)
+set(ASTCENC_CLI OFF CACHE BOOL "" FORCE)
+set(ASTCENC_WERROR OFF CACHE BOOL "" FORCE)
+set(ASTCENC_UNIVERSAL_BUILD OFF CACHE BOOL "" FORCE)
+set(ASTCENC_UNITTEST OFF CACHE BOOL "" FORCE)
+FetchContent_Declare(astcenc
+    GIT_REPOSITORY https://github.com/ARM-software/astc-encoder.git
+    GIT_TAG 5.7.1
+    GIT_SHALLOW TRUE
+)
+FetchContent_MakeAvailable(astcenc)
+get_target_property(_mge_astcenc_includes astcenc-none-static INTERFACE_INCLUDE_DIRECTORIES)
+if(_mge_astcenc_includes)
+    set_target_properties(astcenc-none-static PROPERTIES INTERFACE_SYSTEM_INCLUDE_DIRECTORIES "${_mge_astcenc_includes}")
+endif()
+target_link_libraries(mge_cli_core PRIVATE astcenc-none-static)
 
 add_executable(mge Main.cpp)
 target_link_libraries(mge PRIVATE mge_cli_core)
