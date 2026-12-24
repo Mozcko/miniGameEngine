@@ -84,6 +84,12 @@ namespace mge {
         bool uploadTextureLayer(const GpuTexture& texture, std::uint32_t width, std::uint32_t height,
                                 const void* data, std::uint32_t bytesPerPixel, std::uint32_t layer = 0,
                                 std::uint32_t mipLevel = 0);
+        // One mip level from raw bytes in the texture's format, tightly packed (e.g. BC7 / ASTC blocks, #385)
+        bool uploadTextureLevel(const GpuTexture& texture, std::uint32_t mipLevel, std::uint32_t width,
+                                std::uint32_t height, const void* data, std::size_t size,
+                                std::uint32_t layer = 0);
+        // Whether textures of `format` can be created and sampled as 2D textures on this device
+        bool supportsSampledFormat(SDL_GPUTextureFormat format) const;
         // Uploads a MeshData (interleaved vertices + indices). Empty mesh → empty GpuMesh
         GpuMesh uploadMesh(const MeshData& mesh);
         // Mesh + skinning attributes (one joints/weights entry per vertex; weights are normalised) (#201)

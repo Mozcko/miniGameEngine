@@ -18,6 +18,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   slider, text field and progress bar (focus and gamepad/keyboard navigation from `mge::ui::Context`);
   `mge_localization_*` + `mge_tr`/`mge_tr_plural`; `mge_dialogue_*` (Yarn subset: lines, options, commands, variables,
   `#line:id` localization, save/restore).
+- KTX2 textures (#385): `Texture2D` loads BC7 / ASTC 4×4 / RGBA8 KTX2 files with their mip chains (detected by
+  content in `fromFile`/`fromMemory`, so packs and glTF models pick them up), uploading the blocks when the GPU
+  samples the format and decoding BC7 to RGBA8 otherwise; `Texture2D::fromKtx2`, `decodeKtx2Level`,
+  `GpuDevice::uploadTextureLevel`/`supportsSampledFormat`; headless `parseKtx2`/`writeKtx2` (`<mge/procgen/Ktx2.h>`).
+  New CLI `mge texture compress|info` (bc7enc + astcenc, CLI only) and `mge pack --compress-textures`. Material
+  samplers now use mip levels. The runtime loader adds about 20 KiB to games using `Texture2D`.
 
 ### Changed
 - The Zig and Odin examples show scenes (#355): a runtime `Spin` component described with `mge_component_add_field`,
