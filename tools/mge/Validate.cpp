@@ -7,6 +7,7 @@
 #include <mge/core/ecs/Registry.h>
 #include <mge/core/serial/Reflection.h>
 #include <mge/gameplay/AbilityData.h>
+#include <mge/gameplay/ItemData.h>
 #include <mge/gameplay/GameplayReflection.h>
 #include <mge/physics/PhysicsReflection.h>
 
@@ -435,6 +436,8 @@ namespace mge::cli {
              [](const json::Value& value, std::vector<std::string>& errors) {
                  parseAbilities(value, &errors);
              }},
+            {FileKind::Items, "items", itemSchema,
+             [](const json::Value& value, std::vector<std::string>& errors) { parseItems(value, &errors); }},
         };
     } // namespace
 
@@ -1015,6 +1018,7 @@ namespace mge::cli {
         case FileKind::Chapter: return validateChapterText(text, name);
         case FileKind::VoManifest: return validateVoManifestText(text, name);
         case FileKind::Abilities: return validateGameplayText(text, name, FileKind::Abilities);
+        case FileKind::Items: return validateGameplayText(text, name, FileKind::Items);
         case FileKind::Unknown: break;
         }
         return {make(
@@ -1036,9 +1040,9 @@ namespace mge::cli {
                     << "Usage: mge validate [options] <files...>\n\n"
                     << "Checks scenes and prefabs (.scene.json, .prefab.json or JSON with \"format\": "
                        "\"mge-scene\"),\n"
-                    << "Yarn dialogue (.yarn), localization tables (.csv), abilities (.abilities.json) and "
-                       "asset "
-                       "packs (.pak).\n"
+                    << "Yarn dialogue (.yarn), localization tables (.csv), abilities (.abilities.json), "
+                       "items\n"
+                    << "(.items.json) and asset packs (.pak).\n"
                     << "Prints one JSON object per problem: {file, line, column, path, code, message, "
                        "severity}.\n"
                     << "Exit code 1 when there is any error (warnings alone exit 0).\n\n"
@@ -1051,6 +1055,7 @@ namespace mge::cli {
                     << "  --print-schema shots Print the shot manifest JSON Schema "
                        "(docs/schemas/shots.schema.json)\n"
                     << "  --print-schema abilities  The same for abilities and effects\n"
+                    << "  --print-schema items      The same for items\n"
                     << "  -h, --help           Show this help message\n";
                 return 0;
             } else if (arg == "--human") {

@@ -139,6 +139,15 @@
       },
       "type": "object"
     },
+    "component.Inventory": {
+      "additionalProperties": false,
+      "properties": {
+        "slots": {
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
     "component.LodGroup": {
       "additionalProperties": false,
       "properties": {
@@ -480,6 +489,9 @@
             },
             "CharacterController": {
               "$ref": "#/$defs/component.CharacterController"
+            },
+            "Inventory": {
+              "$ref": "#/$defs/component.Inventory"
             },
             "LodGroup": {
               "$ref": "#/$defs/component.LodGroup"

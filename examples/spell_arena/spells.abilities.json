@@ -34,6 +34,12 @@
       "blockedBy": ["immune.claws"],
       "modifiers": [{"attribute": "speed", "op": "override", "value": 0}]
     },
+    "healed": {
+      "changes": [{"attribute": "health", "by": 35}]
+    },
+    "refreshed": {
+      "changes": [{"attribute": "mana", "by": 50}]
+    },
     "spirit": {
       "permanent": true, "period": 0.25,
       "changes": [{"attribute": "mana", "by": 2.5}]

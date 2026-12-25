@@ -21,19 +21,19 @@ namespace mge::c_impl {
             app.abilities->update(app.world->registry(), dt);
         }
     }
-} // namespace mge::c_impl
 
-namespace {
-
-    using mge::c_impl::fromEngineEntity;
-    using mge::c_impl::toEngineEntity;
-
-    // Null without an app that runs
-    mge::AbilitySystem* systemOf(mge_app* app) {
+    mge::AbilitySystem* abilitySystem(mge_app* app) {
         if (!app || !app->world || !app->app) return nullptr;
         if (!app->abilities) app->abilities = std::make_unique<mge::AbilitySystem>(&app->app->events());
         return app->abilities.get();
     }
+} // namespace mge::c_impl
+
+namespace {
+
+    using mge::c_impl::abilitySystem;
+    using mge::c_impl::fromEngineEntity;
+    using mge::c_impl::toEngineEntity;
 
     mge::Abilities* abilitiesOf(mge_app* app, mge_entity entity) {
         return app && app->world ? app->world->registry().tryGet<mge::Abilities>(toEngineEntity(entity))
@@ -42,7 +42,7 @@ namespace {
 
     // The entity's, made if it has none; null if there is no such entity
     mge::Abilities* getOrAdd(mge_app* app, mge_entity entity) {
-        if (!systemOf(app)) return nullptr;
+        if (!abilitySystem(app)) return nullptr;
         if (mge::Abilities* abilities = abilitiesOf(app, entity)) return abilities;
         mge::Registry& registry = app->world->registry();
         if (!registry.valid(toEngineEntity(entity))) {
@@ -72,7 +72,7 @@ namespace {
 extern "C" {
 
 mge_result mge_abilities_load(mge_app* app, const char* path) {
-    mge::AbilitySystem* system = systemOf(app);
+    mge::AbilitySystem* system = abilitySystem(app);
     if (!system || !path) return MGE_ERROR_INVALID_ARGUMENT;
     const std::optional<std::vector<std::uint8_t>> bytes = mge::readAssetFile(path);
     if (!bytes) {
@@ -87,7 +87,7 @@ mge_result mge_abilities_load(mge_app* app, const char* path) {
 }
 
 mge_result mge_abilities_add(mge_app* app, const char* json) {
-    mge::AbilitySystem* system = systemOf(app);
+    mge::AbilitySystem* system = abilitySystem(app);
     if (!system || !json) return MGE_ERROR_INVALID_ARGUMENT;
     const std::optional<mge::AbilityLibrary> library = parse(json, "mge_abilities_add");
     if (!library) return MGE_ERROR_INVALID_ARGUMENT;
@@ -119,7 +119,7 @@ const char* mge_ability_name(mge_app* app, mge_entity entity, int32_t index) {
 }
 
 mge_ability_check mge_ability_cast(mge_app* app, mge_entity entity, const char* ability, mge_entity target) {
-    mge::AbilitySystem* system = systemOf(app);
+    mge::AbilitySystem* system = abilitySystem(app);
     if (!system || !ability) return MGE_ABILITY_UNKNOWN;
     return static_cast<mge_ability_check>(
         system->cast(app->world->registry(), toEngineEntity(entity), ability, toEngineEntity(target)));
@@ -127,14 +127,14 @@ mge_ability_check mge_ability_cast(mge_app* app, mge_entity entity, const char* 
 
 mge_ability_check mge_ability_can_cast(mge_app* app, mge_entity entity, const char* ability,
                                        mge_entity target) {
-    mge::AbilitySystem* system = systemOf(app);
+    mge::AbilitySystem* system = abilitySystem(app);
     if (!system || !ability) return MGE_ABILITY_UNKNOWN;
     return static_cast<mge_ability_check>(
         system->check(app->world->registry(), toEngineEntity(entity), ability, toEngineEntity(target)));
 }
 
 bool mge_ability_cancel(mge_app* app, mge_entity entity) {
-    mge::AbilitySystem* system = systemOf(app);
+    mge::AbilitySystem* system = abilitySystem(app);
     return system && system->cancel(app->world->registry(), toEngineEntity(entity));
 }
 
@@ -148,7 +148,7 @@ const char* mge_ability_casting(mge_app* app, mge_entity entity, float* out_time
 
 mge_result mge_ability_get_status(mge_app* app, mge_entity entity, const char* ability,
                                   mge_ability_status* out_status) {
-    mge::AbilitySystem* system = systemOf(app);
+    mge::AbilitySystem* system = abilitySystem(app);
     if (!system || !ability || !out_status) return MGE_ERROR_INVALID_ARGUMENT;
     const mge::AbilityStatus status = system->status(app->world->registry(), toEngineEntity(entity), ability);
     mge_ability_status full{};
@@ -161,23 +161,23 @@ mge_result mge_ability_get_status(mge_app* app, mge_entity entity, const char* a
 }
 
 bool mge_effect_apply(mge_app* app, mge_entity target, const char* effect, mge_entity source) {
-    mge::AbilitySystem* system = systemOf(app);
+    mge::AbilitySystem* system = abilitySystem(app);
     return system && effect &&
            system->apply(app->world->registry(), toEngineEntity(target), effect, toEngineEntity(source));
 }
 
 int32_t mge_effect_remove(mge_app* app, mge_entity entity, const char* effect) {
-    mge::AbilitySystem* system = systemOf(app);
+    mge::AbilitySystem* system = abilitySystem(app);
     return system && effect ? system->remove(app->world->registry(), toEngineEntity(entity), effect) : 0;
 }
 
 int32_t mge_effect_remove_tagged(mge_app* app, mge_entity entity, const char* tag) {
-    mge::AbilitySystem* system = systemOf(app);
+    mge::AbilitySystem* system = abilitySystem(app);
     return system && tag ? system->removeTagged(app->world->registry(), toEngineEntity(entity), tag) : 0;
 }
 
 bool mge_effect_remove_id(mge_app* app, mge_entity entity, uint32_t id) {
-    mge::AbilitySystem* system = systemOf(app);
+    mge::AbilitySystem* system = abilitySystem(app);
     return system && system->remove(app->world->registry(), toEngineEntity(entity), id);
 }
 
@@ -219,7 +219,7 @@ bool mge_tag_has(mge_app* app, mge_entity entity, const char* tag) {
 }
 
 mge_subscription mge_abilities_on_event(mge_app* app, mge_ability_fn fn, void* user_data) {
-    if (!systemOf(app) || !fn) return 0;
+    if (!abilitySystem(app) || !fn) return 0;
     return app->app->events().subscribe<mge::AbilityEvent>([fn, user_data](const mge::AbilityEvent& event) {
         mge_ability_event out{};
         out.kind = static_cast<mge_ability_event_kind>(event.kind);

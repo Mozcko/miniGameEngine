@@ -3,4 +3,5 @@
 
 namespace spell_arena {
     inline constexpr const char* kSpellData = R"json(@SPELL_DATA@)json";
+    inline constexpr const char* kItemData = R"json(@ITEM_DATA@)json";
 } // namespace spell_arena

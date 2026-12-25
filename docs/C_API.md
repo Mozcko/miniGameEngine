@@ -565,6 +565,34 @@ bool burning = mge_tag_has(app, enemy, "status.burning");
 
 The app makes time go by for them in each fixed step, before `on_fixed_update`.
 
+### Items and inventories (#515)
+What items are is JSON (`"format": "mge-items"`, see [the module](../src/mge/gameplay/README.md) and `mge validate`):
+
+```c
+mge_items_load(app, "game.items.json");
+mge_inventory_add_slots(app, hero, 20, NULL);
+mge_inventory_add_equipment(app, hero, "hand", "weapon");
+mge_inventory_give(app, hero, "potion", 3);
+mge_inventory_equip(app, hero, slot);                                /* Its modifiers are on while it is there */
+mge_inventory_use(app, hero, slot, MGE_NULL_ENTITY);                 /* Its effects, on itself */
+mge_inventory_move(app, chest, 0, hero, 5, MGE_ALL_ITEMS);           /* What a drag & drop does */
+```
+
+| Function | Description |
+| :--- | :--- |
+| `mge_items_load(app, path)`, `mge_items_add(app, json)` | The file, and more on top of it. With mistakes, nothing changes (`mge_last_error`). |
+| `mge_item_get_info` | Title, description, stack, weight, and the game's own `data` as JSON. |
+| `mge_inventory_{add_slots,add_equipment}` | Give the entity an inventory if it has none. They return the place of the (first) new slot. |
+| `mge_inventory_{slot_count,get_slot,find}` | What is in each slot, and where an equipment slot is. |
+| `mge_inventory_{count,room,weight}` | How many it has of an item, or could be given; and what everything weighs. |
+| `mge_inventory_{give,take,discard,move}` | They return how many it was. |
+| `mge_inventory_give_instance` | One that isn't like the others, with an entity of the game's for its durability and so on. |
+| `mge_inventory_{split,equip,unequip}` | They return the slot it went to, or -1. |
+| `mge_inventory_{use,sort}` | Puts the effects of an item on somebody; joins stacks and puts them in order. |
+| `mge_items_on_event(app, fn, user_data)` | `fn(event, user_data)` after `on_update`: added, removed, equipped, unequipped, used. |
+
+There is no inventory screen in C: `ui::InventoryUi` needs the drag & drop of the C++ toolkit, which `mge_ui_*` doesn't have.
+
 ### 2D rigid bodies (#510)
 Boxes, circles, capsules and convex polygons in the xy plane, y down, that roll, stack and hang from joints. Angles are around z,
 clockwise on screen:

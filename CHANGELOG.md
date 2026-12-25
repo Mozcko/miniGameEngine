@@ -61,6 +61,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   over time and stacks, that an `AbilitySystem` runs on the attributes. Hot reload, also of the effects that are on, a JSON
   Schema and `mge validate`, events for the HUD and sounds, scenes and saves, and C (`mge_ability_*`, `mge_effect_*`,
   `mge_tag_*`), Python, Rust and C#. `examples/spell_arena` is a small game made of them (#514).
+- Items as data and inventories: `*.items.json` files with stacks, weight, tags, effects when used and modifiers when worn; an
+  `Inventory` component with slots and equipment slots, and an `ItemSystem` that gives, takes, moves, splits, equips, uses and
+  sorts without losing anything. Hot reload, a JSON Schema and `mge validate`, events, scenes and saves,
+  `ui::InventoryUi` with drag & drop, and C (`mge_items_*`, `mge_inventory_*`), Python, Rust and C#. `examples/spell_arena` has loot
+  and a bag (#515).
 - Attributes and modifiers in the new headless module `mge_gameplay`: an `Attributes` component with health, strength, speed…,
   their limits, and modifiers that add, multiply or override for a while or until their source is removed, in a documented
   order. `AttributeChanged` events, scenes and saves, and C (`mge_attributes_*`), Python, Rust and C# (#513).

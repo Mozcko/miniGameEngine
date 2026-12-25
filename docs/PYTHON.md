@@ -578,6 +578,25 @@ app.on_ability_event(lambda event: print(event.kind, event.name, event.entity))
 - `magic.can_cast`, `cancel`, `status` (charges and cooldown for a HUD), `remove`, `remove_tagged`, `remove_id`.
 - `Abilities` has `known`, `casting`, `cast_time`, `cast_left`, `effects` (name, source, stacks, time left) and its own tags.
 
+### Items & Inventories (headless)
+What items are is JSON (see [the module](../src/mge/gameplay/README.md) and `mge validate`):
+```python
+items = app.items
+items.load("game.items.json")            # Or items.add(json_text), on top of the file
+bag = mge.Inventory(20)                  # Slots
+bag.add_equipment("hand", accepts="weapon")
+world.add(hero, bag)                     # Next to its mge.Attributes, which equipment changes
+
+items.give(hero, "potion", 3)            # How many there was room for
+items.equip(hero, slot)                  # Returns the equipment slot, or None
+items.use(hero, slot)                    # Its effects are those of app.abilities
+items.move(chest, 0, hero, 5)            # What a drag & drop does
+items.item("sword").data["price"]        # The game's own data
+app.on_item_event(lambda event: print(event.kind, event.item, event.count))
+```
+- `items.take`, `discard`, `split`, `unequip`, `sort`, `room`, `weight`; `give(..., instance=entity)` for one that isn't like the others.
+- `Inventory` has `slots` (item, count, instance, name, accepts, equips), `count`, `find`, `len(bag)` and `bag[i]`.
+
 ### Camera Rigs
 - **`mge.ThirdPersonCamera(config=ThirdPersonConfig(), yaw_degrees=-90, pitch_degrees=-15)`**: orbit camera (yaw -90 looks
   towards -Z). `ThirdPersonConfig` fields: `pivot_offset`, `shoulder_offset`, `distance`, `min_/max_distance`,

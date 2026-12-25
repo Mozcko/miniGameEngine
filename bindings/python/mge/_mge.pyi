@@ -1927,6 +1927,183 @@ class AbilitySystem:
     def update(self, dt: float) -> None:
         """Time goes by, without a running application."""
 
+class ItemEventKind(enum.Enum):
+    ADDED = 0
+    """Also from another inventory."""
+
+    REMOVED = 1
+
+    EQUIPPED = 2
+
+    UNEQUIPPED = 3
+
+    USED = 4
+
+class ItemEvent:
+    """See Application.on_item_event."""
+
+    @property
+    def kind(self) -> ItemEventKind: ...
+
+    @property
+    def entity(self) -> Entity: ...
+
+    @property
+    def item(self) -> str: ...
+
+    @property
+    def count(self) -> int: ...
+
+    @property
+    def slot(self) -> int:
+        """Where it is, or was. The first one of several."""
+
+    @property
+    def instance(self) -> Entity | None: ...
+
+class Item:
+    """See ItemSystem.item."""
+
+    @property
+    def name(self) -> str: ...
+
+    @property
+    def title(self) -> str:
+        """For the player."""
+
+    @property
+    def description(self) -> str: ...
+
+    @property
+    def tags(self) -> list[str]: ...
+
+    @property
+    def max_stack(self) -> int: ...
+
+    @property
+    def weight(self) -> float: ...
+
+    @property
+    def data(self) -> object:
+        """
+        What the game wrote in "data" in the file: icon, price… None if nothing.
+        """
+
+class InventorySlot:
+    """See Inventory.slots. False if it's empty."""
+
+    @property
+    def item(self) -> str: ...
+
+    @property
+    def count(self) -> int: ...
+
+    @property
+    def instance(self) -> Entity | None:
+        """Of one that isn't like the others: ItemSystem.give."""
+
+    @property
+    def name(self) -> str:
+        """Of an equipment slot."""
+
+    @property
+    def accepts(self) -> str:
+        """The tag that its item must have, "" = anything."""
+
+    @property
+    def equips(self) -> bool: ...
+
+    def __bool__(self) -> bool: ...
+
+class Inventory:
+    """
+    Component: slots with stacks of items, and equipment slots, whose items change the entity's Attributes. Application.items fills it.
+    """
+
+    def __init__(self, slots: int = 0) -> None: ...
+
+    def add_slots(self, count: int, accepts: str = '') -> int:
+        """
+        accepts = a tag that the items must have. Returns the place of the first new one.
+        """
+
+    def add_equipment(self, name: str, accepts: str = '') -> int:
+        """Returns its place."""
+
+    def find(self, name: str) -> int | None:
+        """The place of an equipment slot, or None."""
+
+    def count(self, item: str) -> int:
+        """Not those in equipment slots."""
+
+    @property
+    def slots(self) -> list[InventorySlot]:
+        """As they are now: copies."""
+
+    def __len__(self) -> int: ...
+
+    def __getitem__(self, arg: int, /) -> InventorySlot: ...
+
+class ItemSystem:
+    """
+    See Application.items. What items are is data: JSON with "format": "mge-items" (docs/schemas/items.schema.json, checked by `mge validate`). Slots are places in Inventory.slots; what isn't there is no error: nothing happens.
+    """
+
+    def load(self, path: str) -> None:
+        """
+        The file takes the place of the one before. Loading it again while the game runs changes the equipment that is on, too.
+        """
+
+    def add(self, json: str) -> None:
+        """
+        The same from a string, on top of the file: items of the same name replace those.
+        """
+
+    def item(self, name: str) -> Item | None:
+        """What the data says about it, or None."""
+
+    def give(self, entity: Entity, item: str, count: int = 1, instance: Entity | None = None) -> int:
+        """
+        Returns how many there was room for. instance = one that isn't like the others of its name, with an entity of the game's for its durability, its enchantments… It doesn't stack.
+        """
+
+    def room(self, entity: Entity, item: str) -> int:
+        """As many as give could."""
+
+    def take(self, entity: Entity, item: str, count: int = 1) -> int:
+        """Not from equipment slots. Returns how many it had."""
+
+    def discard(self, entity: Entity, slot: int, count: int | None = None) -> int:
+        """None = all of them. Returns how many there were."""
+
+    def move(self, source: Entity, source_slot: int, target: Entity, target_slot: int, count: int | None = None) -> int:
+        """
+        What a drag & drop does: into an empty slot, onto a stack of the same, or it changes places with something else. Returns how many moved.
+        """
+
+    def split(self, entity: Entity, slot: int, count: int) -> int | None:
+        """Puts a part of a stack in an empty slot, and returns that, or None."""
+
+    def equip(self, entity: Entity, slot: int) -> int | None:
+        """Into the first equipment slot that accepts it: returns that, or None."""
+
+    def unequip(self, entity: Entity, slot: int) -> int | None:
+        """Returns where it went, or None."""
+
+    def use(self, entity: Entity, slot: int, target: Entity | None = None) -> bool:
+        """
+        Puts the effects of the item on target (None = on whoever uses it). False, and it isn't used up, if none could be put.
+        """
+
+    def sort(self, entity: Entity) -> None:
+        """Joins stacks and puts them in order."""
+
+    def weight(self, entity: Entity) -> float:
+        """Of everything, also what it wears."""
+
+    def update(self) -> None:
+        """New data, and inventories from a scene, without a running application."""
+
 class SystemPhase(enum.Enum):
     FIXED = 0
 
@@ -4840,6 +5017,15 @@ class Application:
     def on_ability_event(self, callback: object) -> int:
         """
         Calls callback(AbilityEvent) after on_update for each event; returns the subscription id, for unsubscribe.
+        """
+
+    @property
+    def items(self) -> ItemSystem:
+        """What items there are, and what to do with inventories."""
+
+    def on_item_event(self, callback: object) -> int:
+        """
+        Calls callback(ItemEvent) after on_update for each event; returns the subscription id, for unsubscribe.
         """
 
     def on_attribute_change(self, callback: object) -> int:

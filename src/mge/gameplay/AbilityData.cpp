@@ -117,14 +117,6 @@ namespace mge {
                 }
             }
         }
-
-        // The members of an object, or none and an error
-        const json::Value::Object& members(DataReader& r, const json::Value& file, const char* key) {
-            if (file.contains(key) && !file[key].isObject()) {
-                r.error(std::string("/") + key, "expected an object");
-            }
-            return file[key].asObject();
-        }
     } // namespace
 
     bool tagMatches(std::string_view tag, std::string_view wanted) {
@@ -158,11 +150,11 @@ namespace mge {
             return std::nullopt;
         }
         r.object(value, "", {"$schema", "format", "version", "effects", "abilities"});
-        for (const auto& effect : members(r, value, "effects")) {
+        for (const auto& effect : r.members(value, "effects", "")) {
             library.effects[effect.first] =
                 readEffect(r, effect.first, effect.second, "/effects/" + effect.first);
         }
-        for (const auto& ability : members(r, value, "abilities")) {
+        for (const auto& ability : r.members(value, "abilities", "")) {
             const std::string path = "/abilities/" + ability.first;
             const AbilityDef def = readAbility(r, ability.first, ability.second, path);
             checkEffects(r, library, def.effects, path + "/effects");
@@ -173,14 +165,7 @@ namespace mge {
     }
 
     std::optional<AbilityLibrary> parseAbilityText(std::string_view text, std::vector<std::string>* errors) {
-        const json::ParseResult file = json::parse(text);
-        if (!file) {
-            if (errors) {
-                errors->push_back(": " + file.error);
-            }
-            return std::nullopt;
-        }
-        return parseAbilities(*file.value, errors);
+        return gameplay_detail::parseDataText(text, errors, &parseAbilities);
     }
 
     json::Value abilitySchema() {

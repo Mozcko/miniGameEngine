@@ -148,4 +148,11 @@ __all__ = [
     "AbilityStatus",
     "AbilitySystem",
     "ActiveEffect",
+    # Items and inventories (#515)
+    "Inventory",
+    "InventorySlot",
+    "Item",
+    "ItemEvent",
+    "ItemEventKind",
+    "ItemSystem",
 ]

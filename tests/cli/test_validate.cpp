@@ -9,6 +9,7 @@
 #include <mge/core/serial/Reflection.h>
 #include <mge/core/serial/Scene.h>
 #include <mge/gameplay/AbilityData.h>
+#include <mge/gameplay/ItemData.h>
 #include <mge/narrative/ShotDirector.h>
 #include <mge/physics/PhysicsReflection.h>
 #include <mge/physics/RigidBody.h>
@@ -322,4 +323,37 @@ TEST_CASE("validate: abilities – schema file, detection and errors (#514)") {
     CHECK(d[0].path == "/abilities/fireball/effects/0");
     CHECK(d[0].line == 3);
     CHECK(check("{").at(0).code == "json.syntax");
+}
+
+TEST_CASE("validate: items – schema file, detection and errors (#515)") {
+    const fs::path schemaFile = fs::path(MGE_SOURCE_DIR) / "docs" / "schemas" / "items.schema.json";
+    const std::string generated = mge::json::write(mge::itemSchema(), 2) + "\n";
+    if (updateGolden()) {
+        std::ofstream(schemaFile, std::ios::binary) << generated;
+    } else {
+        CHECK_MESSAGE(generated == readFile(schemaFile),
+                      "regenerate with MGE_UPDATE_GOLDEN=1 or `mge validate --print-schema items`");
+    }
+    CHECK(detectFileKind("game.items.json", "{}") == FileKind::Items);
+    CHECK(detectFileKind("x.json", R"({"format": "mge-items"})") == FileKind::Items);
+    const auto check = [](const std::string& text) {
+        return validateGameplayText(text, "a.items.json", FileKind::Items);
+    };
+    CHECK(check(R"({"$schema": "items.schema.json", "format": "mge-items", "version": 1, "items": {
+        "potion": {"title": "Potion", "description": "Heals", "tags": ["potion"], "maxStack": 5, "weight": 0.5,
+                   "use": {"effects": ["mending"], "consumed": true}, "data": {"price": 3}},
+        "sword": {"equip": {"modifiers": [{"attribute": "power", "value": 5}]}, "data": "anything"}}})")
+              .empty());
+    std::vector<Diagnostic> d = check("{\"format\": \"mge-items\", \"items\": {\n"
+                                      " \"potion\": {\"maxStack\": 0.5},\n"
+                                      " \"key\": {\"use\": {}}}}");
+    REQUIRE(d.size() >= 2);
+    CHECK(d[0].line == 3);
+    CHECK(d.back().line == 2);
+    d = check("{\"format\": \"mge-items\", \"items\": {\n"
+              " \"ring\": {\"maxStack\": 2,\n \"equip\": {}}}}");
+    REQUIRE(d.size() == 1);
+    CHECK(d[0].code == "items.invalid");
+    CHECK(d[0].path == "/items/ring/equip");
+    CHECK(d[0].line == 3);
 }
