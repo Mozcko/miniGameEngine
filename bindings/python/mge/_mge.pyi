@@ -2909,6 +2909,96 @@ class Key(enum.Enum):
 
     RIGHT = 51
 
+    B = 2
+
+    C = 3
+
+    G = 7
+
+    H = 8
+
+    I = 9
+
+    J = 10
+
+    K = 11
+
+    L = 12
+
+    M = 13
+
+    N = 14
+
+    O = 15
+
+    P = 16
+
+    T = 20
+
+    U = 21
+
+    V = 22
+
+    X = 24
+
+    Y = 25
+
+    Z = 26
+
+    NUM0 = 27
+
+    NUM1 = 28
+
+    NUM2 = 29
+
+    NUM3 = 30
+
+    NUM4 = 31
+
+    NUM5 = 32
+
+    NUM6 = 33
+
+    NUM7 = 34
+
+    NUM8 = 35
+
+    NUM9 = 36
+
+    BACKSPACE = 41
+
+    RIGHT_SHIFT = 43
+
+    RIGHT_CTRL = 45
+
+    LEFT_ALT = 46
+
+    RIGHT_ALT = 47
+
+    F1 = 52
+
+    F2 = 53
+
+    F3 = 54
+
+    F4 = 55
+
+    F5 = 56
+
+    F6 = 57
+
+    F7 = 58
+
+    F8 = 59
+
+    F9 = 60
+
+    F10 = 61
+
+    F11 = 62
+
+    F12 = 63
+
 UNKNOWN: Key = Key.UNKNOWN
 
 W: Key = Key.W
@@ -2954,6 +3044,10 @@ class MouseButton(enum.Enum):
 
     MIDDLE = 1
 
+    X1 = 3
+
+    X2 = 4
+
 MIDDLE: MouseButton = MouseButton.MIDDLE
 
 class Time:
@@ -2982,9 +3076,9 @@ class Time:
     def time_scale(self, arg: float, /) -> None: ...
 
 class Input:
-    def bind_action(self, action: str, key_name: str) -> None: ...
+    def bind_action(self, action: str, key_name: Key | MouseButton | str) -> None: ...
 
-    def bind_axis(self, axis: str, neg_key: str, pos_key: str) -> None: ...
+    def bind_axis(self, axis: str, neg_key: Key | MouseButton | str, pos_key: Key | MouseButton | str) -> None: ...
 
     def is_action_down(self, action: str) -> bool: ...
 
@@ -3000,11 +3094,16 @@ class Input:
 
     def get_axis(self, axis: str) -> float: ...
 
-    def key_down(self, key: object) -> bool: ...
+    def key_down(self, key: Key | MouseButton | str) -> bool:
+        """
+        A Key, a MouseButton or a name: "A", "7", "F5", "Left", "LeftShift", "MouseLeft"… (any case). An unknown name raises ValueError, here and in the bindings.
+        """
 
-    def key_pressed(self, key: object) -> bool: ...
+    def key_pressed(self, key: Key | MouseButton | str) -> bool:
+        """Went down this frame."""
 
-    def key_released(self, key: object) -> bool: ...
+    def key_released(self, key: Key | MouseButton | str) -> bool:
+        """Went up this frame."""
 
     @property
     def mouse_pos(self) -> Vec2: ...
@@ -3012,17 +3111,21 @@ class Input:
     @property
     def mouse_delta(self) -> Vec2: ...
 
-    def mouse_down(self, button: int = 0) -> bool: ...
+    def mouse_down(self, button: MouseButton | int = 0) -> bool:
+        """A MouseButton, or 0 (left), 1 (middle), 2 (right)."""
 
-    def mouse_pressed(self, button: int = 0) -> bool: ...
+    def mouse_pressed(self, button: MouseButton | int = 0) -> bool: ...
 
-    def mouse_released(self, button: int = 0) -> bool: ...
+    def mouse_released(self, button: MouseButton | int = 0) -> bool: ...
 
     def set_relative_mouse(self, locked: bool) -> None: ...
 
     def is_relative_mouse(self) -> bool: ...
 
-    def inject_key(self, key: str, down: bool) -> None: ...
+    def inject_key(self, key: Key | MouseButton | str, down: bool) -> None:
+        """
+        Presses or releases a key or mouse button, for tests (also headless). It reaches the UI too.
+        """
 
     @property
     def gamepad_count(self) -> int: ...

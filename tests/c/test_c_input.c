@@ -61,9 +61,51 @@ static bool on_init_input(mge_app* app, void* user_data) {
     }
     mge_test_inject_key(app, "A", false);
 
-    mge_app_request_stop(app);
-    *result = 0;
+    // 6. Every key has a name, in any case; mouse buttons too. Unknown ones are errors
+    static const char* const kNames[] = {"F1",        "f12",         "Backspace", "RightShift",
+                                         "left_alt",  "7",           "Left",      "Return",
+                                         "MouseLeft", "mouse_right", "Shift",     "MouseMiddle"};
+    for (size_t i = 0; i < sizeof(kNames) / sizeof(kNames[0]); ++i) {
+        if (mge_input_bind_action(app, "Any", kNames[i]) != MGE_OK || mge_input_is_action_down(app, "Any")) {
+            *result = 11;
+            return false;
+        }
+        mge_test_inject_key(app, kNames[i], true);
+        if (!mge_input_is_action_down(app, "Any")) {
+            *result = 12;
+            return false;
+        }
+        mge_test_inject_key(app, kNames[i], false);
+    }
+    if (mge_input_bind_action(app, "Any", "Banana") != MGE_ERROR_INVALID_ARGUMENT ||
+        strstr(mge_last_error(), "Banana") == NULL ||
+        mge_input_bind_axis(app, "Any", "A", "Banana") != MGE_ERROR_INVALID_ARGUMENT) {
+        *result = 13;
+        return false;
+    }
+    mge_test_inject_key(app, "Banana", true); // Ignored
+
+    *result = 100; // The frames check the edges
     return true;
+}
+
+static void on_update_input(mge_app* app, float dt, void* user_data) {
+    (void)dt;
+    int* result = (int*)user_data;
+    const uint64_t frame = mge_time_frame_count(app);
+    if (frame == 1) {
+        mge_test_inject_key(app, "Space", true);
+        if (!mge_input_is_action_pressed(app, "Jump")) *result = 14;
+    } else if (frame == 2) {
+        // Held: pressed lasts one frame
+        if (!mge_input_is_action_down(app, "Jump") || mge_input_is_action_pressed(app, "Jump")) *result = 15;
+        mge_test_inject_key(app, "Space", false);
+        if (!mge_input_is_action_released(app, "Jump")) *result = 16;
+    } else if (frame == 3) {
+        if (mge_input_is_action_released(app, "Jump")) *result = 17;
+        if (*result == 100) *result = 0;
+        mge_app_request_stop(app);
+    }
 }
 
 int test_c_input(void) {
@@ -71,13 +113,14 @@ int test_c_input(void) {
     memset(&config, 0, sizeof(config));
     config.struct_size = sizeof(mge_app_config);
     config.headless = true;
-    config.max_frames = 1;
+    config.max_frames = 6;
 
     int testResult = -1;
     mge_app_callbacks callbacks;
     memset(&callbacks, 0, sizeof(callbacks));
     callbacks.struct_size = sizeof(mge_app_callbacks);
     callbacks.on_init = on_init_input;
+    callbacks.on_update = on_update_input;
     callbacks.user_data = &testResult;
 
     mge_app_run(&config, &callbacks);

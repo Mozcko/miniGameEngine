@@ -657,8 +657,7 @@ fn time_input_components_and_sounds_work_headless() {
             let _ = (app.alpha(), app.elapsed());
         }
         fn shutdown(&mut self, _app: &mut App) {
-            // Headless apps have no platform module, so injected keys don't reach actions (gamepads do)
-            assert!(!self.released);
+            assert!(self.released);
             assert!(self.frame >= 5);
         }
     }

@@ -4,7 +4,10 @@
 
 #include <mge/core/Clock.h>
 
+#include <nanobind/stl/variant.h>
+
 #include <algorithm>
+#include <optional>
 #include <string>
 
 namespace mge::python {
@@ -13,47 +16,33 @@ namespace mge::python {
 
         PyApplication* sActiveApp = nullptr;
 
-        mge::Key parseKeyName(const std::string& name) {
-            if (name == "W" || name == "w") return mge::Key::W;
-            if (name == "A" || name == "a") return mge::Key::A;
-            if (name == "S" || name == "s") return mge::Key::S;
-            if (name == "D" || name == "d") return mge::Key::D;
-            if (name == "Space" || name == "space") return mge::Key::Space;
-            if (name == "Escape" || name == "escape" || name == "Esc") return mge::Key::Escape;
-            if (name == "Enter" || name == "Return") return mge::Key::Enter;
-            if (name == "Tab") return mge::Key::Tab;
-            if (name == "LeftShift" || name == "Shift") return mge::Key::LeftShift;
-            if (name == "LeftCtrl" || name == "Ctrl") return mge::Key::LeftCtrl;
-            if (name == "Up") return mge::Key::Up;
-            if (name == "Down") return mge::Key::Down;
-            if (name == "Left") return mge::Key::Left;
-            if (name == "Right") return mge::Key::Right;
-            if (name.size() == 1) {
-                char c = name[0];
-                if (c >= 'A' && c <= 'Z')
-                    return static_cast<mge::Key>(static_cast<int>(mge::Key::A) + (c - 'A'));
-                if (c >= 'a' && c <= 'z')
-                    return static_cast<mge::Key>(static_cast<int>(mge::Key::A) + (c - 'a'));
-                if (c >= '0' && c <= '9')
-                    return static_cast<mge::Key>(static_cast<int>(mge::Key::Num0) + (c - '0'));
-            }
-            return mge::Key::Unknown;
+        // A mge.Key, a mge.MouseButton or a name
+        mge::InputBinding toBinding(const InputState::KeyArg& key) {
+            if (const auto* k = std::get_if<mge::Key>(&key)) return mge::InputBinding::fromKey(*k);
+            if (const auto* b = std::get_if<mge::MouseButton>(&key)) return mge::InputBinding::fromMouse(*b);
+            const std::string& name = std::get<std::string>(key);
+            const std::optional<mge::InputBinding> binding = mge::keyOrMouseFromName(name);
+            if (!binding) throw nanobind::value_error(("unknown key '" + name + "'").c_str());
+            return *binding;
         }
 
-        bool isMouseButtonName(const std::string& name, mge::MouseButton& outBtn) {
-            if (name == "MouseLeft" || name == "mouse_left" || name == "Left") {
-                outBtn = mge::MouseButton::Left;
-                return true;
+        // "LeftShift" → "LEFT_SHIFT"
+        std::string upperSnakeName(const std::string& name) {
+            std::string out;
+            for (const char c : name) {
+                const bool upper = c >= 'A' && c <= 'Z';
+                if (upper && !out.empty()) out += '_';
+                out += c >= 'a' && c <= 'z' ? static_cast<char>(c - 'a' + 'A') : c;
             }
-            if (name == "MouseRight" || name == "mouse_right" || name == "Right") {
-                outBtn = mge::MouseButton::Right;
-                return true;
-            }
-            if (name == "MouseMiddle" || name == "mouse_middle" || name == "Middle") {
-                outBtn = mge::MouseButton::Middle;
-                return true;
-            }
-            return false;
+            return out;
+        }
+
+        mge::MouseButton toMouseButton(const InputState::MouseArg& button) {
+            if (const auto* b = std::get_if<mge::MouseButton>(&button)) return *b;
+            const int i = std::get<int>(button);
+            if (i < 0 || i >= static_cast<int>(mge::MouseButton::Count))
+                throw nanobind::value_error("mouse buttons are 0 (left), 1 (middle), 2 (right), 3 and 4");
+            return static_cast<mge::MouseButton>(i);
         }
 
     } // namespace
@@ -63,40 +52,37 @@ namespace mge::python {
     }
 
     // --- InputState ---
-    void InputState::bindAction(const std::string& action, const std::string& keyName) {
-        m_actionBindings[action] = keyName;
+    void InputState::bindAction(const std::string& action, const KeyArg& key) {
+        m_actionBindings[action] = toBinding(key);
     }
 
-    void InputState::bindAxis(const std::string& axis, const std::string& negKey, const std::string& posKey) {
-        m_axisBindings[axis] = {negKey, posKey};
+    void InputState::bindAxis(const std::string& axis, const KeyArg& negative, const KeyArg& positive) {
+        m_axisBindings[axis] = {toBinding(negative), toBinding(positive)};
     }
 
     bool InputState::isActionDown(const std::string& action) const {
-        auto it = m_actionBindings.find(action);
-        if (it != m_actionBindings.end() && isKeyDown(it->second)) return true;
-        return gamepadAction(action, 0);
+        const auto it = m_actionBindings.find(action);
+        return (it != m_actionBindings.end() && state().isDown(it->second)) || gamepadAction(action, 0);
     }
 
     bool InputState::isActionPressed(const std::string& action) const {
-        auto it = m_actionBindings.find(action);
-        if (it != m_actionBindings.end() && isKeyPressed(it->second)) return true;
-        return gamepadAction(action, 1);
+        const auto it = m_actionBindings.find(action);
+        return (it != m_actionBindings.end() && state().wasPressed(it->second)) || gamepadAction(action, 1);
     }
 
     bool InputState::isActionReleased(const std::string& action) const {
-        auto it = m_actionBindings.find(action);
-        if (it != m_actionBindings.end() && isKeyReleased(it->second)) return true;
-        return gamepadAction(action, 2);
+        const auto it = m_actionBindings.find(action);
+        return (it != m_actionBindings.end() && state().wasReleased(it->second)) || gamepadAction(action, 2);
     }
 
     float InputState::getAxis(const std::string& axis) const {
         float value = 0.0f;
-        auto it = m_axisBindings.find(axis);
+        const auto it = m_axisBindings.find(axis);
         if (it != m_axisBindings.end()) {
-            if (isKeyDown(it->second.posKey)) value += 1.0f;
-            if (isKeyDown(it->second.negKey)) value -= 1.0f;
+            if (state().isDown(it->second.positive)) value += 1.0f;
+            if (state().isDown(it->second.negative)) value -= 1.0f;
         }
-        auto padIt = m_gamepadAxes.find(axis);
+        const auto padIt = m_gamepadAxes.find(axis);
         if (padIt != m_gamepadAxes.end()) {
             for (const GamepadAxisBinding& b : padIt->second)
                 value += state().gamepadAxis(b.axis, b.gamepad) * b.scale;
@@ -202,88 +188,34 @@ namespace mge::python {
         if (!m_app || !m_app->platform()) m_headless.beginFrame();
     }
 
-    bool InputState::isKeyDown(const std::string& key) const {
-        auto injIt = m_injectedKeys.find(key);
-        if (injIt != m_injectedKeys.end() && injIt->second) return true;
-
-        if (m_app && m_app->platform()) {
-            mge::MouseButton btn;
-            if (isMouseButtonName(key, btn)) {
-                return m_app->platform()->input().isDown(btn);
-            }
-            mge::Key k = parseKeyName(key);
-            if (k != mge::Key::Unknown) {
-                return m_app->platform()->input().isDown(k);
-            }
-        }
-        return false;
+    bool InputState::isKeyDown(const KeyArg& key) const {
+        return state().isDown(toBinding(key));
     }
-
-    bool InputState::isKeyPressed(const std::string& key) const {
-        auto injIt = m_injectedPressed.find(key);
-        if (injIt != m_injectedPressed.end() && injIt->second) return true;
-
-        if (m_app && m_app->platform()) {
-            mge::MouseButton btn;
-            if (isMouseButtonName(key, btn)) {
-                return m_app->platform()->input().wasPressed(btn);
-            }
-            mge::Key k = parseKeyName(key);
-            if (k != mge::Key::Unknown) {
-                return m_app->platform()->input().wasPressed(k);
-            }
-        }
-        return false;
+    bool InputState::isKeyPressed(const KeyArg& key) const {
+        return state().wasPressed(toBinding(key));
     }
-
-    bool InputState::isKeyReleased(const std::string& key) const {
-        auto relIt = m_injectedReleased.find(key);
-        if (relIt != m_injectedReleased.end() && relIt->second) return true;
-
-        if (m_app && m_app->platform()) {
-            mge::MouseButton btn;
-            if (isMouseButtonName(key, btn)) {
-                return m_app->platform()->input().wasReleased(btn);
-            }
-            mge::Key k = parseKeyName(key);
-            if (k != mge::Key::Unknown) {
-                return m_app->platform()->input().wasReleased(k);
-            }
-        }
-        return false;
+    bool InputState::isKeyReleased(const KeyArg& key) const {
+        return state().wasReleased(toBinding(key));
     }
 
     glm::vec2 InputState::mousePos() const {
-        if (m_app && m_app->platform()) {
-            const auto p = m_app->platform()->input().mousePosition();
-            return glm::vec2(p.x, p.y);
-        }
-        return glm::vec2(0.0f);
+        const mge::Vec2f p = state().mousePosition();
+        return {p.x, p.y};
     }
 
     glm::vec2 InputState::mouseDelta() const {
-        return m_mouseDelta;
+        const mge::Vec2f d = state().mouseDelta();
+        return {d.x, d.y};
     }
 
-    bool InputState::isMouseDown(int button) const {
-        if (m_app && m_app->platform()) {
-            return m_app->platform()->input().isDown(static_cast<mge::MouseButton>(button));
-        }
-        return false;
+    bool InputState::isMouseDown(const MouseArg& button) const {
+        return state().isDown(toMouseButton(button));
     }
-
-    bool InputState::isMousePressed(int button) const {
-        if (m_app && m_app->platform()) {
-            return m_app->platform()->input().wasPressed(static_cast<mge::MouseButton>(button));
-        }
-        return false;
+    bool InputState::isMousePressed(const MouseArg& button) const {
+        return state().wasPressed(toMouseButton(button));
     }
-
-    bool InputState::isMouseReleased(int button) const {
-        if (m_app && m_app->platform()) {
-            return m_app->platform()->input().wasReleased(static_cast<mge::MouseButton>(button));
-        }
-        return false;
+    bool InputState::isMouseReleased(const MouseArg& button) const {
+        return state().wasReleased(toMouseButton(button));
     }
 
     void InputState::setRelativeMouse(bool locked) {
@@ -299,28 +231,8 @@ namespace mge::python {
         return false;
     }
 
-    void InputState::injectKey(const std::string& key, bool down) {
-        m_injectedKeys[key] = down;
-        if (down) {
-            m_injectedPressed[key] = true;
-            m_injectedReleased[key] = false;
-        } else {
-            m_injectedPressed[key] = false;
-            m_injectedReleased[key] = true;
-        }
-    }
-
-    void InputState::updateMouse() {
-        if (m_app && m_app->platform()) {
-            const auto p = m_app->platform()->input().mousePosition();
-            const glm::vec2 curPos{p.x, p.y};
-            if (m_firstMouse) {
-                m_lastMousePos = curPos;
-                m_firstMouse = false;
-            }
-            m_mouseDelta = curPos - m_lastMousePos;
-            m_lastMousePos = curPos;
-        }
+    void InputState::injectKey(const KeyArg& key, bool down) {
+        state().setDown(toBinding(key), down);
     }
 
     // --- PyApplication ---
@@ -443,7 +355,6 @@ namespace mge::python {
     }
 
     void PyApplication::onUpdate(float dt) {
-        m_input.updateMouse();
 
         namespace nb = nanobind;
         nb::gil_scoped_acquire gil;
@@ -558,8 +469,9 @@ namespace mge::python {
             .export_values();
 
         // --- Key ---
-        nb::enum_<mge::Key>(m, "Key")
-            .value("UNKNOWN", mge::Key::Unknown)
+        nb::enum_<mge::Key> key(m, "Key");
+        // These are module constants too (mge.SPACE); the rest only live in the enum
+        key.value("UNKNOWN", mge::Key::Unknown)
             .value("W", mge::Key::W)
             .value("A", mge::Key::A)
             .value("S", mge::Key::S)
@@ -579,13 +491,19 @@ namespace mge::python {
             .value("LEFT", mge::Key::Left)
             .value("RIGHT", mge::Key::Right)
             .export_values();
+        for (int i = 1; i < static_cast<int>(mge::Key::Count); ++i) {
+            const std::string name = upperSnakeName(mge::keyName(static_cast<mge::Key>(i)));
+            if (!nb::hasattr(key, name.c_str())) key.value(name.c_str(), static_cast<mge::Key>(i));
+        }
 
         // --- MouseButton ---
         nb::enum_<mge::MouseButton>(m, "MouseButton")
             .value("LEFT", mge::MouseButton::Left)
             .value("RIGHT", mge::MouseButton::Right)
             .value("MIDDLE", mge::MouseButton::Middle)
-            .export_values();
+            .export_values()
+            .value("X1", mge::MouseButton::X1)
+            .value("X2", mge::MouseButton::X2);
 
         // --- Time ---
         nb::class_<mge::Time>(m, "Time")
@@ -611,50 +529,23 @@ namespace mge::python {
             .def("is_action_released", &InputState::isActionReleased, nb::arg("action"))
             .def("action_released", &InputState::isActionReleased, nb::arg("action"))
             .def("get_axis", &InputState::getAxis, nb::arg("axis"))
-            .def(
-                "key_down",
-                [](const InputState& in, nb::object key) {
-                    if (nb::isinstance<mge::Key>(key)) {
-                        mge::Key k = nb::cast<mge::Key>(key);
-                        if (k == mge::Key::W) return in.isKeyDown("W");
-                        if (k == mge::Key::A) return in.isKeyDown("A");
-                        if (k == mge::Key::S) return in.isKeyDown("S");
-                        if (k == mge::Key::D) return in.isKeyDown("D");
-                        if (k == mge::Key::Space) return in.isKeyDown("Space");
-                        if (k == mge::Key::Escape) return in.isKeyDown("Escape");
-                    }
-                    return in.isKeyDown(nb::cast<std::string>(nb::str(key)));
-                },
-                nb::arg("key"))
-            .def(
-                "key_pressed",
-                [](const InputState& in, nb::object key) {
-                    if (nb::isinstance<mge::Key>(key)) {
-                        mge::Key k = nb::cast<mge::Key>(key);
-                        if (k == mge::Key::W) return in.isKeyPressed("W");
-                        if (k == mge::Key::A) return in.isKeyPressed("A");
-                        if (k == mge::Key::S) return in.isKeyPressed("S");
-                        if (k == mge::Key::D) return in.isKeyPressed("D");
-                        if (k == mge::Key::Space) return in.isKeyPressed("Space");
-                        if (k == mge::Key::Escape) return in.isKeyPressed("Escape");
-                    }
-                    return in.isKeyPressed(nb::cast<std::string>(nb::str(key)));
-                },
-                nb::arg("key"))
-            .def(
-                "key_released",
-                [](const InputState& in, nb::object key) {
-                    return in.isKeyReleased(nb::cast<std::string>(nb::str(key)));
-                },
-                nb::arg("key"))
+            .def("key_down", &InputState::isKeyDown, nb::arg("key"),
+                 "A Key, a MouseButton or a name: \"A\", \"7\", \"F5\", \"Left\", \"LeftShift\", "
+                 "\"MouseLeft\"… "
+                 "(any case). An unknown name raises ValueError, here and in the bindings.")
+            .def("key_pressed", &InputState::isKeyPressed, nb::arg("key"), "Went down this frame.")
+            .def("key_released", &InputState::isKeyReleased, nb::arg("key"), "Went up this frame.")
             .def_prop_ro("mouse_pos", &InputState::mousePos)
             .def_prop_ro("mouse_delta", &InputState::mouseDelta)
-            .def("mouse_down", &InputState::isMouseDown, nb::arg("button") = 0)
+            .def("mouse_down", &InputState::isMouseDown, nb::arg("button") = 0,
+                 "A MouseButton, or 0 (left), 1 (middle), 2 (right).")
             .def("mouse_pressed", &InputState::isMousePressed, nb::arg("button") = 0)
             .def("mouse_released", &InputState::isMouseReleased, nb::arg("button") = 0)
             .def("set_relative_mouse", &InputState::setRelativeMouse, nb::arg("locked"))
             .def("is_relative_mouse", &InputState::isRelativeMouse)
-            .def("inject_key", &InputState::injectKey, nb::arg("key"), nb::arg("down"))
+            .def("inject_key", &InputState::injectKey, nb::arg("key"), nb::arg("down"),
+                 "Presses or releases a key or mouse button, for tests (also headless). It reaches the UI "
+                 "too.")
             // Gamepad (#206)
             .def_prop_ro("gamepad_count", &InputState::gamepadCount)
             .def("gamepad_connected", &InputState::gamepadConnected, nb::arg("gamepad") = 0)

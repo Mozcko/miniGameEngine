@@ -156,7 +156,9 @@ Subclass `mge.Application` to define your game:
   - `set_manual_clock(auto_step=1.0/60.0)`: Replaces steady clock with deterministic manual clock for tests and headless simulations.
 - Properties:
   - `time`: `mge.Time` (`delta`, `fixed_delta`, `alpha`, `elapsed`, `frame_count`, `fps`, `time_scale`).
-  - `input`: `mge.Input` (`bind_action`, `bind_axis`, `is_action_down`, `is_action_pressed`, `inject_key`, etc.).
+  - `input`: `mge.Input` (`bind_action`, `bind_axis`, `is_action_down`, `is_action_pressed`, `inject_key`, etc.). Keys are
+    `mge.Key` / `mge.MouseButton` values or names in any case: `"A"`, `"7"`, `"F5"`, `"Left"` (the arrow), `"LeftShift"`,
+    `"MouseLeft"`. An unknown name raises `ValueError`. `inject_key` works headless, and `pressed`/`released` last one frame.
     Gamepads (#206): `gamepad_count`, `gamepad_connected(pad)`, `gamepad_down/pressed/released(pad, "South")`,
     `gamepad_axis(pad, "LeftX")` and `gamepad_stick(pad, left)` (deadzones applied), `rumble(pad, low, high, ms)`,
     `last_device` (`"keyboard_mouse"`/`"gamepad"`), `bind_action_gamepad(action, pad, button)`,
@@ -348,8 +350,8 @@ def on_render(self):
 - The `with` forms are `begin`/`end`, `begin_panel`/`end_panel`, `begin_row`/`begin_column`/`end_layout`. A panel's 0
   width or height fits its content; `x`/`y` move it from its anchor. Calls outside a frame raise `EngineError`.
 - Also `spacer(px)`, `progress_bar(fraction, "50%")`, `scale`, `wants_mouse` and `wants_text_input` (the game should ignore
-  clicks / letter keys), `command_count`. In headless tests, drive it with `input.inject_gamepad_button` and
-  `input.inject_text`.
+  clicks / letter keys), `command_count`. In headless tests, drive it with `input.inject_key`,
+  `input.inject_gamepad_button` and `input.inject_text`.
 
 ### Networking (headless)
 ```python
