@@ -53,6 +53,33 @@ public readonly record struct ComponentId<T>(uint Id) where T : unmanaged;
 
 public enum SfxPreset { Jump, Coin, Hurt, Explosion, PowerUp, Click }
 
+/// <summary>Which device had the last real input (for button prompts).</summary>
+public enum InputDevice { KeyboardMouse = 0, Gamepad = 1 }
+
+/// <summary>Sun, hemisphere ambient and fog for the mesh renderer (mge_lighting).</summary>
+public struct Lighting
+{
+    /// <summary>Direction the sunlight travels (normalized by the engine).</summary>
+    public (float X, float Y, float Z) SunDirection;
+    public (float R, float G, float B) SunColor;
+    public float SunIntensity;
+    public (float R, float G, float B) SkyAmbient;
+    public (float R, float G, float B) GroundAmbient;
+    public (float R, float G, float B) FogColor;
+    /// <summary>0 = no fog.</summary>
+    public float FogDensity;
+
+    public static Lighting Default => new()
+    {
+        SunDirection = (-0.4f, -1f, -0.3f),
+        SunColor = (1f, 0.95f, 0.85f),
+        SunIntensity = 1f,
+        SkyAmbient = (0.35f, 0.4f, 0.5f),
+        GroundAmbient = (0.2f, 0.18f, 0.15f),
+        FogColor = (0.6f, 0.7f, 0.8f),
+    };
+}
+
 /// <summary>The running application (valid inside the game callbacks only).</summary>
 public sealed unsafe class App
 {
@@ -184,6 +211,49 @@ public sealed unsafe class App
     public bool ActionPressed(string action) => Native.ActionPressed(Live, action);
     public bool ActionDown(string action) => Native.ActionDown(Live, action);
     public float Axis(string axis) => Native.Axis(Live, axis);
+    /// <summary>Mouse movement since the last frame, in pixels (x right, y down).</summary>
+    public (float X, float Y) MouseDelta
+    {
+        get
+        {
+            float x = 0, y = 0;
+            Native.MouseDelta(Live, &x, &y);
+            return (x, y);
+        }
+    }
+    public void SetCursorLocked(bool locked) => Native.SetCursorLock(Live, locked);
+
+    // ---- Gamepads (slots 0..3; names as in mge_c.h: "South", "DpadUp", "LeftX", "LeftTrigger"…) ----
+    public int GamepadCount => Native.GamepadCount(Live);
+    public bool GamepadConnected(int gamepad) => Native.GamepadConnected(Live, gamepad);
+    /// <summary>Device name ("" when the slot is empty).</summary>
+    public string GamepadName(int gamepad) => Marshal.PtrToStringUTF8(Native.GamepadName(Live, gamepad)) ?? "";
+    public bool GamepadButtonDown(int gamepad, string button) => Native.GamepadButtonDown(Live, gamepad, button);
+    public bool GamepadButtonPressed(int gamepad, string button) => Native.GamepadButtonPressed(Live, gamepad, button);
+    public bool GamepadButtonReleased(int gamepad, string button) => Native.GamepadButtonReleased(Live, gamepad, button);
+    /// <summary>Axis value with deadzone: sticks -1..1 (y down), triggers 0..1.</summary>
+    public float GamepadAxis(int gamepad, string axis) => Native.GamepadAxis(Live, gamepad, axis);
+    /// <summary>Left or right stick with a radial deadzone.</summary>
+    public (float X, float Y) GamepadStick(int gamepad, bool left)
+    {
+        float x = 0, y = 0;
+        Native.GamepadStick(Live, gamepad, left, &x, &y);
+        return (x, y);
+    }
+    /// <summary>Rumble with intensities in [0, 1]; false without a platform or when the slot is empty.</summary>
+    public bool GamepadRumble(int gamepad, float low, float high, uint durationMs) => Native.GamepadRumble(Live, gamepad, low, high, durationMs);
+    public InputDevice LastInputDevice => (InputDevice)Native.LastDevice(Live);
+    public int LastGamepad => Native.LastGamepad(Live);
+    /// <summary>Adds a gamepad button to an action (alongside its key).</summary>
+    public void BindActionGamepad(string action, int gamepad, string button) => Check(Native.BindActionGamepad(Live, action, gamepad, button));
+    /// <summary>Adds a gamepad axis (× scale) to an axis binding.</summary>
+    public void BindAxisGamepad(string axis, int gamepad, string gamepadAxis, float scale = 1f) => Check(Native.BindAxisGamepad(Live, axis, gamepad, gamepadAxis, scale));
+    /// <summary>Test helper: plugs or unplugs a virtual gamepad (headless tests, replays).</summary>
+    public void InjectGamepad(int gamepad, bool connected, string? name = null) => Native.InjectGamepad(Live, gamepad, connected, name);
+    /// <summary>Test helper: sets a virtual gamepad button.</summary>
+    public void InjectGamepadButton(int gamepad, string button, bool down) => Native.InjectGamepadButton(Live, gamepad, button, down);
+    /// <summary>Test helper: sets a virtual gamepad axis (raw value, before the deadzone).</summary>
+    public void InjectGamepadAxis(int gamepad, string axis, float value) => Native.InjectGamepadAxis(Live, gamepad, axis, value);
 
     // ---- Entities and components ----
     public Entity CreateEntity() => new(Native.EntityCreate(Live));
@@ -282,8 +352,44 @@ public sealed unsafe class App
         Native.UiRect(Live, x, y, w, h, c);
     }
 
+    public void RectOutline(float x, float y, float w, float h, (float R, float G, float B, float A) color, float thickness = 1f)
+    {
+        float* c = stackalloc float[4] { color.R, color.G, color.B, color.A };
+        Native.UiRectOutline(Live, x, y, w, h, c, thickness);
+    }
+
+    public void Line(float x0, float y0, float x1, float y1, (float R, float G, float B, float A) color, float thickness = 1f)
+    {
+        float* c = stackalloc float[4] { color.R, color.G, color.B, color.A };
+        Native.UiLine(Live, x0, y0, x1, y1, c, thickness);
+    }
+
+    public void SetLighting(Lighting l)
+    {
+        NativeLighting n;
+        n.SunDir[0] = l.SunDirection.X; n.SunDir[1] = l.SunDirection.Y; n.SunDir[2] = l.SunDirection.Z;
+        n.SunColor[0] = l.SunColor.R; n.SunColor[1] = l.SunColor.G; n.SunColor[2] = l.SunColor.B;
+        n.SunIntensity = l.SunIntensity;
+        n.SkyAmbient[0] = l.SkyAmbient.R; n.SkyAmbient[1] = l.SkyAmbient.G; n.SkyAmbient[2] = l.SkyAmbient.B;
+        n.GroundAmbient[0] = l.GroundAmbient.R; n.GroundAmbient[1] = l.GroundAmbient.G; n.GroundAmbient[2] = l.GroundAmbient.B;
+        n.FogColor[0] = l.FogColor.R; n.FogColor[1] = l.FogColor.G; n.FogColor[2] = l.FogColor.B;
+        n.FogDensity = l.FogDensity;
+        Native.SetLighting(Live, &n);
+    }
+
+    /// <summary>Sky time of day in hours (0..24).</summary>
+    public void SetTimeOfDay(float hour) => Native.SkySetTimeOfDay(Live, hour);
+    public void AdvanceSky(float hours) => Native.SkyAdvanceTime(Live, hours);
+
     // ---- Audio ----
     public void Play(Sound sound, float gain = 1f, float pan = 0f) => Native.AudioPlay(Live, sound.Handle, gain, pan);
+    /// <summary>Plays a built-in song: "platformer", "night" or anything else for the sandbox ambient theme (no-op without audio).</summary>
+    public void PlaySong(string name, float fadeSeconds = 0f) => Native.SongPlay(Live, name, fadeSeconds);
+    public void StopSong(float fadeSeconds = 0f) => Native.SongStop(Live, fadeSeconds);
+    public void SetMasterVolume(float volume) => Native.SetMasterVolume(Live, volume);
+    public void SetSfxVolume(float volume) => Native.SetSfxVolume(Live, volume);
+    public void SetMusicVolume(float volume) => Native.SetMusicVolume(Live, volume);
+    public void SetMuted(bool muted) => Native.SetMute(Live, muted);
 
     private static int AlignOf<T>() where T : unmanaged => sizeof(AlignHelper<T>) - sizeof(T);
     [StructLayout(LayoutKind.Sequential)] private struct AlignHelper<T> where T : unmanaged { public byte Pad; public T Value; }
@@ -304,6 +410,9 @@ public sealed class Mesh : SafeHandle
     public static Mesh? Cube(App app, float size) => Wrap(Native.MeshCreateCube(app.Raw, size));
     public static Mesh? Sphere(App app, float radius, int rings = 16, int sectors = 24) =>
         Wrap(Native.MeshCreateSphere(app.Raw, radius, rings, sectors));
+    public static Mesh? Plane(App app, float width, float depth) => Wrap(Native.MeshCreatePlane(app.Raw, width, depth));
+    public static Mesh? Cylinder(App app, float radius, float height, int sectors = 24) =>
+        Wrap(Native.MeshCreateCylinder(app.Raw, radius, height, sectors));
     private static Mesh? Wrap(nint raw) => raw == 0 ? null : new Mesh(raw);
 }
 

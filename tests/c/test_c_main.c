@@ -53,6 +53,11 @@ int main(int argc, char** argv) {
         if (test_c_nav() != 0) return 1;
     }
 
+    if (!filter || strcmp(filter, "worlds") == 0) {
+        printf("Running test: c:worlds: networking, replication, large worlds and Jolt\n");
+        if (test_c_worlds() != 0) return 1;
+    }
+
     if (!filter || strcmp(filter, "render") == 0) {
         printf("Running test: c:render: post-processing, lights, shadows, sky and assets\n");
         if (test_c_render() != 0) return 1;

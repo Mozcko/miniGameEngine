@@ -44,6 +44,7 @@
 #include <glm/gtc/type_ptr.hpp>
 
 #include <cstdint>
+#include <functional>
 #include <future>
 #include <optional>
 #include <memory>
@@ -54,6 +55,14 @@
 namespace mge::c_impl {
 
     void setLastError(std::string message);
+    // Ecs.cpp: the app's reflection (core + physics + runtime components), created on first use
+    mge::Reflection& appReflection(mge_app& app);
+    mge::Entity toEngineEntity(mge_entity e);
+    mge_entity fromEngineEntity(mge::Entity e);
+    mge::Registry* appRegistry(mge_app* app);
+    // Handles tied to an app (#382) register a hook that makes them inert when the app shuts down
+    void addShutdownHook(mge_app& app, const void* handle, std::function<void()> hook);
+    void removeShutdownHook(mge_app* app, const void* handle);
 
     // Render.cpp: opens the 3D pass of this frame (clear, camera, lighting, sky) if it is not open yet
     bool beginScenePass(mge_app& app);
@@ -132,6 +141,8 @@ struct mge_app {
     std::unique_ptr<mge::ui::Context> ui;
     bool uiOpen = false;
 
+    // Handles tied to the app (#382): run (then cleared) when it shuts down
+    std::unordered_map<const void*, std::function<void()>> shutdownHooks;
     // Rendering setup (#381): 3D draws recorded during on_render, drawn when the pass opens (after shadows)
     struct DrawItem {
         mge_mesh* mesh = nullptr;
@@ -283,6 +294,11 @@ namespace mge::c_impl {
                 m_callbacks.on_shutdown(&m_cApp, m_callbacks.user_data);
             }
             shutdownEffects(m_cApp);
+            {
+                const auto hooks = std::move(m_cApp.shutdownHooks);
+                m_cApp.shutdownHooks.clear();
+                for (const auto& hook : hooks) hook.second();
+            }
             shutdownRenderSetup(m_cApp);
             // Destroy renderers before GpuModule destroys the device
             m_cApp.meshRenderer.reset();
