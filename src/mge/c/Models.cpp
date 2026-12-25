@@ -159,7 +159,8 @@ namespace mge::c_impl {
         // Animators step here, after the game set their parameters in on_update; their events stay readable
         // until the next frame
         registry.each<Animator>([&](Entity, Animator& animator) { animator.update(dt); });
-        updateSkinnedModels(registry, dt);
+        const std::size_t skinned = registry.count<SkinnedModelComponent>();
+        updateSkinnedModels(registry, dt, skinned > 8 ? app.world->jobs() : nullptr);
         TransformSystem::update(registry);
         if (!app.gpu) return;
         if (!app.palette) app.palette = std::make_unique<JointPalette>(app.gpu->device());

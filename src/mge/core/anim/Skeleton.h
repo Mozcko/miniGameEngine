@@ -39,6 +39,7 @@ namespace mge {
         // Joint indices with every parent before its children
         const std::vector<int>& order() const { return m_order; }
         Pose restPose() const;
+        void restPose(Pose& out) const; // Reuses the memory of `out`
 
         // Applied above the root joints (e.g. the armature node's transform in a glTF scene)
         glm::mat4 rootTransform{1.0f};

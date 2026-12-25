@@ -557,11 +557,11 @@ namespace mge {
         for (const Entity e : *toRemove) remove(e);
     }
 
-    const std::vector<TriggerEvent>& CollisionWorld::stepTriggers() {
+    const std::vector<TriggerEvent>& CollisionWorld::stepTriggers(JobSystem* jobs) {
         if (m_broadphaseDirty) rebuildBroadphase();
 
         ScratchVector<std::pair<std::uint32_t, std::uint32_t>> rawPairs;
-        m_broadphase.computePairs(*rawPairs);
+        m_broadphase.computePairs(*rawPairs, jobs);
 
         ScratchVector<EntityPairKey> scratchPairs;
         std::vector<EntityPairKey>& currentPairs = *scratchPairs;
@@ -936,7 +936,9 @@ namespace mge {
         world.addSystem(SystemPhase::Fixed, "CollisionWorldSystem", access,
                         [&collisionWorld](World& w, float /*dt*/) {
                             collisionWorld.syncFromRegistry(w.registry());
-                            collisionWorld.stepTriggers();
+                            constexpr std::size_t kWorthSharing = 256;
+                            const std::size_t colliders = w.registry().count<Collider>();
+                            collisionWorld.stepTriggers(colliders >= kWorthSharing ? w.jobs() : nullptr);
                         });
     }
 

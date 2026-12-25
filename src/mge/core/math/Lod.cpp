@@ -1,9 +1,12 @@
 #include <mge/core/math/Lod.h>
 
+#include <mge/core/Jobs.h>
+#include <mge/core/ScratchVector.h>
 #include <mge/core/ecs/Registry.h>
 #include <mge/core/ecs/Transform.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 
 namespace mge {
@@ -34,9 +37,9 @@ namespace mge {
         return std::max(count - 1, 0);
     }
 
-    int updateLodGroups(Registry& registry, const glm::vec3& cameraPosition, float fovY, float lodBias) {
-        int changed = 0;
-        registry.each<LodGroup, WorldTransform>([&](Entity, LodGroup& group, const WorldTransform& world) {
+    int updateLodGroups(Registry& registry, const glm::vec3& cameraPosition, float fovY, float lodBias,
+                        JobSystem* jobs) {
+        const auto update = [&](LodGroup& group, const WorldTransform& world) {
             const glm::mat4& m = world.matrix;
             const float scale = std::max(
                 {glm::length(glm::vec3(m[0])), glm::length(glm::vec3(m[1])), glm::length(glm::vec3(m[2]))});
@@ -44,12 +47,34 @@ namespace mge {
             const float size =
                 lodScreenSize(group.radius * scale, glm::length(center - cameraPosition), fovY) * lodBias;
             const int level = selectLod(group, size);
-            if (level != group.current) {
-                group.current = level;
-                ++changed;
-            }
+            const bool changes = level != group.current;
+            group.current = level;
+            return changes ? 1 : 0;
+        };
+        if (!jobs) {
+            int changed = 0;
+            registry.each<LodGroup, WorldTransform>(
+                [&](Entity, LodGroup& group, const WorldTransform& world) {
+                    changed += update(group, world);
+                });
+            return changed;
+        }
+
+        struct Item {
+            LodGroup* group;
+            const WorldTransform* world;
+        };
+        ScratchVector<Item> items;
+        registry.each<LodGroup, WorldTransform>([&](Entity, LodGroup& group, const WorldTransform& world) {
+            items->push_back({&group, &world});
         });
-        return changed;
+        std::atomic<int> changed{0};
+        jobs->parallelFor(items->size(), 256, [&](std::size_t first, std::size_t last) {
+            int here = 0;
+            for (std::size_t i = first; i < last; ++i) here += update(*(*items)[i].group, *(*items)[i].world);
+            changed.fetch_add(here, std::memory_order_relaxed);
+        });
+        return changed.load();
     }
 
 } // namespace mge

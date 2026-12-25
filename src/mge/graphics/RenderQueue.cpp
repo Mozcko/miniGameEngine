@@ -1,10 +1,14 @@
 #include <mge/graphics/RenderQueue.h>
 
+#include <mge/core/Jobs.h>
+#include <mge/core/ScratchVector.h>
 #include <mge/core/math/Geometry.h>
 #include <mge/core/math/OcclusionBuffer.h>
 #include <mge/graphics/InstanceBuffer.h>
 
 #include <algorithm>
+#include <cstddef>
+#include <cstdint>
 
 namespace mge {
 
@@ -30,16 +34,27 @@ namespace mge {
         });
     }
 
-    std::size_t RenderQueue::cull(const Frustum* frustum, const OcclusionBuffer* occlusion) {
+    std::size_t RenderQueue::cull(const Frustum* frustum, const OcclusionBuffer* occlusion, JobSystem* jobs) {
         const std::size_t before = m_items.size();
-        m_items.erase(std::remove_if(m_items.begin(), m_items.end(),
-                                     [&](const DrawItem& item) {
-                                         if (item.mesh->boundsRadius <= 0.0f) return false; // Unknown bounds
-                                         const Sphere bounds = worldBounds(*item.mesh, item.model);
-                                         if (frustum && !frustum->intersects(bounds)) return true;
-                                         return occlusion && !occlusion->isVisible(bounds);
-                                     }),
-                      m_items.end());
-        return before - m_items.size();
+        ScratchVector<Sphere> bounds;
+        ScratchVector<std::uint8_t> visible;
+        bounds->resize(before);
+        visible->resize(before);
+        parallelFor(jobs, before, 256, [&](std::size_t first, std::size_t last) {
+            for (std::size_t i = first; i < last; ++i) {
+                const DrawItem& item = m_items[i];
+                const bool known = item.mesh->boundsRadius > 0.0f;
+                (*bounds)[i] = known ? worldBounds(*item.mesh, item.model) : Sphere{glm::vec3(0.0f), -1.0f};
+            }
+        });
+        OcclusionBuffer::findVisible(bounds->data(), before, frustum, occlusion, visible->data(), jobs);
+        std::size_t kept = 0;
+        for (std::size_t i = 0; i < before; ++i) {
+            if ((*visible)[i] == 0) continue;
+            if (kept != i) m_items[kept] = m_items[i];
+            kept++;
+        }
+        m_items.erase(m_items.begin() + static_cast<std::ptrdiff_t>(kept), m_items.end());
+        return before - kept;
     }
 }

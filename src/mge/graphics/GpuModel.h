@@ -23,6 +23,7 @@
 
 namespace mge {
 
+    class JobSystem;
     class MeshRenderer;
     class ShadowPass;
 
@@ -177,7 +178,9 @@ namespace mge {
     //   prepareSkinnedModels(registry, palette);      // fills and uploads the palette: before renderer.begin
     //   ... renderer.begin(...); renderer.submit(queue);
     //   drawSkinnedModels(registry, renderer, palette);
-    void updateSkinnedModels(Registry& registry, float dt);
+    // `jobs` shares out the characters, with the same result (#497). Those with IkConstraints::feet stay on
+    // the calling thread, because the probe is a function of the game.
+    void updateSkinnedModels(Registry& registry, float dt, JobSystem* jobs = nullptr);
     bool prepareSkinnedModels(Registry& registry, JointPalette& palette);
     void drawSkinnedModels(Registry& registry, MeshRenderer& renderer, const JointPalette& palette);
     // The same models as shadow casters (#211), inside ShadowMap::render's callback; static model meshes cast

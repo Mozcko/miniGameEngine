@@ -1,9 +1,13 @@
 #include <mge/physics/SpatialHash.h>
+#include <mge/core/Jobs.h>
 #include <mge/core/Log.h>
+#include <mge/core/ParallelSort.h>
+#include <mge/core/ScratchVector.h>
 
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <mutex>
 
 namespace mge {
 
@@ -70,51 +74,71 @@ namespace mge {
         }
     }
 
-    void SpatialHash::prepare() const {
+    void SpatialHash::prepare(JobSystem* jobs) const {
         if (!m_sorted) {
-            std::sort(m_cellItems.begin(), m_cellItems.end());
+            parallelSort(jobs, m_cellItems);
             m_sorted = true;
         }
     }
 
-    void SpatialHash::computePairs(std::vector<std::pair<std::uint32_t, std::uint32_t>>& outPairs) const {
+    void SpatialHash::computePairs(std::vector<std::pair<std::uint32_t, std::uint32_t>>& outPairs,
+                                   JobSystem* jobs) const {
         outPairs.clear();
         if (m_entries.size() < 2 || m_cellItems.empty()) {
             return;
         }
-        prepare();
+        prepare(jobs);
 
-        std::size_t i = 0;
-        while (i < m_cellItems.size()) {
-            std::size_t j = i + 1;
-            while (j < m_cellItems.size() && m_cellItems[j].cellKey == m_cellItems[i].cellKey) {
-                ++j;
+        // The pairs of the cells that start in [first, last)
+        using Pairs = std::vector<std::pair<std::uint32_t, std::uint32_t>>;
+        const auto collect = [this](std::size_t first, std::size_t last, Pairs& pairs) {
+            std::size_t i = first;
+            while (i > 0 && i < last && m_cellItems[i].cellKey == m_cellItems[i - 1].cellKey) {
+                ++i;
             }
+            while (i < last) {
+                std::size_t j = i + 1;
+                while (j < m_cellItems.size() && m_cellItems[j].cellKey == m_cellItems[i].cellKey) {
+                    ++j;
+                }
 
-            // Compare all entry pairs that share this cell
-            for (std::size_t a = i; a < j; ++a) {
-                const std::uint32_t idxA = m_cellItems[a].entryIndex;
-                const Entry& entryA = m_entries[idxA];
-                for (std::size_t b = a + 1; b < j; ++b) {
-                    const std::uint32_t idxB = m_cellItems[b].entryIndex;
-                    if (idxA == idxB) {
-                        continue;
-                    }
-                    const Entry& entryB = m_entries[idxB];
-                    if (entryA.id == entryB.id) {
-                        continue;
-                    }
-                    if (entryA.box.intersects(entryB.box)) {
-                        const std::uint32_t minId = std::min(entryA.id, entryB.id);
-                        const std::uint32_t maxId = std::max(entryA.id, entryB.id);
-                        outPairs.emplace_back(minId, maxId);
+                // Compare all entry pairs that share this cell
+                for (std::size_t a = i; a < j; ++a) {
+                    const std::uint32_t idxA = m_cellItems[a].entryIndex;
+                    const Entry& entryA = m_entries[idxA];
+                    for (std::size_t b = a + 1; b < j; ++b) {
+                        const std::uint32_t idxB = m_cellItems[b].entryIndex;
+                        if (idxA == idxB) {
+                            continue;
+                        }
+                        const Entry& entryB = m_entries[idxB];
+                        if (entryA.id == entryB.id) {
+                            continue;
+                        }
+                        if (entryA.box.intersects(entryB.box)) {
+                            const std::uint32_t minId = std::min(entryA.id, entryB.id);
+                            const std::uint32_t maxId = std::max(entryA.id, entryB.id);
+                            pairs.emplace_back(minId, maxId);
+                        }
                     }
                 }
+                i = j;
             }
-            i = j;
+        };
+
+        if (!jobs) {
+            collect(0, m_cellItems.size(), outPairs);
+        } else {
+            std::mutex mutex; // In any order: they are sorted afterwards
+            jobs->parallelFor(m_cellItems.size(), 1024, [&](std::size_t first, std::size_t last) {
+                ScratchVector<std::pair<std::uint32_t, std::uint32_t>> pairs;
+                collect(first, last, *pairs);
+                const std::lock_guard<std::mutex> lock(mutex);
+                outPairs.insert(outPairs.end(), pairs->begin(), pairs->end());
+            });
         }
 
-        std::sort(outPairs.begin(), outPairs.end());
+        parallelSort(jobs, outPairs);
         outPairs.erase(std::unique(outPairs.begin(), outPairs.end()), outPairs.end());
     }
 

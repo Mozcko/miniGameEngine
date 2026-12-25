@@ -9,6 +9,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace mge {
@@ -49,6 +50,12 @@ namespace mge {
         void setDeterministic(bool deterministic) { m_deterministic = deterministic; }
         bool deterministic() const { return m_deterministic; }
 
+        // For the loops inside a system, as parallelFor(world.jobs(), ...) (#497): the one of run(), else
+        // what the source gives (Application: its jobs(), whose threads start at the first call). Null if
+        // there is none, and if the world is deterministic. Ask for it only with enough work to share out.
+        JobSystem* jobs() const;
+        void setJobSource(std::function<JobSystem*()> source) { m_jobSource = std::move(source); }
+
         void setProfiler(Profiler* profiler);
         // Null while systems run at the same time: it is only for the main thread. Each system is still
         // timed.
@@ -76,6 +83,8 @@ namespace mge {
         Registry m_registry;
         std::array<Phase, static_cast<std::size_t>(SystemPhase::Count)> m_phases;
         Profiler* m_profiler = nullptr;
+        JobSystem* m_jobs = nullptr; // Of the run() in progress
+        std::function<JobSystem*()> m_jobSource;
         bool m_deterministic = false;
         bool m_parallel = false; // Systems are running at the same time
     };

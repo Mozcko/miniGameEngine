@@ -9,6 +9,8 @@
 
 namespace mge {
 
+    class JobSystem;
+
     // Broadphase: uniform 3D cells. Rebuilt every step (clear + insert); stores no pointers.
     // Boxes spanning many cells (e.g. > 8 per axis) work correctly by inserting into every cell
     // they touch (O(dx * dy * dz)), which is more expensive but safe for any size.
@@ -23,7 +25,9 @@ namespace mge {
 
         // Pairs (a, b) with a < b whose boxes touch (Aabb::intersects), WITHOUT duplicates even when
         // sharing multiple cells, sorted by (a, b): deterministic and independent of internal hash order.
-        void computePairs(std::vector<std::pair<std::uint32_t, std::uint32_t>>& outPairs) const;
+        // `jobs` shares out the work, with the same result (#497).
+        void computePairs(std::vector<std::pair<std::uint32_t, std::uint32_t>>& outPairs,
+                          JobSystem* jobs = nullptr) const;
 
         // IDs whose boxes touch `box`, sorted and deduplicated
         void query(const Aabb& box, std::vector<std::uint32_t>& outIds) const;
@@ -49,7 +53,7 @@ namespace mge {
             }
         };
 
-        void prepare() const;
+        void prepare(JobSystem* jobs = nullptr) const;
 
         float m_cellSize = 2.0f;
         std::vector<Entry> m_entries;

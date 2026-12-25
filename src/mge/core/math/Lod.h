@@ -8,6 +8,7 @@
 
 namespace mge {
 
+    class JobSystem;
     class Registry;
 
     // Fraction of the viewport height covered by a bounding sphere of `radius` at `distance` from a
@@ -40,8 +41,9 @@ namespace mge {
 
     // Updates `current` of every LodGroup with a WorldTransform for a perspective camera at
     // `cameraPosition` with vertical field of view `fovY`. `lodBias` scales the screen sizes (< 1 =
-    // coarser levels sooner, e.g. a quality setting). Returns how many groups changed level.
-    int updateLodGroups(Registry& registry, const glm::vec3& cameraPosition, float fovY,
-                        float lodBias = 1.0f);
+    // coarser levels sooner, e.g. a quality setting). Returns how many groups changed level. `jobs` shares
+    // out the work, with the same result (#497).
+    int updateLodGroups(Registry& registry, const glm::vec3& cameraPosition, float fovY, float lodBias = 1.0f,
+                        JobSystem* jobs = nullptr);
 
 } // namespace mge

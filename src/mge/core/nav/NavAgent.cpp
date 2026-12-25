@@ -1,5 +1,7 @@
 #include <mge/core/nav/NavAgent.h>
 
+#include <mge/core/Jobs.h>
+#include <mge/core/ParallelSort.h>
 #include <mge/core/ScratchVector.h>
 #include <mge/core/ecs/Transform.h>
 
@@ -22,7 +24,8 @@ namespace mge {
         }
     }
 
-    void stepNavAgents(Registry& registry, const FlowField& field, const NavGridMapping& mapping, float dt) {
+    void stepNavAgents(Registry& registry, const FlowField& field, const NavGridMapping& mapping, float dt,
+                       JobSystem* jobs) {
         struct Item {
             NavAgent* agent;
             Transform* transform;
@@ -44,13 +47,12 @@ namespace mge {
         const auto bucketOf = [&](glm::vec2 p) { return cellOf(p / bucketSize); };
         for (std::size_t i = 0; i < items.size(); i++)
             buckets->emplace_back(bucketKey(bucketOf(items[i].position)), i);
-        std::sort(buckets->begin(), buckets->end());
+        parallelSort(jobs, *buckets);
 
-        ScratchVector<glm::vec2> neighbours;
         ScratchVector<glm::vec2> scratchVelocity;
         std::vector<glm::vec2>& newVelocity = *scratchVelocity;
         newVelocity.resize(items.size());
-        for (std::size_t i = 0; i < items.size(); i++) {
+        const auto decide = [&](std::size_t i, std::vector<glm::vec2>& neighbours) {
             const Item& item = items[i];
             NavAgent& agent = *item.agent;
             const glm::vec2 grid = mapping.toGrid(item.transform->position);
@@ -58,7 +60,7 @@ namespace mge {
             agent.arrived = !field.reachable(cell) || field.distance(cell) == 0.0f;
             const glm::vec2 desired = agent.arrived ? glm::vec2(0.0f) : field.sample(grid) * agent.maxSpeed;
 
-            neighbours->clear();
+            neighbours.clear();
             const glm::ivec2 b = bucketOf(item.position);
             for (int dy = -1; dy <= 1; dy++) {
                 for (int dx = -1; dx <= 1; dx++) {
@@ -66,17 +68,21 @@ namespace mge {
                     auto it = std::lower_bound(buckets->begin(), buckets->end(),
                                                std::pair<std::int64_t, std::size_t>(key, 0));
                     for (; it != buckets->end() && it->first == key; ++it)
-                        if (it->second != i) neighbours->push_back(items[it->second].position);
+                        if (it->second != i) neighbours.push_back(items[it->second].position);
                 }
             }
-            const glm::vec2 push = steering::separation(item.position, *neighbours, agent.radius * 2.0f,
+            const glm::vec2 push = steering::separation(item.position, neighbours, agent.radius * 2.0f,
                                                         agent.separationStrength);
             newVelocity[i] =
                 steering::steer(agent.velocity, desired + push, agent.maxAccel, agent.maxSpeed, dt);
-        }
+        };
+        parallelFor(jobs, items.size(), 32, [&](std::size_t first, std::size_t last) {
+            ScratchVector<glm::vec2> neighbours;
+            for (std::size_t i = first; i < last; i++) decide(i, *neighbours);
+        });
 
         // Apply after all agents decided (order-independent within a step)
-        for (std::size_t i = 0; i < items.size(); i++) {
+        const auto apply = [&](std::size_t i) {
             Item& item = items[i];
             item.agent->velocity = newVelocity[i];
             glm::vec2 next = item.position + newVelocity[i] * dt;
@@ -100,13 +106,18 @@ namespace mge {
             }
             item.transform->position.x = next.x;
             item.transform->position.z = next.y;
-        }
+        };
+        parallelFor(jobs, items.size(), 256, [&](std::size_t first, std::size_t last) {
+            for (std::size_t i = first; i < last; i++) apply(i);
+        });
     }
 
     void addNavAgentSystem(World& world, const FlowField& field, NavGridMapping mapping) {
         const SystemAccess access = SystemAccess().writes<NavAgent, Transform>().readsShared(&field);
         world.addSystem(SystemPhase::Fixed, "NavAgentSystem", access, [&field, mapping](World& w, float dt) {
-            stepNavAgents(w.registry(), field, mapping, dt);
+            constexpr std::size_t kWorthSharing = 128;
+            JobSystem* const jobs = w.registry().count<NavAgent>() >= kWorthSharing ? w.jobs() : nullptr;
+            stepNavAgents(w.registry(), field, mapping, dt, jobs);
         });
     }
 } // namespace mge

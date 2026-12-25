@@ -59,6 +59,7 @@ add_executable(mge_core_tests
     core/test_jobs.cpp
     core/test_task_graph.cpp
     core/test_parallel_systems.cpp
+    core/test_parallel_loops.cpp
     core/test_log.cpp
     core/test_random.cpp
     core/test_smoothing.cpp
@@ -260,6 +261,7 @@ if(MGE_BUILD_MODULES)
         render/test_tilemap_draw.cpp
         render/test_daynight.cpp
         render/test_skinning.cpp
+        render/test_parallel_models.cpp
         render/test_particles2d.cpp
         render/test_local_lights.cpp
         render/test_occlusion.cpp

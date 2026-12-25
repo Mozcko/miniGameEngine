@@ -113,8 +113,21 @@ namespace mge {
         return target;
     }
 
+    JobSystem* World::jobs() const {
+        if (m_deterministic) return nullptr;
+        if (m_jobs) return m_jobs;
+        return m_jobSource ? m_jobSource() : nullptr;
+    }
+
     void World::run(SystemPhase phase, float dt, JobSystem* jobs) {
         Phase& target = planned(phase);
+        struct RunJobs {
+            JobSystem*& current;
+            JobSystem* const outer;
+            RunJobs(JobSystem*& at, JobSystem* now) : current(at), outer(std::exchange(at, now)) {}
+            ~RunJobs() { current = outer; }
+        };
+        const RunJobs runJobs(m_jobs, jobs ? jobs : m_jobs);
         for (std::size_t i = 0; i < target.stretches.size(); ++i) {
             Stretch& stretch = *target.stretches[i];
             if (stretch.parallel && jobs && !m_deterministic) {

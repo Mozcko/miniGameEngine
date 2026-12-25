@@ -22,6 +22,8 @@
 
 namespace mge {
 
+    class JobSystem;
+
     struct OcclusionStats {
         std::uint32_t occluderTriangles = 0; // Triangles rasterized since begin()
         std::uint32_t tested = 0;            // isVisible calls since begin()
@@ -49,6 +51,12 @@ namespace mge {
         bool isVisible(const Aabb& worldBox) const;
         bool isVisible(const Aabb& localBox, const glm::mat4& model) const;
         bool isVisible(const Sphere& sphere) const;
+        // Whether each one is in the frustum (null = any place) and visible in the buffer (null = no buffer):
+        // visible[i] = 1 or 0. Those with a negative radius, for unknown bounds, always are. The threads of
+        // `jobs` (null = this one) share out the work, with the same result (#497).
+        static void findVisible(const Sphere* spheres, std::size_t count, const Frustum* frustum,
+                                const OcclusionBuffer* occlusion, std::uint8_t* visible,
+                                JobSystem* jobs = nullptr);
 
         int width() const { return m_width; }
         int height() const { return m_height; }
@@ -57,6 +65,7 @@ namespace mge {
         const OcclusionStats& stats() const { return m_stats; }
 
     private:
+        bool hides(const Aabb& localBox, const glm::mat4& model) const; // Without counting it
         void rasterize(const glm::vec4& a, const glm::vec4& b, const glm::vec4& c);
         void rasterizeClipped(glm::vec4 a, glm::vec4 b, glm::vec4 c);
 

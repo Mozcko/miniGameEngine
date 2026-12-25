@@ -140,7 +140,8 @@ namespace mge {
 
         // Evaluates overlapping trigger pairs (deterministic order by entity index/generation) and
         // produces Enter / Stay / Exit events since the previous call.
-        const std::vector<TriggerEvent>& stepTriggers();
+        // `jobs` shares out part of the work, with the same result (#497).
+        const std::vector<TriggerEvent>& stepTriggers(JobSystem* jobs = nullptr);
         const std::vector<TriggerEvent>& triggerEvents() const { return m_triggerEvents; }
 
         // --- Spatial queries ---

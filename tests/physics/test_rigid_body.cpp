@@ -1,5 +1,6 @@
 #include <doctest/doctest.h>
 
+#include <mge/core/Jobs.h>
 #include <mge/core/Random.h>
 #include <mge/core/ecs/Registry.h>
 #include <mge/core/ecs/Transform.h>
@@ -664,4 +665,45 @@ TEST_CASE("RigidBody: sphere centered on flat floor stays still without sinking"
     CHECK(std::abs(finalTf.position.z - startPos.z) < 1e-4f);
     CHECK(std::abs(finalTf.position.y - startPos.y) <= 1e-3f);
     CHECK(finalRb.grounded);
+}
+
+TEST_CASE("PhysicsWorld: the same step with several threads (#497)") {
+    JobSystem jobs(3);
+    World serial, parallel;
+    const SolidQuery floor = [](const glm::ivec3& p) { return p.y <= 0; };
+    PhysicsWorld physicsA(PhysicsSettings{}, floor), physicsB(PhysicsSettings{}, floor);
+    addPhysicsSystem(serial, physicsA);
+    addPhysicsSystem(parallel, physicsB);
+    std::vector<Entity> bodies;
+    for (World* const world : {&serial, &parallel}) {
+        Pcg32 rng(6);
+        bodies.clear();
+        for (int i = 0; i < 1200; ++i) {
+            const Entity e = world->registry().create();
+            const glm::vec3 at(rng.nextFloat01() * 20.0f, 2.0f + rng.nextFloat01() * 6.0f,
+                               rng.nextFloat01() * 20.0f);
+            world->registry().add<Transform>(e, Transform{at});
+            RigidBody body;
+            body.shape = i % 2 == 0 ? ShapeType::Box : ShapeType::Sphere;
+            body.halfExtents = glm::vec3(0.4f);
+            body.radius = 0.4f;
+            body.mass = 1.0f;
+            world->registry().add<RigidBody>(e, body);
+            bodies.push_back(e);
+        }
+    }
+    for (int step = 0; step < 30; ++step) {
+        serial.run(SystemPhase::Fixed, 1.0f / 60.0f);
+        parallel.run(SystemPhase::Fixed, 1.0f / 60.0f, &jobs);
+    }
+    CHECK(physicsA.lastPairCount() > 1000);
+    CHECK(physicsA.lastPairCount() == physicsB.lastPairCount());
+    bool same = true;
+    for (const Entity e : bodies) {
+        same =
+            same &&
+            serial.registry().get<Transform>(e).position == parallel.registry().get<Transform>(e).position &&
+            serial.registry().get<RigidBody>(e).velocity == parallel.registry().get<RigidBody>(e).velocity;
+    }
+    CHECK(same);
 }

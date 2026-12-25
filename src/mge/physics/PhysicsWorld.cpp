@@ -262,7 +262,7 @@ namespace mge {
         : m_settings(initialSettings), m_voxels(std::move(initialVoxels)),
           m_spatialHash(initialSettings.cellSize) {}
 
-    void PhysicsWorld::step(Registry& registry, float dt) {
+    void PhysicsWorld::step(Registry& registry, float dt, JobSystem* jobs) {
         if (dt <= 0.0f) {
             return;
         }
@@ -378,7 +378,7 @@ namespace mge {
             m_spatialHash.insert(static_cast<std::uint32_t>(i),
                                  entry.body->bounds(entry.transform->position));
         }
-        m_spatialHash.computePairs(m_pairs);
+        m_spatialHash.computePairs(m_pairs, jobs);
         m_lastPairCount = m_pairs.size();
 
         // 5) Narrowphase + Sequential impulse solver with accumulated impulses
@@ -541,8 +541,11 @@ namespace mge {
     }
 
     void addPhysicsSystem(World& world, PhysicsWorld& physics) {
-        world.addSystem(SystemPhase::Fixed, "PhysicsSystem",
-                        [&physics](World& w, float dt) { physics.step(w.registry(), dt); });
+        world.addSystem(SystemPhase::Fixed, "PhysicsSystem", [&physics](World& w, float dt) {
+            constexpr std::size_t kWorthSharing = 256;
+            JobSystem* const jobs = w.registry().count<RigidBody>() >= kWorthSharing ? w.jobs() : nullptr;
+            physics.step(w.registry(), dt, jobs);
+        });
     }
 
 } // namespace mge

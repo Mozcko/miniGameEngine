@@ -628,6 +628,28 @@ namespace {
             doNotOptimize(pairs);
         });
 
+        // The same work shared out (#497), for more boxes
+        auto many = std::make_shared<std::vector<Aabb>>();
+        for (int i = 0; i < 20000; ++i) {
+            const glm::vec3 cell(static_cast<float>(i % 100), static_cast<float>(i / 1000),
+                                 static_cast<float>(i / 100 % 10));
+            many->push_back(Aabb::fromCenterExtents(cell * 0.95f, glm::vec3(0.5f)));
+        }
+        auto jobs = std::make_shared<JobSystem>(3); // And this thread
+        for (const bool parallel : {false, true}) {
+            runner.add(std::string("physics: SpatialHash computePairs 20k boxes, ") +
+                           (parallel ? "4 threads" : "1 thread"),
+                       "ns/box", many->size(), [hash, many, jobs, parallel] {
+                           hash->clear();
+                           for (std::size_t i = 0; i < many->size(); ++i) {
+                               hash->insert(static_cast<std::uint32_t>(i), (*many)[i]);
+                           }
+                           std::vector<std::pair<std::uint32_t, std::uint32_t>> pairs;
+                           hash->computePairs(pairs, parallel ? jobs.get() : nullptr);
+                           doNotOptimize(pairs);
+                       });
+        }
+
         // e) MeshCollider BVH: 10k static triangles, 1k raycasts (#203)
         auto meshCollider = std::make_shared<MeshCollider>();
         constexpr int kGridSide = 71; // 71 * 71 * 2 = 10,082 triangles
@@ -744,6 +766,10 @@ namespace {
         }
         runner.add("nav: 5k NavAgents step (separation)", "ns/agent", kNavAgents,
                    [=] { mge::stepNavAgents(*registry, *field, mge::NavGridMapping{}, 1.0f / 60.0f); });
+        auto jobs = std::make_shared<JobSystem>(3); // And this thread
+        runner.add("nav: 5k NavAgents step (separation), 4 threads", "ns/agent", kNavAgents, [=] {
+            mge::stepNavAgents(*registry, *field, mge::NavGridMapping{}, 1.0f / 60.0f, jobs.get());
+        });
 
         // Navmesh: 128×128 floor of unit quads (separate vertices, welded on build) with the same walls
         constexpr int kMesh = 128;
@@ -850,6 +876,36 @@ namespace {
         runner.add(
             "culling: LOD selection for 1024 groups", "ns/group", kSide * kSide,
             [registry, eye, sink] { *sink += mge::updateLodGroups(*registry, eye, glm::radians(70.0f)); });
+
+        // The same work shared out (#497), for many more of them
+        auto spheres = std::make_shared<std::vector<mge::Sphere>>();
+        auto many = std::make_shared<mge::Registry>();
+        for (int i = 0; i < 20000; ++i) {
+            const mge::Aabb& b = (*buildings)[static_cast<std::size_t>(i) % buildings->size()];
+            spheres->push_back({b.center() + glm::vec3(0.0f, float(i % 7), 0.0f), 1.0f});
+            const mge::Entity e = many->create();
+            many->add<mge::WorldTransform>(
+                e, mge::WorldTransform{glm::translate(glm::mat4(1.0f), spheres->back().center)});
+            mge::LodGroup group;
+            group.screenSizes = {0.4f, 0.15f, 0.05f, 0.0f};
+            many->add<mge::LodGroup>(e, group);
+        }
+        auto visibleOnes = std::make_shared<std::vector<std::uint8_t>>(spheres->size());
+        auto jobs = std::make_shared<JobSystem>(3); // And this thread
+        for (const bool parallel : {false, true}) {
+            const std::string threads = parallel ? "4 threads" : "1 thread";
+            runner.add("culling: frustum + occlusion test 20k spheres, " + threads, "ns/sphere",
+                       spheres->size(), [=] {
+                           mge::OcclusionBuffer::findVisible(spheres->data(), spheres->size(), &frustum,
+                                                             occlusion.get(), visibleOnes->data(),
+                                                             parallel ? jobs.get() : nullptr);
+                           doNotOptimize(*visibleOnes);
+                       });
+            runner.add("culling: LOD selection for 20k groups, " + threads, "ns/group", spheres->size(), [=] {
+                *sink += mge::updateLodGroups(*many, eye, glm::radians(70.0f), 1.0f,
+                                              parallel ? jobs.get() : nullptr);
+            });
+        }
     }
 
     // 50k particles (#213): one emitter at steady state (rate 25k/s, life 2 s), one fixed step
@@ -865,6 +921,23 @@ namespace {
         for (int i = 0; i < 130; i++) emitter->update(1.0f / 60.0f); // Fill to ~50k
         runner.add("particles: 50k update (fixed step)", "ns/particle", 50000,
                    [emitter] { emitter->update(1.0f / 60.0f); });
+
+        // 200 fires of a level (#497)
+        auto world = std::make_shared<World>();
+        for (int i = 0; i < 200; i++) {
+            const Entity e = world->registry().create();
+            world->registry().add<Transform>(e).position.x = static_cast<float>(i);
+            mge::ParticleEmitterDesc fire = mge::particles::fire();
+            fire.seed = static_cast<std::uint64_t>(i);
+            world->registry().add<mge::ParticleEmitter>(e, mge::ParticleEmitter(fire));
+        }
+        mge::addParticleSystem(*world);
+        for (int i = 0; i < 90; i++) world->run(SystemPhase::Fixed, 1.0f / 60.0f);
+        auto jobs = std::make_shared<JobSystem>(3); // And this thread
+        runner.add("particles: 200 fires, 1 thread", "ns/emitter", 200,
+                   [world] { world->run(SystemPhase::Fixed, 1.0f / 60.0f); });
+        runner.add("particles: 200 fires, 4 threads", "ns/emitter", 200,
+                   [world, jobs] { world->run(SystemPhase::Fixed, 1.0f / 60.0f, jobs.get()); });
     }
 
     // 10k cubes: one draw per cube vs one instanced draw (#214); a whole frame each (record + submit + wait)

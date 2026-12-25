@@ -498,8 +498,9 @@ namespace mge::bench {
                 addAnimatorSystem(world());
                 world().addSystem(SystemPhase::Update, "transforms",
                                   [](World& w, float) { TransformSystem::update(w.registry()); });
-                world().addSystem(SystemPhase::Update, "skinning",
-                                  [](World& w, float dt) { updateSkinnedModels(w.registry(), dt); });
+                world().addSystem(SystemPhase::Update, "skinning", [](World& w, float dt) {
+                    updateSkinnedModels(w.registry(), dt, w.jobs());
+                });
                 return true;
             }
 
@@ -509,7 +510,7 @@ namespace mge::bench {
                 const Camera& lens = registry.get<Camera>(m_camera);
                 const CameraMatrices camera =
                     cameraMatrices(registry.get<WorldTransform>(m_camera).matrix, lens, viewport());
-                updateLodGroups(registry, camera.position, lens.fovY);
+                updateLodGroups(registry, camera.position, lens.fovY, 1.0f, world().jobs());
                 m_visible.clear();
                 for (const Character& character : m_characters) {
                     const glm::vec3 feet(registry.get<WorldTransform>(character.root).matrix[3]);

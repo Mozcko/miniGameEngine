@@ -12,6 +12,7 @@
 namespace mge {
 
     class Frustum;
+    class JobSystem;
     class OcclusionBuffer;
     class Texture2D;
 
@@ -137,8 +138,9 @@ namespace mge {
         void sort(const glm::vec3& cameraPosition, const glm::vec3& cameraForward);
         // Removes items whose mesh bounds (GpuMesh::boundsCenter/Radius at the item's model matrix) are
         // outside `frustum` or hidden in `occlusion` (#367; either may be nullptr). Returns how many were
-        // removed.
-        std::size_t cull(const Frustum* frustum, const OcclusionBuffer* occlusion = nullptr);
+        // removed. `jobs` shares out the tests, with the same result (#497).
+        std::size_t cull(const Frustum* frustum, const OcclusionBuffer* occlusion = nullptr,
+                         JobSystem* jobs = nullptr);
 
         const std::vector<DrawItem>& items() const { return m_items; }
         std::size_t size() const { return m_items.size(); }

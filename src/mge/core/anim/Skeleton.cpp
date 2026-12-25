@@ -48,9 +48,13 @@ namespace mge {
 
     Pose Skeleton::restPose() const {
         Pose pose;
-        pose.local.reserve(m_joints.size());
-        for (const Joint& j : m_joints) pose.local.push_back(j.rest);
+        restPose(pose);
         return pose;
+    }
+
+    void Skeleton::restPose(Pose& out) const {
+        out.local.resize(m_joints.size());
+        for (std::size_t j = 0; j < m_joints.size(); ++j) out.local[j] = m_joints[j].rest;
     }
 
     void computeGlobalMatrices(const Skeleton& skeleton, const Pose& pose, std::vector<glm::mat4>& out) {

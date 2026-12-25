@@ -1,5 +1,7 @@
 #include <mge/core/anim/AnimatorPose.h>
 
+#include <mge/core/ScratchVector.h>
+
 #include <algorithm>
 
 #include <glm/gtc/quaternion.hpp>
@@ -7,6 +9,21 @@
 namespace mge {
 
     namespace {
+        // A temporary Pose whose memory is reused (#497)
+        class ScratchPose {
+        public:
+            ScratchPose() { m_pose.local.swap(*m_memory); }
+            ~ScratchPose() { m_pose.local.swap(*m_memory); }
+            ScratchPose(const ScratchPose&) = delete;
+            ScratchPose& operator=(const ScratchPose&) = delete;
+            Pose& operator*() { return m_pose; }
+            Pose* operator->() { return &m_pose; }
+
+        private:
+            ScratchVector<Transform> m_memory;
+            Pose m_pose;
+        };
+
         void blendTransform(Transform& base, const Transform& over, float weight) {
             if (weight <= 0.0f) return;
             if (weight >= 1.0f) {
@@ -43,7 +60,8 @@ namespace mge {
         }
         // Phase matching: every clip at the same normalised time of the state's cycle
         const float phase = animatorNormalizedTime(state, time);
-        const Pose base = count > 1 ? pose : Pose{};
+        ScratchPose base, other;
+        if (count > 1) base->local = pose.local;
         float accumulated = 0.0f;
         for (int i = 0; i < count; ++i) {
             const AnimationClip* clip = clipAt(clips, samples[i].clip);
@@ -54,16 +72,16 @@ namespace mge {
                 continue;
             }
             // Running weighted average: blend the next clip in by its share of the weight so far
-            Pose other = base;
-            samplePose(*clip, phase * clip->duration, false, other);
+            other->local = base->local;
+            samplePose(*clip, phase * clip->duration, false, *other);
             accumulated += samples[i].weight;
-            blendPoses(pose, other, samples[i].weight / accumulated, pose);
+            blendPoses(pose, *other, samples[i].weight / accumulated, pose);
         }
     }
 
     void evaluateAnimatorLayer(const Animator& animator, int layer, const Skeleton& skeleton,
                                const std::vector<AnimationClip>& clips, Pose& pose) {
-        pose = skeleton.restPose();
+        skeleton.restPose(pose);
         if (!animator.valid() || layer < 0 || layer >= animator.layerCount()) return;
         const AnimatorLayerState& state = animator.layer(layer);
         const AnimatorLayer& desc = animator.controller().layers[static_cast<std::size_t>(layer)];
@@ -71,10 +89,11 @@ namespace mge {
         sampleAnimatorState(animator, desc.states[static_cast<std::size_t>(state.state)], state.time,
                             skeleton, clips, pose);
         if (state.inTransition() && static_cast<std::size_t>(state.previousState) < desc.states.size()) {
-            Pose from = skeleton.restPose();
+            ScratchPose from;
+            skeleton.restPose(*from);
             sampleAnimatorState(animator, desc.states[static_cast<std::size_t>(state.previousState)],
-                                state.previousTime, skeleton, clips, from);
-            blendPoses(from, pose, state.weight(), pose);
+                                state.previousTime, skeleton, clips, *from);
+            blendPoses(*from, pose, state.weight(), pose);
         }
     }
 
@@ -95,17 +114,17 @@ namespace mge {
                           const std::vector<AnimationClip>& clips, Pose& pose) {
         evaluateAnimatorLayer(animator, 0, skeleton, clips, pose);
         if (!animator.valid()) return;
-        Pose layerPose;
+        ScratchPose layerPose;
         for (int layer = 1; layer < animator.layerCount(); ++layer) {
             const AnimatorLayer& desc = animator.controller().layers[static_cast<std::size_t>(layer)];
             if (desc.weight <= 0.0f) continue;
-            evaluateAnimatorLayer(animator, layer, skeleton, clips, layerPose);
-            const std::size_t count = std::min(pose.local.size(), layerPose.local.size());
+            evaluateAnimatorLayer(animator, layer, skeleton, clips, *layerPose);
+            const std::size_t count = std::min(pose.local.size(), layerPose->local.size());
             for (std::size_t j = 0; j < count; ++j) {
                 const float jointWeight = desc.jointWeights.empty()
                                               ? 1.0f
                                               : (j < desc.jointWeights.size() ? desc.jointWeights[j] : 0.0f);
-                blendTransform(pose.local[j], layerPose.local[j], desc.weight * jointWeight);
+                blendTransform(pose.local[j], layerPose->local[j], desc.weight * jointWeight);
             }
         }
     }

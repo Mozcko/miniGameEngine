@@ -1,5 +1,7 @@
 #include <mge/core/Particles.h>
 
+#include <mge/core/Jobs.h>
+#include <mge/core/ScratchVector.h>
 #include <mge/core/ecs/Registry.h>
 #include <mge/core/ecs/Transform.h>
 #include <mge/core/ecs/World.h>
@@ -200,15 +202,32 @@ namespace mge {
 
     void stepParticleEmitters(World& world, float dt) {
         Registry& registry = world.registry();
-        std::vector<Entity> finished;
-        registry.each<Transform, ParticleEmitter>([&](Entity e, Transform& t, ParticleEmitter& emitter) {
-            glm::vec3 position = t.position;
-            glm::quat rotation = t.rotation;
-            worldPose(registry, e, position, rotation);
-            emitter.update(dt, position, rotation);
-            if (emitter.destroyWhenFinished && emitter.finished()) finished.push_back(e);
+        struct Item {
+            Entity entity;
+            const Transform* transform;
+            ParticleEmitter* emitter;
+        };
+        ScratchVector<Item> scratchItems;
+        std::vector<Item>& items = *scratchItems;
+        registry.each<Transform, ParticleEmitter>(
+            [&](Entity e, Transform& t, ParticleEmitter& emitter) { items.push_back({e, &t, &emitter}); });
+        constexpr std::size_t kGrain = 4;
+        JobSystem* const jobs = items.size() > kGrain ? world.jobs() : nullptr;
+        parallelFor(jobs, items.size(), kGrain, [&](std::size_t first, std::size_t last) {
+            for (std::size_t i = first; i < last; ++i) {
+                const Item& item = items[i];
+                glm::vec3 position = item.transform->position;
+                glm::quat rotation = item.transform->rotation;
+                worldPose(registry, item.entity, position, rotation);
+                item.emitter->update(dt, position, rotation);
+            }
         });
-        for (Entity e : finished) registry.destroy(e);
+        ScratchVector<Entity> finished;
+        for (const Item& item : items) {
+            if (item.emitter->destroyWhenFinished && item.emitter->finished())
+                finished->push_back(item.entity);
+        }
+        for (const Entity e : *finished) registry.destroy(e);
     }
 
     void addParticleSystem(World& world) {
