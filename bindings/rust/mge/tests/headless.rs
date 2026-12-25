@@ -361,3 +361,77 @@ fn models_animation_players_and_animators_work_headless() {
     }
     assert_eq!(mge::run(&Config::headless(0), Models::default()), 0);
 }
+
+#[test]
+fn rendering_setup_lights_textures_and_assets_work_headless() {
+    let _guard = serial();
+    #[derive(Default)]
+    struct Render {
+        done: bool,
+    }
+    impl Game for Render {
+        fn init(&mut self, app: &mut App) -> bool {
+            use mge::{PointLight, PostSettings, ShadowSettings, SpotLight};
+            // Lights are plain components and work without a GPU
+            let lamp = app.create_entity();
+            let mut point = PointLight::default();
+            assert!(point.enabled && point.range > 0.0);
+            point.color = [1.0, 0.5, 0.25];
+            point.cast_shadow = true;
+            app.set_point_light(lamp, &point).unwrap();
+            assert!(app.has_point_light(lamp));
+            assert_eq!(app.point_light(lamp), Some(point));
+            app.remove_point_light(lamp);
+            assert!(!app.has_point_light(lamp));
+            assert_eq!(app.point_light(lamp), None);
+
+            let mut spot = SpotLight::default();
+            assert!(spot.inner_angle <= spot.outer_angle);
+            spot.intensity = 3.0;
+            app.set_spot_light(lamp, &spot).unwrap();
+            assert_eq!(app.spot_light(lamp), Some(spot));
+            app.remove_spot_light(lamp);
+            assert!(!app.has_spot_light(lamp));
+
+            // Settings round-trip through the C defaults; headless set calls are harmless
+            let off = PostSettings::default();
+            assert!(!off.bloom);
+            let modern = PostSettings::modern();
+            assert!(modern.bloom);
+            assert_eq!(modern.tonemap, mge::Tonemap::Aces);
+            let _ = app.set_post(Some(&modern));
+            let _ = app.set_post(None);
+            let shadows = ShadowSettings::default();
+            assert!(shadows.enabled && (1..=4).contains(&shadows.cascade_count));
+            let _ = app.set_shadows(&shadows);
+
+            app.set_sky_enabled(true);
+            app.set_time_of_day(9.0);
+            assert!((app.time_of_day() - 9.0).abs() < 1e-3);
+            app.set_day_length(0.0);
+            app.set_sky_auto_lighting(false);
+            let mut lighting = mge::Lighting::default();
+            lighting.fog_density = 0.25;
+            app.set_lighting(&lighting);
+            assert!((app.lighting().fog_density - 0.25).abs() < 1e-6);
+
+            // No GPU: textures can't be created, missing files fail, progress starts full
+            assert!(mge::Texture::from_rgba(app, 2, 2, &[255; 3]).is_none()); // Wrong size
+            assert!(mge::Texture::load(app, "does/not/exist.png").is_none());
+            assert!(!mge::asset_exists("does/not/exist.png"));
+            assert!(mge::mount_asset_pack("does/not/exist.pak").is_err());
+            mge::unmount_asset_packs();
+            app.reset_asset_progress();
+            app.finish_assets();
+            let progress = app.asset_progress();
+            assert_eq!(progress.requested, 0);
+            assert_eq!(progress.fraction, 1.0);
+            self.done = true;
+            true
+        }
+        fn shutdown(&mut self, _app: &mut App) {
+            assert!(self.done);
+        }
+    }
+    assert_eq!(mge::run(&Config::headless(2), Render::default()), 0);
+}
