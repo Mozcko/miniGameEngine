@@ -82,4 +82,56 @@ public class NavTests
         Assert.True(s.Y > 0.5f);
         Assert.Throws<MgeException>(() => FlowField.Build(5, 5, costs, new[] { (2, 0) }, options));
     }
+
+    [Fact]
+    public void LargeGrids()
+    {
+        // 64 × 64, a wall in column 32 except the last row
+        var costs = Enumerable.Repeat(1f, 64 * 64).ToArray();
+        for (int y = 0; y < 63; ++y) costs[y * 64 + 32] = 0;
+        using var map = new GridHierarchy(64, 64, costs, new(16, AllowDiagonal: false));
+        Assert.True(map.Connected((0, 0), (63, 0)));
+        Assert.False(map.Connected((0, 0), (32, 0)));
+        var path = map.FindPath((0, 0), (63, 0));
+        Assert.Equal(190, path.Length);
+        Assert.Equal((63, 0), path[^1]);
+
+        map.SetCost(32, 63, 0);
+        Assert.True(map.Connected((0, 0), (63, 0))); // Not yet
+        map.Update();
+        Assert.False(map.Connected((0, 0), (63, 0)));
+        Assert.Empty(map.FindPath((0, 0), (63, 0)));
+        Assert.Throws<ArgumentException>(() => new GridHierarchy(64, 64, new float[3]));
+
+        // The same defaults as the engine's: across the corners
+        using var open = new GridHierarchy(64, 64, Enumerable.Repeat(1f, 64 * 64).ToArray());
+        Assert.Equal(64, open.FindPath((0, 0), (63, 63)).Length);
+    }
+
+    [Fact]
+    public void Volumes()
+    {
+        // 20 × 10 × 6 cells of 0.5 from -5, 0, 0, with a wall at x = 10 that is open in the uppermost two rows
+        var settings = new NavVolumeSettings((-5, 0, 0), 0.5f);
+        using var volume = NavVolume.Create((20, 10, 6), (x, y, _) => x == 10 && y < 8, settings);
+        var (start, end) = ((-4f, 1f, 1.5f), (4f, 1f, 1.5f));
+        Assert.True(volume.IsFree(start));
+        Assert.False(volume.IsFree((0.25f, 1f, 1.5f)));
+        Assert.Contains(volume.FindPath(start, end), p => p.Y >= 4f); // Over the wall
+        Assert.Equal(0.5f, volume.Raycast(start, end)!.Value.Fraction, 3);
+
+        volume.SetSolid(10, 2, 3, false);
+        Assert.NotNull(volume.Raycast(start, end)); // Not yet
+        volume.Update();
+        Assert.Null(volume.Raycast(start, end));
+        Assert.Equal(2, volume.FindPath(start, end).Length);
+
+        float[] wall = [0.1f, 0, 0, 0.1f, 3.9f, 0, 0.1f, 3.9f, 3, 0.1f, 0, 3];
+        uint[] triangles = [0, 1, 2, 0, 2, 3];
+        using var small = NavVolume.FromTriangles((20, 10, 6), wall, triangles, settings);
+        Assert.NotEmpty(small.FindPath(start, end));
+        using var large = NavVolume.FromTriangles((20, 10, 6), wall, triangles, settings with { AgentRadius = 1.2f });
+        Assert.Empty(large.FindPath(start, end));
+        Assert.Throws<MgeException>(() => NavVolume.Create((4, 4, 1025), (_, _, _) => false));
+    }
 }

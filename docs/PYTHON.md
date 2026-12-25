@@ -666,6 +666,12 @@ fog.visible((40, 12), team=0)
   `uniform_cost`: free cells all cost 1 (Jump Point Search, much faster around large obstacles).
 - **`mge.FlowField(width, height, costs, goals, …same options)`**: `distance(x, y)` (`inf` when unreachable),
   `next(x, y)` → `(x, y) | None`, `direction(x, y)`, `sample(x, y)` (smooth, in cell units).
+- **`mge.GridHierarchy(width, height, costs, chunk_size=32, allow_diagonal=True, cut_corners=False)`** (#518): a large grid
+  that many paths are searched on; `find_path(start, goal)`, `connected(a, b)`, `set_cost(cell, cost)` + `update()`.
+- **`mge.NavVolume(size, solid=b"", origin=Vec3(0, 0, 0), cell_size=1, agent_radius=0)`** (#518): the free space of a box of
+  cells, for what flies or swims. `solid`: bytes or a list with a value per cell, x first, then y, then z (NumPy:
+  `array.tobytes()` of shape `(z, y, x)`); `NavVolume.from_triangles(size, positions, indices, …)`; `find_path(start, end)` →
+  `NavPath`, `raycast(start, end)`, `is_free(point)`, `set_solid(cell, solid)` + `update()`.
 
 ### Scenes & Large Worlds
 - **Scenes** (`mge-scene` JSON, ADR 0007): `world.save_scene(path)`, `world.load_scene(path)` → the new entities in file

@@ -143,8 +143,134 @@ static int test_grid(void) {
     return 0;
 }
 
+static int test_grid_hierarchy(void) {
+    /* 64 × 64, a wall in column 32 except the last row */
+    static float costs[64 * 64];
+    static int32_t cells[2 * 512];
+    int i;
+    for (i = 0; i < 64 * 64; ++i) costs[i] = 1.0f;
+    for (i = 0; i < 63; ++i) costs[i * 64 + 32] = 0.0f;
+    mge_grid_hierarchy_options options;
+    mge_grid_hierarchy_options_default(&options);
+    TEST_ASSERT_EQ(options.chunk_size, 32);
+    TEST_ASSERT(options.allow_diagonal && !options.cut_corners);
+    options.chunk_size = 16;
+    options.allow_diagonal = false;
+    mge_grid_hierarchy* map = mge_grid_hierarchy_create(64, 64, costs, &options);
+    TEST_ASSERT(map != NULL);
+    TEST_ASSERT(mge_grid_hierarchy_connected(map, 0, 0, 63, 0));
+    TEST_ASSERT(!mge_grid_hierarchy_connected(map, 0, 0, 32, 0));
+    /* Down 63, across 63, up 63 */
+    const int32_t count = mge_grid_hierarchy_find_path(map, 0, 0, 63, 0, cells, 512);
+    TEST_ASSERT_EQ(count, 190);
+    TEST_ASSERT(cells[0] == 0 && cells[1] == 0);
+    TEST_ASSERT(cells[(count - 1) * 2] == 63 && cells[(count - 1) * 2 + 1] == 0);
+    for (i = 0; i < count; ++i) TEST_ASSERT(costs[cells[i * 2 + 1] * 64 + cells[i * 2]] > 0.0f);
+    TEST_ASSERT_EQ(mge_grid_hierarchy_find_path(map, 0, 0, 63, 0, cells, 2), count);
+    TEST_ASSERT_EQ(mge_grid_hierarchy_find_path(map, 0, 0, 63, 0, NULL, 2), -1);
+
+    /* The way through is closed, and another one opened */
+    mge_grid_hierarchy_set_cost(map, 32, 63, 0.0f);
+    TEST_ASSERT(mge_grid_hierarchy_connected(map, 0, 0, 63, 0)); /* Not yet */
+    mge_grid_hierarchy_update(map);
+    TEST_ASSERT(!mge_grid_hierarchy_connected(map, 0, 0, 63, 0));
+    TEST_ASSERT_EQ(mge_grid_hierarchy_find_path(map, 0, 0, 63, 0, cells, 512), 0);
+    mge_grid_hierarchy_set_cost(map, 32, 0, 1.0f);
+    mge_grid_hierarchy_update(map);
+    TEST_ASSERT_EQ(mge_grid_hierarchy_find_path(map, 0, 0, 63, 0, cells, 512), 64);
+    mge_grid_hierarchy_destroy(map);
+
+    TEST_ASSERT(mge_grid_hierarchy_create(64, 0, costs, NULL) == NULL);
+    options.struct_size = 1;
+    TEST_ASSERT(mge_grid_hierarchy_create(64, 64, costs, &options) == NULL);
+    TEST_ASSERT(strstr(mge_last_error(), "mge_grid_hierarchy_options") != NULL);
+    TEST_ASSERT_EQ(mge_grid_hierarchy_find_path(NULL, 0, 0, 1, 1, cells, 512), -1);
+    TEST_ASSERT(!mge_grid_hierarchy_connected(NULL, 0, 0, 0, 0));
+    mge_grid_hierarchy_set_cost(NULL, 0, 0, 1.0f);
+    mge_grid_hierarchy_update(NULL);
+    mge_grid_hierarchy_destroy(NULL);
+    return 0;
+}
+
+static int test_nav_volume(void) {
+    /* 20 × 10 × 6 cells of 0.5 from -5, 0, 0, with a wall at x = 10 that is open in the uppermost two rows */
+    static uint8_t solid[20 * 10 * 6];
+    int y, z, i;
+    for (z = 0; z < 6; ++z)
+        for (y = 0; y < 8; ++y) solid[(z * 10 + y) * 20 + 10] = 1;
+    mge_nav_volume_settings settings;
+    mge_nav_volume_settings_default(&settings);
+    TEST_ASSERT(settings.cell_size == 1.0f && settings.agent_radius == 0.0f && settings.origin[1] == 0.0f);
+    settings.origin[0] = -5.0f;
+    settings.cell_size = 0.5f;
+    mge_nav_volume* volume = mge_nav_volume_create(20, 10, 6, solid, &settings);
+    TEST_ASSERT(volume != NULL);
+    const float start[3] = {-4.0f, 1.0f, 1.5f};
+    const float end[3] = {4.0f, 1.0f, 1.5f};
+    const float inside[3] = {0.25f, 1.0f, 1.5f};
+    TEST_ASSERT(mge_nav_volume_is_free(volume, start));
+    TEST_ASSERT(!mge_nav_volume_is_free(volume, inside));
+
+    float points[3 * 32];
+    const int32_t count = mge_nav_volume_find_path(volume, start, end, NULL, points, 32);
+    TEST_ASSERT(count >= 3 && count < 32);
+    float highest = 0.0f;
+    for (i = 0; i < count; ++i)
+        if (points[i * 3 + 1] > highest) highest = points[i * 3 + 1];
+    TEST_ASSERT(highest >= 4.0f); /* Over the wall */
+    TEST_ASSERT(fabsf(points[0] + 4.0f) < 1e-3f && fabsf(points[(count - 1) * 3] - 4.0f) < 1e-3f);
+    TEST_ASSERT_EQ(mge_nav_volume_find_path(volume, start, end, NULL, points, 1), count);
+    TEST_ASSERT_EQ(mge_nav_volume_find_path(volume, start, end, NULL, NULL, 1), -1);
+
+    float fraction = 0.0f;
+    float at[3];
+    TEST_ASSERT(mge_nav_volume_raycast(volume, start, end, &fraction, at));
+    TEST_ASSERT(fabsf(fraction - 0.5f) < 1e-3f && fabsf(at[0]) < 1e-2f);
+
+    /* A hole in the wall */
+    mge_nav_volume_set_solid(volume, 10, 2, 3, false);
+    TEST_ASSERT(mge_nav_volume_raycast(volume, start, end, NULL, NULL)); /* Not yet */
+    mge_nav_volume_update(volume);
+    TEST_ASSERT(!mge_nav_volume_raycast(volume, start, end, NULL, NULL));
+    TEST_ASSERT_EQ(mge_nav_volume_find_path(volume, start, end, NULL, points, 32), 2);
+    mge_nav_volume_destroy(volume);
+
+    /* The same wall as two triangles, and an agent that doesn't fit over it */
+    const float corners[4 * 3] = {0.1f, 0.0f, 0.0f, 0.1f, 3.9f, 0.0f, 0.1f, 3.9f, 3.0f, 0.1f, 0.0f, 3.0f};
+    const uint32_t indices[6] = {0, 1, 2, 0, 2, 3};
+    volume = mge_nav_volume_create_from_triangles(20, 10, 6, corners, 4, indices, 6, &settings);
+    TEST_ASSERT(volume != NULL);
+    TEST_ASSERT(!mge_nav_volume_is_free(volume, inside));
+    TEST_ASSERT(mge_nav_volume_find_path(volume, start, end, NULL, points, 32) >= 3);
+    mge_nav_volume_destroy(volume);
+    settings.agent_radius = 1.2f;
+    volume = mge_nav_volume_create_from_triangles(20, 10, 6, corners, 4, indices, 6, &settings);
+    TEST_ASSERT_EQ(mge_nav_volume_find_path(volume, start, end, NULL, points, 32), 0);
+    mge_nav_volume_destroy(volume);
+
+    /* All free */
+    volume = mge_nav_volume_create(4, 4, 4, NULL, NULL);
+    TEST_ASSERT(volume != NULL);
+    mge_nav_volume_destroy(volume);
+
+    TEST_ASSERT(mge_nav_volume_create(0, 4, 4, NULL, NULL) == NULL);
+    TEST_ASSERT(mge_nav_volume_create(4, 4, 1025, NULL, NULL) == NULL);
+    TEST_ASSERT(mge_nav_volume_create_from_triangles(4, 4, 4, NULL, 3, indices, 3, NULL) == NULL);
+    settings.struct_size = 0;
+    TEST_ASSERT(mge_nav_volume_create(4, 4, 4, NULL, &settings) == NULL);
+    TEST_ASSERT_EQ(mge_nav_volume_find_path(NULL, start, end, NULL, points, 32), -1);
+    TEST_ASSERT(!mge_nav_volume_is_free(NULL, start));
+    TEST_ASSERT(!mge_nav_volume_raycast(NULL, start, end, NULL, NULL));
+    mge_nav_volume_set_solid(NULL, 0, 0, 0, true);
+    mge_nav_volume_update(NULL);
+    mge_nav_volume_destroy(NULL);
+    return 0;
+}
+
 int test_c_nav(void) {
     if (test_navmesh() != 0) return 1;
     if (test_grid() != 0) return 1;
+    if (test_grid_hierarchy() != 0) return 1;
+    if (test_nav_volume() != 0) return 1;
     return 0;
 }

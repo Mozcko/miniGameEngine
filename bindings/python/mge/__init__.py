@@ -176,4 +176,7 @@ __all__ = [
     "SelectMode",
     "UnitOrders",
     "formation_offsets",
+    # Large grids and volumes (#518)
+    "GridHierarchy",
+    "NavVolume",
 ]

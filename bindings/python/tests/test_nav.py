@@ -73,3 +73,62 @@ def test_grid_path_and_flow_field():
     assert d.y < 0  # Up towards the goal row
     with pytest.raises(ValueError):
         mge.FlowField(w, h, costs, [(2, 0)])  # Goal on a wall
+
+
+def test_grid_hierarchy():
+    # 64 x 64, a wall in column 32 except the last row
+    n = 64
+    costs = [1.0] * (n * n)
+    for y in range(n - 1):
+        costs[y * n + 32] = 0.0
+    grid = mge.GridHierarchy(n, n, costs, chunk_size=16, allow_diagonal=False)
+    assert grid.connected((0, 0), (63, 0)) and not grid.connected((0, 0), (32, 0))
+    path = grid.find_path((0, 0), (63, 0))
+    assert len(path) == 190 and path[0] == (0, 0) and path[-1] == (63, 0)
+    assert all(costs[y * n + x] > 0 for x, y in path)
+
+    grid.set_cost((32, 63), 0.0)
+    assert grid.connected((0, 0), (63, 0))  # Not yet
+    grid.update()
+    assert not grid.connected((0, 0), (63, 0)) and grid.find_path((0, 0), (63, 0)) == []
+    with pytest.raises(ValueError):
+        mge.GridHierarchy(n, n, [1.0])
+
+
+def test_nav_volume():
+    # 20 x 10 x 6 cells of 0.5 from -5, 0, 0, with a wall at x = 10 that is open in the uppermost two rows
+    size = (20, 10, 6)
+    solid = bytearray(20 * 10 * 6)
+    for z in range(6):
+        for y in range(8):
+            solid[(z * 10 + y) * 20 + 10] = 1
+    volume = mge.NavVolume(size, bytes(solid), origin=mge.Vec3(-5, 0, 0), cell_size=0.5)
+    start, end = mge.Vec3(-4, 1, 1.5), mge.Vec3(4, 1, 1.5)
+    assert volume.is_free(start) and not volume.is_free(mge.Vec3(0.25, 1, 1.5))
+    path = volume.find_path(start, end)
+    assert path.found and max(p.y for p in path.points) >= 4.0  # Over the wall
+    hit = volume.raycast(start, end)
+    assert hit.hit and hit.fraction == pytest.approx(0.5, abs=1e-3)
+    same = mge.NavVolume(size, list(solid), origin=mge.Vec3(-5, 0, 0), cell_size=0.5)
+    assert same.find_path(start, end).length == path.length
+
+    volume.set_solid((10, 2, 3), False)
+    assert volume.raycast(start, end).hit  # Not yet
+    volume.update()
+    assert not volume.raycast(start, end).hit and len(volume.find_path(start, end)) == 2
+
+    wall = [mge.Vec3(0.1, 0, 0), mge.Vec3(0.1, 3.9, 0), mge.Vec3(0.1, 3.9, 3), mge.Vec3(0.1, 0, 3)]
+    triangles = [0, 1, 2, 0, 2, 3]
+    for radius, found in ((0.0, True), (1.2, False)):  # The large one doesn't fit over the wall
+        volume = mge.NavVolume.from_triangles(
+            size, wall, triangles, origin=mge.Vec3(-5, 0, 0), cell_size=0.5, agent_radius=radius
+        )
+        assert volume.find_path(start, end).found == found
+
+    assert mge.NavVolume((4, 4, 4)).find_path(mge.Vec3(0.5, 0.5, 0.5), mge.Vec3(3.5, 3.5, 3.5)).found
+    with pytest.raises(ValueError):
+        mge.NavVolume((4, 4, 1025))
+    with pytest.raises(ValueError):
+        mge.NavVolume((4, 4, 4), b"12")
+    with pytest.raises(IndexError):
+        mge.NavVolume.from_triangles((4, 4, 4), wall, [0, 1, 9])

@@ -37,11 +37,13 @@ add_executable(mge_core_tests
     core/test_ecs.cpp
     core/test_ecs_groups.cpp
     core/test_geometry.cpp
+    core/test_grid_hierarchy.cpp
     core/test_grid_path.cpp
     core/test_grid_search.cpp
     core/test_flow_field.cpp
     core/test_hex_nav.cpp
     core/test_nav_mesh.cpp
+    core/test_nav_volume.cpp
     core/test_shadow_cascades.cpp
     core/test_particles.cpp
     core/test_local_lights.cpp

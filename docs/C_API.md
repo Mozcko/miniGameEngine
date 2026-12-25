@@ -401,6 +401,14 @@ invalid arguments.
 | `mge_grid_find_path(w, h, costs, sx, sy, gx, gy, &options, out_cells, capacity)` | A* over a row-major cost grid (<= 0 blocked). `options.uniform_cost`: free cells all cost 1 (Jump Point Search, much faster around large obstacles). |
 | `mge_flow_field_build(w, h, costs, goals, goal_count, &options)` | Flow field towards the nearest goal (NULL if none is usable). |
 | `mge_flow_field_distance/next/direction/sample(field, …)` | Cost to the goal, next cell, unit direction per cell or smoothly at a position. |
+| `mge_grid_hierarchy_create(w, h, costs, &options)` / `_destroy` | A large grid that many paths are searched on (#518): 1024 × 1024 cells in a fraction of the time, at most a few percent longer. |
+| `mge_grid_hierarchy_find_path(map, sx, sy, gx, gy, out_cells, capacity)` | As `mge_grid_find_path`. |
+| `mge_grid_hierarchy_connected(map, ax, ay, bx, by)` | Whether there is a way, at once. |
+| `mge_grid_hierarchy_set_cost(map, x, y, cost)` + `_update(map)` | Something was built or torn down; only the chunks around it are looked at again. |
+| `mge_nav_volume_create(sx, sy, sz, solid, &settings)` / `_create_from_triangles` / `_destroy` | The free space of a box of cells, for what flies or swims (#518). `settings`: origin, cell size, agent radius. |
+| `mge_nav_volume_find_path(volume, start, end, &options, out_points, capacity)` | The points of the way (xyz). |
+| `mge_nav_volume_raycast(volume, start, end, &fraction, position)` / `_is_free(volume, point)` | Whether something is in the way of a straight flight; whether an agent can be there. |
+| `mge_nav_volume_set_solid(volume, x, y, z, solid)` + `_update(volume)` | Changes the map. |
 
 ### Rigid bodies (#507, #509)
 Boxes, spheres, capsules and static triangle meshes that rotate, on the engine's own solver: always present and headless.

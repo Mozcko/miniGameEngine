@@ -64,10 +64,12 @@
 #include <mge/core/math/ShadowCascades.h>
 #include <mge/core/math/Smoothing.h>
 #include <mge/core/nav/FlowField.h>
+#include <mge/core/nav/GridHierarchy.h>
 #include <mge/core/nav/GridPath.h>
 #include <mge/core/nav/HexGrid.h>
 #include <mge/core/nav/NavAgent.h>
 #include <mge/core/nav/NavMesh.h>
+#include <mge/core/nav/NavVolume.h>
 #include <mge/core/serial/Reflection.h>
 #include <mge/core/serial/SaveFile.h>
 #include <mge/core/serial/Scene.h>

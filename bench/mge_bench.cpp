@@ -14,6 +14,7 @@
 #include <mge/core/math/Lod.h>
 #include <mge/core/math/OcclusionBuffer.h>
 #include <mge/core/nav/FlowField.h>
+#include <mge/core/nav/GridHierarchy.h>
 #include <mge/core/nav/GridPath.h>
 #include <mge/core/nav/NavAgent.h>
 #include <mge/core/nav/NavMesh.h>
@@ -971,6 +972,42 @@ namespace {
         addSearch("nav: JPS 256x256, cost array", scattered, {0, 0}, corner, true);
         addSearch("nav: A* 256x256 around a wall", oneWall, left, right, false);
         addSearch("nav: JPS 256x256 around a wall", oneWall, left, right, true);
+
+        // A large map with ground of several costs and a net of roads: A*, and through a hierarchy (#518)
+        constexpr int kLarge = 1024;
+        auto ground = std::make_shared<std::vector<float>>();
+        for (int y = 0; y < kLarge; y++) {
+            for (int x = 0; x < kLarge; x++) {
+                const float height =
+                    std::sin(static_cast<float>(x) * 0.21f) + std::sin(static_cast<float>(y) * 0.17f);
+                const bool road = x % 97 == 5 || y % 111 == 9;
+                ground->push_back(road ? 1.0f : height > 1.2f ? 0.0f : height > 0.3f ? 5.5f : 3.0f);
+            }
+        }
+        const glm::ivec2 home(5, 60); // Both on a road
+        const glm::ivec2 farAway(960, 1008);
+        runner.add("nav: A* 1024x1024 with roads", "ns/query", 1, [=] {
+            mge::GridPathOptions options;
+            options.maxExpanded = kLarge * kLarge;
+            auto path = mge::findGridPath({kLarge, kLarge}, home, farAway, ground->data(), options);
+            doNotOptimize(path);
+        });
+        auto hierarchy = std::make_shared<mge::GridHierarchy>(glm::ivec2(kLarge), *ground);
+        runner.add("nav: hierarchy 1024x1024 with roads", "ns/query", 1, [=] {
+            auto path = hierarchy->findPath(home, farAway);
+            doNotOptimize(path);
+        });
+        runner.add("nav: hierarchy 1024x1024, build", "ns/cell", std::uint64_t{kLarge} * kLarge, [=] {
+            const mge::GridHierarchy built(glm::ivec2(kLarge), *ground);
+            auto portals = built.portalCount();
+            doNotOptimize(portals);
+        });
+        auto changing = std::make_shared<mge::GridHierarchy>(glm::ivec2(kLarge), *ground);
+        runner.add("nav: hierarchy 1024x1024, one cell changes", "ns/update", 1, [=] {
+            const glm::ivec2 cell(500, 300);
+            changing->setCost(cell, changing->cost(cell) > 0.0f ? 0.0f : 1.0f);
+            changing->update();
+        });
 
         runner.add("nav: flow field build 256x256", "ns/cell", static_cast<std::uint64_t>(kSize * kSize),
                    [=] {

@@ -75,6 +75,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `GroupOrders` (groups that walk around obstacles to their places in a formation, queued orders, maps that change). Also in C
   (`mge_fog_*`, `mge_selection_*`, `mge_group_orders_*`), Python, Rust and C#. `NavAgent` is saved with scenes. New example
   `examples/outpost` (#517).
+- Navigation on large maps and in the air: `GridHierarchy` finds paths on grids of 1024 × 1024 cells 3 to 27 times faster than
+  A*, at most 5 % longer, tells at once whether there is a way, and looks again only at what changes; `NavVolume` finds
+  ways through the free space of a voxel world or a mesh for what flies or swims, with an agent radius and raycasts. In C
+  (`mge_grid_hierarchy_*`, `mge_nav_volume_*`), Python, Rust, C# and Odin (#518).
 - Attributes and modifiers in the new headless module `mge_gameplay`: an `Attributes` component with health, strength, speed…,
   their limits, and modifiers that add, multiply or override for a while or until their source is removed, in a documented
   order. `AttributeChanged` events, scenes and saves, and C (`mge_attributes_*`), Python, Rust and C# (#513).
