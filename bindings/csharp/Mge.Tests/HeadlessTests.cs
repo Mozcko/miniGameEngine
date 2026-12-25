@@ -332,4 +332,71 @@ public class HeadlessTests
         Assert.Equal(3, models.Phase);
         Assert.True(models.TimeAdvanced);
     }
+
+    private sealed class Rendering : Game
+    {
+        public bool Done;
+        public override bool Init(App app)
+        {
+            // Lights are plain components and work without a GPU
+            var lamp = app.CreateEntity();
+            var point = PointLight.Default;
+            Assert.True(point.Enabled && point.Range > 0);
+            point.Color = (1f, 0.5f, 0.25f);
+            point.CastShadow = true;
+            app.SetPointLight(lamp, point);
+            Assert.True(app.HasPointLight(lamp));
+            Assert.Equal(point, app.GetPointLight(lamp));
+            app.RemovePointLight(lamp);
+            Assert.False(app.HasPointLight(lamp));
+            Assert.Null(app.GetPointLight(lamp));
+
+            var spot = SpotLight.Default;
+            Assert.True(spot.InnerAngle <= spot.OuterAngle);
+            spot.Intensity = 3f;
+            app.SetSpotLight(lamp, spot);
+            Assert.Equal(spot, app.GetSpotLight(lamp));
+            app.RemoveSpotLight(lamp);
+            Assert.False(app.HasSpotLight(lamp));
+
+            // Settings round-trip through the C defaults; headless set calls are harmless
+            Assert.False(PostSettings.Default.Bloom);
+            var modern = PostSettings.Modern;
+            Assert.True(modern.Bloom);
+            Assert.Equal(Tonemap.Aces, modern.Tonemap);
+            try { app.SetPost(modern); app.SetPost(null); } catch (MgeException) { }
+            var shadows = ShadowSettings.Default;
+            Assert.True(shadows.Enabled && shadows.CascadeCount is >= 1 and <= 4);
+            try { app.SetShadows(shadows); } catch (MgeException) { }
+
+            app.SetSkyEnabled(true);
+            app.SetTimeOfDay(9f);
+            Assert.Equal(9f, app.TimeOfDay, 3);
+            app.SetDayLength(0f);
+            app.SetSkyAutoLighting(false);
+            app.SetLighting(Lighting.Default with { FogDensity = 0.25f });
+            Assert.Equal(0.25f, app.GetLighting().FogDensity, 5);
+
+            // No GPU: wrong sizes and missing files fail, progress starts full
+            Assert.Null(Texture.FromRgba(app, 2, 2, new byte[3]));
+            Assert.Null(Texture.Load(app, "does/not/exist.png"));
+            Assert.False(App.AssetExists("does/not/exist.png"));
+            Assert.Throws<MgeException>(() => App.MountAssetPack("does/not/exist.pak"));
+            App.UnmountAssetPacks();
+            app.ResetAssetProgress();
+            app.FinishAssets();
+            Assert.Equal(0u, app.AssetProgress.Requested);
+            Assert.Equal(1f, app.AssetProgress.Fraction);
+            Done = true;
+            return true;
+        }
+    }
+
+    [Fact]
+    public void RenderingSetupLightsTexturesAndAssetsWorkHeadless()
+    {
+        var game = new Rendering();
+        Assert.Equal(0, App.Run(Config.HeadlessFrames(2), game));
+        Assert.True(game.Done);
+    }
 }

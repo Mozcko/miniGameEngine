@@ -47,6 +47,52 @@ public unsafe struct NativeLighting
     public float FogDensity;
 }
 
+[StructLayout(LayoutKind.Sequential)]
+public struct NativeAssetProgress
+{
+    public uint Requested, Completed, Failed;
+    public float Fraction;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+public struct NativePostSettings
+{
+    public nuint StructSize;
+    public byte Bloom;
+    public float BloomThreshold, BloomIntensity;
+    public int Tonemap;
+    public float Exposure;
+    public int Antialiasing;
+    public float Vignette, Saturation, Contrast, RenderScale;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+public unsafe struct NativePointLight
+{
+    public fixed float Color[3];
+    public float Intensity, Range;
+    public byte Enabled, CastShadow;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+public unsafe struct NativeSpotLight
+{
+    public fixed float Color[3];
+    public float Intensity, Range, InnerAngle, OuterAngle;
+    public byte Enabled, CastShadow;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+public struct NativeShadowSettings
+{
+    public nuint StructSize;
+    public byte Enabled;
+    public uint Resolution;
+    public int CascadeCount;
+    public float MaxDistance, DepthBias, NormalOffset;
+    public int LocalLights;
+}
+
 public static unsafe partial class Native
 {
     public const string Library = "mge_c";
@@ -192,4 +238,43 @@ public static unsafe partial class Native
     [LibraryImport(Library, EntryPoint = "mge_animator_normalized_time")] public static partial float AnimatorNormalizedTime(nint app, ulong entity);
     [LibraryImport(Library, EntryPoint = "mge_animator_event_count")] public static partial nuint AnimatorEventCount(nint app, ulong entity);
     [LibraryImport(Library, EntryPoint = "mge_animator_event_name")] public static partial nint AnimatorEventName(nint app, ulong entity, nuint index);
+
+    // Rendering setup (#381)
+    [LibraryImport(Library, EntryPoint = "mge_asset_pack_mount", StringMarshalling = StringMarshalling.Utf8)] public static partial int AssetPackMount(string path);
+    [LibraryImport(Library, EntryPoint = "mge_asset_packs_unmount_all")] public static partial void AssetPacksUnmountAll();
+    [LibraryImport(Library, EntryPoint = "mge_asset_exists", StringMarshalling = StringMarshalling.Utf8)]
+    [return: MarshalAs(UnmanagedType.U1)] public static partial bool AssetExists(string path);
+    [LibraryImport(Library, EntryPoint = "mge_texture_load", StringMarshalling = StringMarshalling.Utf8)] public static partial nint TextureLoad(nint app, string path);
+    [LibraryImport(Library, EntryPoint = "mge_texture_load_async", StringMarshalling = StringMarshalling.Utf8)] public static partial nint TextureLoadAsync(nint app, string path);
+    [LibraryImport(Library, EntryPoint = "mge_texture_state")] public static partial int TextureState(nint texture);
+    [LibraryImport(Library, EntryPoint = "mge_texture_size")] public static partial void TextureSize(nint texture, int* width, int* height);
+    [LibraryImport(Library, EntryPoint = "mge_texture_create_rgba")] public static partial nint TextureCreateRgba(nint app, int width, int height, byte* pixels);
+    [LibraryImport(Library, EntryPoint = "mge_texture_destroy")] public static partial void TextureDestroy(nint texture);
+    [LibraryImport(Library, EntryPoint = "mge_assets_progress")] public static partial NativeAssetProgress AssetsProgress(nint app);
+    [LibraryImport(Library, EntryPoint = "mge_assets_reset_progress")] public static partial void AssetsResetProgress(nint app);
+    [LibraryImport(Library, EntryPoint = "mge_assets_finish_all")] public static partial void AssetsFinishAll(nint app);
+    [LibraryImport(Library, EntryPoint = "mge_renderer_draw_textured")] public static partial void DrawTextured(nint app, nint mesh, float* model, nint texture);
+    [LibraryImport(Library, EntryPoint = "mge_ui_image")] public static partial void UiImage(nint app, nint texture, float x, float y, float w, float h, float* color);
+    [LibraryImport(Library, EntryPoint = "mge_post_settings_default")] public static partial void PostSettingsDefault(NativePostSettings* settings);
+    [LibraryImport(Library, EntryPoint = "mge_post_settings_modern")] public static partial void PostSettingsModern(NativePostSettings* settings);
+    [LibraryImport(Library, EntryPoint = "mge_renderer_set_post")] public static partial int SetPost(nint app, NativePostSettings* settings);
+    [LibraryImport(Library, EntryPoint = "mge_point_light_default")] public static partial void PointLightDefault(NativePointLight* light);
+    [LibraryImport(Library, EntryPoint = "mge_spot_light_default")] public static partial void SpotLightDefault(NativeSpotLight* light);
+    [LibraryImport(Library, EntryPoint = "mge_point_light_set")] public static partial int PointLightSet(nint app, ulong entity, NativePointLight* light);
+    [LibraryImport(Library, EntryPoint = "mge_point_light_get")] public static partial int PointLightGet(nint app, ulong entity, NativePointLight* light);
+    [LibraryImport(Library, EntryPoint = "mge_point_light_has")]
+    [return: MarshalAs(UnmanagedType.U1)] public static partial bool PointLightHas(nint app, ulong entity);
+    [LibraryImport(Library, EntryPoint = "mge_point_light_remove")] public static partial void PointLightRemove(nint app, ulong entity);
+    [LibraryImport(Library, EntryPoint = "mge_spot_light_set")] public static partial int SpotLightSet(nint app, ulong entity, NativeSpotLight* light);
+    [LibraryImport(Library, EntryPoint = "mge_spot_light_get")] public static partial int SpotLightGet(nint app, ulong entity, NativeSpotLight* light);
+    [LibraryImport(Library, EntryPoint = "mge_spot_light_has")]
+    [return: MarshalAs(UnmanagedType.U1)] public static partial bool SpotLightHas(nint app, ulong entity);
+    [LibraryImport(Library, EntryPoint = "mge_spot_light_remove")] public static partial void SpotLightRemove(nint app, ulong entity);
+    [LibraryImport(Library, EntryPoint = "mge_shadow_settings_default")] public static partial void ShadowSettingsDefault(NativeShadowSettings* settings);
+    [LibraryImport(Library, EntryPoint = "mge_renderer_set_shadows")] public static partial int SetShadows(nint app, NativeShadowSettings* settings);
+    [LibraryImport(Library, EntryPoint = "mge_sky_set_enabled")] public static partial void SkySetEnabled(nint app, [MarshalAs(UnmanagedType.U1)] bool enabled);
+    [LibraryImport(Library, EntryPoint = "mge_sky_get_time_of_day")] public static partial float SkyGetTimeOfDay(nint app);
+    [LibraryImport(Library, EntryPoint = "mge_sky_set_day_length")] public static partial void SkySetDayLength(nint app, float seconds);
+    [LibraryImport(Library, EntryPoint = "mge_sky_set_auto_lighting")] public static partial void SkySetAutoLighting(nint app, [MarshalAs(UnmanagedType.U1)] bool enabled);
+    [LibraryImport(Library, EntryPoint = "mge_renderer_get_lighting")] public static partial void GetLighting(nint app, NativeLighting* lighting);
 }
