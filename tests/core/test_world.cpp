@@ -147,7 +147,7 @@ TEST_CASE("WorldPartition: loads nearest first, caps loads per update, unloads w
     CHECK(away.unload.size() == resident);
 }
 
-TEST_CASE("partitionScene: roots go to the cell under them with cell-relative positions; children follow") {
+TEST_CASE("partitionScene: roots go to the cell under them with cell-relative positions, children follow") {
     Reflection reflection;
     registerCoreComponents(reflection);
     Registry source;

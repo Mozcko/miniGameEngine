@@ -91,7 +91,7 @@ TEST_CASE("Mixer: a sample plays once in full and releases its voice") {
     CHECK(mixer.stats().activeVoices == 0);
 }
 
-TEST_CASE("Mixer: stopAll cuts everything; full queue and excess voices break nothing") {
+TEST_CASE("Mixer: stopAll cuts everything, full queue and excess voices break nothing") {
     Mixer mixer(kRate);
     for (int i = 0; i < 4; i++) mixer.playTone({200.0f + float(i) * 100.0f, 5.0f, 0.1f, 0.0f});
     render(mixer, 256);

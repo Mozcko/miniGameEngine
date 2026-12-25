@@ -193,7 +193,7 @@ TEST_CASE("Post: the SMAA area texture covers the orthogonal patterns symmetrica
     for (std::size_t i = 0; i < area.size(); i += 2) CHECK(int(area[i]) + int(area[i + 1]) <= 255);
 }
 
-TEST_CASE("Render: post-processing off matches direct rendering; each pass changes what it should (#215)") {
+TEST_CASE("Render: post-processing off matches direct rendering, each pass changes what it should (#215)") {
     Fixture f;
     if (!f.ready()) return;
     const mge_test::Image reference = f.direct();

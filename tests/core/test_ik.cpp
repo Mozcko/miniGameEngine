@@ -78,7 +78,7 @@ TEST_CASE("solveTwoBoneIk: an unreachable target leaves the chain straight and p
     checkNear(chain.end, {0.0f, 0.0f, 1.8f}, 1e-4f);
 }
 
-TEST_CASE("applyTwoBoneIk: writes the solve into a pose; weight 0 changes nothing") {
+TEST_CASE("applyTwoBoneIk: writes the solve into a pose, weight 0 changes nothing") {
     const Skeleton skeleton = armSkeleton();
     const glm::vec3 target(0.6f, 1.1f, 0.3f), pole(0.0f, 0.0f, -1.0f);
 
@@ -231,7 +231,7 @@ TEST_CASE("applyFabrik: a tail chain in a Pose reaches its target") {
     CHECK_FALSE(applyFabrik(skeleton, pose, {0, 2, 1}, target)); // not a parent → child chain
 }
 
-TEST_CASE("applyFootPlacement: both feet stay on stairs; the pelvis drops for a lower foot") {
+TEST_CASE("applyFootPlacement: both feet stay on stairs, the pelvis drops for a lower foot") {
     const Skeleton skeleton = legsSkeleton();
     const std::vector<FootIkLeg> legs = {{1, 2, 3}, {4, 5, 6}};
     FootPlacementSettings settings;
@@ -242,7 +242,7 @@ TEST_CASE("applyFootPlacement: both feet stay on stairs; the pelvis drops for a 
     FootPlacementResult result =
         applyFootPlacement(skeleton, pose, 0, legs, stairs(0.25f), glm::mat4(1.0f), settings);
     CHECK(result.grounded == 2);
-    CHECK(result.pelvisOffset == 0.0f);
+    CHECK(result.pelvisOffset == doctest::Approx(0.0f));
     CHECK(jointPosition(skeleton, pose, 3).y == doctest::Approx(0.35f).epsilon(1e-3));
     CHECK(jointPosition(skeleton, pose, 6).y == doctest::Approx(0.1f).epsilon(1e-3));
     CHECK(jointPosition(skeleton, pose, 2).z > 0.0f); // the knee bends forward (pole)
@@ -261,7 +261,8 @@ TEST_CASE("applyFootPlacement: both feet stay on stairs; the pelvis drops for a 
 
     // No ground under the feet: nothing changes
     Pose air = skeleton.restPose();
-    result = applyFootPlacement(skeleton, air, 0, legs, stairs(-5.0f), glm::mat4(1.0f), settings);
+    const GroundProbe none = [](const glm::vec3&, const glm::vec3&, glm::vec3&, glm::vec3&) { return false; };
+    result = applyFootPlacement(skeleton, air, 0, legs, none, glm::mat4(1.0f), settings);
     CHECK(result.grounded == 0);
     CHECK(jointPosition(skeleton, air, 3).y == doctest::Approx(0.1f));
 }

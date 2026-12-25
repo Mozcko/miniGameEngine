@@ -62,7 +62,7 @@ TEST_CASE("Mesher: hidden faces between opaque blocks are not emitted") {
     CHECK(cube.opaque.triangleCount() == two.opaque.triangleCount() + 6 * 9 * 2);
 }
 
-TEST_CASE("Mesher: transparent blocks separated; water-against-water is culled, against glass is not") {
+TEST_CASE("Mesher: transparent blocks separated, water-against-water is culled, against glass is not") {
     TestBlocks b;
     VoxelWorld world(b.registry);
     world.loadChunk({0, 0, 0});
@@ -103,7 +103,7 @@ TEST_CASE("Mesher: neighbors are read from the world (adjacent chunk loaded vs u
     CHECK(buildChunkMesh(world, {1, 0, 0}, naive()).opaque.triangleCount() == 10);
 }
 
-TEST_CASE("Mesher: per-face atlas tiles; unloaded chunk produces empty meshes") {
+TEST_CASE("Mesher: per-face atlas tiles, unloaded chunk produces empty meshes") {
     BlockRegistry registry;
     BlockDesc grass;
     grass.name = "grass";
@@ -257,7 +257,7 @@ TEST_CASE("Greedy: textured blocks are not merged (one quad per face)") {
           buildChunkMesh(world, {0, 0, 0}, naive()).opaque.triangleCount());
 }
 
-TEST_CASE("AO: darkens floor corners next to a wall; disabled leaves color unchanged") {
+TEST_CASE("AO: darkens floor corners next to a wall, disabled leaves color unchanged") {
     TestBlocks b;
     VoxelWorld world(b.registry);
     world.loadChunk({0, 0, 0});

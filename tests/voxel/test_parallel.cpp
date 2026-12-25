@@ -94,7 +94,7 @@ TEST_CASE("Parallel: meshing snapshots on a JobSystem == buildChunkMesh(world) (
     }
 }
 
-TEST_CASE("ChunkSnapshot: copies the chunk and neighbor borders; unloaded = air") {
+TEST_CASE("ChunkSnapshot: copies the chunk and neighbor borders, unloaded = air") {
     TestBlocks b;
     VoxelWorld world(b.registry);
     world.loadChunk({0, 0, 0});

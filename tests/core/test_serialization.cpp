@@ -154,7 +154,7 @@ TEST_CASE("Serialization: every built-in and reflected component round-trips thr
 }
 
 TEST_CASE(
-    "Serialization: references outside the saved set become null; unknown data is skipped with warnings") {
+    "Serialization: references outside the saved set become null, unknown data is skipped with warnings") {
     const Reflection reflection = makeReflection();
     Registry registry;
     const Entity outside = registry.create();
@@ -434,7 +434,7 @@ TEST_CASE("dumpWorld: lists every alive entity by index with component counts (#
     CHECK(json::write(dump) == json::write(dumpWorld(registry, reflection)));
 }
 
-TEST_CASE("dumpWorld: maxEntities truncates the list but not the counts; components can be left out") {
+TEST_CASE("dumpWorld: maxEntities truncates the list but not the counts, components can be left out") {
     Reflection reflection;
     registerCoreComponents(reflection);
     Registry registry;

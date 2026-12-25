@@ -120,7 +120,7 @@ TEST_CASE("batchQueue: cellSize splits a group by world cell, so a batch stays l
 }
 
 TEST_CASE(
-    "Render: 100 instanced cubes look exactly like 100 single draws; culling drops off-screen ones (#214)") {
+    "Render: 100 instanced cubes look exactly like 100 single draws, culling drops off-screen ones (#214)") {
     GpuTestContext gpu;
     if (!gpu.available()) return;
     GpuDevice& device = gpu.device();
@@ -174,7 +174,7 @@ TEST_CASE(
     CHECK(instances.capacity() >= 3000);
 }
 
-TEST_CASE("MeshMaterial::flash mixes the lit colour toward a solid colour; batches keep flashes apart") {
+TEST_CASE("MeshMaterial::flash mixes the lit colour toward a solid colour, batches keep flashes apart") {
     // Batching: the same mesh with and without a flash must not share an instanced batch
     {
         GpuMesh a;

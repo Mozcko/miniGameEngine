@@ -152,6 +152,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   mouse buttons instead of the arrows, and `mouse_down` rejected `mge.MouseButton`. `mge.Key` now has every key.
 - Networking: on a fast link, a replicated entity that stopped moving never quite reached its final place on the clients:
   snapshots without its Transform sampled the interpolated one (#383).
+- 52 test cases with a `;` in their name never ran: CTest received each as two names that match nothing, which counts
+  as a pass. They run now (one had wrong expectations), and test programs reject such names.
 - `ui::DialogueBox` restarts the typewriter on two identical lines in a row and keeps the last line on screen while
   the game runs `<<commands>>` instead of drawing nothing for those frames (#410).
 - `examples/c_hello`'s view matrix put the camera below the cube looking up; it now looks at the origin from

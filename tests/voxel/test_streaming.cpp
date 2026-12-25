@@ -80,7 +80,7 @@ TEST_CASE("Streamer: loads loadRadius, meshes meshRadius, and becomes idle") {
     CHECK(world.dirtyChunks().size() == 7 * 7 * 2 - 5 * 5 * 2); // Only outer chunks remain unmeshed
 }
 
-TEST_CASE("Streamer: memory stays bounded while traveling 2000 blocks; pool is reused") {
+TEST_CASE("Streamer: memory stays bounded while traveling 2000 blocks, pool is reused") {
     TestBlocks b;
     std::atomic<int> generated{0};
     VoxelWorld world(b.registry, std::make_unique<CountingGenerator>(b.stone, generated));

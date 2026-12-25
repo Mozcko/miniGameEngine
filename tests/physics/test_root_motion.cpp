@@ -87,7 +87,7 @@ TEST_CASE("Root motion: a clip walking 1 m forward moves the controller 1 m on a
     CHECK(feet.y == doctest::Approx(0.0f).epsilon(1e-3));
 }
 
-TEST_CASE("Root motion: turned to the controller's facing; stops at a wall") {
+TEST_CASE("Root motion: turned to the controller's facing, stops at a wall") {
     const std::vector<AnimationClip> clips = walkClips(1.0f, 1.0f);
     // Facing -X (yaw 180): the clip's +Z becomes -X
     const glm::vec3 sideways = simulate(clips, 1.0f, false, 1.0f, 1.0f / 60.0f, 0, 180.0f);
@@ -107,7 +107,7 @@ TEST_CASE("Root motion: independent of the fixed step rate") {
     CHECK(b.z == doctest::Approx(a.z).epsilon(1e-3));
 }
 
-TEST_CASE("Root motion: TranslationAndRotation turns the controller; Off does nothing") {
+TEST_CASE("Root motion: TranslationAndRotation turns the controller, Off does nothing") {
     const std::vector<AnimationClip> clips = walkClips(1.0f, 0.0f, glm::radians(90.0f));
     float yaw = 0.0f;
     simulate(clips, 1.0f, false, 1.0f, 1.0f / 60.0f, 0, 90.0f, RootMotionMode::TranslationAndRotation, &yaw);

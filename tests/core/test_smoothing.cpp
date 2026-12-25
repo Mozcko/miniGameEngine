@@ -63,7 +63,7 @@ TEST_CASE("smoothDamp: frame-rate independent and never overshoots") {
     CHECK(x == doctest::Approx(0.0f).epsilon(1e-3));
 }
 
-TEST_CASE("smoothDamp: dt = 0 changes nothing; maxSpeed limits the speed; vec3 version converges") {
+TEST_CASE("smoothDamp: dt = 0 changes nothing, maxSpeed limits the speed, vec3 version converges") {
     float velocity = 0.0f;
     CHECK(smoothDamp(5.0f, 0.0f, velocity, 0.3f, 0.0f) == doctest::Approx(5.0f));
 

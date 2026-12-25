@@ -80,7 +80,7 @@ TEST_CASE("action3d: stamina gates attacks and rolls and regenerates after a del
     CHECK(g.stamina() == 0.0f);
 }
 
-TEST_CASE("action3d: rolls have i-frames; hits outside them hurt and stagger") {
+TEST_CASE("action3d: rolls have i-frames, hits outside them hurt and stagger") {
     Game g;
     faceEnemy(g, 0, 1.2f);
     Enemy& e = g.enemy(0);
@@ -113,7 +113,7 @@ TEST_CASE("action3d: rolls have i-frames; hits outside them hurt and stagger") {
     CHECK(count(g, EventKind::PlayerHit) == 1);
 }
 
-TEST_CASE("action3d: attacks hit once per swing in the hit window; heavy hits stagger; kills give souls") {
+TEST_CASE("action3d: attacks hit once per swing in the hit window, heavy hits stagger, kills give souls") {
     Game g;
     faceEnemy(g, 0, 1.5f);
     Enemy& e = g.enemy(0);

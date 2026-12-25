@@ -9,7 +9,7 @@ using namespace mge;
 using mge_test::FlatGenerator;
 using mge_test::TestBlocks;
 
-TEST_CASE("VoxelWorld: unloaded chunks are air; loadChunk generates only once") {
+TEST_CASE("VoxelWorld: unloaded chunks are air, loadChunk generates only once") {
     TestBlocks b;
     VoxelWorld world(b.registry, std::make_unique<FlatGenerator>(b.stone, 4));
     CHECK(world.getBlock(0, 0, 0) == kAir);

@@ -96,7 +96,7 @@ TEST_CASE("Worley: f1 <= f2, bounded distances, and 0 near a feature point") {
     }
 }
 
-TEST_CASE("fbm, ridged, and billow stay within their ranges; more octaves add detail") {
+TEST_CASE("fbm, ridged, and billow stay within their ranges, more octaves add detail") {
     Noise noise(21);
     FractalSettings one;
     one.octaves = 1;
