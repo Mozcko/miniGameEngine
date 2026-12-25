@@ -27,6 +27,7 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 
 pub use mge_sys as sys;
 
+pub mod jolt;
 pub mod math;
 pub mod net;
 pub mod worlds;

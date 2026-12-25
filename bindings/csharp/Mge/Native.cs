@@ -535,6 +535,7 @@ public static unsafe partial class Native
     [LibraryImport(Library, EntryPoint = "mge_audio_sfx_create_custom")] public static partial nint SfxCreateCustom(nint app, NativeSfxParams* p);
     [LibraryImport(Library, EntryPoint = "mge_audio_sample_load_wav", StringMarshalling = StringMarshalling.Utf8)] public static partial nint SampleLoadWav(nint app, string path);
     [LibraryImport(Library, EntryPoint = "mge_audio_sample_rms")] public static partial float SampleRms(nint sample);
+    [LibraryImport(Library, EntryPoint = "mge_audio_sample_frame_count")] public static partial nuint SampleFrameCount(nint sample);
     [LibraryImport(Library, EntryPoint = "mge_block_registry_create")] public static partial nint BlockRegistryCreate(nint app);
     [LibraryImport(Library, EntryPoint = "mge_block_register")] public static partial ushort BlockRegister(nint reg, NativeBlockDesc* desc);
     [LibraryImport(Library, EntryPoint = "mge_block_registry_destroy")] public static partial void BlockRegistryDestroy(nint reg);

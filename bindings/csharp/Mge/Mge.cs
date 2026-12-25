@@ -894,6 +894,8 @@ public sealed class Sound : SafeHandle
     }
     /// <summary>Root mean square level of the samples (0 = silence).</summary>
     public float Rms => Native.SampleRms(handle);
+    /// <summary>Length in frames (48 kHz stereo).</summary>
+    public long FrameCount => (long)Native.SampleFrameCount(handle);
 }
 
 /// <summary>A glTF model (.gltf / .glb), destroyed with its instances by Dispose (or the finalizer). Headless apps

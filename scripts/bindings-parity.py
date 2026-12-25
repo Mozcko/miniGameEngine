@@ -15,7 +15,7 @@ Functions listed in ``scripts/bindings-parity-ignore.txt`` are intentionally
 C-only and are excluded from the table and the coverage numbers.
 
 Usage:
-    python3 scripts/bindings-parity.py [--json] [--fail-under <percent>]
+    python3 scripts/bindings-parity.py [--json] [--fail-under <percent> [--binding rust ...]]
     python3 scripts/bindings-parity.py --json | python3 -m json.tool
 
 The report always exits 0 unless ``--fail-under`` is given and some
@@ -274,6 +274,13 @@ def main(argv: list[str] | None = None) -> int:
         metavar="PERCENT",
         help="exit 1 when any binding's coverage is below PERCENT",
     )
+    parser.add_argument(
+        "--binding",
+        action="append",
+        choices=BINDINGS,
+        default=None,
+        help="limit --fail-under to this binding (repeatable; default: all)",
+    )
     args = parser.parse_args(argv)
 
     report = build_report()
@@ -285,7 +292,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.fail_under is not None:
         below = [
             binding
-            for binding in BINDINGS
+            for binding in (args.binding or BINDINGS)
             if report["coverage"][binding] < args.fail_under
         ]
         if below:

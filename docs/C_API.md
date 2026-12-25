@@ -497,11 +497,12 @@ How each binding is checked:
   constructor / garbage collection in Python, so there is no `destroy`
   method to map.
 
-The report always exits 0 (it is a report, not a gate).
-`--fail-under <percent>` makes it fail when any binding's coverage drops
-below the threshold. `scripts/bindings-parity-ignore.txt` lists functions
+The report exits 0 unless `--fail-under <percent>` is given and a binding's
+coverage drops below the threshold; `--binding <name>` (repeatable) limits that
+check to some bindings. `scripts/bindings-parity-ignore.txt` lists functions
 that are intentionally C-only (C-level version queries and log functions)
 and excludes them from the table and the coverage numbers.
 
-CI runs the report in the `lint` job (without `--fail-under` for now) so the
-table appears in the logs.
+CI runs the report in the `lint` job with `--fail-under 100 --binding rust
+--binding csharp`: Rust and C# cover the whole C API, so a new C function
+must reach both in the same PR. Python is reported only.
