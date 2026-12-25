@@ -40,4 +40,8 @@ __all__ = [
     "BlockRegistry",
     "RaycastResult",
     "VoxelWorld",
+    # Localization & dialogue
+    "Localization",
+    "Dialogue",
+    "DialogueStep",
 ]

@@ -1030,6 +1030,122 @@ class VoxelWorld:
 
     def raycast(self, origin: Vec3, direction: Vec3, max_dist: float = 50.0) -> RaycastResult: ...
 
+class Localization:
+    """Localized strings from CSV tables (key,en,es,...), with CLDR plurals"""
+
+    def __init__(self) -> None: ...
+
+    def load_csv(self, csv: str) -> None:
+        """
+        Adds the CSV's languages and keys (later loads override); raises EngineError when malformed
+        """
+
+    def load_csv_file(self, path: str) -> None:
+        """
+        Loads a CSV under the asset root (or an absolute path); asset packs first
+        """
+
+    def set_language(self, language: str) -> None: ...
+
+    def language(self) -> str: ...
+
+    def tr(self, key: str) -> str:
+        """Text in the current language, else the fallback language, else the key"""
+
+    def tr_plural(self, key: str, count: int) -> str:
+        """key.one / key.few / key.other... for count; {n} is replaced by count"""
+
+class DialogueStep(enum.Enum):
+    Line = 0
+
+    Options = 1
+
+    Command = 2
+
+    End = 3
+
+class Dialogue:
+    """A parsed Yarn script (subset, ADR 0009) and its runner"""
+
+    def __init__(self, script: str) -> None:
+        """Parses a script; raises EngineError ('line N: ...') on a syntax error"""
+
+    @staticmethod
+    def load(path: str) -> Dialogue:
+        """Parses a script file under the asset root"""
+
+    def has_node(self, node: str) -> bool: ...
+
+    def start(self, node: str) -> bool:
+        """Starts at a node (variables are kept)"""
+
+    def advance(self) -> DialogueStep: ...
+
+    def current_step(self) -> DialogueStep: ...
+
+    @property
+    def running(self) -> bool: ...
+
+    @property
+    def current_node(self) -> str: ...
+
+    def line_text(self) -> str: ...
+
+    def line_speaker(self) -> str:
+        """Empty for narration"""
+
+    def line_id(self) -> str:
+        """From #line:id, or empty"""
+
+    def line_tags(self) -> list[str]: ...
+
+    def option_count(self) -> int: ...
+
+    def option_text(self, index: int) -> str: ...
+
+    def option_available(self, index: int) -> bool:
+        """False when the option's <<if>> failed"""
+
+    def options(self) -> list[str]: ...
+
+    def choose(self, index: int) -> None:
+        """Picks an option, then call advance()"""
+
+    def command_name(self) -> str: ...
+
+    def command_arg_count(self) -> int: ...
+
+    def command_arg(self, index: int) -> str: ...
+
+    def command_args(self) -> list[str]: ...
+
+    def set_number(self, variable: str, value: float) -> None: ...
+
+    def set_bool(self, variable: str, value: bool) -> None: ...
+
+    def set_string(self, variable: str, value: str) -> None: ...
+
+    def get_number(self, variable: str) -> float: ...
+
+    def get_bool(self, variable: str) -> bool: ...
+
+    def get_string(self, variable: str) -> str: ...
+
+    def visit_count(self, node: str) -> int: ...
+
+    def set_localization(self, localization: object | None) -> None:
+        """
+        Looks #line:id lines and options up in a Localization (None turns it off)
+        """
+
+    def save(self) -> str:
+        """Mid-conversation state as JSON"""
+
+    def restore(self, state: str) -> bool:
+        """
+        Restores save(); False (state unchanged) when it does not match the script
+        """
+
 class ModuleFlags(enum.Enum):
     NONE = 0
 

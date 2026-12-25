@@ -277,6 +277,20 @@ Lightweight sparse-set ECS supporting built-in and pure Python components:
   - `world.load_chunk(cx, cy, cz)`
   - `hit = world.raycast(origin, direction, max_dist=50.0)` -> `RaycastResult` (`hit`, `point`, `block_pos`, `normal`, `distance`, `block_id`).
 
+### Localization & Dialogue (headless)
+- **`mge.Localization()`**: CSV tables (`key,en,es,…`).
+  - `loc.load_csv(text)`, `loc.load_csv_file("text/strings.csv")` (asset root, packs first; `EngineError` when malformed)
+  - `loc.set_language("es")`, `loc.language()`, `loc.tr(key)`, `loc.tr_plural(key, count)` (`key.one/.few/.other`, `{n}`)
+- **`mge.Dialogue(script)`** / **`Dialogue.load("dialogue/intro.yarn")`**: the Yarn subset of ADR 0009 (`EngineError` with
+  "line N: …" on a syntax error).
+  - `d.start(node)`, `d.advance()` → `mge.DialogueStep` (`Line`, `Options`, `Command`, `End`), `d.current_step()`,
+    `d.running`, `d.current_node`, `d.has_node(node)`, `d.visit_count(node)`
+  - Lines: `d.line_text()`, `d.line_speaker()` (empty for narration), `d.line_id()`, `d.line_tags()`
+  - Options: `d.option_count()`, `d.option_text(i)`, `d.option_available(i)`, `d.options()`, `d.choose(i)` then `advance()`
+  - Commands (`<<name args>>`, the game's): `d.command_name()`, `d.command_arg_count()`, `d.command_arg(i)`, `d.command_args()`
+  - Variables: `set_number/set_bool/set_string`, `get_number/get_bool/get_string` (`$name` without the `$`)
+  - `d.set_localization(loc)` (kept alive by the dialogue; `None` turns it off), `state = d.save()`, `d.restore(state)`
+
 ---
 
 ## 5. Development & Testing
