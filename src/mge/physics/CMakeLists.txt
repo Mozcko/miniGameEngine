@@ -16,6 +16,8 @@ add_library(mge_physics STATIC
     Narrowphase.h Narrowphase.cpp
     RotatingBodies.h RotatingBodies.cpp
     SleepingBodies.h SleepingBodies.cpp
+    SoftBodies.h SoftBodies.cpp
+    SoftBody.h SoftBody.cpp
     SolverBody.h
     Joints.h Joints.cpp
     ShapeRaycast.h ShapeRaycast.cpp
@@ -56,6 +58,7 @@ mge_install_headers(physics
     PhysicsWorld2D.h
     RigidBody.h
     RootMotionSystem.h
+    SoftBody.h
     SpatialHash.h
     TileCollision2D.h
     Vehicle.h

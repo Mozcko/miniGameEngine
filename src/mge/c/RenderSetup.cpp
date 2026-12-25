@@ -158,7 +158,7 @@ namespace mge::c_impl {
             *app.gpu->frame()->cmd, cascades,
             [&](ShadowPass& pass) {
                 for (const mge_app::DrawItem& item : app.drawList)
-                    if (item.mesh && item.mesh->alive) pass.draw(item.mesh->gpuMesh, item.model);
+                    if (item.mesh && item.mesh->alive) pass.draw(item.mesh->gpu(), item.model);
                 pass.submit(models);
                 if (app.palette) drawSkinnedModels(app.world->registry(), pass, *app.palette);
             },

@@ -2,6 +2,9 @@
 
 #include "Common.h"
 
+#include <mge/graphics/DynamicMesh.h>
+#include <mge/physics/SoftBody.h>
+
 namespace mge::python {
 
     class PyApplication;
@@ -20,7 +23,9 @@ namespace mge::python {
         void destroy();
         bool isAlive() const { return m_alive; }
         const mge::MeshData& cpuMesh() const { return m_cpuMesh; }
-        const mge::GpuMesh& gpuMesh() const { return m_gpuMesh; }
+        const mge::GpuMesh& gpuMesh() const { return m_dynamic ? m_dynamicMesh.mesh() : m_gpuMesh; }
+        // Only of one from createDynamic (#512)
+        void updateSoftBody(const mge::SoftBody& soft, float alpha, const mge::SoftMeshOptions& options);
 
         static std::shared_ptr<PyMesh> createCube(float size = 1.0f, mge::Application* app = nullptr);
         static std::shared_ptr<PyMesh> createSphere(float radius = 0.5f, int rings = 16, int sectors = 16,
@@ -32,6 +37,7 @@ namespace mge::python {
         static std::shared_ptr<PyMesh> upload(const std::vector<float>& vertices,
                                               const std::vector<uint32_t>& indices,
                                               mge::Application* app = nullptr);
+        static std::shared_ptr<PyMesh> createDynamic(mge::Application* app = nullptr);
         static std::shared_ptr<PyMesh> createAndRegister(mge::MeshData data, mge::Application* app);
 
     private:
@@ -41,6 +47,10 @@ namespace mge::python {
         bool m_alive = false;
         mge::MeshData m_cpuMesh;
         mge::GpuMesh m_gpuMesh;
+        bool m_dynamic = false; // Then it is m_dynamicMesh that is drawn
+        mge::DynamicMesh m_dynamicMesh;
+
+        void track();
     };
 
     class PyTexture2D {

@@ -735,6 +735,22 @@ class PhysicsWorld:
     @property
     def sleeping_count(self) -> int: ...
 
+    @property
+    def wind(self) -> Vec3:
+        """
+        Speed of the air in m/s, which moves soft bodies. Change it a bit all the time to have gusts.
+        """
+
+    @wind.setter
+    def wind(self, arg: Vec3, /) -> None: ...
+
+    @property
+    def soft_substeps(self) -> int:
+        """For soft bodies: more for longer ropes and larger cloths."""
+
+    @soft_substeps.setter
+    def soft_substeps(self, arg: int, /) -> None: ...
+
     def add_joint(self, world: object, a: Entity, b: Entity | None, desc: JointDesc) -> int:
         """
         Holds a and b together where they are now, or a to the world if b is None. Returns the joint, an int.
@@ -1469,6 +1485,126 @@ class Vehicle:
     @property
     def grounded_wheels(self) -> int: ...
 
+class SoftBody:
+    """
+    Component: a rope, or a cloth, that PhysicsWorld.step moves. A grid of particles in world space, one row for a rope, so its entity needs no Transform. It collides with voxels, rigid bodies and characters but doesn't push them.
+    """
+
+    @staticmethod
+    def rope(start: Vec3, end: Vec3, particles: int, length: float = 0.0, radius: float = 0.029999999329447746, mass: float = 1.0) -> SoftBody:
+        """
+        length 0 = the distance between its ends; if longer it hangs down. It needs pins to stay up.
+        """
+
+    @staticmethod
+    def cloth(corner: Vec3, right: Vec3, down: Vec3, columns: int, rows: int, mass: float = 1.0) -> SoftBody:
+        """
+        A rectangle from its corner (0, 0) along right, with `columns` particles, and along down.
+        """
+
+    @property
+    def columns(self) -> int: ...
+
+    @property
+    def rows(self) -> int:
+        """1 = a rope."""
+
+    def particle(self, column: int, row: int = 0) -> int:
+        """Its index: row * columns + column."""
+
+    def pin(self, particle: int, world: object | None = None, entity: Entity | None = None) -> None:
+        """
+        Holds a particle where it is now: to an entity with a Transform, that it follows, or to the world.
+        """
+
+    def unpin(self, particle: int) -> None: ...
+
+    def pinned(self, particle: int) -> bool: ...
+
+    def wake(self) -> None: ...
+
+    def shift(self, offset: Vec3) -> None:
+        """All of it at once, with its pins to the world: teleports."""
+
+    @property
+    def positions(self) -> list[Vec3]:
+        """A copy: to move particles, assign the list again."""
+
+    @positions.setter
+    def positions(self, arg: _Sequence[Vec3], /) -> None: ...
+
+    @property
+    def radius(self) -> float:
+        """Half the thickness."""
+
+    @radius.setter
+    def radius(self, arg: float, /) -> None: ...
+
+    @property
+    def mass(self) -> float:
+        """kg, of the whole."""
+
+    @mass.setter
+    def mass(self, arg: float, /) -> None: ...
+
+    @property
+    def friction(self) -> float: ...
+
+    @friction.setter
+    def friction(self, arg: float, /) -> None: ...
+
+    @property
+    def gravity_scale(self) -> float: ...
+
+    @gravity_scale.setter
+    def gravity_scale(self, arg: float, /) -> None: ...
+
+    @property
+    def damping(self) -> float:
+        """Speed that it loses, 1/s."""
+
+    @damping.setter
+    def damping(self, arg: float, /) -> None: ...
+
+    @property
+    def drag(self) -> float:
+        """How much air slows it down and PhysicsWorld.wind pushes it."""
+
+    @drag.setter
+    def drag(self, arg: float, /) -> None: ...
+
+    @property
+    def stretch(self) -> float:
+        """Rope: share that it gets longer per N. Cloth: per N on each metre."""
+
+    @stretch.setter
+    def stretch(self, arg: float, /) -> None: ...
+
+    @property
+    def shear(self) -> float:
+        """
+        Cloth: how much its squares give into rhombs, m/N. More = softer folds.
+        """
+
+    @shear.setter
+    def shear(self, arg: float, /) -> None: ...
+
+    @property
+    def stiffness(self) -> float:
+        """Against bending. Rope: N·m² (1 = a hose), cloth: N·m (0.01 = canvas)."""
+
+    @stiffness.setter
+    def stiffness(self, arg: float, /) -> None: ...
+
+    @property
+    def can_sleep(self) -> bool: ...
+
+    @can_sleep.setter
+    def can_sleep(self, arg: bool, /) -> None: ...
+
+    @property
+    def sleeping(self) -> bool: ...
+
 class SystemPhase(enum.Enum):
     FIXED = 0
 
@@ -1957,6 +2093,15 @@ class Mesh:
 
     @staticmethod
     def upload(vertices: _Sequence[float], indices: _Sequence[int], app: Application | None = None) -> Mesh: ...
+
+    @staticmethod
+    def create_dynamic(app: Application | None = None) -> Mesh:
+        """An empty mesh whose shape changes every frame: see update_soft_body."""
+
+    def update_soft_body(self, soft: SoftBody, alpha: float = 1.0, sides: int = 8, smoothing: int = 2, color: Vec4 = ..., uv_scale: Vec2 = ...) -> None:
+        """
+        Makes of a mesh from create_dynamic the shape of a SoftBody, in world space (draw it with an identity transform), between its last two steps. Once per frame. sides and smoothing (pieces drawn between two particles) are for ropes.
+        """
 
     @property
     def is_alive(self) -> bool: ...

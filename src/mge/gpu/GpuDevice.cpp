@@ -590,6 +590,11 @@ namespace mge {
     GpuMesh GpuDevice::uploadMesh(const MeshData& mesh) {
         GpuMesh result;
         if (mesh.indices.empty()) return result;
+        const std::size_t count = mesh.positions.size();
+        if (mesh.normals.size() != count || mesh.colors.size() != count || mesh.uvs.size() != count) {
+            MGE_LOG_ERROR("Gpu", "uploadMesh: every vertex needs a normal, a color and a uv");
+            return result;
+        }
         const std::vector<GpuVertex> vertices = interleave(mesh);
         const auto vertexBytes = static_cast<std::uint32_t>(vertices.size() * sizeof(GpuVertex));
         const auto indexBytes = static_cast<std::uint32_t>(mesh.indices.size() * sizeof(std::uint32_t));

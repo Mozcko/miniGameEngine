@@ -51,3 +51,28 @@ def test_gpu_texture_inert_post_shutdown():
     # Attempting to draw an inert texture raises EngineError
     with pytest.raises(mge.EngineError):
         app.renderer.draw_image(tex, 0, 0, 100, 100)
+
+
+def test_uploaded_and_dynamic_meshes_are_drawn():
+    drawn = []
+
+    class DrawApp(mge.Application):
+        def __init__(self):
+            super().__init__(headless=False, max_frames=2)
+
+        def on_init(self):
+            self.triangle = mge.Mesh.upload([0, 0, 0, 1, 0, 0, 0, 1, 0], [0, 1, 2])
+            self.cloth = mge.SoftBody.cloth(mge.Vec3(0, 0, 0), mge.Vec3(1, 0, 0), mge.Vec3(0, -1, 0), 5, 5)
+            self.sheet = mge.Mesh.create_dynamic()
+            return True
+
+        def on_render(self):
+            if not self.triangle.is_alive:
+                return  # No GPU here
+            self.sheet.update_soft_body(self.cloth)
+            self.renderer.draw_mesh(self.triangle, mge.Mat4())
+            self.renderer.draw_mesh(self.sheet, mge.Mat4())
+            drawn.append(True)
+
+    DrawApp().run()
+    assert all(drawn)

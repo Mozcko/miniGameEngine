@@ -54,6 +54,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   brakes, traction control, ABS, handbrake), driven by `PhysicsWorld::step` on voxels, meshes and other bodies; `ChaseCamera`
   follows them. `examples/racing` is a race with three rivals. Also `RigidBody::addForce` and `PhysicsWorld::raycast`. All of it
   in C (`mge_vehicle_*`, `mge_chase_camera_*`), Python, Rust and C# (#511).
+- Ropes and cloths: a `SoftBody` component that `PhysicsWorld::step` moves, with pins to the world or to entities, wind, bending,
+  friction and sleep, on voxels, bodies and characters. `buildSoftBodyMesh` and the new `DynamicMesh` draw them, and
+  `examples/windy_yard` shows them. In C (`mge_soft_body_*`), Python, Rust and C# (#512).
 - `PointLight` and `SpotLight` are saved in scenes and prefabs (`registerCoreComponents`, scene schema) (#383).
 - Heap allocation counter: `-DMGE_COUNT_ALLOCATIONS=ON` (on in the `dev` and `ci` presets, free when off) counts them per
   frame and per profiler scope, shown by the overlay and `mge inspect`. A frame of core systems, physics (3D and 2D),
@@ -194,6 +197,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - Bodies that rotate: fast boxes no longer stop dead at the seams of a mesh or at edges that they pass over, and two hinges
   between the same two bodies hold as one instead of fighting each other (#511).
+- `mge_mesh_upload` and `Mesh.upload` (Python, Rust, C#) crashed with a GPU: they now make a white mesh with smooth normals. A
+  `MeshData` that lacks attributes is refused with an error instead of read out of bounds (#512).
 - `-DMGE_TRACY=ON` didn't compile: the names of World systems aren't literals. CI builds it now (#500).
 - C API: `mge_renderer_draw_mesh` ignored its `color`, so every mesh drew in its vertex colours (grey for the
   procedural cubes of the C, Zig and Odin examples); the colour now tints the draw through a cached 1×1 texture.

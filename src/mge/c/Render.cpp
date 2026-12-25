@@ -1,12 +1,26 @@
 // NOLINTBEGIN(readability-identifier-naming)
 #include <mge/c/mge_c_internal.h>
 
+#include <mge/procgen/MeshOps.h>
+
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <utility>
+#include <vector>
 
 namespace {
+
+    void track(mge_mesh* mesh) {
+        mesh->alive = true;
+        mesh->trackerId = mesh->app->gpu->device().tracker().registerResource("GpuMesh", [mesh]() {
+            mesh->gpuMesh = mge::GpuMesh{};
+            mesh->dynamicMesh = mge::DynamicMesh{};
+            mesh->alive = false;
+            mesh->app = nullptr;
+        });
+    }
 
     mge_mesh* registerMesh(mge_app* app, mge::MeshData meshData) {
         auto* mesh = new mge_mesh();
@@ -16,14 +30,7 @@ namespace {
 
         if (app && app->gpu) {
             mesh->gpuMesh = app->gpu->device().uploadMesh(mesh->cpuMesh);
-            mesh->alive = !mesh->gpuMesh.empty();
-            if (mesh->alive) {
-                mesh->trackerId = app->gpu->device().tracker().registerResource("GpuMesh", [mesh]() {
-                    mesh->gpuMesh = mge::GpuMesh{};
-                    mesh->alive = false;
-                    mesh->app = nullptr;
-                });
-            }
+            if (!mesh->gpuMesh.empty()) track(mesh);
         }
         return mesh;
     }
@@ -52,17 +59,26 @@ mge_mesh* mge_mesh_create_cylinder(mge_app* app, float radius, float height, int
 
 mge_mesh* mge_mesh_upload(mge_app* app, const float* vertices, size_t vertex_count, const uint32_t* indices,
                           size_t index_count) {
-    mge::MeshData data;
+    std::vector<glm::vec3> positions;
     if (vertices && vertex_count > 0) {
-        data.positions.reserve(vertex_count);
+        positions.reserve(vertex_count);
         for (size_t i = 0; i < vertex_count; ++i) {
-            data.positions.emplace_back(vertices[i * 3], vertices[i * 3 + 1], vertices[i * 3 + 2]);
+            positions.emplace_back(vertices[i * 3], vertices[i * 3 + 1], vertices[i * 3 + 2]);
         }
     }
+    std::vector<uint32_t> triangles;
     if (indices && index_count > 0) {
-        data.indices.assign(indices, indices + index_count);
+        triangles.assign(indices, indices + index_count);
     }
-    return registerMesh(app, std::move(data));
+    return registerMesh(app, mge::meshFromTriangles(std::move(positions), std::move(triangles)));
+}
+
+mge_mesh* mge_mesh_create_dynamic(mge_app* app) {
+    auto* mesh = new mge_mesh();
+    mesh->app = app;
+    mesh->dynamic = true;
+    if (app && app->gpu) track(mesh);
+    return mesh;
 }
 
 void mge_mesh_destroy(mge_mesh* mesh) {
@@ -110,7 +126,7 @@ namespace mge::c_impl {
             if (!item.mesh || !item.mesh->alive) continue;
             const Texture2D* texture =
                 item.texture && item.texture->alive ? &item.texture->texture : item.tint;
-            app.meshRenderer->draw(item.mesh->gpuMesh, item.model, texture, MeshPass::Opaque, MeshMaterial{});
+            app.meshRenderer->draw(item.mesh->gpu(), item.model, texture, MeshPass::Opaque, MeshMaterial{});
         }
         app.drawList.clear();
         return true;
@@ -152,7 +168,7 @@ namespace {
             app->drawList.push_back({mesh, modelMat, texture, tint});
             return;
         }
-        app->meshRenderer->draw(mesh->gpuMesh, modelMat, texture ? &texture->texture : tint,
+        app->meshRenderer->draw(mesh->gpu(), modelMat, texture ? &texture->texture : tint,
                                 mge::MeshPass::Opaque, mge::MeshMaterial{});
     }
 } // namespace

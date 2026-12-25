@@ -295,6 +295,18 @@ int32_t mge_physics_world_sleeping_count(const mge_physics_world* world) {
     return world ? static_cast<int32_t>(world->world.sleepingCount()) : 0;
 }
 
+mge_result mge_physics_world_set_wind(mge_physics_world* world, const float wind[3]) {
+    if (!world || !wind) return MGE_ERROR_INVALID_ARGUMENT;
+    world->world.settings().wind = toVec3(wind);
+    return MGE_OK;
+}
+
+mge_result mge_physics_world_set_soft_substeps(mge_physics_world* world, int32_t substeps) {
+    if (!world || substeps < 1) return MGE_ERROR_INVALID_ARGUMENT;
+    world->world.settings().softSubsteps = substeps;
+    return MGE_OK;
+}
+
 mge_result mge_physics_world_step(mge_physics_world* world, mge_app* app, mge_voxel_world* voxels, float dt) {
     if (!world || !app || !app->world || !(dt >= 0.0f)) return MGE_ERROR_INVALID_ARGUMENT;
     world->world.setVoxels(solidIn(voxels));

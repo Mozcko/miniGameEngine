@@ -133,4 +133,6 @@ __all__ = [
     "BodyRaycastHit",
     "ChaseCamera",
     "ChaseConfig",
+    # Ropes and cloths (#512)
+    "SoftBody",
 ]

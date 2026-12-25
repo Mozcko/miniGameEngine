@@ -245,3 +245,17 @@ TEST_CASE("computeTangents: missing or degenerate UVs fall back to a perpendicul
         }
     }
 }
+
+TEST_CASE("meshFromTriangles: fills in what positions and triangles don't have") {
+    const std::vector<glm::vec3> corners = {{0, 0, 0}, {1, 0, 0}, {1, 1, 0}, {0, 1, 0}};
+    const mge::MeshData mesh = mge::meshFromTriangles(corners, {0, 1, 2, 0, 2, 3});
+    CHECK(mesh.validate().empty());
+    CHECK(mesh.vertexCount() == 4);
+    CHECK(mesh.triangleCount() == 2);
+    CHECK(mesh.colors[2] == glm::vec4(1.0f));
+    for (const glm::vec3& normal : mesh.normals) {
+        CHECK(glm::length(normal - glm::vec3(0, 0, 1)) < 1e-5f);
+    }
+    CHECK(mge::meshFromTriangles(corners, {0, 1, 4}).indices.empty());
+    CHECK(mge::meshFromTriangles({}, {}).positions.empty());
+}

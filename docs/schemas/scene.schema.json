@@ -234,6 +234,65 @@
       },
       "type": "object"
     },
+    "component.SoftBody": {
+      "additionalProperties": false,
+      "properties": {
+        "canSleep": {
+          "type": "boolean"
+        },
+        "columns": {
+          "type": "number"
+        },
+        "damping": {
+          "type": "number"
+        },
+        "drag": {
+          "type": "number"
+        },
+        "friction": {
+          "type": "number"
+        },
+        "gravityScale": {
+          "type": "number"
+        },
+        "mass": {
+          "type": "number"
+        },
+        "pins": {
+          "type": "array"
+        },
+        "positions": {
+          "type": "array"
+        },
+        "radius": {
+          "type": "number"
+        },
+        "rows": {
+          "type": "number"
+        },
+        "shear": {
+          "type": "number"
+        },
+        "spacing": {
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "stiffness": {
+          "type": "number"
+        },
+        "stretch": {
+          "type": "number"
+        },
+        "velocities": {
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
     "component.SpotLight": {
       "additionalProperties": false,
       "properties": {
@@ -382,6 +441,9 @@
             },
             "RigidBody": {
               "$ref": "#/$defs/component.RigidBody"
+            },
+            "SoftBody": {
+              "$ref": "#/$defs/component.SoftBody"
             },
             "SpotLight": {
               "$ref": "#/$defs/component.SpotLight"

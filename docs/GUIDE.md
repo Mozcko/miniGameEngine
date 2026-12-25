@@ -682,6 +682,19 @@ vehicle.steer = platform().axis("steer");
 - `grip` of each wheel says what it drives on: 1.2 asphalt, 0.6 grass, 0.15 ice.
 - `mge::ChaseCamera` follows it. `examples/racing` is a whole race.
 
+**Ropes and cloths** are a `SoftBody` on an entity of its own, moved in the same step:
+```cpp
+mge::SoftBody flag = mge::SoftBody::cloth(top, right, down, 25, 17); // Corner, two sides, columns, rows
+for (int row = 0; row < flag.rows; ++row) {
+    flag.pin(flag.particle(0, row));                                 // Or pin(particle, registry, entity)
+}
+registry.add<mge::SoftBody>(registry.create(), flag);
+physics.settings().wind = {9.0f, 0.0f, 2.0f};
+```
+- `SoftBody::rope(from, to, particles, length)` hangs between two pins.
+- Per frame, `buildSoftBodyMesh(soft, alpha, meshData)` and `mge::DynamicMesh::update` make the mesh to draw.
+- They collide with the world but don't push it. `examples/windy_yard` shows both.
+
 The optional `mge_jolt` module has the same joints on Jolt Physics.
 
 **In 2D** the parts are `Collider2D`, `RigidBody2D` and `PhysicsWorld2D`, with y down:

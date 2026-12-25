@@ -389,6 +389,15 @@ namespace mge::python {
                 "sleep_delay", [](const mge::PhysicsWorld& w) { return w.settings().sleepDelay; },
                 [](mge::PhysicsWorld& w, float delay) { w.settings().sleepDelay = delay; })
             .def_prop_ro("sleeping_count", &mge::PhysicsWorld::sleepingCount)
+            .def_prop_rw(
+                "wind", [](const mge::PhysicsWorld& w) { return w.settings().wind; },
+                [](mge::PhysicsWorld& w, const glm::vec3& wind) { w.settings().wind = wind; },
+                "Speed of the air in m/s, which moves soft bodies. Change it a bit all the time to have "
+                "gusts.")
+            .def_prop_rw(
+                "soft_substeps", [](const mge::PhysicsWorld& w) { return w.settings().softSubsteps; },
+                [](mge::PhysicsWorld& w, int substeps) { w.settings().softSubsteps = substeps; },
+                "For soft bodies: more for longer ropes and larger cloths.")
             .def("add_joint", &addJoint, nb::arg("world"), nb::arg("a"), nb::arg("b").none(), nb::arg("desc"),
                  "Holds a and b together where they are now, or a to the world if b is None. Returns the "
                  "joint, an int.")

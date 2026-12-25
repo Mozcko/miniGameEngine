@@ -853,6 +853,8 @@ public sealed class Mesh : SafeHandle
         return true;
     }
 
+    /// <summary>An empty mesh whose shape changes every frame: see SoftBody.UpdateMesh.</summary>
+    public static Mesh? Dynamic(App app) => Wrap(Native.MeshCreateDynamic(app.Raw));
     public static Mesh? Cube(App app, float size) => Wrap(Native.MeshCreateCube(app.Raw, size));
     public static Mesh? Sphere(App app, float radius, int rings = 16, int sectors = 24) =>
         Wrap(Native.MeshCreateSphere(app.Raw, radius, rings, sectors));

@@ -32,6 +32,7 @@ pub mod math;
 pub mod net;
 pub mod physics;
 pub mod physics2d;
+pub mod soft_body;
 pub mod vehicle;
 pub mod worlds;
 
@@ -1283,6 +1284,11 @@ impl Mesh {
                 indices.len(),
             )
         };
+        (!raw.is_null()).then_some(Mesh { raw })
+    }
+    /// An empty mesh whose shape changes every frame: see [`soft_body::update_mesh`].
+    pub fn dynamic(app: &mut App) -> Option<Mesh> {
+        let raw = unsafe { sys::mge_mesh_create_dynamic(app.raw) };
         (!raw.is_null()).then_some(Mesh { raw })
     }
     pub fn cube(app: &mut App, size: f32) -> Option<Mesh> {

@@ -68,6 +68,11 @@ int main(int argc, char** argv) {
         if (test_c_vehicle() != 0) return 1;
     }
 
+    if (!filter || strcmp(filter, "soft_body") == 0) {
+        printf("Running test: c:soft_body: ropes, cloths and their meshes\n");
+        if (test_c_soft_body() != 0) return 1;
+    }
+
     if (!filter || strcmp(filter, "worlds") == 0) {
         printf("Running test: c:worlds: networking, replication, large worlds and Jolt\n");
         if (test_c_worlds() != 0) return 1;
