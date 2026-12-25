@@ -321,4 +321,33 @@ public static unsafe partial class Native
     [LibraryImport(Library, EntryPoint = "mge_dialogue_save")] public static partial nint DialogueSave(nint d);
     [LibraryImport(Library, EntryPoint = "mge_dialogue_restore", StringMarshalling = StringMarshalling.Utf8)]
     [return: MarshalAs(UnmanagedType.U1)] public static partial bool DialogueRestore(nint d, string json);
+
+    // Immediate-mode UI toolkit (#378)
+    [LibraryImport(Library, EntryPoint = "mge_ui_begin")] public static partial void UiBegin(nint app, float width, float height);
+    [LibraryImport(Library, EntryPoint = "mge_ui_end")] public static partial void UiEnd(nint app);
+    [LibraryImport(Library, EntryPoint = "mge_ui_set_scale")] public static partial void UiSetScale(nint app, float scale);
+    [LibraryImport(Library, EntryPoint = "mge_ui_begin_panel", StringMarshalling = StringMarshalling.Utf8)] public static partial void UiBeginPanel(nint app, string id, float x, float y, float width, float height);
+    [LibraryImport(Library, EntryPoint = "mge_ui_begin_panel_anchored", StringMarshalling = StringMarshalling.Utf8)] public static partial void UiBeginPanelAnchored(nint app, string id, int anchor, float width, float height);
+    [LibraryImport(Library, EntryPoint = "mge_ui_end_panel")] public static partial void UiEndPanel(nint app);
+    [LibraryImport(Library, EntryPoint = "mge_ui_begin_row")] public static partial void UiBeginRow(nint app);
+    [LibraryImport(Library, EntryPoint = "mge_ui_begin_column")] public static partial void UiBeginColumn(nint app);
+    [LibraryImport(Library, EntryPoint = "mge_ui_end_layout")] public static partial void UiEndLayout(nint app);
+    [LibraryImport(Library, EntryPoint = "mge_ui_spacer")] public static partial void UiSpacer(nint app, float pixels);
+    [LibraryImport(Library, EntryPoint = "mge_ui_label", StringMarshalling = StringMarshalling.Utf8)] public static partial void UiLabel(nint app, string text);
+    [LibraryImport(Library, EntryPoint = "mge_ui_button", StringMarshalling = StringMarshalling.Utf8)]
+    [return: MarshalAs(UnmanagedType.U1)] public static partial bool UiButton(nint app, string label);
+    [LibraryImport(Library, EntryPoint = "mge_ui_toggle", StringMarshalling = StringMarshalling.Utf8)]
+    [return: MarshalAs(UnmanagedType.U1)] public static partial bool UiToggle(nint app, string label, byte* value);
+    [LibraryImport(Library, EntryPoint = "mge_ui_slider", StringMarshalling = StringMarshalling.Utf8)]
+    [return: MarshalAs(UnmanagedType.U1)] public static partial bool UiSlider(nint app, string label, float* value, float min, float max, float step);
+    [LibraryImport(Library, EntryPoint = "mge_ui_text_field", StringMarshalling = StringMarshalling.Utf8)]
+    [return: MarshalAs(UnmanagedType.U1)] public static partial bool UiTextField(nint app, string label, byte* buffer, nuint capacity);
+    [LibraryImport(Library, EntryPoint = "mge_ui_progress_bar", StringMarshalling = StringMarshalling.Utf8)] public static partial void UiProgressBar(nint app, float fraction, string? overlay);
+    [LibraryImport(Library, EntryPoint = "mge_ui_back_pressed")]
+    [return: MarshalAs(UnmanagedType.U1)] public static partial bool UiBackPressed(nint app);
+    [LibraryImport(Library, EntryPoint = "mge_ui_wants_mouse")]
+    [return: MarshalAs(UnmanagedType.U1)] public static partial bool UiWantsMouse(nint app);
+    [LibraryImport(Library, EntryPoint = "mge_ui_wants_text_input")]
+    [return: MarshalAs(UnmanagedType.U1)] public static partial bool UiWantsTextInput(nint app);
+    [LibraryImport(Library, EntryPoint = "mge_ui_command_count")] public static partial nuint UiCommandCount(nint app);
 }

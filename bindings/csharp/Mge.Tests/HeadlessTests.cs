@@ -399,4 +399,62 @@ public class HeadlessTests
         Assert.Equal(0, App.Run(Config.HeadlessFrames(2), game));
         Assert.True(game.Done);
     }
+
+    private sealed class Menu : Game
+    {
+        public int Frame, PlayClicks, SoundChanges, Commands;
+        public bool Sound, OutsideIgnored;
+        public float Volume = 0.5f;
+        public string Name = "Bob";
+
+        public override void Update(App app, float dt)
+        {
+            if (Frame == 0) app.InjectGamepad(0, true, "Test Pad");
+            // Frame 1: focus the first widget; 2: confirm it; 3: move to the toggle; 4: confirm it
+            app.InjectGamepadButton(0, "DpadDown", Frame == 1 || Frame == 3);
+            app.InjectGamepadButton(0, "South", Frame == 2 || Frame == 4);
+        }
+
+        public override void Render(App app)
+        {
+            OutsideIgnored = !app.UiButton("Outside");
+            app.UiBegin(320, 240);
+            app.UiSetScale(1);
+            app.UiBeginPanelAnchored("menu", UiAnchor.Center, 200);
+            app.UiLabel("Main menu");
+            if (app.UiButton("Play")) PlayClicks++;
+            if (app.UiToggle("Sound", ref Sound)) SoundChanges++;
+            app.UiSlider("Volume", ref Volume, 0, 1, 0.1f);
+            app.UiTextField("Name", ref Name, 16);
+            app.UiBeginRow();
+            app.UiProgressBar(0.5f, "50%");
+            app.UiSpacer(4);
+            app.UiProgressBar(0.25f);
+            app.UiEndLayout();
+            app.UiEndPanel();
+            app.UiBeginPanel("hud", 0, 0);
+            app.UiBeginColumn();
+            app.UiLabel("HUD");
+            app.UiEndLayout();
+            app.UiEndPanel();
+            _ = app.UiBackPressed() || app.UiWantsMouse || app.UiWantsTextInput;
+            app.UiEnd();
+            Commands = app.UiCommandCount;
+            Frame++;
+        }
+    }
+
+    [Fact]
+    public void UiToolkitNavigatesWithAnInjectedGamepad()
+    {
+        var menu = new Menu();
+        Assert.Equal(0, App.Run(Config.HeadlessFrames(6), menu));
+        Assert.Equal(6, menu.Frame);
+        Assert.True(menu.Commands > 4);
+        Assert.Equal(1, menu.PlayClicks);
+        Assert.Equal(1, menu.SoundChanges);
+        Assert.True(menu.Sound);
+        Assert.True(menu.OutsideIgnored);
+        Assert.Equal("Bob", menu.Name);
+    }
 }
