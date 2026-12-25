@@ -457,4 +457,59 @@ public class HeadlessTests
         Assert.True(menu.OutsideIgnored);
         Assert.Equal("Bob", menu.Name);
     }
+
+    private sealed class Fx : Game
+    {
+        public ParticleEmitter? Sparks, Custom;
+        public int Frame, Peak;
+        public bool Stopped, Finished;
+        private float _elapsed;
+
+        public override bool Init(App app)
+        {
+            var eye = app.CreateEntity();
+            var camera = Camera.Default with { FovY = 1f };
+            app.SetCameraComponent(eye, camera);
+            Assert.True(app.HasCameraComponent(eye));
+            Assert.Equal(camera, app.GetCameraComponent(eye));
+            app.RemoveCameraComponent(eye);
+            Assert.Null(app.GetCameraComponent(eye));
+
+            Sparks = ParticleEmitter.Create(app, ParticlePreset.Sparks)!;
+            Sparks.SetPosition(1, 2, 3);
+            var p = ParticleParams.Preset(ParticlePreset.Smoke) with { Capacity = 8, Rate = 1000, SizeEnd = 3 };
+            Custom = ParticleEmitter.Create(app, p)!;
+            Custom.Attach(eye);
+            Custom.Attach(null);
+            Custom.Play();
+            return true;
+        }
+
+        public override void Update(App app, float dt)
+        {
+            Frame++;
+            _elapsed += dt;
+            if (Frame == 2) Sparks!.Burst(10);
+            Peak = Math.Max(Peak, Sparks!.Alive);
+            if (Frame >= 3 && !Stopped)
+            {
+                Sparks.Stop();
+                Stopped = true;
+            }
+            if (Stopped && Sparks.Finished) Finished = true;
+            if (Finished || _elapsed > 5) app.RequestStop();
+        }
+    }
+
+    [Fact]
+    public void ParticlesAndCameraComponentsWorkHeadless()
+    {
+        var fx = new Fx();
+        Assert.Equal(0, App.Run(Config.HeadlessFrames(0), fx));
+        Assert.True(fx.Peak >= 40);
+        Assert.True(fx.Finished);
+        Assert.True(fx.Custom!.Alive <= 8);
+        fx.Sparks!.Dispose();
+        fx.Custom.Dispose();
+    }
 }

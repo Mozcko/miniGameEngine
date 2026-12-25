@@ -512,3 +512,72 @@ fn ui_toolkit_navigates_with_an_injected_gamepad() {
     };
     assert_eq!(mge::run(&Config::headless(6), menu), 0);
 }
+
+#[test]
+fn particles_and_camera_components_work_headless() {
+    let _guard = serial();
+    use mge::{Camera, ParticleEmitter, ParticleParams, ParticlePreset};
+    #[derive(Default)]
+    struct Fx {
+        sparks: Option<ParticleEmitter>,
+        custom: Option<ParticleEmitter>,
+        frame: u32,
+        peak: usize,
+        stopped: bool,
+        finished: bool,
+        elapsed: f32,
+    }
+    impl Game for Fx {
+        fn init(&mut self, app: &mut App) -> bool {
+            let eye = app.create_entity();
+            let camera = Camera {
+                fov_y: 1.0,
+                ..Default::default()
+            };
+            app.set_camera_component(eye, &camera).unwrap();
+            assert!(app.has_camera_component(eye));
+            assert_eq!(app.camera_component(eye), Some(camera));
+            app.remove_camera_component(eye);
+            assert_eq!(app.camera_component(eye), None);
+
+            let mut sparks = ParticleEmitter::preset(app, ParticlePreset::Sparks).unwrap();
+            sparks.set_position([1.0, 2.0, 3.0]);
+            let mut params = ParticleParams::preset(ParticlePreset::Smoke);
+            params.capacity = 8;
+            params.rate = 1000.0; // Saturates the pool
+            params.size_end = 3.0;
+            let mut custom = ParticleEmitter::new(app, &params).unwrap();
+            custom.attach(Some(eye));
+            custom.attach(None);
+            custom.play();
+            self.sparks = Some(sparks);
+            self.custom = Some(custom);
+            true
+        }
+        fn update(&mut self, app: &mut App, dt: f32) {
+            self.frame += 1;
+            self.elapsed += dt;
+            let sparks = self.sparks.as_mut().unwrap();
+            if self.frame == 2 {
+                sparks.burst(10);
+            }
+            self.peak = self.peak.max(sparks.alive());
+            if self.frame >= 3 && !self.stopped {
+                sparks.stop();
+                self.stopped = true;
+            }
+            if self.stopped && sparks.finished() {
+                self.finished = true;
+            }
+            if self.finished || self.elapsed > 5.0 {
+                app.request_stop();
+            }
+        }
+        fn shutdown(&mut self, _app: &mut App) {
+            assert!(self.peak >= 40);
+            assert!(self.finished);
+            assert!(self.custom.as_ref().unwrap().alive() <= 8);
+        }
+    }
+    assert_eq!(mge::run(&Config::headless(0), Fx::default()), 0);
+}

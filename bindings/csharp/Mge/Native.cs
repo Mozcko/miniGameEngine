@@ -93,6 +93,46 @@ public struct NativeShadowSettings
     public int LocalLights;
 }
 
+[StructLayout(LayoutKind.Sequential)]
+public struct NativeCamera
+{
+    public float FovY, NearPlane, FarPlane;
+    public byte IsOrthographic;
+    public float OrthoSize;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+public unsafe struct NativeParticleParams
+{
+    public nuint StructSize;
+    public uint Capacity;
+    public float Rate;
+    public int BurstCount;
+    public float BurstInterval, Duration;
+    public byte Loop;
+    public int Shape;
+    public fixed float Direction[3];
+    public float ConeAngle, Radius;
+    public fixed float BoxHalfExtents[3];
+    public float LifeMin, LifeMax, SpeedMin, SpeedMax, SizeMin, SizeMax;
+    public fixed float Gravity[3];
+    public float Drag;
+    public fixed float ColorStart[4];
+    public fixed float ColorEnd[4];
+    public float SizeEnd;
+    public byte Additive;
+    public ulong Seed;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+public unsafe struct NativeThirdPersonConfig
+{
+    public nuint StructSize;
+    public fixed float PivotOffset[3];
+    public float Distance, MinDistance, MaxDistance, MinPitch, MaxPitch, Sensitivity, FollowSmoothing, RotationSmoothing;
+    public byte InvertY;
+}
+
 public static unsafe partial class Native
 {
     public const string Library = "mge_c";
@@ -352,4 +392,46 @@ public static unsafe partial class Native
     [LibraryImport(Library, EntryPoint = "mge_ui_wants_text_input")]
     [return: MarshalAs(UnmanagedType.U1)] public static partial bool UiWantsTextInput(nint app);
     [LibraryImport(Library, EntryPoint = "mge_ui_command_count")] public static partial nuint UiCommandCount(nint app);
+
+    // Camera component, particles, camera rigs (#379)
+    [LibraryImport(Library, EntryPoint = "mge_camera_set")] public static partial int CameraSet(nint app, ulong entity, NativeCamera* camera);
+    [LibraryImport(Library, EntryPoint = "mge_camera_get")] public static partial int CameraGet(nint app, ulong entity, NativeCamera* camera);
+    [LibraryImport(Library, EntryPoint = "mge_camera_has")]
+    [return: MarshalAs(UnmanagedType.U1)] public static partial bool CameraHas(nint app, ulong entity);
+    [LibraryImport(Library, EntryPoint = "mge_camera_remove")] public static partial void CameraRemove(nint app, ulong entity);
+    [LibraryImport(Library, EntryPoint = "mge_particle_params_preset")] public static partial void ParticleParamsPreset(NativeParticleParams* p, int preset);
+    [LibraryImport(Library, EntryPoint = "mge_particles_create")] public static partial nint ParticlesCreate(nint app, NativeParticleParams* p);
+    [LibraryImport(Library, EntryPoint = "mge_particles_create_preset")] public static partial nint ParticlesCreatePreset(nint app, int preset);
+    [LibraryImport(Library, EntryPoint = "mge_particles_destroy")] public static partial void ParticlesDestroy(nint e);
+    [LibraryImport(Library, EntryPoint = "mge_particles_set_position")] public static partial void ParticlesSetPosition(nint e, float* position);
+    [LibraryImport(Library, EntryPoint = "mge_particles_attach")] public static partial void ParticlesAttach(nint e, ulong entity);
+    [LibraryImport(Library, EntryPoint = "mge_particles_burst")] public static partial void ParticlesBurst(nint e, int count);
+    [LibraryImport(Library, EntryPoint = "mge_particles_play")] public static partial void ParticlesPlay(nint e);
+    [LibraryImport(Library, EntryPoint = "mge_particles_stop")] public static partial void ParticlesStop(nint e);
+    [LibraryImport(Library, EntryPoint = "mge_particles_alive")] public static partial nuint ParticlesAlive(nint e);
+    [LibraryImport(Library, EntryPoint = "mge_particles_finished")]
+    [return: MarshalAs(UnmanagedType.U1)] public static partial bool ParticlesFinished(nint e);
+    [LibraryImport(Library, EntryPoint = "mge_third_person_config_default")] public static partial void ThirdPersonConfigDefault(NativeThirdPersonConfig* c);
+    [LibraryImport(Library, EntryPoint = "mge_third_person_camera_create")] public static partial nint ThirdPersonCreate(NativeThirdPersonConfig* c, float yaw, float pitch);
+    [LibraryImport(Library, EntryPoint = "mge_third_person_camera_destroy")] public static partial void ThirdPersonDestroy(nint c);
+    [LibraryImport(Library, EntryPoint = "mge_third_person_camera_update")] public static partial void ThirdPersonUpdate(nint c, float dt, float* target, float lookX, float lookY, float zoom);
+    [LibraryImport(Library, EntryPoint = "mge_third_person_camera_snap")] public static partial void ThirdPersonSnap(nint c, float* target);
+    [LibraryImport(Library, EntryPoint = "mge_third_person_camera_position")] public static partial void ThirdPersonPosition(nint c, float* o);
+    [LibraryImport(Library, EntryPoint = "mge_third_person_camera_flat_forward")] public static partial void ThirdPersonFlatForward(nint c, float* o);
+    [LibraryImport(Library, EntryPoint = "mge_third_person_camera_right")] public static partial void ThirdPersonRight(nint c, float* o);
+    [LibraryImport(Library, EntryPoint = "mge_third_person_camera_view")] public static partial void ThirdPersonView(nint c, float* o);
+    [LibraryImport(Library, EntryPoint = "mge_third_person_camera_apply")] public static partial void ThirdPersonApply(nint c, nint app, ulong entity);
+    [LibraryImport(Library, EntryPoint = "mge_camera2d_create")] public static partial nint Camera2DCreate(float w, float h);
+    [LibraryImport(Library, EntryPoint = "mge_camera2d_destroy")] public static partial void Camera2DDestroy(nint c);
+    [LibraryImport(Library, EntryPoint = "mge_camera2d_set_viewport")] public static partial void Camera2DSetViewport(nint c, float w, float h);
+    [LibraryImport(Library, EntryPoint = "mge_camera2d_set_position")] public static partial void Camera2DSetPosition(nint c, float x, float y);
+    [LibraryImport(Library, EntryPoint = "mge_camera2d_get_position")] public static partial void Camera2DGetPosition(nint c, float* x, float* y);
+    [LibraryImport(Library, EntryPoint = "mge_camera2d_set_zoom")] public static partial void Camera2DSetZoom(nint c, float zoom);
+    [LibraryImport(Library, EntryPoint = "mge_camera2d_set_follow")] public static partial void Camera2DSetFollow(nint c, float dzw, float dzh, float halfLife);
+    [LibraryImport(Library, EntryPoint = "mge_camera2d_set_bounds")] public static partial void Camera2DSetBounds(nint c, [MarshalAs(UnmanagedType.U1)] bool enabled, float minX, float minY, float maxX, float maxY);
+    [LibraryImport(Library, EntryPoint = "mge_camera2d_follow")] public static partial void Camera2DFollow(nint c, float x, float y, float dt);
+    [LibraryImport(Library, EntryPoint = "mge_camera2d_shake")] public static partial void Camera2DShake(nint c, float intensity, float duration, uint seed);
+    [LibraryImport(Library, EntryPoint = "mge_camera2d_update")] public static partial void Camera2DUpdate(nint c, float dt);
+    [LibraryImport(Library, EntryPoint = "mge_camera2d_world_to_screen")] public static partial void Camera2DWorldToScreen(nint c, float x, float y, float* ox, float* oy);
+    [LibraryImport(Library, EntryPoint = "mge_camera2d_screen_to_world")] public static partial void Camera2DScreenToWorld(nint c, float x, float y, float* ox, float* oy);
 }
