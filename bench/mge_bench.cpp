@@ -77,8 +77,13 @@ namespace {
 
         runner.add("core: profiler scope", "ns/scope", count, [profiler, count] {
             for (int i = 0; i < count; ++i) {
-                profiler->begin("update");
-                profiler->end();
+                MGE_PROFILE_SCOPE(*profiler, "update");
+            }
+            doNotOptimize(profiler);
+        });
+        runner.add("core: profiler scope, looked up by name", "ns/scope", count, [profiler, count] {
+            for (int i = 0; i < count; ++i) {
+                const ScopedTimer timer(*profiler, "update");
             }
             doNotOptimize(profiler);
         });

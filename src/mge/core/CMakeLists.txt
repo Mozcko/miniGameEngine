@@ -41,6 +41,8 @@ add_library(mge_core STATIC
     nav/NavMesh.h nav/NavMesh.cpp
     Log.h Log.cpp
     Module.h
+    CpuTicks.h CpuTicks.cpp
+    ProfileSite.h
     Profiler.h Profiler.cpp
     Inspect.h Inspect.cpp
     Random.h
@@ -139,6 +141,8 @@ mge_install_headers(core
     Jobs.h
     Log.h
     Module.h
+    CpuTicks.h
+    ProfileSite.h
     Profiler.h
     Inspect.h
     Random.h

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <mge/core/ProfileSite.h>
 #include <mge/core/ecs/Registry.h>
 
 #include <array>
@@ -39,6 +40,7 @@ namespace mge {
         struct System {
             std::string name;
             SystemFunction function;
+            ProfileSite profileSite;
         };
 
         Registry m_registry;
