@@ -34,6 +34,33 @@
       }
     },
     {
+      "name": "release-lto",
+      "displayName": "Release with link-time optimization",
+      "inherits": "release",
+      "binaryDir": "${sourceDir}/build-release-lto",
+      "cacheVariables": {
+        "MGE_LTO": "ON"
+      }
+    },
+    {
+      "name": "release-pgo-record",
+      "displayName": "Release, PGO step 1: record a profile (scripts/pgo.sh does all steps)",
+      "inherits": "release-lto",
+      "binaryDir": "${sourceDir}/build-pgo",
+      "cacheVariables": {
+        "MGE_PGO": "GENERATE"
+      }
+    },
+    {
+      "name": "release-pgo",
+      "displayName": "Release, PGO step 2: build with the recorded profile",
+      "inherits": "release-lto",
+      "binaryDir": "${sourceDir}/build-pgo",
+      "cacheVariables": {
+        "MGE_PGO": "USE"
+      }
+    },
+    {
       "name": "ci",
       "displayName": "CI (Debug, warnings as errors)",
       "inherits": "base",
@@ -89,6 +116,18 @@
     {
       "name": "release",
       "configurePreset": "release"
+    },
+    {
+      "name": "release-lto",
+      "configurePreset": "release-lto"
+    },
+    {
+      "name": "release-pgo-record",
+      "configurePreset": "release-pgo-record"
+    },
+    {
+      "name": "release-pgo",
+      "configurePreset": "release-pgo"
     },
     {
       "name": "ci",

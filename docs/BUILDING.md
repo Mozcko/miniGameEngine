@@ -23,6 +23,7 @@ Use the CMake presets (CMake ≥ 3.21):
 ```bash
 cmake --preset dev && cmake --build --preset dev        # Debug + warnings      → build/
 cmake --preset release && cmake --build --preset release # Release              → build-release/
+cmake --preset release-lto && cmake --build --preset release-lto # Release + LTO → build-release-lto/
 cmake --preset ci && cmake --build --preset ci          # Debug + -Werror (CI)  → build-ci/
 cmake --preset asan && cmake --build --preset asan      # Debug + ASan/UBSan    → build-asan/
 cmake --preset minsize && cmake --build --preset minsize # MinSizeRel + size flags → build-minsize/
@@ -41,6 +42,9 @@ A plain `cmake -S . -B build && cmake --build build` also works and defaults to 
 | `MGE_BUILD_MODULES` | `ON` | `OFF` = only `mge_core` (no SDL/GPU dependencies) |
 | `MGE_SHADERS_MSL` | `ON` on macOS, `OFF` elsewhere | Cross-compile SPIR-V shaders to MSL via `spirv-cross` for Metal (`SDL_GPU_SHADERFORMAT_MSL`) |
 | `MGE_SIZE_OPTIMIZE` | `OFF` | Optimize binaries for minimum size (`-Os`, LTO/IPO, gc-sections, strip). `ON` in the `minsize` preset |
+| `MGE_LTO` | `OFF` | Link-time optimization of the engine and the games. `ON` in the `release-lto` preset and in `scripts/pgo.sh` |
+| `MGE_PGO` | `OFF` | Profile-guided optimization: `GENERATE` records a profile, `USE` builds with it. See "Faster builds" |
+| `MGE_NATIVE` | `OFF` | `-march=native`: for binaries that only run on this machine. See "Faster builds" |
 | `MGE_SOURCE_ASSET_FALLBACK` | `ON` | Use the repository's source `assets/` folder as a last-resort fallback in `assetPath()` (`OFF` in CI zero-asset check and distributable packages) |
 | `MGE_INSTALL` | `OFF` | Export and generate CMake installation rules (`find_package(mge)`). Requires system SDL3 |
 
@@ -108,6 +112,52 @@ CC=clang CXX=clang++ cmake --preset tsan && cmake --build --preset tsan && ctest
 ```
 
 `MGE_TSAN` can't be combined with `MGE_SANITIZERS` (ASan).
+
+## Faster builds
+
+Plain `release` is what most games need. These options, all off by default, get some more out of the same code (#504). They
+apply to the engine and the games, not to SDL, glslang or Jolt, and don't change any result: the same world, physics and
+replays come out.
+
+**LTO and PGO.** Link-time optimization (`MGE_LTO`) lets the compiler inline across files. Profile-guided optimization
+(`MGE_PGO`) also tells it which code runs most:
+
+```bash
+scripts/pgo.sh                              # GCC → build-pgo/
+CC=clang CXX=clang++ scripts/pgo.sh         # Clang
+```
+
+The script builds `mge_bench` with counters, runs its benchmarks and whole frames, and builds everything again with that
+profile, with LTO. It takes about twice the time of a normal build. The steps by hand are the presets `release-pgo-record`
+and `release-pgo` (they share `build-pgo/`, because GCC looks for each profile by the path of its object file) with a run of the
+program in between; with Clang also `llvm-profdata merge -output=build-pgo/pgo/merged.profdata build-pgo/pgo/*.profraw`.
+A profile is for one compiler version and for the code it was recorded with: record it again after larger changes.
+
+To record your own game, which knows better what matters to it:
+
+```bash
+MGE_PGO_TRAIN="env MGE_MAX_FRAMES=2000 ./sandbox" MGE_PGO_TARGET=sandbox scripts/pgo.sh
+```
+
+The command runs in the build folder, and the program has to end normally: the profile is written on exit.
+
+**This machine only.** `-DMGE_NATIVE=ON` adds `-march=native`, so the compiler uses all that this CPU has (AVX2, for example, also
+in batch noise). The binaries may crash on another CPU: don't distribute them. Fused multiply-add stays off, because it
+rounds differently.
+
+Time compared with plain `release` of the same compiler, on a shared 4-core x86-64 VM (the best of 8 runs of each; a few percent
+up or down is noise):
+
+| | Whole frames (voxel streaming, 10k bodies) | 12 benchmarks (frames, physics, meshing, skinning, crowds, occlusion) |
+|---|---|---|
+| Clang 18, LTO | −2 % | +2 % |
+| Clang 18, LTO + PGO | **−15 %** | −7 % |
+| GCC 13, LTO | −6 to +2 % | 0 % |
+| GCC 13, LTO + PGO | 0 to +1 % | −2 to −8 % |
+| GCC 13, LTO + native | −4 to −15 % | −2 to −3 % |
+
+So use Clang for PGO. Skinning gets slower in some of these builds (8 % with Clang and PGO, up to 50 % with GCC and native):
+measure your own game before you decide. LTO alone makes `mge_bench` 30–40 % smaller.
 
 ## Small builds
 

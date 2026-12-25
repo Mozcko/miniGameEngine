@@ -91,6 +91,8 @@ if(MGE_SANITIZERS)
     endif()
 endif()
 
+include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/MgeSpeed.cmake)
+
 # --- Size and warning flags (only for our targets, not for SDL/glslang) ---
 function(mge_set_size_flags target)
     if(NOT MGE_SIZE_OPTIMIZE)
@@ -119,6 +121,7 @@ endfunction()
 
 function(mge_set_warnings target)
     mge_set_size_flags(${target})
+    mge_set_speed_flags(${target})
     if(MGE_PIC)
         set_target_properties(${target} PROPERTIES POSITION_INDEPENDENT_CODE ON)
     endif()

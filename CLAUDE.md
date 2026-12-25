@@ -34,6 +34,8 @@ and a `README.md` inside every folder of `src/` and `assets/`.
 cmake --preset dev && cmake --build --preset dev   # Debug + warnings → build/ (also: release, ci)
 scripts/run.sh               # build + run from anywhere (or ./build/sandbox, or --target run)
 ```
+Faster than `release` (#504, `docs/BUILDING.md`): `release-lto` preset, `scripts/pgo.sh` (profile from `mge_bench`; best with Clang), `-DMGE_NATIVE=ON`;
+flags in `cmake/MgeSpeed.cmake`.
 Must build **warning‑free** (`-Wall -Wextra -Wshadow`; CI uses `-Werror` via the `ci` preset). Default build type is Release. CI: GitHub Actions (`.github/workflows/ci.yml`, GCC + Clang, `ci` preset) must be green before merging.
 Sanitizers: `asan` preset (ASan+UBSan; locally use Clang – GCC's libasan isn't installed here); `tsan` preset (ThreadSanitizer, clang, headless modules).
 Smoke tests (CTest): `examples/headless_smoke` (no modules, 1000 frames), `examples/platformer2d` (the 2D path, #45), `sdf_scene`,
