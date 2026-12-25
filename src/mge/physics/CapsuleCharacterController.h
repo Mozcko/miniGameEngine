@@ -102,7 +102,8 @@ namespace mge {
                               const MeshCollider& collider);
 
     // Registers in SystemPhase::Fixed: steps every entity with <CapsuleCharacterController, Transform>.
-    // `collider` must outlive the World.
+    // `collider` must outlive the World. A system with a SystemAccess that changes it needs
+    // writesShared(&collider).
     void addCapsuleCharacterSystem(World& world, const MeshCollider& collider);
 
     // Component for a camera entity that follows a CapsuleCharacterController at eye height.

@@ -484,7 +484,8 @@ namespace mge::bench {
                 registry.add<Camera>(m_camera);
 
                 addNavAgentSystem(world(), m_field);
-                world().addSystem(SystemPhase::Fixed, "steering", [this](World& w, float) {
+                const SystemAccess steering = SystemAccess().reads<NavAgent>().writes<Animator, Transform>();
+                world().addSystem(SystemPhase::Fixed, "steering", steering, [this](World& w, float) {
                     for (const Character& character : m_characters) {
                         const glm::vec2 velocity = w.registry().get<NavAgent>(character.root).velocity;
                         const float speed = glm::length(velocity);

@@ -5,6 +5,7 @@
 #include <mge/core/ecs/Entity.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -21,7 +22,18 @@
 
 namespace mge {
 
+    class Registry;
+    class SystemAccess;
+
     namespace ecs_detail {
+        // The system that this thread is running, if it has declared what it uses (#496): Debug builds check
+        // that it uses nothing else
+        struct RunningSystem {
+            const Registry* registry = nullptr;
+            const SystemAccess* access = nullptr;
+        };
+        inline thread_local RunningSystem runningSystem;
+
         // Sparse-set storage for a component type:
         //   sparse[entity.index] -> position in dense arrays (or kAbsent)
         //   dense[i] = owning entity, data[i] = component
@@ -202,7 +214,7 @@ namespace mge {
 
         // Unique ID per component type (0, 1, 2...), assigned the first time the type is used
         inline std::size_t nextTypeId() {
-            static std::size_t counter = 0;
+            static std::atomic<std::size_t> counter{0};
             return counter++;
         }
         template <typename T> std::size_t typeId() {
@@ -223,8 +235,8 @@ namespace mge {
     template <typename... Ts> class View;
 
     // Entity and component registry (lightweight ECS). Any movable type can be a component.
-    // Not thread-safe. Do not add or remove components of the types being iterated
-    // inside an each(): use a deferred list instead.
+    // Not thread-safe, except for systems that declare what they use (SystemAccess). Do not add or remove
+    // components of the types being iterated inside an each(): use a deferred list instead.
     class Registry {
     public:
         Entity create();
@@ -237,6 +249,7 @@ namespace mge {
 
         template <typename T, typename... Args> T& add(Entity entity, Args&&... args) {
             MGE_ASSERT(valid(entity), "add() called on an invalid entity");
+            MGE_ASSERT(canChange<T>(), kUndeclaredWrite);
             return pool<T>().emplace(entity, std::forward<Args>(args)...);
         }
 
@@ -256,6 +269,7 @@ namespace mge {
         }
 
         template <typename T> void remove(Entity entity) {
+            MGE_ASSERT(canChange<T>(), kUndeclaredWrite);
             if (!valid(entity)) return;
             if (auto* p = findPool<T>()) p->remove(entity.index);
         }
@@ -298,8 +312,27 @@ namespace mge {
 
     private:
         template <typename... Ts> friend class View;
+        friend class SystemAccess;
+
+        // For MGE_ASSERT: whether the system that this thread is running, if any, has declared it
+        static constexpr const char* kUndeclaredUse =
+            "A system uses a component that isn't in its SystemAccess";
+        static constexpr const char* kUndeclaredWrite =
+            "A system adds or removes a component that its SystemAccess doesn't write";
+        static constexpr const char* kUndeclaredEntities =
+            "A system with a SystemAccess can't create or destroy entities, nor register components";
+        bool isUnrestricted() const { return ecs_detail::runningSystem.registry != this; }
+        template <typename T> bool canUse() const {
+            return isUnrestricted() || isDeclared(ecs_detail::typeId<T>(), false);
+        }
+        template <typename T> bool canChange() const {
+            return isUnrestricted() || isDeclared(ecs_detail::typeId<T>(), true);
+        }
+        static bool isDeclared(std::size_t type, bool write);
+        static bool isDeclaredRuntime(ComponentTypeId type, bool write);
 
         template <typename T> ecs_detail::Pool<T>& pool() {
+            MGE_ASSERT(canUse<T>(), kUndeclaredUse);
             const std::size_t id = ecs_detail::typeId<T>();
             if (id >= m_pools.size()) m_pools.resize(id + 1);
             if (!m_pools[id]) m_pools[id] = std::make_unique<ecs_detail::Pool<T>>();
@@ -307,6 +340,7 @@ namespace mge {
         }
 
         template <typename T> const ecs_detail::Pool<T>* findPool() const {
+            MGE_ASSERT(canUse<T>(), kUndeclaredUse);
             const std::size_t id = ecs_detail::typeId<T>();
             if (id >= m_pools.size() || !m_pools[id]) return nullptr;
             return static_cast<const ecs_detail::Pool<T>*>(m_pools[id].get());

@@ -120,6 +120,17 @@ namespace mge {
         m_openStack.back() = open(name, site);
     }
 
+    void Profiler::add(std::string_view name, ProfileSite& site, std::uint64_t ticks,
+                       std::uint64_t allocations) {
+        if (!m_enabled) return;
+        const OpenScope scope = open(name, &site);
+        m_depth--;
+        Accumulator& accumulator = m_accumulators[scope.entryIndex];
+        accumulator.ticks += ticks;
+        accumulator.calls++;
+        accumulator.allocations += static_cast<std::uint32_t>(allocations);
+    }
+
     void Profiler::end() {
         if (!m_enabled) {
             return;

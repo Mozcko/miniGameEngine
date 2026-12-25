@@ -181,9 +181,35 @@ app.world().addSystem(mge::SystemPhase::Fixed, "movement", [](mge::World& w, flo
 | `Transform` | `position`, `rotation` (quat), `scale`, `localMatrix()` (T·R·S) |
 | `Parent` + `TransformSystem::update` | Computes `WorldTransform` (world = parent world · local), parents first. Invalid parents → root; cycles or depth > 256 → root + warning |
 | `World` | `registry()` + systems per `SystemPhase` (Fixed / Update / Render), run in registration order. `Application` owns one (`app.world()`): **Fixed** runs in every fixed step before `onFixedUpdate`, **Update** before `onUpdate`, **Render** before `onRender` |
+| `SystemAccess` (#496) | What a system reads and writes, for it to run at the same time as others: see below |
 
 Benchmark (`bench/ecs_bench`, Release, this dev machine): 100k entities, `each<Position, Velocity>`
 ≈ **2.7 ns/entity**; create + 2.5 components ≈ 86 ns/entity. Tests: `tests/core/test_ecs.cpp`.
+
+### Systems at the same time (#496)
+
+A system that says what it uses can run together with others of its phase, on any thread:
+
+```cpp
+world.addSystem(mge::SystemPhase::Fixed, "movement",
+                mge::SystemAccess().reads<Velocity>().writes<mge::Transform>(), move);
+world.addSystem(mge::SystemPhase::Fixed, "hunger", mge::SystemAccess().writes<Hunger>(), starve);  // at the same time
+```
+
+- Two systems wait for each other, in registration order, if one writes what the other one reads or writes. So the result is the
+  same as in order. A system without a `SystemAccess` runs alone, on the main thread, between those before and after it.
+- **The access has to be complete**: also components that it looks up in other entities, and whatever else it shares with other
+  systems, with `readsShared(&object)` and `writesShared(&object)`. `readsRuntime`/`writesRuntime` are for components registered at
+  run time. It can add and remove components of the types that it writes, but not create or destroy entities. Debug builds
+  assert on what it does to the registry without having said so; nobody can check the rest.
+- What needs the main thread, such as the GPU, the profiler, events or tweens, belongs in a system without a `SystemAccess`.
+  `world.profiler()` is null while systems run together; each one is timed anyway, so their times can add up to more than the phase.
+- `world.setDeterministic(true)`, or `MGE_DETERMINISTIC=1`, keeps everything in order on one thread: for rollback, replication and
+  replays, where an access that isn't complete would only fail from time to time. `world.run(phase, dt)` by itself does so too.
+- Little work isn't shared out: threads only wake up for a phase that takes some 50 µs or more.
+- Systems of the engine: those of `Animator`, `NavAgent`, root motion, `CollisionWorld`, the capsule character and both character
+  cameras declare what they use. The voxel character, `PhysicsWorld` and Jolt don't, because they call the game's own functions or
+  libraries, nor do particles, which destroy entities.
 
 ---
 

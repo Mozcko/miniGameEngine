@@ -42,6 +42,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   blocks, different things at once, or things that wait for others. Whoever waits takes part, so they can be nested, and
   the blocks don't depend on the number of threads. `JobSystem::run` starts a background job without a future. None of
   them allocates for callables of up to 64 bytes. C games have `mge_parallel_for` (#495).
+- Systems can run at the same time: `addSystem` takes a `SystemAccess` with what the system reads and writes, and those of
+  a phase that don't touch the same share the worker threads, with the same result as in order. The others run as before.
+  Debug builds assert on components that a system uses without declaring them. `World::setDeterministic`, on with
+  `MGE_DETERMINISTIC=1`, keeps everything in order on one thread (#496).
 - `mge_bench` measures whole frames too: voxel streaming, 1k skinned characters, a 2D level with 2k sprites and 10k
   bodies, with the time of every phase and system and the allocations per frame. CI compares them with main (#493).
 - Rust and C# bindings: rendering setup – textures (sync/async/RGBA), textured draws and UI images, post-processing,

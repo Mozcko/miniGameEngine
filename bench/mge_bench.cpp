@@ -9,6 +9,7 @@
 #include <mge/core/TaskGraph.h>
 #include <mge/core/ecs/Registry.h>
 #include <mge/core/ecs/Transform.h>
+#include <mge/core/ecs/World.h>
 #include <mge/core/math/Geometry.h>
 #include <mge/core/math/Lod.h>
 #include <mge/core/math/OcclusionBuffer.h>
@@ -289,6 +290,37 @@ namespace {
             });
             doNotOptimize(*registry);
         });
+
+        // Systems that declare what they use (#496): 4 that don't touch the same
+        const auto fourSystems = [count](JobSystem* jobs) {
+            auto world = std::make_shared<World>();
+            const std::array<ComponentTypeId, 4> types = {
+                world->registry().registerRuntimeComponent("A", sizeof(std::uint32_t), 4),
+                world->registry().registerRuntimeComponent("B", sizeof(std::uint32_t), 4),
+                world->registry().registerRuntimeComponent("C", sizeof(std::uint32_t), 4),
+                world->registry().registerRuntimeComponent("D", sizeof(std::uint32_t), 4)};
+            for (int i = 0; i < count / 100; ++i) {
+                const Entity entity = world->registry().create();
+                for (const ComponentTypeId type : types) world->registry().addRaw(entity, type);
+            }
+            for (const ComponentTypeId type : types) {
+                world->addSystem(SystemPhase::Update, "system", SystemAccess().writesRuntime(type),
+                                 [type](World& w, float) {
+                                     w.registry().eachRaw(&type, 1, [](Entity, void** data) {
+                                         std::uint32_t& x = *static_cast<std::uint32_t*>(data[0]);
+                                         for (int k = 0; k < 500; ++k) x = x * 1664525u + 1013904223u;
+                                     });
+                                 });
+            }
+            return [world, jobs] {
+                world->run(SystemPhase::Update, 0.016f, jobs);
+                doNotOptimize(*world);
+            };
+        };
+        auto systemJobs = std::make_shared<JobSystem>(3); // And this thread
+        runner.add("ecs: 4 systems without conflicts, 1 thread", "ns/system", 4, fourSystems(nullptr));
+        runner.add("ecs: 4 systems without conflicts, 4 threads", "ns/system", 4,
+                   [systemJobs, run = fourSystems(systemJobs.get())] { run(); });
 
         runner.add("ecs: runtime component add", "ns/entity", count, [count] {
             Registry rawReg;

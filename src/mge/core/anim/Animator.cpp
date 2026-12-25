@@ -447,9 +447,10 @@ namespace mge {
     }
 
     void addAnimatorSystem(World& world) {
-        world.addSystem(SystemPhase::Fixed, "AnimatorSystem", [](World& w, float dt) {
-            w.registry().each<Animator>([dt](Entity /*e*/, Animator& animator) { animator.update(dt); });
-        });
+        world.addSystem(
+            SystemPhase::Fixed, "AnimatorSystem", SystemAccess().writes<Animator>(), [](World& w, float dt) {
+                w.registry().each<Animator>([dt](Entity /*e*/, Animator& animator) { animator.update(dt); });
+            });
     }
 
 } // namespace mge

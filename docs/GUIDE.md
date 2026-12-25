@@ -313,6 +313,14 @@ world().addSystem(mge::SystemPhase::Update, "decay", [](mge::World& w, float dt)
 });
 ```
 
+Systems run one after another, on the main thread. One that says which components it reads and writes can run at the same time as
+others that don't touch the same ones, with the same result:
+```cpp
+world().addSystem(mge::SystemPhase::Fixed, "hunger", mge::SystemAccess().reads<Species>().writes<Hunger>(),
+                  [](mge::World& w, float dt) { /* On any thread: no entities created, no events, no GPU */ });
+```
+What it has to declare, and what it can't do, is in the [core README](../src/mge/core/README.md).
+
 ### Hierarchical Transforms
 
 Entities can form parent-child hierarchies using `mge::Parent` and `mge::WorldTransform`:

@@ -1,6 +1,7 @@
 #include <mge/core/ecs/Registry.h>
 
 #include <mge/core/Log.h>
+#include <mge/core/ecs/SystemAccess.h>
 
 namespace mge {
 
@@ -9,7 +10,16 @@ namespace mge {
         constexpr std::size_t kMaxRuntimeComponentAlign = 4096u;
     } // namespace
 
+    bool Registry::isDeclared(std::size_t type, bool write) {
+        return ecs_detail::runningSystem.access->allows(SystemAccess::Kind::Component, type, write);
+    }
+
+    bool Registry::isDeclaredRuntime(ComponentTypeId type, bool write) {
+        return ecs_detail::runningSystem.access->allows(SystemAccess::Kind::RuntimeComponent, type, write);
+    }
+
     Entity Registry::create() {
+        MGE_ASSERT(isUnrestricted(), kUndeclaredEntities);
         Entity entity;
         if (!m_freeIndices.empty()) {
             entity.index = m_freeIndices.back();
@@ -24,6 +34,7 @@ namespace mge {
     }
 
     void Registry::destroy(Entity entity) {
+        MGE_ASSERT(isUnrestricted(), kUndeclaredEntities);
         if (!valid(entity)) return;
         for (auto& pool : m_pools) {
             if (pool) pool->remove(entity.index);
@@ -62,6 +73,7 @@ namespace mge {
 
     ComponentTypeId Registry::registerRuntimeComponent(std::string name, std::size_t size,
                                                        std::size_t align) {
+        MGE_ASSERT(isUnrestricted(), kUndeclaredEntities);
         if (name.empty()) {
             MGE_LOG_ERROR("Ecs", "registerRuntimeComponent: component name cannot be empty");
             return kInvalidComponentType;
@@ -102,6 +114,7 @@ namespace mge {
         if (!valid(entity) || !isValidRuntimeComponent(type)) {
             return nullptr;
         }
+        MGE_ASSERT(isUnrestricted() || isDeclaredRuntime(type, true), kUndeclaredWrite);
         return m_rawPools[type]->emplace(entity);
     }
 
@@ -121,11 +134,13 @@ namespace mge {
 
     bool Registry::hasRaw(Entity entity, ComponentTypeId type) const {
         if (!valid(entity) || !isValidRuntimeComponent(type)) return false;
+        MGE_ASSERT(isUnrestricted() || isDeclaredRuntime(type, false), kUndeclaredUse);
         return m_rawPools[type]->contains(entity.index);
     }
 
     bool Registry::removeRaw(Entity entity, ComponentTypeId type) {
         if (!hasRaw(entity, type)) return false;
+        MGE_ASSERT(isUnrestricted() || isDeclaredRuntime(type, true), kUndeclaredWrite);
         m_rawPools[type]->remove(entity.index);
         return true;
     }
@@ -147,6 +162,7 @@ namespace mge {
         for (std::size_t i = 0; i < typeCount; ++i) {
             const ComponentTypeId id = types[i];
             if (!isValidRuntimeComponent(id)) return;
+            MGE_ASSERT(isUnrestricted() || isDeclaredRuntime(id, false), kUndeclaredUse);
             auto* p = m_rawPools[id].get();
             pools[i] = p;
             if (!smallest || p->size() < smallest->size()) {

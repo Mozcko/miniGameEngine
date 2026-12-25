@@ -161,7 +161,7 @@ namespace mge {
         {
             MGE_PROFILE_SCOPE(m_profiler, "fixed");
             while (m_time.m_accumulator + kEpsilon >= fixedDelta && steps < m_config.maxFixedStepsPerFrame) {
-                m_world.run(SystemPhase::Fixed, m_time.m_fixedDelta);
+                runSystems(SystemPhase::Fixed, m_time.m_fixedDelta);
                 onFixedUpdate(m_time.m_fixedDelta);
                 m_time.m_accumulator -= fixedDelta;
                 m_time.m_fixedStepCount++;
@@ -176,6 +176,12 @@ namespace mge {
         }
         if (m_time.m_accumulator < 0.0) m_time.m_accumulator = 0.0;
         m_time.m_alpha = static_cast<float>(m_time.m_accumulator / fixedDelta);
+    }
+
+    void Application::runSystems(SystemPhase phase, float dt) {
+        // Only games with systems that can share the work start threads for it
+        const bool parallel = !m_world.deterministic() && m_world.hasParallelSystems(phase);
+        m_world.run(phase, dt, parallel ? &jobs() : nullptr);
     }
 
     int Application::run() {
@@ -204,6 +210,7 @@ namespace mge {
             // replays
             if (envFlag("MGE_DETERMINISTIC")) {
                 m_clock = std::make_unique<ManualClock>(1.0 / 60.0);
+                m_world.setDeterministic(true);
                 MGE_LOG_INFO("App", "MGE_DETERMINISTIC=1: every frame advances exactly 1/60 s");
             } else {
                 m_clock = std::make_unique<SteadyClock>();
@@ -239,7 +246,7 @@ namespace mge {
                     {
                         MGE_PROFILE_SCOPE(m_profiler, "update");
                         m_tweens.update(m_time.m_delta, m_time.m_unscaledDelta);
-                        m_world.run(SystemPhase::Update, m_time.m_delta);
+                        runSystems(SystemPhase::Update, m_time.m_delta);
                         onUpdate(m_time.m_delta);
                     }
                     {
@@ -251,7 +258,7 @@ namespace mge {
 
                     {
                         MGE_PROFILE_SCOPE(m_profiler, "render");
-                        m_world.run(SystemPhase::Render, m_time.m_delta);
+                        runSystems(SystemPhase::Render, m_time.m_delta);
                         onRender();
                     }
 

@@ -104,7 +104,8 @@ namespace mge {
     }
 
     void addNavAgentSystem(World& world, const FlowField& field, NavGridMapping mapping) {
-        world.addSystem(SystemPhase::Fixed, "NavAgentSystem", [&field, mapping](World& w, float dt) {
+        const SystemAccess access = SystemAccess().writes<NavAgent, Transform>().readsShared(&field);
+        world.addSystem(SystemPhase::Fixed, "NavAgentSystem", access, [&field, mapping](World& w, float dt) {
             stepNavAgents(w.registry(), field, mapping, dt);
         });
     }
