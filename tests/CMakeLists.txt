@@ -159,6 +159,7 @@ add_executable(mge_physics_tests
     physics/test_tile_collision2d.cpp
     physics/test_kinematic2d.cpp
     physics/test_collision2d.cpp
+    physics/test_rigid_body2d.cpp
     physics/test_steady_state.cpp
 )
 target_link_libraries(mge_physics_tests PRIVATE mge_physics doctest_header)
@@ -388,6 +389,12 @@ if(MGE_BUILD_MODULES)
     mge_set_warnings(breakout_tests)
     doctest_discover_tests(breakout_tests TEST_PREFIX "breakout: ")
 
+    # Golden drop (#510): the levels of the physics puzzle, headless
+    add_executable(golden_drop_tests test_main.cpp examples/test_golden_drop.cpp)
+    target_link_libraries(golden_drop_tests PRIVATE golden_drop_logic doctest_header)
+    mge_set_warnings(golden_drop_tests)
+    doctest_discover_tests(golden_drop_tests TEST_PREFIX "golden_drop: ")
+
     # Navmesh dungeon (#209): enemies chase the player on a navmesh built from the level mesh, headless
     add_executable(nav_dungeon_tests test_main.cpp examples/test_nav_dungeon.cpp)
     target_link_libraries(nav_dungeon_tests PRIVATE nav_dungeon_logic doctest_header)
@@ -449,6 +456,7 @@ if(MGE_BUILD_MODULES)
         c/test_c_safety.c
         c/test_c_nav.c
         c/test_c_physics.c
+        c/test_c_physics2d.c
         c/test_c_worlds.c
     )
     set_target_properties(mge_c_tests PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON)
@@ -470,5 +478,6 @@ if(MGE_BUILD_MODULES)
     add_test(NAME "c:safety: safe gpu resource release on shutdown" COMMAND mge_c_tests safety)
     add_test(NAME "c:nav: navmesh, grid paths and flow fields" COMMAND mge_c_tests nav)
     add_test(NAME "c:physics: rigid bodies that rotate" COMMAND mge_c_tests physics)
+    add_test(NAME "c:physics2d: 2d rigid bodies, tiles and joints" COMMAND mge_c_tests physics2d)
     add_test(NAME "c:worlds: networking, replication, large worlds and jolt" COMMAND mge_c_tests worlds)
 endif()

@@ -10,6 +10,7 @@ namespace mge::python {
 
         initMath(m);
         initPhysics(m);
+        initPhysics2D(m);
         initEcs(m);
         initRenderSetup(m);
         initRender(m);

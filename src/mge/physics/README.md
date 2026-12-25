@@ -26,8 +26,9 @@ and `<mge/mge.h>` exposes it automatically.
 | `Joints.h/.cpp`, `SolverBody.h` | Internal: the joints of those bodies (#509). Descriptors: `<mge/core/physics/JointDesc.h>`, shared with `mge_jolt` |
 | `TileCollision2D.h/.cpp` | 2D tiles (y down): `TileShape` (solid, one-way, slopes, ladders), `TileCollisionMap`, `tileCollisionFromTilemap`, `moveBox2D`, `raycastTiles` (#217) |
 | `KinematicController2D.h/.cpp` | Platformer controller: variable jump, coyote time, jump buffer, wall slide/jump, dash, ladders (#217) |
-| `Collision2D.h/.cpp` | `Shape2D`, `overlaps`, `raycastShape`, `Collider2D`, `CollisionWorld2D` (layers/masks, triggers, queries, platform displacement), `moveBox2D(scene)` (#217) |
-| `PhysicsWorld2D.h/.cpp` | `RigidBody2D`, `PhysicsWorld2D`: non-rotating 2D bodies (#217) |
+| `Collision2D.h/.cpp` | `Shape2D` (box, circle, capsule, convex polygon), `overlaps`, `raycastShape`, `Collider2D`, `CollisionWorld2D` (layers/masks, triggers, queries, platform displacement), `moveBox2D(scene)` (#217, #510) |
+| `PhysicsWorld2D.h/.cpp` | `RigidBody2D`, `PhysicsWorld2D`: 2D bodies, with or without rotation, and their joints (#217, #510) |
+| `RotatingBodies2D.h/.cpp`, `Narrowphase2D.h/.cpp`, `Joints2D.h/.cpp` | Internal: the solver of 2D worlds in which something rotates, its contacts and joints (#510) |
 
 ## Swept AABB Collision – `<mge/physics/VoxelCollision.h>` (#52)
 
@@ -155,6 +156,37 @@ physics.setMotor(joint, true, 2.0f);     // rad/s
 - Give the limbs of a ragdoll some damping (`angularDamping` 1, `linearDamping` 0.3), or one hanging over an edge swings for long.
 
 `examples/joints` has a rope bridge, a wrecking ball, a rotor, a spring and ragdolls.
+
+## 2D rigid bodies – `<mge/physics/PhysicsWorld2D.h>` (#217, #510)
+
+```cpp
+registry.add<Transform>(crate).position = {3.0f, 2.0f, 0.0f};                    // y down
+registry.add<Collider2D>(crate, Collider2D::box({0.5f, 0.5f}).rotating());       // Also circle, capsule, polygon(points)
+registry.add<RigidBody2D>(crate).mass = 2.0f;
+
+colliders.syncFromRegistry(registry);                      // Each fixed step
+physics.step(registry, colliders, &tiles, fixedDt);        // tiles: a TileCollisionMap or nullptr
+```
+
+- **A collider with `rotates`** turns with `Transform::rotation` (around z; angles are clockwise on screen). Its body rolls, topples and
+  makes stacks. Without it a body only moves: for crates of a platformer and debris.
+- **Two solvers.** If nothing rotates, there are no polygons and no joints, a world works exactly as before #510. That
+  solver compares every pair, so it suits up to about a hundred bodies.
+  Otherwise all its bodies go through the one with substeps, soft contacts and islands that sleep, as in 3D
+  (`settings.substeps`, `sleepVelocity`, `sleepDelay`, `body.canSleep`, `sleeping`, `wake()`).
+- **`settings.unit`** is the size of a common body, 1 by default. In a world measured in pixels set it to 32 or so, and also
+  `maxSpeed` and `restingSpeed`, which are in units per second.
+- **`Collider2D::polygon(points)`** is the convex hull, of 3 to 8 corners. Make concave shapes of several bodies and weld them.
+- **Static things** are colliders without a `RigidBody2D`, or with mass 0. Those with mass 0 that the game moves by their `Transform` push
+  and carry what is on them. One-way boxes and tiles only stop what comes from above.
+- **`body.applyImpulse(impulse, point, collider, transform)`**: a hit at a point of the world. `applyImpulse(impulse)` doesn't turn it.
+- **Joints**: `addRevoluteJoint` (hinges, wheels and pendulums; limits, motor, `jointAngle`), `addDistanceJoint` (a rod, a rope with
+  `minDistance = 0`, or a spring with `frequency`) and `addWeldJoint`. With `breakForce` they break: see `brokenJoints()`. Anchors are
+  in world space, and `kNullEntity` holds a body to the world. Scenes don't save them.
+- Fast bodies don't go through tiles or static colliders. Two fast bodies can miss each other.
+- `KinematicController2D` and `moveBox2D` stop at boxes that are straight, or almost (about 3°), not at tilted ones.
+
+`examples/golden_drop` is a puzzle on it: cut ropes and remove blocks to drop a ball into its cup.
 
 ## Bodies that don't rotate – `<mge/physics/RigidBody.h>`, `<mge/physics/PhysicsWorld.h>` (#54)
 

@@ -3,6 +3,8 @@
 #include <mge/core/ScratchVector.h>
 #include <mge/core/ecs/Registry.h>
 #include <mge/core/ecs/Transform.h>
+#include <mge/physics/Joints2D.h>
+#include <mge/physics/RotatingBodies2D.h>
 
 #include <algorithm>
 #include <cmath>
@@ -33,8 +35,96 @@ namespace mge {
         }
     } // namespace
 
+    void RigidBody2D::applyImpulse(const glm::vec2& impulse) {
+        if (mass > 0.0f) velocity += impulse / mass;
+    }
+
+    void RigidBody2D::applyImpulse(const glm::vec2& impulse, const glm::vec2& point,
+                                   const Collider2D& collider, const Transform& transform) {
+        applyImpulse(impulse);
+        if (mass <= 0.0f || !collider.rotates) return;
+        const float angle = 2.0f * std::atan2(transform.rotation.z, transform.rotation.w);
+        const Hull2D hull = Hull2D::of(collider.at(glm::vec2(transform.position), angle));
+        const float inertia = mass * unitInertia(hull);
+        if (inertia > 0.0f) angularVelocity += cross2D(point - hull.center, impulse) / inertia;
+    }
+
+    PhysicsWorld2D::PhysicsWorld2D() = default;
+    PhysicsWorld2D::~PhysicsWorld2D() = default;
+    PhysicsWorld2D::PhysicsWorld2D(PhysicsWorld2D&& other) noexcept = default;
+    PhysicsWorld2D& PhysicsWorld2D::operator=(PhysicsWorld2D&& other) noexcept = default;
+
+    PhysicsWorld2D::PhysicsWorld2D(const PhysicsWorld2D& other)
+        : settings(other.settings),
+          m_rotating(other.m_rotating ? std::make_unique<RotatingBodies2D>(*other.m_rotating) : nullptr),
+          m_joints(other.m_joints ? std::make_unique<Joints2D>(*other.m_joints) : nullptr) {}
+
+    PhysicsWorld2D& PhysicsWorld2D::operator=(const PhysicsWorld2D& other) {
+        if (this != &other) *this = PhysicsWorld2D(other);
+        return *this;
+    }
+
     void PhysicsWorld2D::step(Registry& registry, CollisionWorld2D& colliders, const TileCollisionMap* tiles,
-                              float dt) const {
+                              float dt) {
+        if (!(dt > 0.0f)) return;
+        bool rotating = jointCount() > 0;
+        colliders.each([&](const CollisionWorld2D::Placed& placed) {
+            const Collider2D& c = placed.collider;
+            rotating =
+                rotating || (c.enabled && !c.isTrigger && (c.rotates || c.shape == Shape2DType::Polygon));
+        });
+        if (!rotating) {
+            m_rotating.reset();
+            stepStraight(registry, colliders, tiles, dt);
+            return;
+        }
+        if (!m_rotating) m_rotating = std::make_unique<RotatingBodies2D>();
+        m_rotating->step(registry, colliders, tiles, settings, dt, m_joints.get());
+    }
+
+    std::size_t PhysicsWorld2D::sleepingCount() const {
+        return m_rotating ? m_rotating->sleepingCount() : 0;
+    }
+
+    Joints2D& PhysicsWorld2D::joints() {
+        if (!m_joints) m_joints = std::make_unique<Joints2D>();
+        return *m_joints;
+    }
+
+    JointId PhysicsWorld2D::addRevoluteJoint(Registry& registry, Entity a, Entity b,
+                                             const RevoluteJoint2DDesc& desc) {
+        return joints().add(registry, a, b, desc);
+    }
+    JointId PhysicsWorld2D::addDistanceJoint(Registry& registry, Entity a, Entity b,
+                                             const DistanceJoint2DDesc& desc) {
+        return joints().add(registry, a, b, desc);
+    }
+    JointId PhysicsWorld2D::addWeldJoint(Registry& registry, Entity a, Entity b,
+                                         const WeldJoint2DDesc& desc) {
+        return joints().add(registry, a, b, desc);
+    }
+    void PhysicsWorld2D::removeJoint(JointId joint) {
+        if (m_joints) m_joints->remove(joint);
+    }
+    bool PhysicsWorld2D::contains(JointId joint) const {
+        return m_joints && m_joints->contains(joint);
+    }
+    std::size_t PhysicsWorld2D::jointCount() const {
+        return m_joints ? m_joints->size() : 0;
+    }
+    void PhysicsWorld2D::setMotor(JointId joint, bool enabled, float speed) {
+        if (m_joints) m_joints->setMotor(joint, enabled, speed);
+    }
+    float PhysicsWorld2D::jointAngle(JointId joint) const {
+        return m_joints ? m_joints->angle(joint) : 0.0f;
+    }
+    const std::vector<JointId>& PhysicsWorld2D::brokenJoints() const {
+        static const std::vector<JointId> kNone;
+        return m_joints ? m_joints->broken() : kNone;
+    }
+
+    void PhysicsWorld2D::stepStraight(Registry& registry, CollisionWorld2D& colliders,
+                                      const TileCollisionMap* tiles, float dt) const {
         ScratchVector<Body> scratchBodies;
         std::vector<Body>& bodies = *scratchBodies;
         registry.each<Transform, Collider2D, RigidBody2D>(
@@ -48,6 +138,8 @@ namespace mge {
         for (Body& body : bodies) {
             RigidBody2D& b = *body.body;
             b.grounded = false;
+            b.sleeping = false;
+            b.previousPosition = glm::vec2(body.transform->position);
             if (b.mass <= 0.0f) {
                 b.velocity = glm::vec2(0.0f);
                 continue;

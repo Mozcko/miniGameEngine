@@ -672,6 +672,21 @@ for (int i = 0; i < 10; ++i) {
 
 The optional `mge_jolt` module has the same joints on Jolt Physics.
 
+**In 2D** the parts are `Collider2D`, `RigidBody2D` and `PhysicsWorld2D`, with y down:
+```cpp
+mge::Registry& registry = world().registry();
+const mge::Entity ball = registry.create();
+registry.add<mge::Transform>(ball).position = {3.0f, 0.0f, 0.0f};
+registry.add<mge::Collider2D>(ball, mge::Collider2D::circle(0.5f).rotating()); // Also box, capsule and polygon
+registry.add<mge::RigidBody2D>(ball);
+
+m_colliders.syncFromRegistry(registry); // In onFixedUpdate
+m_physics2D.step(registry, m_colliders, &m_tiles, fixedDt);
+```
+- `rotating()` makes it roll and topple. Without it a body stays straight, as the crates of a platformer.
+- Set `settings.unit` to 32 or so if the world is in pixels.
+- Joints: `addRevoluteJoint`, `addDistanceJoint` and `addWeldJoint`. `examples/golden_drop` is a puzzle made of them.
+
 ---
 
 ## 10. Synthesized Audio

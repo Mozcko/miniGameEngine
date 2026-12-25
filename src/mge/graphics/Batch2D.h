@@ -3,6 +3,7 @@
 #include <mge/gpu/GpuMesh.h>
 #include <mge/procgen/Font.h>
 
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string_view>
@@ -67,6 +68,10 @@ namespace mge {
         void rectOutline(const glm::vec2& pos, const glm::vec2& size, const glm::vec4& color,
                          float thickness = 1.0f);
         void line(const glm::vec2& a, const glm::vec2& b, const glm::vec4& color, float thickness = 1.0f);
+        // Filled convex polygon, with its corners in either order (#510)
+        void polygon(const glm::vec2* corners, std::size_t count, const glm::vec4& color);
+        // Filled circle, with as many sides as its size needs
+        void circle(const glm::vec2& center, float radius, const glm::vec4& color);
         // uvMin/uvMax in Texture2D convention (v pointing up: (0, 0) = bottom-left of the image)
         void image(const Texture2D* texture, const glm::vec2& pos, const glm::vec2& size,
                    const glm::vec2& uvMin = glm::vec2(0.0f), const glm::vec2& uvMax = glm::vec2(1.0f),

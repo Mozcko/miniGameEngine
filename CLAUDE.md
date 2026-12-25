@@ -318,7 +318,10 @@ Shapes (#217): `Collider2D` (box / circle / vertical capsule, layer/mask, `isTri
 (`syncFromRegistry` from Transform.xy, `stepTriggers` → Enter/Stay/Exit, `raycast`, `overlap`, `displacement(e)`); `overlaps(a, b,
 &contact)`, `raycastShape`. `Collision2DScene{tiles, colliders, mask, ignore}` → `moveBox2D(box, delta, scene)` also stops at solid and
 one-way boxes (`groundEntity`); the controller's `step(input, scene, dt)` rides moving platforms (move them, then step).
-`RigidBody2D` + `PhysicsWorld2D::step(registry, colliders, tiles, dt)`: no rotation, sweep then impulse contacts, deterministic.
+`RigidBody2D` + `PhysicsWorld2D::step(registry, colliders, tiles, dt)`: deterministic. Bodies turn with `Collider2D::box(h).rotating()` (also
+circle/capsule/`polygon(points)`, #510): then the whole world uses the internal `RotatingBodies2D` (substeps, sleep, `settings.unit` = 32 or so
+in pixels); a world without rotation, polygons or joints keeps the old solver bit by bit (`stepStraight`). Joints:
+`addRevoluteJoint/addDistanceJoint/addWeldJoint`. C: `mge_physics2d_*`. Example `examples/golden_drop`.
 
 ## Skeletal animation (#201, core, headless)
 `<mge/core/anim/…>`: `Skeleton(joints)` (any order; `order()` parents first; `rootTransform`), `Pose{local}`, `AnimationClip`

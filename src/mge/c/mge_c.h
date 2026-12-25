@@ -860,6 +860,154 @@ MGE_C_API int32_t mge_physics_world_broken_joints(const mge_physics_world* world
 /* After a rebase of a floating origin, with its shift: moves what holds bodies to the world. */
 MGE_C_API void mge_physics_world_shift_origin(mge_physics_world* world, const float shift[3]);
 
+/* --- 2D rigid bodies (#510) ---
+ * Boxes, circles, capsules and convex polygons in the xy plane of their Transform, y down, that roll, stack
+ * and hang from joints. Angles and spins are around z, clockwise on screen. Headless and deterministic. */
+typedef struct mge_physics2d_world mge_physics2d_world;
+
+typedef enum mge_shape2d {
+    MGE_SHAPE2D_BOX = 0,
+    MGE_SHAPE2D_CIRCLE = 1,
+    MGE_SHAPE2D_CAPSULE = 2, /* Along local y */
+    MGE_SHAPE2D_POLYGON = 3
+} mge_shape2d;
+
+#define MGE_POLYGON2D_MAX_CORNERS 8
+
+typedef struct mge_body2d_desc {
+    size_t struct_size;
+    mge_shape2d shape;
+    float half_extents[2];                        /* Box */
+    float radius;                                 /* Circle, capsule */
+    float height;                                 /* Capsule: total, with both caps */
+    float corners[2 * MGE_POLYGON2D_MAX_CORNERS]; /* Polygon: xy pairs. It is their convex hull. */
+    int32_t corner_count;
+    float offset[2]; /* From the Transform to the shape */
+    uint32_t layer;  /* Bits: the layers it is on */
+    uint32_t mask;   /* Bits: the layers it interacts with */
+    bool is_trigger; /* Stops nothing: see mge_physics2d_world_trigger_events */
+    bool one_way;    /* Box with mass 0: only stops what comes from above */
+    bool rotates;
+    float mass; /* 0 = nothing moves it but the game, through its Transform, and it pushes what is on it */
+    float friction;
+    float restitution;
+    float gravity_scale;
+    float linear_damping;
+    float angular_damping;
+    float velocity[2];
+    float angular_velocity; /* rad/s */
+    bool grounded;          /* Only read: resting on something after the last step */
+    bool can_sleep;         /* At rest, it costs nothing until something disturbs it */
+    bool sleeping;          /* Only read */
+} mge_body2d_desc;
+
+/* A body of mass 1 that rotates, on layer 1 and in contact with all, with struct_size set. */
+MGE_C_API void mge_body2d_desc_default(mge_body2d_desc* desc, mge_shape2d shape);
+/* Adds or replaces the entity's 2D collider and body. */
+MGE_C_API mge_result mge_body2d_set_desc(mge_app* app, mge_entity entity, const mge_body2d_desc* desc);
+/* Set out_desc->struct_size first. */
+MGE_C_API mge_result mge_body2d_get_desc(mge_app* app, mge_entity entity, mge_body2d_desc* out_desc);
+MGE_C_API void mge_body2d_remove(mge_app* app, mge_entity entity);
+/* Either may be NULL: that one stays as it is. */
+MGE_C_API mge_result mge_body2d_set_velocity(mge_app* app, mge_entity entity, const float linear[2],
+                                             const float* angular);
+/* A hit, in mass x speed, at a point of the world (NULL: at the center of mass, without spin). */
+MGE_C_API mge_result mge_body2d_apply_impulse(mge_app* app, mge_entity entity, const float impulse[2],
+                                              const float point[2]);
+/* Like mge_rigid_body_wake. */
+MGE_C_API mge_result mge_body2d_wake(mge_app* app, mge_entity entity);
+
+/* gravity may be NULL (0, 35). */
+MGE_C_API mge_physics2d_world* mge_physics2d_world_create(const float gravity[2]);
+MGE_C_API void mge_physics2d_world_destroy(mge_physics2d_world* world);
+/* Small steps per step (4 by default): more for tall stacks and heavy loads on chains. */
+MGE_C_API mge_result mge_physics2d_world_set_substeps(mge_physics2d_world* world, int32_t substeps);
+/* Size of a common body (1 by default): 32 or so if the world is in pixels. It scales how slow is still and
+ * how much shapes may overlap, and the speed limit (60 units/s). */
+MGE_C_API mge_result mge_physics2d_world_set_unit(mge_physics2d_world* world, float unit);
+/* Like mge_physics_world_set_sleep, in units per second. */
+MGE_C_API mge_result mge_physics2d_world_set_sleep(mge_physics2d_world* world, float velocity, float delay);
+MGE_C_API int32_t mge_physics2d_world_sleeping_count(const mge_physics2d_world* world);
+
+/* Values of mge_physics2d_world_set_tiles. UP and DOWN: towards the right. */
+typedef enum mge_tile2d {
+    MGE_TILE2D_EMPTY = 0,
+    MGE_TILE2D_SOLID = 1,
+    MGE_TILE2D_ONE_WAY = 2, /* Only stops what comes from above */
+    MGE_TILE2D_SLOPE_UP = 3,
+    MGE_TILE2D_SLOPE_DOWN = 4,
+    MGE_TILE2D_SLOPE_UP_LOW = 5, /* Half as steep: two tiles each */
+    MGE_TILE2D_SLOPE_UP_HIGH = 6,
+    MGE_TILE2D_SLOPE_DOWN_HIGH = 7,
+    MGE_TILE2D_SLOPE_DOWN_LOW = 8
+} mge_tile2d;
+
+/* Ground of width x height tiles (mge_tile2d), by rows from the top, copied. The first one covers from the
+ * origin of the world to tile_size. Nothing around them. NULL removes them. */
+MGE_C_API mge_result mge_physics2d_world_set_tiles(mge_physics2d_world* world, const uint8_t* tiles,
+                                                   int32_t width, int32_t height, const float tile_size[2]);
+/* Moves every 2D body of the app (call it from on_fixed_update). */
+MGE_C_API mge_result mge_physics2d_world_step(mge_physics2d_world* world, mge_app* app, float dt);
+
+typedef struct mge_raycast2d_hit {
+    mge_entity entity; /* MGE_NULL_ENTITY: a tile */
+    float point[2];
+    float normal[2];
+    float distance;
+} mge_raycast2d_hit;
+
+/* The nearest solid shape or tile, where they were after the last step. mask: layers of bodies to look for.
+ */
+MGE_C_API bool mge_physics2d_world_raycast(const mge_physics2d_world* world, const float origin[2],
+                                           const float direction[2], float max_distance, uint32_t mask,
+                                           mge_raycast2d_hit* out_hit);
+
+typedef struct mge_trigger2d_event {
+    mge_entity trigger;
+    mge_entity other;
+    bool entered; /* false: it left */
+} mge_trigger2d_event;
+
+/* What entered or left a trigger in the last step. Writes up to capacity and returns how many there are. */
+MGE_C_API int32_t mge_physics2d_world_trigger_events(const mge_physics2d_world* world,
+                                                     mge_trigger2d_event* out_events, int32_t capacity);
+
+/* Joints: like those in 3D (mge_joint). */
+typedef enum mge_joint2d_type {
+    MGE_JOINT2D_WELD = 0,
+    MGE_JOINT2D_REVOLUTE = 1, /* Around anchor; limits in radians */
+    MGE_JOINT2D_DISTANCE = 2  /* Between anchor (on a) and anchor_b (on b); limits < 0 = as now */
+} mge_joint2d_type;
+
+typedef struct mge_joint2d_desc {
+    size_t struct_size;
+    mge_joint2d_type type;
+    float anchor[2]; /* World space */
+    float anchor_b[2];
+    float min_limit, max_limit; /* Revolute: default the full turn; distance: as now */
+    bool motor;                 /* Revolute */
+    float motor_speed;          /* rad/s */
+    float max_motor_torque;
+    float break_force;      /* 0 = unbreakable */
+    float frequency;        /* Distance: Hz; > 0 makes a spring of it */
+    float damping;          /* Distance: 0..1 */
+    bool collide_connected; /* Whether the two bodies also collide with each other */
+} mge_joint2d_desc;
+
+MGE_C_API void mge_joint2d_desc_default(mge_joint2d_desc* desc, mge_joint2d_type type);
+/* b = MGE_NULL_ENTITY attaches a to the world. MGE_JOINT_INVALID on failure. */
+MGE_C_API mge_joint mge_joint2d_add(mge_physics2d_world* world, mge_app* app, mge_entity a, mge_entity b,
+                                    const mge_joint2d_desc* desc);
+MGE_C_API void mge_joint2d_remove(mge_physics2d_world* world, mge_joint joint);
+MGE_C_API bool mge_joint2d_exists(const mge_physics2d_world* world, mge_joint joint);
+MGE_C_API mge_result mge_joint2d_set_motor(mge_physics2d_world* world, mge_joint joint, bool enabled,
+                                           float speed);
+/* Radians that a revolute joint has turned since creation; 0 for the others. */
+MGE_C_API float mge_joint2d_angle(const mge_physics2d_world* world, mge_joint joint);
+/* Like mge_physics_world_broken_joints. */
+MGE_C_API int32_t mge_physics2d_world_broken_joints(const mge_physics2d_world* world, mge_joint* out_joints,
+                                                    int32_t capacity);
+
 /* --- Jolt physics (#382) ---
  * Optional: built with -DMGE_WITH_JOLT=ON. Without it mge_jolt_available() is false, creating a world returns
  * NULL and the other calls report MGE_ERROR_UNSUPPORTED (or do nothing). Worlds are independent of apps;

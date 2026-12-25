@@ -3,6 +3,7 @@
 #include <mge/core/ScratchVector.h>
 #include <mge/core/ecs/Registry.h>
 #include <mge/core/ecs/Transform.h>
+#include <mge/physics/Narrowphase2D.h>
 
 #include <algorithm>
 #include <cmath>
@@ -167,6 +168,25 @@ namespace mge {
             return std::max(t, 0.0f);
         }
 
+        // One that the fast tests for straight shapes don't know
+        bool isTilted(const Shape2D& s) {
+            return s.type == Shape2DType::Polygon || (s.angle != 0.0f && s.type != Shape2DType::Circle);
+        }
+
+        // Or almost (3°), after any number of quarter turns
+        bool isStraight(const Shape2D& s) {
+            const float quarters = s.angle / 1.57079633f;
+            return std::abs(quarters - std::round(quarters)) < 0.034f;
+        }
+
+        // Angle around z, between -pi and pi
+        float angleOf(const glm::quat& rotation) {
+            const float angle = 2.0f * std::atan2(rotation.z, rotation.w);
+            return angle > 3.14159265f    ? angle - 6.28318531f
+                   : angle < -3.14159265f ? angle + 6.28318531f
+                                          : angle;
+        }
+
         bool rectsIntersect(const Rect2& a, const Rect2& b) {
             return a.min.x < b.max.x && b.min.x < a.max.x && a.min.y < b.max.y && b.min.y < a.max.y;
         }
@@ -229,18 +249,59 @@ namespace mge {
 
     // --- Shapes ---
 
+    ConvexPolygon2D ConvexPolygon2D::hull(const std::vector<glm::vec2>& points) {
+        // Monotone chain. Corners that are on the line between their neighbours are left out.
+        std::vector<glm::vec2> sorted = points;
+        std::sort(sorted.begin(), sorted.end(),
+                  [](const glm::vec2& a, const glm::vec2& b) { return a.x != b.x ? a.x < b.x : a.y < b.y; });
+        glm::vec2 low(std::numeric_limits<float>::max());
+        glm::vec2 high(-low);
+        for (const glm::vec2& p : sorted) {
+            low = glm::min(low, p);
+            high = glm::max(high, p);
+        }
+        const float size = sorted.empty() ? 0.0f : std::max(high.x - low.x, high.y - low.y);
+        std::vector<glm::vec2> corners;
+        const auto half = [&](auto begin, auto end) {
+            const std::size_t first = corners.size();
+            for (auto it = begin; it != end; ++it) {
+                while (corners.size() >= first + 2) {
+                    const glm::vec2 a = corners.back() - corners[corners.size() - 2];
+                    const glm::vec2 b = *it - corners.back();
+                    if (a.x * b.y - a.y * b.x > 1e-5f * size * size) break;
+                    corners.pop_back();
+                }
+                corners.push_back(*it);
+            }
+            corners.pop_back(); // The first of the other half
+        };
+        if (sorted.size() >= 3) {
+            half(sorted.begin(), sorted.end());
+            half(sorted.rbegin(), sorted.rend());
+        }
+        ConvexPolygon2D result;
+        if (corners.size() >= 3 && corners.size() <= kMaxPoints) {
+            std::copy(corners.begin(), corners.end(), result.points.begin());
+            result.count = static_cast<std::uint32_t>(corners.size());
+        }
+        return result;
+    }
+
     Rect2 Shape2D::bounds() const {
+        if (isTilted(*this)) return Hull2D::of(*this).bounds();
         switch (type) {
         case Shape2DType::Box: return boxRect(*this);
         case Shape2DType::Circle: return {center - glm::vec2(radius), center + glm::vec2(radius)};
         case Shape2DType::Capsule:
             return {center - glm::vec2(radius, halfSegment + radius),
                     center + glm::vec2(radius, halfSegment + radius)};
+        case Shape2DType::Polygon: break; // Above
         }
         return {center, center};
     }
 
     bool overlaps(const Shape2D& a, const Shape2D& b, Contact2D* contact) {
+        if (isTilted(a) || isTilted(b)) return overlapHulls(Hull2D::of(a), Hull2D::of(b), contact);
         const bool aBox = a.type == Shape2DType::Box;
         const bool bBox = b.type == Shape2DType::Box;
         if (aBox && bBox) return boxBox(boxRect(a), boxRect(b), contact);
@@ -262,6 +323,7 @@ namespace mge {
         const float len = glm::length(direction);
         if (!(len > 0.0f)) return std::nullopt;
         const glm::vec2 d = direction / len;
+        if (isTilted(shape)) return raycastHull(Hull2D::of(shape), origin, d, maxDistance, normal);
         switch (shape.type) {
         case Shape2DType::Box: return rayBox(boxRect(shape), origin, d, maxDistance, normal);
         case Shape2DType::Circle:
@@ -287,29 +349,42 @@ namespace mge {
             if (best && normal) *normal = n;
             return best;
         }
+        case Shape2DType::Polygon: break; // Above
         }
         return std::nullopt;
     }
 
-    Shape2D Collider2D::at(const glm::vec2& position) const {
+    Shape2D Collider2D::at(const glm::vec2& position, float angle) const {
+        if (rotates && angle != 0.0f) {
+            const float cosine = std::cos(angle);
+            const float sine = std::sin(angle);
+            const glm::vec2 turned(cosine * offset.x - sine * offset.y, sine * offset.x + cosine * offset.y);
+            Shape2D s = at(position - offset + turned);
+            s.angle = angle;
+            return s;
+        }
         const glm::vec2 c = position + offset;
         switch (shape) {
         case Shape2DType::Box: return Shape2D::box({c - halfExtents, c + halfExtents});
         case Shape2DType::Circle: return Shape2D::circle(c, radius);
         case Shape2DType::Capsule: return Shape2D::capsule(c, radius, height);
+        case Shape2DType::Polygon: return Shape2D::polygon(c, corners);
         }
         return Shape2D::circle(c, radius);
     }
 
     // --- World ---
 
-    void CollisionWorld2D::upsert(Entity entity, const Collider2D& collider, const glm::vec2& position) {
+    void CollisionWorld2D::upsert(Entity entity, const Collider2D& collider, const glm::vec2& position,
+                                  float angle) {
         auto [it, inserted] = m_entries.try_emplace(key(entity));
-        Entry& e = it->second;
+        Placed& e = it->second;
         e.entity = entity;
         e.collider = collider;
         e.previous = inserted ? position : e.position;
         e.position = position;
+        e.previousAngle = inserted ? angle : e.angle;
+        e.angle = angle;
     }
 
     void CollisionWorld2D::move(Entity entity, const glm::vec2& position) {
@@ -335,7 +410,7 @@ namespace mge {
         ScratchVector<std::uint64_t> seen;
         registry.each<Transform, Collider2D>([&](Entity e, const Transform& t, const Collider2D& c) {
             seen->push_back(key(e));
-            upsert(e, c, glm::vec2(t.position));
+            upsert(e, c, glm::vec2(t.position), c.rotates ? angleOf(t.rotation) : 0.0f);
         });
         std::sort(seen->begin(), seen->end());
         for (auto it = m_entries.begin(); it != m_entries.end();)
@@ -346,7 +421,7 @@ namespace mge {
     std::optional<Shape2D> CollisionWorld2D::shape(Entity entity) const {
         const auto it = m_entries.find(key(entity));
         if (it == m_entries.end()) return std::nullopt;
-        return it->second.collider.at(it->second.position);
+        return it->second.collider.at(it->second.position, it->second.angle);
     }
 
     const Collider2D* CollisionWorld2D::collider(Entity entity) const {
@@ -364,10 +439,10 @@ namespace mge {
         ScratchVector<std::pair<std::uint64_t, std::uint64_t>> now; // In key order, like m_entries
         for (const auto& [tk, t] : m_entries) {
             if (!t.collider.isTrigger || !t.collider.enabled) continue;
-            const Shape2D ts = t.collider.at(t.position);
+            const Shape2D ts = t.collider.at(t.position, t.angle);
             for (const auto& [ok, o] : m_entries) {
                 if (ok == tk || !o.collider.enabled || (t.collider.mask & o.collider.layer) == 0) continue;
-                if (!overlaps(ts, o.collider.at(o.position))) continue;
+                if (!overlaps(ts, o.collider.at(o.position, o.angle))) continue;
                 now->emplace_back(tk, ok);
                 const bool was = std::binary_search(m_touching.begin(), m_touching.end(), now->back());
                 m_events.push_back(
@@ -398,7 +473,8 @@ namespace mge {
                 (c.isTrigger && !includeTriggers))
                 continue;
             glm::vec2 n(0.0f);
-            const auto t = raycastShape(c.at(e.position), origin, d, best ? best->distance : maxDistance, &n);
+            const auto t =
+                raycastShape(c.at(e.position, e.angle), origin, d, best ? best->distance : maxDistance, &n);
             if (!t || (best && *t >= best->distance)) continue;
             if (c.oneWay && !(d.y > 0.0f && n.y < 0.0f)) continue; // One-way boxes: from above only
             RaycastHit2D hit;
@@ -420,7 +496,7 @@ namespace mge {
             if (!c.enabled || (c.layer & mask) == 0 || e.entity == ignore ||
                 (c.isTrigger && !includeTriggers))
                 continue;
-            if (overlaps(shape, c.at(e.position))) out.push_back(e.entity);
+            if (overlaps(shape, c.at(e.position, e.angle))) out.push_back(e.entity);
         }
     }
 
@@ -433,7 +509,9 @@ namespace mge {
             if (!c.enabled || c.isTrigger || c.shape != Shape2DType::Box || (c.layer & mask) == 0 ||
                 e.entity == ignore)
                 continue;
-            const Rect2 box = c.at(e.position).bounds();
+            const Shape2D shape = c.at(e.position, e.angle);
+            if (!isStraight(shape)) continue;
+            const Rect2 box = shape.bounds();
             if (box.min.x <= area.max.x && area.min.x <= box.max.x && box.min.y <= area.max.y &&
                 area.min.y <= box.max.y)
                 out.push_back({e.entity, box, c.oneWay});

@@ -148,7 +148,8 @@ ui.flush(*frame->cmd, frame->swapchain);                 // draws on top, then c
 ```
 
 - **`Batch2D`** (CPU, testable without a GPU) collects the vertices and draw commands:
-  - shapes: `rect`, `rectOutline` (inside the rect), `line` (a quad of any thickness);
+  - shapes: `rect`, `rectOutline` (inside the rect), `line` (a quad of any thickness), `polygon` (convex, filled)
+    and `circle` (#510);
   - `image(texture, pos, size, uvMin, uvMax, tint, nearest)`;
   - `sprite(texture, SpriteDraw{position, size, pivot, rotation, scale, flipX, flipY, uvMin, uvMax, tint, nearest})` (#233):
     rotated/scaled/flipped quads around a pivot; batches with `image()` and is clipped exactly (GPU scissor);

@@ -451,6 +451,34 @@ mge_joint joint = mge_joint_add(physics, app, door, MGE_NULL_ENTITY, &hinge);
 | `mge_physics_world_broken_joints(world, out, capacity)` | Those whose `break_force` was exceeded in the last step; returns how many. |
 | `mge_physics_world_shift_origin(world, shift)` | After a rebase of a floating origin: moves the joints held to the world. |
 
+### 2D rigid bodies (#510)
+Boxes, circles, capsules and convex polygons in the xy plane, y down, that roll, stack and hang from joints. Angles are around z,
+clockwise on screen:
+
+```c
+mge_physics2d_world* physics = mge_physics2d_world_create(NULL); /* NULL = gravity (0, 35) */
+mge_physics2d_world_set_tiles(physics, tiles, width, height, tile_size); /* mge_tile2d values, rows from the top */
+
+mge_body2d_desc ball;
+mge_body2d_desc_default(&ball, MGE_SHAPE2D_CIRCLE); /* Also BOX, CAPSULE, POLYGON (corners) */
+ball.radius = 0.5f;
+mge_body2d_set_desc(app, entity, &ball);
+
+mge_physics2d_world_step(physics, app, fixed_dt);
+```
+
+| Function | Description |
+| :--- | :--- |
+| `mge_body2d_{desc_default,set_desc,get_desc,remove}` | The collider and the body together. `is_trigger`, `one_way` (platforms), `layer` and `mask`; `mass = 0` for what only the game moves; `rotates = false` keeps it straight. |
+| `mge_body2d_{set_velocity,apply_impulse,wake}` | As in 3D. The point of an impulse is in world space. |
+| `mge_physics2d_world_{create,destroy,step}` | Steps every 2D body of the app. |
+| `mge_physics2d_world_set_tiles(world, tiles, w, h, tile_size)` | Solid ground, one-way platforms and slopes. NULL removes it. |
+| `mge_physics2d_world_set_{unit,substeps,sleep}` | `unit`: size of a common body, 32 or so if the world is in pixels. |
+| `mge_physics2d_world_raycast(world, origin, direction, max, mask, &hit)` | The nearest shape, or tile (`hit.entity` is `MGE_NULL_ENTITY`). |
+| `mge_physics2d_world_trigger_events(world, out, capacity)` | What entered or left a trigger in the last step; returns how many. |
+| `mge_joint2d_{desc_default,add,remove,exists,set_motor,angle}` | `MGE_JOINT2D_WELD`, `REVOLUTE` (limits, motor) and `DISTANCE` (rod, rope, spring). |
+| `mge_physics2d_world_broken_joints(world, out, capacity)` | Those whose `break_force` was exceeded in the last step. |
+
 ### Jolt physics, networking and large worlds (#382)
 **Jolt** is optional: `mge_jolt_available()` is true only in in-tree builds with `-DMGE_WITH_JOLT=ON` (Jolt is not part of the
 installed package). Otherwise every `mge_jolt_*` call returns `MGE_ERROR_UNSUPPORTED` / `NULL` / `MGE_JOLT_INVALID`.

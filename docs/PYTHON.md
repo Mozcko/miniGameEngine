@@ -416,6 +416,26 @@ body.apply_impulse(mge.Vec3(50, 0, 0), point=hit, transform=world.get(crate, mge
   ```
   See also `joint_position`, `broken_joints` (with `break_force`), `remove_joint` and `shift_origin` (floating origin).
 
+### 2D rigid bodies
+Boxes, circles, capsules and convex polygons in the xy plane, y down. Bodies are the entities with a `Transform`, a `Collider2D` and a
+`RigidBody2D`; a solid collider without a body is a static obstacle:
+```python
+physics = mge.PhysicsWorld2D(gravity=mge.Vec2(0, 35), unit=1)  # unit: size of a common body, 32 or so in pixels
+physics.set_tiles([[mge.Tile2D.EMPTY] * 20] * 8 + [[mge.Tile2D.SOLID] * 20])  # Rows from the top
+
+ball = world.create()
+world.add(ball, mge.Transform(position=mge.Vec3(3, 0, 0)))
+world.add(ball, mge.Collider2D.circle(0.5))  # Also box, capsule and polygon; rotates=False keeps them straight
+world.add(ball, mge.RigidBody2D(mass=2))
+
+physics.step(world, dt)  # In on_fixed_update
+hit = physics.raycast(mge.Vec2(3, 0), mge.Vec2(0, 1), 10)  # hit.entity is None on a tile
+```
+- `Collider2D.is_trigger` only detects: read `physics.trigger_events` after each step. Also `layer`, `mask`, `one_way`, `offset`.
+- `RigidBody2D.apply_impulse(impulse, point, collider, transform)` hits it at a point of the world.
+- Joints: `physics.add_joint(world, a, b, mge.Joint2DDesc(mge.Joint2DType.REVOLUTE, anchor=…))`, also `WELD` and `DISTANCE`, with
+  `set_motor`, `joint_angle` and `broken_joints`.
+
 ### Jolt Physics (optional)
 Rigid bodies with joints, and ragdolls. Only in builds with the module: `pip install . -C cmake.define.MGE_WITH_JOLT=ON`;
 elsewhere `mge.jolt_available()` is `False` and `JoltWorld()` raises `EngineError`.

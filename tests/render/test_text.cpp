@@ -145,6 +145,33 @@ TEST_CASE("Batch2D: each primitive emits 6-vertex quads in pixel space (top-left
     CHECK(batch.commands().empty());
 }
 
+TEST_CASE("Batch2D: polygons and circles cover their area without a texture (#510)") {
+    Batch2D batch;
+    const auto area = [&] {
+        float twice = 0.0f;
+        const auto& v = batch.vertices();
+        for (std::size_t i = 0; i < v.size(); i += 3) {
+            const glm::vec3 a = v[i + 1].position - v[i].position;
+            const glm::vec3 b = v[i + 2].position - v[i].position;
+            twice += std::abs(a.x * b.y - a.y * b.x);
+        }
+        return twice * 0.5f;
+    };
+    const std::vector<glm::vec2> house = {{0, 0}, {4, 0}, {4, 3}, {2, 5}, {0, 3}};
+    batch.polygon(house.data(), 3, {1, 1, 1, 1});
+    CHECK(area() == doctest::Approx(6.0f));
+    batch.clear();
+    batch.polygon(house.data(), house.size(), {1, 1, 1, 1});
+    CHECK(area() == doctest::Approx(16.0f));
+    batch.clear();
+    batch.polygon(house.data(), 2, {1, 1, 1, 1}); // Not a polygon
+    batch.circle({0, 0}, 0.0f, {1, 1, 1, 1});
+    CHECK(batch.vertices().empty());
+    batch.circle({50, 50}, 20.0f, {1, 1, 1, 1});
+    CHECK(area() == doctest::Approx(3.14159f * 400.0f).epsilon(0.03));
+    CHECK(batch.commands().size() == 1);
+}
+
 TEST_CASE("Batch2D: text emits one quad per visible glyph, with requested color and no quads for spaces") {
     const Font font = Font::builtin();
     const Texture2D atlas; // Only identifies the batch texture (no GPU needed)

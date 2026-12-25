@@ -97,6 +97,30 @@ namespace mge {
         quadCorners(false, nullptr, true, corners, uvs, color);
     }
 
+    void Batch2D::polygon(const glm::vec2* corners, std::size_t count, const glm::vec4& color) {
+        // A fan of quads. The last one may be a triangle, with two corners in the same place.
+        const glm::vec2 uvs[4] = {};
+        for (std::size_t i = 1; i + 1 < count; i += 2) {
+            const glm::vec2 fan[4] = {corners[0], corners[i], corners[i + 1],
+                                      corners[std::min(i + 2, count - 1)]};
+            quadCorners(false, nullptr, true, fan, uvs, color);
+        }
+    }
+
+    void Batch2D::circle(const glm::vec2& center, float radius, const glm::vec4& color) {
+        if (radius <= 0.0f) return;
+        // Sides that stay within a quarter of a pixel of the circle
+        constexpr std::size_t kMaxSides = 64;
+        glm::vec2 corners[kMaxSides];
+        const std::size_t sides =
+            std::clamp(static_cast<std::size_t>(4.5f * std::sqrt(radius)) + 1, std::size_t{8}, kMaxSides);
+        for (std::size_t i = 0; i < sides; ++i) {
+            const float angle = 6.28318531f * static_cast<float>(i) / static_cast<float>(sides);
+            corners[i] = center + radius * glm::vec2(std::cos(angle), std::sin(angle));
+        }
+        polygon(corners, sides, color);
+    }
+
     void Batch2D::image(const Texture2D* texture, const glm::vec2& pos, const glm::vec2& size,
                         const glm::vec2& uvMin, const glm::vec2& uvMax, const glm::vec4& tint, bool nearest) {
         // Top-left on screen = (uMin, vMax) in Texture2D convention (v pointing up)

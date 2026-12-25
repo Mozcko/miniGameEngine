@@ -270,6 +270,90 @@ Voxel_Raycast_Hit :: struct {
 	point:    [3]f32,
 }
 
+/* --- 2D rigid bodies (#510) --- */
+Physics2D_World :: struct {}
+
+Shape2D :: enum c.int {
+	BOX     = 0,
+	CIRCLE  = 1,
+	CAPSULE = 2,
+	POLYGON = 3,
+}
+
+Body2D_Desc :: struct {
+	struct_size:      c.size_t,
+	shape:            Shape2D,
+	half_extents:     [2]f32,
+	radius:           f32,
+	height:           f32,
+	corners:          [8][2]f32,
+	corner_count:     i32,
+	offset:           [2]f32,
+	layer:            u32,
+	mask:             u32,
+	is_trigger:       bool,
+	one_way:          bool,
+	rotates:          bool,
+	mass:             f32, // 0 = only the game moves it
+	friction:         f32,
+	restitution:      f32,
+	gravity_scale:    f32,
+	linear_damping:   f32,
+	angular_damping:  f32,
+	velocity:         [2]f32,
+	angular_velocity: f32,
+	grounded:         bool, // Only read
+	can_sleep:        bool,
+	sleeping:         bool, // Only read
+}
+
+Tile2D :: enum u8 {
+	EMPTY           = 0,
+	SOLID           = 1,
+	ONE_WAY         = 2,
+	SLOPE_UP        = 3,
+	SLOPE_DOWN      = 4,
+	SLOPE_UP_LOW    = 5,
+	SLOPE_UP_HIGH   = 6,
+	SLOPE_DOWN_HIGH = 7,
+	SLOPE_DOWN_LOW  = 8,
+}
+
+Raycast2D_Hit :: struct {
+	entity:   Entity, // Null: a tile
+	point:    [2]f32,
+	normal:   [2]f32,
+	distance: f32,
+}
+
+Trigger2D_Event :: struct {
+	trigger: Entity,
+	other:   Entity,
+	entered: bool, // false: it left
+}
+
+Joint2D_Type :: enum c.int {
+	WELD     = 0,
+	REVOLUTE = 1,
+	DISTANCE = 2,
+}
+
+Joint2D_Desc :: struct {
+	struct_size:       c.size_t,
+	type:              Joint2D_Type,
+	anchor:            [2]f32,
+	anchor_b:          [2]f32,
+	min_limit:         f32,
+	max_limit:         f32,
+	motor:             bool,
+	motor_speed:       f32,
+	max_motor_torque:  f32,
+	break_force:       f32,
+	frequency:         f32,
+	damping:           f32,
+	collide_connected: bool,
+}
+
 /* --- Navigation (#380) --- */
 Grid_Path_Options :: struct {
 	struct_size:    c.size_t,
@@ -426,6 +510,32 @@ foreign lib {
 	joint_position :: proc(world: ^Physics_World, joint: Joint) -> f32 ---
 	physics_world_broken_joints :: proc(world: ^Physics_World, out_joints: [^]Joint, capacity: i32) -> i32 ---
 	physics_world_shift_origin :: proc(world: ^Physics_World, shift: ^[3]f32) ---
+
+	/* 2D rigid bodies (#510) */
+	body2d_desc_default :: proc(desc: ^Body2D_Desc, shape: Shape2D) ---
+	body2d_set_desc :: proc(app: ^App, entity: Entity, desc: ^Body2D_Desc) -> Result ---
+	body2d_get_desc :: proc(app: ^App, entity: Entity, out_desc: ^Body2D_Desc) -> Result ---
+	body2d_remove :: proc(app: ^App, entity: Entity) ---
+	body2d_set_velocity :: proc(app: ^App, entity: Entity, linear: ^[2]f32, angular: ^f32) -> Result ---
+	body2d_apply_impulse :: proc(app: ^App, entity: Entity, impulse, point: ^[2]f32) -> Result ---
+	body2d_wake :: proc(app: ^App, entity: Entity) -> Result ---
+	physics2d_world_create :: proc(gravity: ^[2]f32) -> ^Physics2D_World ---
+	physics2d_world_destroy :: proc(world: ^Physics2D_World) ---
+	physics2d_world_set_substeps :: proc(world: ^Physics2D_World, substeps: i32) -> Result ---
+	physics2d_world_set_unit :: proc(world: ^Physics2D_World, unit: f32) -> Result ---
+	physics2d_world_set_sleep :: proc(world: ^Physics2D_World, velocity, delay: f32) -> Result ---
+	physics2d_world_sleeping_count :: proc(world: ^Physics2D_World) -> i32 ---
+	physics2d_world_set_tiles :: proc(world: ^Physics2D_World, tiles: [^]Tile2D, width, height: i32, tile_size: ^[2]f32) -> Result ---
+	physics2d_world_step :: proc(world: ^Physics2D_World, app: ^App, dt: f32) -> Result ---
+	physics2d_world_raycast :: proc(world: ^Physics2D_World, origin, direction: ^[2]f32, max_distance: f32, mask: u32, out_hit: ^Raycast2D_Hit) -> bool ---
+	physics2d_world_trigger_events :: proc(world: ^Physics2D_World, out_events: [^]Trigger2D_Event, capacity: i32) -> i32 ---
+	physics2d_world_broken_joints :: proc(world: ^Physics2D_World, out_joints: [^]Joint, capacity: i32) -> i32 ---
+	joint2d_desc_default :: proc(desc: ^Joint2D_Desc, type: Joint2D_Type) ---
+	joint2d_add :: proc(world: ^Physics2D_World, app: ^App, a, b: Entity, desc: ^Joint2D_Desc) -> Joint ---
+	joint2d_remove :: proc(world: ^Physics2D_World, joint: Joint) ---
+	joint2d_exists :: proc(world: ^Physics2D_World, joint: Joint) -> bool ---
+	joint2d_set_motor :: proc(world: ^Physics2D_World, joint: Joint, enabled: bool, speed: f32) -> Result ---
+	joint2d_angle :: proc(world: ^Physics2D_World, joint: Joint) -> f32 ---
 
 	/* Navigation (#380): A* on width × height costs (row-major, <= 0 blocked). out_cells gets x, y per cell,
 	 * start and goal included (capacity × 2 ints). Returns the cell count (only `capacity` written when it is

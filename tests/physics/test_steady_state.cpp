@@ -270,6 +270,44 @@ TEST_CASE("Steady state: 2D bodies, triggers and characters allocate nothing (#4
     CHECK(threadAllocations().count - before == 0);
 }
 
+TEST_CASE("Steady state: 2D bodies that rotate allocate nothing, also with joints and asleep (#510)" *
+          doctest::skip(!countsAllocations())) {
+    Registry registry;
+    CollisionWorld2D colliders;
+    PhysicsWorld2D physics;
+    const TileCollisionMap tiles{[](const glm::ivec2& tile) {
+        const bool wall = tile.y >= 10 || tile.x < 0 || tile.x >= 20;
+        return wall ? TileShape::solid() : TileShape::empty();
+    }};
+    std::vector<Entity> bodies;
+    for (int i = 0; i < 30; ++i) {
+        const Entity e = registry.create();
+        registry.add<Transform>(e).position = {1.0f + float(i % 10) * 1.8f, 8.0f - float(i / 10) * 1.5f,
+                                               0.0f};
+        const Collider2D shape = i % 3 ? Collider2D::capsule(0.2f, 1.0f) : Collider2D::box({0.5f, 0.5f});
+        registry.add<Collider2D>(e) = shape.rotating();
+        registry.add<RigidBody2D>(e);
+        bodies.push_back(e);
+    }
+    RevoluteJoint2DDesc pin;
+    pin.anchor = {1.0f, 6.0f};
+    physics.addRevoluteJoint(registry, bodies[0], kNullEntity, pin);
+    physics.addWeldJoint(registry, bodies[5], bodies[6]);
+
+    std::uint64_t before = 0;
+    for (std::uint64_t frame = 0; frame < 4 * kFrames; ++frame) {
+        if (frame == 2 * kFrames) before = threadAllocations().count;
+        const float t = float(frame) / 60.0f;
+        // A push now and then
+        if (frame % 60 == 0 && frame < 3 * kFrames) {
+            registry.get<RigidBody2D>(bodies[(frame / 60) % 30]).velocity = {5.0f * std::sin(t), -8.0f};
+        }
+        colliders.syncFromRegistry(registry);
+        physics.step(registry, colliders, &tiles, 1.0f / 60.0f);
+    }
+    CHECK(threadAllocations().count - before == 0);
+}
+
 TEST_CASE("Steady state: a ChunkStreamer with nothing to load allocates nothing (#503)" *
           doctest::skip(!countsAllocations())) {
     BlockRegistry blocks;
