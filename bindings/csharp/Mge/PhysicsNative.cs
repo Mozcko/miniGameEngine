@@ -1,0 +1,34 @@
+// Raw P/Invoke declarations for rigid bodies in mge_c.h (#507). Use the safe API in Physics.cs.
+using System.Runtime.InteropServices;
+
+namespace Mge.Interop;
+
+[StructLayout(LayoutKind.Sequential)]
+public unsafe struct NativeRigidBodyDesc
+{
+    public nuint StructSize;
+    public int Shape;
+    public fixed float HalfExtents[3];
+    public float Radius, Height;
+    public nint Mesh;
+    public float Mass, Friction, Restitution, GravityScale, LinearDamping, AngularDamping;
+    public byte Rotates; // C bool
+    public fixed float Velocity[3];
+    public fixed float AngularVelocity[3];
+    public byte Grounded; // C bool
+}
+
+public static unsafe partial class Native
+{
+    [LibraryImport(Library, EntryPoint = "mge_rigid_body_desc_default")] public static partial void RigidBodyDescDefault(NativeRigidBodyDesc* desc, int shape);
+    [LibraryImport(Library, EntryPoint = "mge_rigid_body_set_desc")] public static partial int RigidBodySetDesc(nint app, ulong entity, NativeRigidBodyDesc* desc);
+    [LibraryImport(Library, EntryPoint = "mge_rigid_body_get_desc")] public static partial int RigidBodyGetDesc(nint app, ulong entity, NativeRigidBodyDesc* desc);
+    [LibraryImport(Library, EntryPoint = "mge_rigid_body_set_velocity")] public static partial int RigidBodySetVelocity(nint app, ulong entity, float* linear, float* angular);
+    [LibraryImport(Library, EntryPoint = "mge_rigid_body_apply_impulse")] public static partial int RigidBodyApplyImpulse(nint app, ulong entity, float* impulse, float* point);
+    [LibraryImport(Library, EntryPoint = "mge_collision_mesh_create")] public static partial nint CollisionMeshCreate(float* positions, nuint vertexCount, uint* indices, nuint indexCount);
+    [LibraryImport(Library, EntryPoint = "mge_collision_mesh_destroy")] public static partial void CollisionMeshDestroy(nint mesh);
+    [LibraryImport(Library, EntryPoint = "mge_physics_world_create")] public static partial nint PhysicsWorldCreate(float* gravity);
+    [LibraryImport(Library, EntryPoint = "mge_physics_world_destroy")] public static partial void PhysicsWorldDestroy(nint world);
+    [LibraryImport(Library, EntryPoint = "mge_physics_world_set_substeps")] public static partial int PhysicsWorldSetSubsteps(nint world, int substeps);
+    [LibraryImport(Library, EntryPoint = "mge_physics_world_step")] public static partial int PhysicsWorldStep(nint world, nint app, nint voxels, float dt);
+}

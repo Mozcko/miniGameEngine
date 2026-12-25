@@ -1,6 +1,7 @@
 #include <mge/physics/PhysicsWorld.h>
 
 #include <mge/core/ecs/Transform.h>
+#include <mge/physics/RotatingBodies.h>
 #include <mge/physics/VoxelCollision.h>
 
 #include <algorithm>
@@ -262,6 +263,22 @@ namespace mge {
         : m_settings(initialSettings), m_voxels(std::move(initialVoxels)),
           m_spatialHash(initialSettings.cellSize) {}
 
+    PhysicsWorld::~PhysicsWorld() = default;
+    PhysicsWorld::PhysicsWorld(PhysicsWorld&& other) noexcept = default;
+    PhysicsWorld& PhysicsWorld::operator=(PhysicsWorld&& other) noexcept = default;
+
+    PhysicsWorld::PhysicsWorld(const PhysicsWorld& other)
+        : m_settings(other.m_settings), m_voxels(other.m_voxels), m_lastPairCount(other.m_lastPairCount),
+          m_spatialHash(other.m_settings.cellSize),
+          m_rotating(other.m_rotating ? std::make_unique<RotatingBodies>(*other.m_rotating) : nullptr) {}
+
+    PhysicsWorld& PhysicsWorld::operator=(const PhysicsWorld& other) {
+        if (this != &other) {
+            *this = PhysicsWorld(other);
+        }
+        return *this;
+    }
+
     void PhysicsWorld::step(Registry& registry, float dt, JobSystem* jobs) {
         if (dt <= 0.0f) {
             return;
@@ -271,7 +288,7 @@ namespace mge {
         m_bodies.clear();
         registry.view<RigidBody, Transform>().each(
             [this](Entity entity, RigidBody& body, Transform& transform) {
-                m_bodies.push_back({entity, &body, &transform});
+                m_bodies.push_back({entity, &body, &transform, glm::vec3(0.0f), false, false});
             });
 
         std::sort(m_bodies.begin(), m_bodies.end(), [](const BodyEntry& a, const BodyEntry& b) {
@@ -281,13 +298,28 @@ namespace mge {
             return a.entity.generation < b.entity.generation;
         });
 
+        bool anyOriented = false;
         for (auto& entry : m_bodies) {
             entry.body->previousPosition = entry.transform->position;
+            entry.body->previousRotation = entry.transform->rotation;
+            anyOriented = anyOriented || entry.body->oriented();
+        }
+
+        m_lastPairCount = 0;
+        if (anyOriented) {
+            if (!m_rotating) {
+                m_rotating = std::make_unique<RotatingBodies>();
+            }
+            m_rotating->step(m_bodies, m_settings, m_voxels, dt);
+            m_lastPairCount = m_rotating->pairCount();
         }
 
         // 2) Integrate velocity for dynamic bodies (semi-implicit Euler)
         for (auto& entry : m_bodies) {
             RigidBody& body = *entry.body;
+            if (body.oriented() || (entry.solved && body.inverseMass() > 0.0f)) {
+                continue;
+            }
             if (body.inverseMass() <= 0.0f) {
                 body.velocity = glm::vec3(0.0f);
                 continue;
@@ -303,20 +335,21 @@ namespace mge {
         for (auto& entry : m_bodies) {
             RigidBody& body = *entry.body;
             Transform& transform = *entry.transform;
-            if (body.inverseMass() <= 0.0f) {
+            if (body.oriented() || body.inverseMass() <= 0.0f) {
                 continue;
             }
+            const glm::vec3 motion = entry.solved ? entry.motion : body.velocity * dt;
 
             if (m_voxels) {
                 if (body.shape == ShapeType::Sphere) {
                     // Anti-tunnelling sweep with inscribed cube, then sphere vs solid blocks narrowphase
                     const MoveResult sweepRes = moveAabb(sphereInnerBounds(transform.position, body.radius),
-                                                         body.velocity * dt, m_voxels, moveOpts);
+                                                         motion, m_voxels, moveOpts);
                     transform.position += sweepRes.moved;
                     resolveSphereVoxels(body, transform, m_voxels, m_settings.gravity, dt, moveOpts);
                 } else {
                     const Aabb currentBounds = body.bounds(transform.position);
-                    const MoveResult res = moveAabb(currentBounds, body.velocity * dt, m_voxels, moveOpts);
+                    const MoveResult res = moveAabb(currentBounds, motion, m_voxels, moveOpts);
                     transform.position += res.moved;
 
                     // On blocked axes, bounce by restitution and zero out micro-bounces if |v| < threshold
@@ -363,9 +396,10 @@ namespace mge {
                 }
             } else {
                 // No voxel world: move freely by velocity
-                transform.position += body.velocity * dt;
+                transform.position += motion;
                 body.grounded = false;
             }
+            body.grounded = body.grounded || entry.supported;
         }
 
         // 4) Broadphase: SpatialHash with all bodies' boxes -> sorted pairs
@@ -375,11 +409,14 @@ namespace mge {
         m_spatialHash.clear();
         for (std::size_t i = 0; i < m_bodies.size(); ++i) {
             const auto& entry = m_bodies[i];
+            if (entry.body->oriented()) {
+                continue;
+            }
             m_spatialHash.insert(static_cast<std::uint32_t>(i),
                                  entry.body->bounds(entry.transform->position));
         }
         m_spatialHash.computePairs(m_pairs, jobs);
-        m_lastPairCount = m_pairs.size();
+        m_lastPairCount += m_pairs.size();
 
         // 5) Narrowphase + Sequential impulse solver with accumulated impulses
         if (m_pairs.empty() || m_settings.solverIterations <= 0) {

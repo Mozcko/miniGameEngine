@@ -13,6 +13,8 @@ add_library(mge_physics STATIC
     RigidBody.h RigidBody.cpp
     Rebase.h Rebase.cpp
     PhysicsReflection.h PhysicsReflection.cpp
+    Narrowphase.h Narrowphase.cpp
+    RotatingBodies.h RotatingBodies.cpp
     PhysicsWorld.h PhysicsWorld.cpp
     TileCollision2D.h TileCollision2D.cpp
     KinematicController2D.h KinematicController2D.cpp

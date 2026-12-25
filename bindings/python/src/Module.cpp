@@ -9,6 +9,7 @@ namespace mge::python {
         nb::exception<EngineError>(m, "EngineError", PyExc_RuntimeError);
 
         initMath(m);
+        initPhysics(m);
         initEcs(m);
         initRenderSetup(m);
         initRender(m);

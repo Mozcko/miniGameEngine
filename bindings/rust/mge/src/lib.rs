@@ -30,6 +30,7 @@ pub use mge_sys as sys;
 pub mod jolt;
 pub mod math;
 pub mod net;
+pub mod physics;
 pub mod worlds;
 
 /// An error reported by the C API: its result code and `mge_last_error()` text.

@@ -297,6 +297,9 @@ moved, blocked, grounded, stepped}` – swept per axis (Y, X, Z), never tunnels;
 `CharacterController.h`: ECS component (Walk/Fly, jump, gravity, step‑up; `Transform::position` = feet; `look(dYaw, dPitch)`; `input`
 written by the game each frame; `enabled = false` while the chunk under the feet isn't loaded) + `addCharacterSystem(world, solid)`
 (Fixed phase) + `CharacterCamera{target}` / `addCharacterCameraSystem(world, time)` (Render phase, interpolated with `alpha`).
+Rotating bodies (#507, ADR 0015): `RigidBody::box/sphere/capsule/staticMesh(shared_ptr<MeshCollider>)` set `rotates` (default false = the
+old axis-aligned bodies, unchanged bit by bit); `applyImpulse(impulse, offset, rotation)`; `PhysicsSettings::substeps`; solved by the internal
+`RotatingBodies` (soft contacts, substeps) before the others. C: `mge_rigid_body_set_desc`, `mge_physics_world_step`.
 `SpatialHash` (broadphase, sorted pairs), `RigidBody` (box/sphere, mass 0 = static, restitution, friction) + `PhysicsWorld::step`
 (sorted by entity id → deterministic; corrections go through `moveAabb` so bodies never enter voxels) + `addPhysicsSystem`.
 Sandbox controls: WASD, **Space** jump (fly: up/Shift down), **F** walk/fly, Ctrl sprint, **G** throw a box, **LMB** break / **RMB**

@@ -680,6 +680,36 @@ namespace {
             doNotOptimize(*reg);
         });
 
+        // c2) The same bodies when they rotate, and in a heap (#507)
+        for (const bool heap : {false, true}) {
+            auto rotating = std::make_shared<PhysicsWorld>(PhysicsSettings{}, floorQuery);
+            auto bodies = std::make_shared<Registry>();
+            const int columns = heap ? 8 : 25;
+            const float spacing = heap ? 0.95f : 1.5f;
+            for (int i = 0; i < bodyCount; ++i) {
+                const Entity e = bodies->create();
+                const int layer = heap ? i / (columns * columns) : 0;
+                const int row = heap ? (i / columns) % columns : i / columns;
+                const glm::vec3 position(static_cast<float>(i % columns) * spacing,
+                                         2.0f + static_cast<float>(heap ? layer : i % 5),
+                                         static_cast<float>(row) * spacing);
+                bodies->add<Transform>(e, position,
+                                       glm::angleAxis(0.1f * static_cast<float>(i), glm::vec3(0, 1, 0)));
+                bodies->add<RigidBody>(e, RigidBody::box(glm::vec3(0.45f)));
+            }
+            for (int s = 0; s < 240; ++s) { // At rest, or almost
+                rotating->step(*bodies, 1.0f / 60.0f);
+            }
+            runner.add("physics: PhysicsWorld::step " + std::to_string(bodyCount) + " rotating bodies " +
+                           (heap ? "in a heap" : "on the floor"),
+                       "ns/body", static_cast<std::uint64_t>(bodyCount) * 10, [rotating, bodies] {
+                           for (int s = 0; s < 10; ++s) {
+                               rotating->step(*bodies, 1.0f / 60.0f);
+                           }
+                           doNotOptimize(*bodies);
+                       });
+        }
+
         // d) SpatialHash computePairs with boxes
         const int boxCount = runner.isQuick() ? 200 : 2000;
         auto hash = std::make_shared<SpatialHash>(2.0f);

@@ -197,7 +197,7 @@ Lightweight sparse-set ECS supporting built-in and pure Python components:
   - `mge.Transform(position, rotation, scale)`
   - `mge.Camera(fov_y, near_plane, far_plane, is_orthographic, ortho_size)` (also `.fov` in degrees)
   - `mge.CharacterController(mode, speed, jump_speed, gravity, is_grounded)`
-  - `mge.RigidBody(velocity, mass, restitution, gravity_scale)`
+  - `mge.RigidBody(velocity, mass, restitution, gravity_scale)`; those that rotate, in *Rigid bodies*
 - **Python Custom Components**:
   Any Python class can be used as an ECS component:
   ```python
@@ -387,8 +387,26 @@ client.send(b"hello", mge.NetChannel.UNRELIABLE)
   Python component classes need `world.register_component` (see Scenes). An empty input sends nothing. An exception in the
   input function is raised by `update()`.
 
+### Rigid bodies
+The engine's own solver, always present and headless. Bodies are the entities with a `Transform` (their center) and a `RigidBody`:
+```python
+physics = mge.PhysicsWorld(gravity=mge.Vec3(0, -28, 0), substeps=4)
+crate = world.create()
+world.add(crate, mge.Transform(position=mge.Vec3(0, 5, 0)))
+world.add(crate, mge.RigidBody.box(mge.Vec3(0.5, 0.5, 0.5), mass=20))  # Also sphere, capsule and static_mesh
+
+physics.step(world, dt, voxels)  # In on_fixed_update; voxels (a VoxelWorld) is optional
+
+body = world.get(crate, mge.RigidBody)
+body.apply_impulse(mge.Vec3(50, 0, 0), point=hit, transform=world.get(crate, mge.Transform))
+```
+- The factories make bodies that rotate; `mge.RigidBody()` only moves (`rotates = False`) and is cheaper. Mass 0 = static, or a
+  platform when it has a velocity.
+- Level geometry: `mge.RigidBody.static_mesh(mge.CollisionMesh(positions, indices))`.
+- Also `velocity`, `angular_velocity`, `friction`, `restitution`, `linear_damping`, `angular_damping`, `grounded`.
+
 ### Jolt Physics (optional)
-Rigid bodies that rotate, and joints. Only in builds with the module: `pip install . -C cmake.define.MGE_WITH_JOLT=ON`;
+Rigid bodies with joints, and ragdolls. Only in builds with the module: `pip install . -C cmake.define.MGE_WITH_JOLT=ON`;
 elsewhere `mge.jolt_available()` is `False` and `JoltWorld()` raises `EngineError`.
 ```python
 physics = mge.JoltWorld(gravity=mge.Vec3(0, -9.81, 0))
