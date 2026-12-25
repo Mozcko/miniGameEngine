@@ -1,0 +1,104 @@
+#pragma once
+
+#include "Common.h"
+#include "Render.h"
+
+#include <mge/core/LocalLights.h>
+#include <mge/graphics/PostProcess.h>
+#include <mge/graphics/ShadowMap.h>
+
+#include <cstdint>
+#include <future>
+#include <memory>
+#include <optional>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+namespace mge::python {
+
+    class PyApplication;
+
+    // The 3D side of an app's frame (#383, the C API's RenderSetup.cpp): draws are recorded while on_render
+    // runs, then endFrame() gathers the lights, renders the shadow map, opens the 3D pass (sky, draws) and
+    // runs post-processing. Also uploads the textures decoded on workers.
+    class PyScenePass {
+    public:
+        struct AssetProgress {
+            std::uint32_t requested = 0; // Asynchronous loads since the last reset
+            std::uint32_t completed = 0; // Ready or failed
+            std::uint32_t failed = 0;
+            float fraction() const { return requested == 0 ? 1.0f : float(completed) / float(requested); }
+        };
+
+        explicit PyScenePass(PyApplication* app) : m_app(app) {}
+
+        void init();     // Once the GPU is up
+        void shutdown(); // Before the device goes away
+        void update(float dt);
+        void endFrame();
+
+        void draw(std::shared_ptr<PyMesh> mesh, const glm::mat4& model, std::shared_ptr<PyTexture2D> texture,
+                  const glm::vec4& tint);
+
+        void setView(const glm::mat4& view);
+        void setProjection(const glm::mat4& projection);
+        const glm::mat4& projection() const { return m_projection; }
+
+        void setLighting(const mge::Lighting& lighting) { m_lighting = lighting; }
+        // The lighting of this frame: the game's, or the day/night cycle's with auto lighting
+        mge::Lighting frameLighting() const;
+        mge::DayNight& dayNight() { return m_dayNight; }
+
+        void setPost(const std::optional<mge::PostSettings>& settings);
+        void setShadows(const std::optional<mge::ShadowSettings>& settings);
+
+        std::shared_ptr<PyTexture2D> loadAsync(const std::string& path);
+        const AssetProgress& progress() const { return m_progress; }
+        void resetProgress();
+        void finishLoads();
+
+        bool skyEnabled = true;
+        bool autoLighting = false;
+        float dayLengthSeconds = 0.0f; // 0 = the time of day only changes when the game sets it
+
+    private:
+        struct DrawItem {
+            std::shared_ptr<PyMesh> mesh;
+            glm::mat4 model{1.0f};
+            std::shared_ptr<PyTexture2D> texture;
+            const mge::Texture2D* tint = nullptr;
+        };
+        struct PendingTexture {
+            std::weak_ptr<PyTexture2D> texture; // Expired: dropped while loading
+            std::future<std::optional<mge::DecodedImage>> image;
+        };
+
+        void createRenderers();
+        glm::vec3 cameraPosition() const;
+        void prepareLights();
+        bool beginPass();
+        const mge::Texture2D* tintTexture(const glm::vec4& color);
+        void pumpTextures(bool wait);
+
+        PyApplication* m_app = nullptr;
+        std::unique_ptr<mge::MeshRenderer> m_meshRenderer;
+        std::unique_ptr<mge::SkyRenderer> m_skyRenderer;
+        std::unique_ptr<mge::PostProcess> m_post; // Created by the first setPost
+        std::unique_ptr<mge::ShadowMap> m_shadowMap;
+        mge::ShadowSettings m_shadowSettings;
+        std::vector<mge::LocalLight> m_localLights;
+        std::vector<DrawItem> m_draws;
+        std::unordered_map<std::uint32_t, mge::Texture2D> m_tints; // 1×1 textures by RGB
+
+        mge::DayNight m_dayNight;
+        mge::Lighting m_lighting{};
+        glm::mat4 m_view{1.0f};
+        glm::mat4 m_projection{1.0f};
+        bool m_customCamera = false;
+
+        std::vector<PendingTexture> m_pending;
+        AssetProgress m_progress;
+    };
+
+} // namespace mge::python

@@ -61,4 +61,16 @@ __all__ = [
     # Large worlds
     "FloatingOrigin",
     "CellStreamer",
+    # Rendering setup and assets
+    "PointLight",
+    "SpotLight",
+    "ShadowSettings",
+    "PostSettings",
+    "Tonemap",
+    "Antialiasing",
+    "AssetState",
+    "AssetProgress",
+    "mount_asset_pack",
+    "unmount_asset_packs",
+    "asset_exists",
 ]

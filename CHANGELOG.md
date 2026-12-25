@@ -19,6 +19,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Python bindings: scenes (`World.save_scene`/`load_scene`, `scene_to_json`/`scene_from_json`, and
   `register_component` to save Python component classes), `FloatingOrigin` and `CellStreamer`; core
   `Reflection::reflectCustom` for components stored outside the registry; parity 190 → 210 of 367 (#383).
+- Python bindings: rendering setup – `PointLight`/`SpotLight` components, `set_shadows`, `set_post`, sky and day/night
+  properties, `Texture2D.load`/`load_async`, textured `draw_mesh`, asset packs and load progress; parity 210 → 241 of
+  367 (#383). `draw_mesh`'s `tint` now works, and `advance_time` takes hours as documented.
+- `PointLight` and `SpotLight` are saved in scenes and prefabs (`registerCoreComponents`, scene schema) (#383).
 - Rust and C# bindings: rendering setup – textures (sync/async/RGBA), textured draws and UI images, post-processing,
   point/spot lights, shadows, sky and day/night, asset packs and load progress, with headless tests; parity 94 → 128 (Rust)
   and 93 → 127 (C#) of 367 (#383).

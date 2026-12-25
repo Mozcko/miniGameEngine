@@ -3,6 +3,7 @@
 #include "Common.h"
 #include "Ecs.h"
 #include "Render.h"
+#include "RenderSetup.h"
 
 #include <memory>
 #include <string>
@@ -124,27 +125,8 @@ namespace mge::python {
         mge::GpuModule* gpu() const { return m_gpu; }
         mge::AudioModule* audioModule() const { return m_audioModule; }
 
-        mge::MeshRenderer* meshRenderer() const { return m_meshRenderer.get(); }
-        mge::SkyRenderer* skyRenderer() const { return m_skyRenderer.get(); }
         mge::Renderer2D* uiRenderer() const { return m_uiRenderer.get(); }
-        mge::DayNight& dayNight() { return m_dayNight; }
-
-        bool inRenderPass() const { return m_inRenderPass; }
-        void setInRenderPass(bool inPass) { m_inRenderPass = inPass; }
-
-        const glm::mat4& viewMatrix() const { return m_viewMatrix; }
-        const glm::mat4& projMatrix() const { return m_projMatrix; }
-        void setViewMatrix(const glm::mat4& v) {
-            m_viewMatrix = v;
-            m_customCamera = true;
-        }
-        void setProjMatrix(const glm::mat4& p) {
-            m_projMatrix = p;
-            m_customCamera = true;
-        }
-        bool customCamera() const { return m_customCamera; }
-        const mge::Lighting& currentLighting() const { return m_currentLighting; }
-        void setCurrentLighting(const mge::Lighting& l) { m_currentLighting = l; }
+        PyScenePass& scene() { return m_scene; } // Camera, lighting, draws of the 3D pass
 
         static PyApplication* activeApp();
 
@@ -162,16 +144,8 @@ namespace mge::python {
         mge::GpuModule* m_gpu = nullptr;
         mge::AudioModule* m_audioModule = nullptr;
 
-        std::unique_ptr<mge::MeshRenderer> m_meshRenderer;
-        std::unique_ptr<mge::SkyRenderer> m_skyRenderer;
         std::unique_ptr<mge::Renderer2D> m_uiRenderer;
-        mge::DayNight m_dayNight;
-
-        glm::mat4 m_viewMatrix{1.0f};
-        glm::mat4 m_projMatrix{1.0f};
-        bool m_customCamera = false;
-        mge::Lighting m_currentLighting{};
-        bool m_inRenderPass = false;
+        PyScenePass m_scene{this};
 
         PyRenderer m_renderer{this};
         InputState m_input{this};
@@ -180,5 +154,8 @@ namespace mge::python {
         std::vector<PySequence*> m_sequences;
         std::unique_ptr<nanobind::python_error> m_callbackError;
     };
+
+    // Adds the asset loading members to Application (RenderSetup.cpp)
+    void addAssetMethods(nanobind::class_<mge::Application, PyApplication>& cls);
 
 } // namespace mge::python

@@ -6,6 +6,12 @@ namespace mge::python {
 
     class PyApplication;
 
+    enum class AssetState {
+        Loading, // Texture2D.load_async: until it is uploaded
+        Ready,
+        Failed
+    };
+
     class PyMesh {
     public:
         PyMesh() = default;
@@ -47,6 +53,16 @@ namespace mge::python {
         int width() const { return m_width; }
         int height() const { return m_height; }
         const mge::Texture2D& texture() const { return m_texture; }
+        AssetState state() const { return m_state; }
+
+        // Throws EngineError when the file can't be read (or there is no GPU)
+        static std::shared_ptr<PyTexture2D> load(const std::string& path, mge::Application* app = nullptr);
+        // Returns at once; decoded on a worker and uploaded during a later frame
+        static std::shared_ptr<PyTexture2D> loadAsync(const std::string& path,
+                                                      mge::Application* app = nullptr);
+        void startLoad() { m_state = AssetState::Loading; }
+        bool finishLoad(PyApplication& app, const mge::DecodedImage* image); // nullptr: failed
+        void failLoad() { m_state = AssetState::Failed; }
 
         static std::shared_ptr<PyTexture2D> createRgba(int width, int height, const uint8_t* pixels,
                                                        size_t byteCount, mge::Application* app = nullptr);
@@ -54,10 +70,13 @@ namespace mge::python {
                                                         mge::Application* app = nullptr);
 
     private:
+        void adopt(PyApplication& app, mge::Texture2D texture); // Tracks it until the device goes away
+
         friend class PyRenderer;
         PyApplication* m_app = nullptr;
         mge::GpuResourceId m_trackerId = 0;
         bool m_alive = false;
+        AssetState m_state = AssetState::Ready;
         int m_width = 0;
         int m_height = 0;
         mge::Texture2D m_texture;
@@ -76,11 +95,11 @@ namespace mge::python {
     class PyRenderer {
     public:
         explicit PyRenderer(PyApplication* app) : m_app(app) {}
+        PyApplication& app() { return *m_app; }
 
-        void drawMesh(const std::shared_ptr<PyMesh>& mesh, const glm::mat4& transform,
-                      const glm::vec4& tint = glm::vec4(1.0f));
-        void drawMeshWithTransform(const std::shared_ptr<PyMesh>& mesh, const mge::Transform& transform,
-                                   const glm::vec4& tint = glm::vec4(1.0f));
+        // Recorded, and drawn when on_render ends (after the shadow pass)
+        void drawMesh(const std::shared_ptr<PyMesh>& mesh, const glm::mat4& transform, const glm::vec4& tint,
+                      const std::shared_ptr<PyTexture2D>& texture);
 
         void setLighting(const PyLighting& lighting);
         void setCamera(const glm::mat4& view, const glm::mat4& proj);
@@ -105,5 +124,8 @@ namespace mge::python {
     private:
         PyApplication* m_app = nullptr;
     };
+
+    // Adds lighting, shadow, sky and post-processing methods to Renderer (RenderSetup.cpp)
+    void addRenderSetupMethods(nanobind::class_<PyRenderer>& cls);
 
 } // namespace mge::python

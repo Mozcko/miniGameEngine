@@ -239,17 +239,49 @@ Lightweight sparse-set ECS supporting built-in and pure Python components:
 - **`mge.Texture2D`**:
   - `Texture2D.create_rgba(width, height, bytes)`
   - `Texture2D.create_solid(width, height, color_vec4)`
-  - `.destroy()`, `.is_alive`, `.width`, `.height`
+  - `Texture2D.load(path)`, `Texture2D.load_async(path)` (see [Rendering Setup & Assets](#rendering-setup--assets))
+  - `.destroy()`, `.is_alive`, `.state`, `.width`, `.height`
 - **`mge.Renderer`**:
   - `renderer.set_camera(view_mat4, proj_mat4)`
   - `renderer.set_lighting(lighting)`
   - `renderer.set_time_of_day(hour)`
-  - `renderer.draw_mesh(mesh, transform_mat4, tint=Vec4(1,1,1,1))`
+  - `renderer.draw_mesh(mesh, transform, tint=Vec4(1,1,1,1), texture=None)` (a `Mat4` or a `Transform`; the texture
+    replaces the tint). Draws are recorded and drawn when `on_render` ends, after the shadow pass.
   - `renderer.draw_rect(x, y, w, h, color)`
   - `renderer.draw_rect_outline(x, y, w, h, color, thickness=1.0)`
-  - `renderer.drawLine(x0, y0, x1, y1, color, thickness=1.0)`
+  - `renderer.draw_line(x0, y0, x1, y1, color, thickness=1.0)`
   - `renderer.draw_text(text, x, y, scale=1.0, color=Vec4(1,1,1,1))`
   - `renderer.draw_image(texture, x, y, w, h, color=Vec4(1,1,1,1))`
+
+### Rendering Setup & Assets
+Lights are components: `PointLight` (at its entity's `Transform`) and `SpotLight` (along its -Z). Scenes save them.
+
+```python
+def on_init(self):
+    r = self.renderer
+    r.set_shadows(mge.ShadowSettings(resolution=2048, max_distance=40))  # None turns them off
+    r.set_post(mge.PostSettings.modern())  # or PostSettings(bloom=True, tonemap=mge.Tonemap.ACES, ...)
+
+    r.time_of_day = 8.0
+    r.day_length = 600.0  # Seconds per 24 hours; 0 stops the clock
+    r.auto_lighting = True  # Sun, ambient and fog follow the time of day; r.get_lighting() reads them
+
+    lamp = self.world.create()
+    self.world.add(lamp, mge.Transform(position=mge.Vec3(0, 2, 0)))
+    self.world.add(lamp, mge.PointLight(color=mge.Vec3(1, 0.7, 0.4), intensity=3, range=8, cast_shadow=True))
+
+    mge.mount_asset_pack("assets.pak")  # Written by `mge pack`; loaders read it before loose files
+    self.crate = mge.Texture2D.load_async("textures/crate.png")  # Decoded on a worker thread
+
+def on_render(self):
+    loading = self.assets_progress  # requested, completed, failed, fraction
+    if loading.fraction < 1:
+        self.renderer.draw_text(f"Loading {loading.fraction:.0%}", 20, 20)
+```
+
+`Texture2D.load(path)` blocks and raises `EngineError` when the file can't be read. A `load_async` texture draws
+nothing until its `state` is `AssetState.READY`; a failed one stays `FAILED`. `app.finish_assets()` waits for all
+pending loads. `renderer.sky_enabled = False` clears to the fog colour instead of drawing the sky.
 
 ### Procedural Audio & SFX
 - **`mge.Sample`**:

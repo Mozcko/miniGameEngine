@@ -1,8 +1,6 @@
 #include "Render.h"
 #include "App.h"
 
-#include <cstring>
-
 namespace mge::python {
 
     PyMesh::~PyMesh() {
@@ -86,29 +84,54 @@ namespace mge::python {
         m_app = nullptr;
     }
 
+    void PyTexture2D::adopt(PyApplication& app, mge::Texture2D texture) {
+        m_app = &app;
+        m_texture = std::move(texture);
+        m_alive = static_cast<bool>(m_texture);
+        if (!m_alive) return;
+        m_width = static_cast<int>(m_texture.width());
+        m_height = static_cast<int>(m_texture.height());
+        m_trackerId = app.gpu()->device().tracker().registerResource("Texture2D", [this]() {
+            m_texture = mge::Texture2D{};
+            m_alive = false;
+            m_app = nullptr;
+        });
+    }
+
     std::shared_ptr<PyTexture2D> PyTexture2D::createRgba(int width, int height, const uint8_t* pixels,
                                                          size_t byteCount, mge::Application* app) {
         auto* pyApp = app ? static_cast<PyApplication*>(app) : PyApplication::activeApp();
         auto tex = std::make_shared<PyTexture2D>();
-        tex->m_app = pyApp;
         tex->m_width = width;
         tex->m_height = height;
-        tex->m_alive = false;
-
         if (pyApp && pyApp->gpu() && pixels && byteCount >= static_cast<size_t>(width * height * 4)) {
-            tex->m_texture = mge::Texture2D::fromPixels(pyApp->gpu()->device(), static_cast<uint32_t>(width),
-                                                        static_cast<uint32_t>(height), pixels);
-            tex->m_alive = static_cast<bool>(tex->m_texture);
-            if (tex->m_alive) {
-                PyTexture2D* rawPtr = tex.get();
-                tex->m_trackerId = pyApp->gpu()->device().tracker().registerResource("Texture2D", [rawPtr]() {
-                    rawPtr->m_texture = mge::Texture2D{};
-                    rawPtr->m_alive = false;
-                    rawPtr->m_app = nullptr;
-                });
-            }
+            tex->adopt(*pyApp,
+                       mge::Texture2D::fromPixels(pyApp->gpu()->device(), static_cast<uint32_t>(width),
+                                                  static_cast<uint32_t>(height), pixels));
         }
         return tex;
+    }
+
+    std::shared_ptr<PyTexture2D> PyTexture2D::load(const std::string& path, mge::Application* app) {
+        auto* pyApp = app ? static_cast<PyApplication*>(app) : PyApplication::activeApp();
+        if (!pyApp || !pyApp->gpu()) throw EngineError("Texture2D.load: no GPU (headless app)");
+        mge::Texture2D texture = mge::Texture2D::fromFile(pyApp->gpu()->device(), path);
+        if (!texture) throw EngineError("Can't load texture " + path);
+        auto tex = std::make_shared<PyTexture2D>();
+        tex->adopt(*pyApp, std::move(texture));
+        return tex;
+    }
+
+    std::shared_ptr<PyTexture2D> PyTexture2D::loadAsync(const std::string& path, mge::Application* app) {
+        auto* pyApp = app ? static_cast<PyApplication*>(app) : PyApplication::activeApp();
+        if (!pyApp) throw EngineError("Texture2D.load_async: no application");
+        return pyApp->scene().loadAsync(path);
+    }
+
+    bool PyTexture2D::finishLoad(PyApplication& app, const mge::DecodedImage* image) {
+        if (image) adopt(app, mge::Texture2D::fromDecoded(app.gpu()->device(), *image, {}));
+        m_state = m_alive ? AssetState::Ready : AssetState::Failed;
+        return m_alive;
     }
 
     std::shared_ptr<PyTexture2D> PyTexture2D::createSolid(int width, int height, const glm::vec4& color,
@@ -129,51 +152,15 @@ namespace mge::python {
 
     // --- Renderer ---
     void PyRenderer::drawMesh(const std::shared_ptr<PyMesh>& mesh, const glm::mat4& transform,
-                              const glm::vec4& tint) {
+                              const glm::vec4& tint, const std::shared_ptr<PyTexture2D>& texture) {
         if (!mesh) return;
         if (!mesh->isAlive()) {
             throw EngineError("Cannot draw inert mesh: GPU resource was released at application shutdown");
         }
-        if (!m_app || !m_app->gpu() || !m_app->meshRenderer()) return;
-
-        const auto* frame = m_app->gpu()->frame();
-        if (!frame) return;
-
-        if (!m_app->inRenderPass()) {
-            glm::vec4 clearColor(0.08f, 0.12f, 0.18f, 1.0f);
-            clearColor = glm::vec4(m_app->dayNight().sky().zenithColor, 1.0f);
-            if (!m_app->meshRenderer()->begin(*frame->cmd, frame->swapchain, frame->width, frame->height,
-                                              clearColor)) {
-                return;
-            }
-
-            const glm::mat4 viewProj = m_app->projMatrix() * m_app->viewMatrix();
-            glm::vec3 camPos(0.0f);
-            if (m_app->customCamera()) {
-                const glm::mat4 invView = glm::inverse(m_app->viewMatrix());
-                camPos = glm::vec3(invView[3]);
-            }
-            m_app->meshRenderer()->setCamera(viewProj, camPos);
-            m_app->meshRenderer()->setLighting(m_app->currentLighting());
-
-            if (m_app->skyRenderer()) {
-                m_app->skyRenderer()->draw(*m_app->meshRenderer(), glm::inverse(viewProj), camPos,
-                                           m_app->dayNight().sky());
-            }
-            m_app->setInRenderPass(true);
+        if (texture && !texture->isAlive() && texture->state() == AssetState::Ready) {
+            throw EngineError("Cannot draw inert texture: GPU resource was released at shutdown");
         }
-
-        (void)tint;
-        mge::MeshMaterial mat;
-        m_app->meshRenderer()->draw(mesh->gpuMesh(), transform, nullptr, mge::MeshPass::Opaque, mat);
-    }
-
-    void PyRenderer::drawMeshWithTransform(const std::shared_ptr<PyMesh>& mesh,
-                                           const mge::Transform& transform, const glm::vec4& tint) {
-        const glm::mat4 model = glm::translate(glm::mat4(1.0f), transform.position) *
-                                glm::mat4_cast(transform.rotation) *
-                                glm::scale(glm::mat4(1.0f), transform.scale);
-        drawMesh(mesh, model, tint);
+        if (m_app) m_app->scene().draw(mesh, transform, texture, tint);
     }
 
     void PyRenderer::setLighting(const PyLighting& lighting) {
@@ -189,23 +176,24 @@ namespace mge::python {
             l.fogEnd = 1.0f / lighting.fogDensity;
             l.fogStart = l.fogEnd * 0.4f;
         }
-        m_app->setCurrentLighting(l);
+        m_app->scene().setLighting(l);
     }
 
     void PyRenderer::setCamera(const glm::mat4& view, const glm::mat4& proj) {
         if (!m_app) return;
-        m_app->setViewMatrix(view);
-        m_app->setProjMatrix(proj);
+        m_app->scene().setView(view);
+        m_app->scene().setProjection(proj);
     }
 
     void PyRenderer::setTimeOfDay(float hour) {
         if (!m_app) return;
-        m_app->dayNight().hour = hour;
+        m_app->scene().dayNight().hour = hour;
     }
 
     void PyRenderer::advanceTime(float hours) {
         if (!m_app) return;
-        m_app->dayNight().advance(hours);
+        mge::DayNight& dayNight = m_app->scene().dayNight();
+        dayNight.advance(hours * dayNight.dayLengthSeconds / 24.0f); // advance() takes seconds
     }
 
     void PyRenderer::drawRect(float x, float y, float w, float h, const glm::vec4& color) {
@@ -233,7 +221,7 @@ namespace mge::python {
 
     void PyRenderer::drawImage(const std::shared_ptr<PyTexture2D>& texture, float x, float y, float w,
                                float h, const glm::vec4& color) {
-        if (!texture) return;
+        if (!texture || texture->state() != AssetState::Ready) return; // Still loading, or it failed
         if (!texture->isAlive()) {
             throw EngineError("Cannot draw inert texture: GPU resource was released at shutdown");
         }
@@ -285,6 +273,11 @@ namespace mge::python {
                 nb::arg("width"), nb::arg("height"), nb::arg("pixels"), nb::arg("app") = nullptr)
             .def_static("create_solid", &PyTexture2D::createSolid, nb::arg("width"), nb::arg("height"),
                         nb::arg("color"), nb::arg("app") = nullptr)
+            .def_static("load", &PyTexture2D::load, nb::arg("path"), nb::arg("app") = nullptr,
+                        "PNG, JPG, ... or KTX2, relative to the asset root. Raises EngineError.")
+            .def_static("load_async", &PyTexture2D::loadAsync, nb::arg("path"), nb::arg("app") = nullptr,
+                        "Returns at once; the texture draws nothing until its state is READY.")
+            .def_prop_ro("state", &PyTexture2D::state)
             .def_prop_ro("is_alive", &PyTexture2D::isAlive)
             .def_prop_ro("width", &PyTexture2D::width)
             .def_prop_ro("height", &PyTexture2D::height)
@@ -320,20 +313,29 @@ namespace mge::python {
             .def_rw("fog_density", &PyLighting::fogDensity);
 
         // --- Renderer ---
-        nb::class_<PyRenderer>(m, "Renderer")
+        auto renderer = nb::class_<PyRenderer>(m, "Renderer");
+        addRenderSetupMethods(renderer);
+        renderer
             .def(
                 "draw_mesh",
                 [](PyRenderer& r, const std::shared_ptr<PyMesh>& mesh, nb::object transform,
-                   const glm::vec4& tint) {
+                   const glm::vec4& tint, const std::shared_ptr<PyTexture2D>& texture) {
                     if (nb::isinstance<mge::Transform>(transform)) {
-                        r.drawMeshWithTransform(mesh, nb::cast<mge::Transform>(transform), tint);
+                        const auto t = nb::cast<mge::Transform>(transform);
+                        const glm::mat4 model = glm::translate(glm::mat4(1.0f), t.position) *
+                                                glm::mat4_cast(t.rotation) *
+                                                glm::scale(glm::mat4(1.0f), t.scale);
+                        r.drawMesh(mesh, model, tint, texture);
                     } else if (nb::isinstance<glm::mat4>(transform)) {
-                        r.drawMesh(mesh, nb::cast<glm::mat4>(transform), tint);
+                        r.drawMesh(mesh, nb::cast<glm::mat4>(transform), tint, texture);
                     } else {
                         throw nb::type_error("transform must be Mat4 or Transform");
                     }
                 },
-                nb::arg("mesh"), nb::arg("transform"), nb::arg("tint") = glm::vec4(1.0f))
+                nb::arg("mesh"), nb::arg("transform"), nb::arg("tint") = glm::vec4(1.0f),
+                nb::arg("texture").none() = nb::none(),
+                "tint multiplies the vertex colours (RGB); a texture (sampled with the mesh's UVs) replaces "
+                "it. Drawn when on_render ends, after the shadow pass.")
             .def("set_lighting", &PyRenderer::setLighting, nb::arg("lighting"))
             .def("set_camera", &PyRenderer::setCamera, nb::arg("view"), nb::arg("proj"))
             .def("set_time_of_day", &PyRenderer::setTimeOfDay, nb::arg("hour"))

@@ -245,7 +245,7 @@ namespace mge {
             m_runtimeExtents; // Bytes the fields need
     };
 
-    // Transform, Parent, Camera and LodGroup
+    // Transform, Parent, Camera, LodGroup, PointLight and SpotLight
     void registerCoreComponents(Reflection& reflection);
 
 } // namespace mge

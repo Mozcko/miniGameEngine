@@ -400,9 +400,7 @@ namespace mge::python {
         m_audioModule = getModule<mge::AudioModule>();
 
         if (m_gpu) {
-            m_meshRenderer = std::make_unique<mge::MeshRenderer>(m_gpu->device(), m_gpu->swapchainFormat());
-            m_skyRenderer = std::make_unique<mge::SkyRenderer>(m_gpu->device(), m_gpu->swapchainFormat(),
-                                                               m_gpu->device().depthFormat());
+            m_scene.init();
             m_uiRenderer = std::make_unique<mge::Renderer2D>(m_gpu->device(), m_gpu->swapchainFormat());
         }
 
@@ -446,6 +444,7 @@ namespace mge::python {
 
         namespace nb = nanobind;
         nb::gil_scoped_acquire gil;
+        m_scene.update(dt);
         nb::handle self = nb::detail::trampoline(this).base();
         if (self.is_valid() && nb::hasattr(self, "on_update"))
             self.attr("on_update")(dt);
@@ -457,8 +456,6 @@ namespace mge::python {
     }
 
     void PyApplication::onRender() {
-        m_inRenderPass = false;
-
         if (m_gpu) {
             const auto* frame = m_gpu->frame();
             if (frame && m_uiRenderer) {
@@ -483,10 +480,7 @@ namespace mge::python {
             }
         }
 
-        if (m_inRenderPass && m_meshRenderer) {
-            m_meshRenderer->end();
-            m_inRenderPass = false;
-        }
+        m_scene.endFrame();
         m_input.endFrame(); // Headless: injected gamepad edges last exactly one frame
 
         if (m_gpu) {
@@ -525,11 +519,10 @@ namespace mge::python {
             for (PySequence* sequence : m_sequences) sequence->clear();
         }
 
+        m_scene.shutdown();
         if (m_gpu) {
             m_gpu->device().tracker().releaseAll();
         }
-        m_meshRenderer.reset();
-        m_skyRenderer.reset();
         m_uiRenderer.reset();
     }
 
@@ -680,6 +673,7 @@ namespace mge::python {
         // --- Application ---
         auto application = nb::class_<mge::Application, PyApplication>(m, "Application");
         addFxMethods(application);
+        addAssetMethods(application);
         application
             .def(nb::init<const std::string&, int, int, bool, int, int, int, bool>(),
                  nb::arg("title") = "miniGameEngine", nb::arg("width") = 1280, nb::arg("height") = 720,

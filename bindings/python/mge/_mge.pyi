@@ -631,6 +631,280 @@ class World:
 
     def clear(self) -> None: ...
 
+class AssetState(enum.Enum):
+    LOADING = 0
+
+    READY = 1
+
+    FAILED = 2
+
+class Tonemap(enum.Enum):
+    NONE = 0
+
+    ACES = 1
+
+    AGX = 2
+
+class Antialiasing(enum.Enum):
+    NONE = 0
+
+    FXAA = 1
+
+    SMAA = 2
+
+class AssetProgress:
+    @property
+    def requested(self) -> int: ...
+
+    @property
+    def completed(self) -> int:
+        """Finished, ready or failed."""
+
+    @property
+    def failed(self) -> int: ...
+
+    @property
+    def fraction(self) -> float:
+        """completed / requested (1 when nothing was)."""
+
+def mount_asset_pack(path: str) -> None:
+    """
+    Mounts a pack written by `mge pack`: every loader reads it first, with the same relative paths.
+    """
+
+def unmount_asset_packs() -> None: ...
+
+def asset_exists(path: str) -> bool:
+    """In a mounted pack or under the asset root."""
+
+class PointLight:
+    def __init__(self, color: Vec3 = ..., intensity: float = 1.0, range: float = 6.0, enabled: bool = True, cast_shadow: bool = False) -> None:
+        """Component: a light at its entity's Transform that fades to 0 at range."""
+
+    @property
+    def color(self) -> Vec3: ...
+
+    @color.setter
+    def color(self, arg: Vec3, /) -> None: ...
+
+    @property
+    def intensity(self) -> float: ...
+
+    @intensity.setter
+    def intensity(self, arg: float, /) -> None: ...
+
+    @property
+    def range(self) -> float: ...
+
+    @range.setter
+    def range(self, arg: float, /) -> None: ...
+
+    @property
+    def enabled(self) -> bool: ...
+
+    @enabled.setter
+    def enabled(self, arg: bool, /) -> None: ...
+
+    @property
+    def cast_shadow(self) -> bool: ...
+
+    @cast_shadow.setter
+    def cast_shadow(self, arg: bool, /) -> None: ...
+
+class SpotLight:
+    def __init__(self, color: Vec3 = ..., intensity: float = 2.0, range: float = 12.0, inner_angle: float = 20.0, outer_angle: float = 30.0, enabled: bool = True, cast_shadow: bool = False) -> None:
+        """
+        Component: a cone along its entity's -Z; angles in degrees from the axis.
+        """
+
+    @property
+    def color(self) -> Vec3: ...
+
+    @color.setter
+    def color(self, arg: Vec3, /) -> None: ...
+
+    @property
+    def intensity(self) -> float: ...
+
+    @intensity.setter
+    def intensity(self, arg: float, /) -> None: ...
+
+    @property
+    def range(self) -> float: ...
+
+    @range.setter
+    def range(self, arg: float, /) -> None: ...
+
+    @property
+    def inner_angle(self) -> float: ...
+
+    @inner_angle.setter
+    def inner_angle(self, arg: float, /) -> None: ...
+
+    @property
+    def outer_angle(self) -> float: ...
+
+    @outer_angle.setter
+    def outer_angle(self, arg: float, /) -> None: ...
+
+    @property
+    def enabled(self) -> bool: ...
+
+    @enabled.setter
+    def enabled(self, arg: bool, /) -> None: ...
+
+    @property
+    def cast_shadow(self) -> bool: ...
+
+    @cast_shadow.setter
+    def cast_shadow(self, arg: bool, /) -> None: ...
+
+class ShadowSettings:
+    def __init__(self, enabled: bool = True, resolution: int = 2048, cascade_count: int = 3, max_distance: float = 60.0, depth_bias: float = 0.0007999999797903001, normal_offset: float = 1.5, local_lights: int = 4) -> None: ...
+
+    @property
+    def enabled(self) -> bool: ...
+
+    @enabled.setter
+    def enabled(self, arg: bool, /) -> None: ...
+
+    @property
+    def resolution(self) -> int:
+        """Per cascade."""
+
+    @resolution.setter
+    def resolution(self, arg: int, /) -> None: ...
+
+    @property
+    def cascade_count(self) -> int:
+        """1 to 4."""
+
+    @cascade_count.setter
+    def cascade_count(self, arg: int, /) -> None: ...
+
+    @property
+    def max_distance(self) -> float:
+        """Shadows fade out at this view distance."""
+
+    @max_distance.setter
+    def max_distance(self, arg: float, /) -> None: ...
+
+    @property
+    def depth_bias(self) -> float: ...
+
+    @depth_bias.setter
+    def depth_bias(self, arg: float, /) -> None: ...
+
+    @property
+    def normal_offset(self) -> float:
+        """In shadow texels."""
+
+    @normal_offset.setter
+    def normal_offset(self, arg: float, /) -> None: ...
+
+    @property
+    def local_lights(self) -> int:
+        """How many point/spot lights with cast_shadow get a shadow."""
+
+    @local_lights.setter
+    def local_lights(self, arg: int, /) -> None: ...
+
+class PostSettings:
+    def __init__(self, bloom: bool = False, bloom_threshold: float = 0.800000011920929, bloom_intensity: float = 0.6000000238418579, tonemap: Tonemap = Tonemap.NONE, exposure: float = 1.0, antialiasing: Antialiasing = Antialiasing.NONE, vignette: float = 0.0, saturation: float = 1.0, contrast: float = 1.0, render_scale: float = 1.0) -> None:
+        """Every effect off by default."""
+
+    @staticmethod
+    def modern() -> PostSettings:
+        """SSAO, bloom, ACES, FXAA, a slight grade and a soft vignette."""
+
+    @staticmethod
+    def ps1() -> PostSettings:
+        """Low resolution and 15-bit colour with dithering."""
+
+    @property
+    def bloom(self) -> bool: ...
+
+    @bloom.setter
+    def bloom(self, arg: bool, /) -> None: ...
+
+    @property
+    def bloom_threshold(self) -> float:
+        """Brightness where bloom starts."""
+
+    @bloom_threshold.setter
+    def bloom_threshold(self, arg: float, /) -> None: ...
+
+    @property
+    def bloom_intensity(self) -> float: ...
+
+    @bloom_intensity.setter
+    def bloom_intensity(self, arg: float, /) -> None: ...
+
+    @property
+    def tonemap(self) -> Tonemap: ...
+
+    @tonemap.setter
+    def tonemap(self, arg: Tonemap, /) -> None: ...
+
+    @property
+    def exposure(self) -> float: ...
+
+    @exposure.setter
+    def exposure(self, arg: float, /) -> None: ...
+
+    @property
+    def antialiasing(self) -> Antialiasing: ...
+
+    @antialiasing.setter
+    def antialiasing(self, arg: Antialiasing, /) -> None: ...
+
+    @property
+    def vignette(self) -> float:
+        """0 = off, 1 = black corners."""
+
+    @vignette.setter
+    def vignette(self, arg: float, /) -> None: ...
+
+    @property
+    def saturation(self) -> float:
+        """1 = unchanged."""
+
+    @saturation.setter
+    def saturation(self, arg: float, /) -> None: ...
+
+    @property
+    def contrast(self) -> float:
+        """1 = unchanged."""
+
+    @contrast.setter
+    def contrast(self, arg: float, /) -> None: ...
+
+    @property
+    def render_scale(self) -> float:
+        """Below 1 renders smaller and upscales (pixelated)."""
+
+    @render_scale.setter
+    def render_scale(self, arg: float, /) -> None: ...
+
+    @property
+    def ssao(self) -> bool:
+        """Ambient occlusion (perspective cameras)."""
+
+    @ssao.setter
+    def ssao(self, arg: bool, /) -> None: ...
+
+    @property
+    def ssao_radius(self) -> float: ...
+
+    @ssao_radius.setter
+    def ssao_radius(self, arg: float, /) -> None: ...
+
+    @property
+    def ssao_intensity(self) -> float: ...
+
+    @ssao_intensity.setter
+    def ssao_intensity(self, arg: float, /) -> None: ...
+
 class Mesh:
     @staticmethod
     def create_cube(size: float = 1.0, app: Application | None = None) -> Mesh: ...
@@ -658,6 +932,17 @@ class Texture2D:
 
     @staticmethod
     def create_solid(width: int, height: int, color: Vec4, app: Application | None = None) -> Texture2D: ...
+
+    @staticmethod
+    def load(path: str, app: Application | None = None) -> Texture2D:
+        """PNG, JPG, ... or KTX2, relative to the asset root. Raises EngineError."""
+
+    @staticmethod
+    def load_async(path: str, app: Application | None = None) -> Texture2D:
+        """Returns at once; the texture draws nothing until its state is READY."""
+
+    @property
+    def state(self) -> AssetState: ...
 
     @property
     def is_alive(self) -> bool: ...
@@ -720,7 +1005,53 @@ class Lighting:
     def fog_density(self, arg: float, /) -> None: ...
 
 class Renderer:
-    def draw_mesh(self, mesh: Mesh, transform: object, tint: Vec4 = ...) -> None: ...
+    def set_post(self, settings: PostSettings | None) -> None:
+        """
+        Post-processing (off until the first call). None turns every effect off again.
+        """
+
+    def set_shadows(self, settings: ShadowSettings | None) -> None:
+        """
+        Sun shadows, and those of lights with cast_shadow. None turns them off.
+        """
+
+    def get_lighting(self) -> Lighting:
+        """
+        A copy of the lighting used this frame: the one set, or the time of day's with auto_lighting.
+        """
+
+    @property
+    def sky_enabled(self) -> bool:
+        """Draws the sky behind the 3D pass (on by default)."""
+
+    @sky_enabled.setter
+    def sky_enabled(self, arg: bool, /) -> None: ...
+
+    @property
+    def auto_lighting(self) -> bool:
+        """Sun, ambient and fog follow the time of day instead of set_lighting()."""
+
+    @auto_lighting.setter
+    def auto_lighting(self, arg: bool, /) -> None: ...
+
+    @property
+    def time_of_day(self) -> float:
+        """Hour, 0 to 24."""
+
+    @time_of_day.setter
+    def time_of_day(self, arg: float, /) -> None: ...
+
+    @property
+    def day_length(self) -> float:
+        """Seconds per 24 hours; 0 (the default) stops the clock."""
+
+    @day_length.setter
+    def day_length(self, arg: float, /) -> None: ...
+
+    def draw_mesh(self, mesh: Mesh, transform: object, tint: Vec4 = ..., texture: Texture2D | None = None) -> None:
+        """
+        tint multiplies the vertex colours (RGB); a texture (sampled with the mesh's UVs) replaces it. Drawn when on_render ends, after the shadow pass.
+        """
 
     def set_lighting(self, lighting: Lighting) -> None: ...
 
@@ -1805,6 +2136,15 @@ class Application:
 
     def publish(self, type: int, payload: object | None = None) -> None:
         """Delivers an event to subscribers right away."""
+
+    @property
+    def assets_progress(self) -> AssetProgress:
+        """Asynchronous loads since the last reset_assets_progress()."""
+
+    def reset_assets_progress(self) -> None: ...
+
+    def finish_assets(self) -> None:
+        """Blocks until every pending load is uploaded."""
 
     def run(self) -> int: ...
 
