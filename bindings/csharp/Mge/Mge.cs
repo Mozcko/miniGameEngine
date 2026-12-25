@@ -1573,3 +1573,229 @@ public sealed unsafe class VoxelWorld : SafeHandle
                             (h.Point[0], h.Point[1], h.Point[2]));
     }
 }
+
+/// <summary>Navmesh query settings; Default = the engine defaults.</summary>
+public record struct NavQueryOptions
+{
+    /// <summary>Start/end farther than this from the mesh → no path.</summary>
+    public float MaxSnapDistance;
+    /// <summary>A* gives up after this many triangles.</summary>
+    public int MaxExpanded;
+    /// <summary>Drop corners that can be skipped in a straight line.</summary>
+    public bool Shortcut;
+
+    public static unsafe NavQueryOptions Default
+    {
+        get
+        {
+            NativeNavQueryOptions n;
+            Native.NavQueryOptionsDefault(&n);
+            return new() { MaxSnapDistance = n.MaxSnapDistance, MaxExpanded = n.MaxExpanded, Shortcut = n.Shortcut != 0 };
+        }
+    }
+    internal readonly unsafe NativeNavQueryOptions ToNative() => new()
+    {
+        StructSize = (nuint)sizeof(NativeNavQueryOptions), MaxSnapDistance = MaxSnapDistance, MaxExpanded = MaxExpanded,
+        Shortcut = (byte)(Shortcut ? 1 : 0),
+    };
+}
+
+/// <summary>Grid path / flow field settings; Default = the engine defaults.</summary>
+public record struct GridPathOptions
+{
+    public bool AllowDiagonal;
+    /// <summary>Diagonals need one free orthogonal neighbour instead of two.</summary>
+    public bool CutCorners;
+    public int MaxExpanded;
+
+    public static unsafe GridPathOptions Default
+    {
+        get
+        {
+            NativeGridPathOptions n;
+            Native.GridPathOptionsDefault(&n);
+            return new() { AllowDiagonal = n.AllowDiagonal != 0, CutCorners = n.CutCorners != 0, MaxExpanded = n.MaxExpanded };
+        }
+    }
+    internal readonly unsafe NativeGridPathOptions ToNative() => new()
+    {
+        StructSize = (nuint)sizeof(NativeGridPathOptions), AllowDiagonal = (byte)(AllowDiagonal ? 1 : 0),
+        CutCorners = (byte)(CutCorners ? 1 : 0), MaxExpanded = MaxExpanded,
+    };
+}
+
+/// <summary>A navmesh path: points from start to end, and the off-mesh link taken to reach each (null = none).</summary>
+public sealed record NavPath((float X, float Y, float Z)[] Points, int?[] Links)
+{
+    public bool IsEmpty => Points.Length == 0;
+}
+
+/// <summary>A navigation mesh built from walkable triangles (Y up); headless.</summary>
+public sealed unsafe class NavMesh : SafeHandle
+{
+    private NavMesh(nint raw) : base(0, true) => SetHandle(raw);
+    public override bool IsInvalid => handle == 0;
+    protected override bool ReleaseHandle()
+    {
+        Native.NavMeshDestroy(handle);
+        return true;
+    }
+
+    /// <summary>positions = xyz per vertex; triangles steeper than maxSlopeDegrees (&lt;= 0 → 45) are not walkable. Null on invalid input.</summary>
+    public static NavMesh? Build(ReadOnlySpan<float> positions, ReadOnlySpan<uint> indices, float maxSlopeDegrees = 0)
+    {
+        if (positions.Length % 3 != 0) throw new ArgumentException("xyz per vertex expected", nameof(positions));
+        fixed (float* p = positions)
+        fixed (uint* i = indices)
+        {
+            nint raw = Native.NavMeshBuild(p, (nuint)(positions.Length / 3), i, (nuint)indices.Length, maxSlopeDegrees);
+            return raw == 0 ? null : new NavMesh(raw);
+        }
+    }
+    public int TriangleCount => Native.NavMeshTriangleCount(handle);
+    /// <summary>Connected walkable areas.</summary>
+    public int RegionCount => Native.NavMeshRegionCount(handle);
+
+    /// <summary>Off-mesh link (jump, ladder, teleport); cost null = straight-line distance. Returns its index, or null
+    /// when an end is farther than maxSnapDistance from the mesh.</summary>
+    public int? AddLink((float X, float Y, float Z) start, (float X, float Y, float Z) end, bool bidirectional, float? cost,
+                        uint userId, float maxSnapDistance)
+    {
+        float* a = stackalloc float[3] { start.X, start.Y, start.Z };
+        float* b = stackalloc float[3] { end.X, end.Y, end.Z };
+        int i = Native.NavMeshAddLink(handle, a, b, bidirectional, cost ?? -1f, userId, maxSnapDistance);
+        return i < 0 ? null : i;
+    }
+
+    /// <summary>Path start → end (empty when there is none).</summary>
+    public NavPath FindPath((float X, float Y, float Z) start, (float X, float Y, float Z) end, NavQueryOptions? options = null)
+    {
+        float* a = stackalloc float[3] { start.X, start.Y, start.Z };
+        float* b = stackalloc float[3] { end.X, end.Y, end.Z };
+        NativeNavQueryOptions o = (options ?? NavQueryOptions.Default).ToNative();
+        int capacity = 64;
+        while (true)
+        {
+            var points = new float[capacity * 3];
+            var links = new int[capacity];
+            int n;
+            fixed (float* p = points)
+            fixed (int* l = links)
+                n = Native.NavMeshFindPath(handle, a, b, &o, p, l, (nuint)capacity);
+            if (n < 0) throw new MgeException(n, Marshal.PtrToStringUTF8(Native.LastError()) ?? "");
+            if (n <= capacity)
+            {
+                var pts = new (float, float, float)[n];
+                var lks = new int?[n];
+                for (int i = 0; i < n; ++i)
+                {
+                    pts[i] = (points[i * 3], points[i * 3 + 1], points[i * 3 + 2]);
+                    lks[i] = links[i] < 0 ? null : links[i];
+                }
+                return new NavPath(pts, lks);
+            }
+            capacity = n;
+        }
+    }
+
+    /// <summary>Straight line over the surface: the fraction and position where it leaves the mesh, or null when clear.</summary>
+    public (float Fraction, (float X, float Y, float Z) Position)? Raycast((float X, float Y, float Z) start, (float X, float Y, float Z) end,
+                                                                          float maxSnapDistance)
+    {
+        float* a = stackalloc float[3] { start.X, start.Y, start.Z };
+        float* b = stackalloc float[3] { end.X, end.Y, end.Z };
+        float* pos = stackalloc float[3];
+        float fraction;
+        if (!Native.NavMeshRaycast(handle, a, b, maxSnapDistance, &fraction, pos)) return null;
+        return (fraction, (pos[0], pos[1], pos[2]));
+    }
+
+    /// <summary>Closest walkable point within maxDistance.</summary>
+    public (float X, float Y, float Z)? FindNearest((float X, float Y, float Z) point, float maxDistance)
+    {
+        float* p = stackalloc float[3] { point.X, point.Y, point.Z };
+        float* o = stackalloc float[3];
+        return Native.NavMeshFindNearest(handle, p, maxDistance, o) ? (o[0], o[1], o[2]) : null;
+    }
+}
+
+public static class GridPath
+{
+    /// <summary>A* on a grid of costs (row-major costs[y * width + x]; &lt;= 0 blocked, else the cost of entering the cell).
+    /// Returns the cells from start to goal, both included (empty when there is no path).</summary>
+    public static unsafe (int X, int Y)[] Find(int width, int height, ReadOnlySpan<float> costs, (int X, int Y) start, (int X, int Y) goal,
+                                               GridPathOptions? options = null)
+    {
+        if (width <= 0 || height <= 0 || costs.Length != (long)width * height)
+            throw new ArgumentException("costs must hold width * height values", nameof(costs));
+        NativeGridPathOptions o = (options ?? GridPathOptions.Default).ToNative();
+        int capacity = 256;
+        while (true)
+        {
+            var cells = new int[capacity * 2];
+            int n;
+            fixed (float* c = costs)
+            fixed (int* p = cells)
+                n = Native.GridFindPath(width, height, c, start.X, start.Y, goal.X, goal.Y, &o, p, (nuint)capacity);
+            if (n < 0) throw new MgeException(n, Marshal.PtrToStringUTF8(Native.LastError()) ?? "");
+            if (n <= capacity)
+            {
+                var result = new (int, int)[n];
+                for (int i = 0; i < n; ++i) result[i] = (cells[i * 2], cells[i * 2 + 1]);
+                return result;
+            }
+            capacity = n;
+        }
+    }
+}
+
+/// <summary>A flow field towards the nearest goal on a cost grid (same rules as GridPath.Find); headless.</summary>
+public sealed unsafe class FlowField : SafeHandle
+{
+    private FlowField(nint raw) : base(0, true) => SetHandle(raw);
+    public override bool IsInvalid => handle == 0;
+    protected override bool ReleaseHandle()
+    {
+        Native.FlowFieldDestroy(handle);
+        return true;
+    }
+
+    /// <summary>Throws MgeException when no goal is usable.</summary>
+    public static FlowField Build(int width, int height, ReadOnlySpan<float> costs, ReadOnlySpan<(int X, int Y)> goals,
+                                  GridPathOptions? options = null)
+    {
+        if (width <= 0 || height <= 0 || costs.Length != (long)width * height)
+            throw new ArgumentException("costs must hold width * height values", nameof(costs));
+        var flat = new int[goals.Length * 2];
+        for (int i = 0; i < goals.Length; ++i) (flat[i * 2], flat[i * 2 + 1]) = goals[i];
+        NativeGridPathOptions o = (options ?? GridPathOptions.Default).ToNative();
+        nint raw;
+        fixed (float* c = costs)
+        fixed (int* g = flat)
+            raw = Native.FlowFieldBuild(width, height, c, g, (nuint)goals.Length, &o);
+        return raw != 0 ? new FlowField(raw) : throw new MgeException(-1, Marshal.PtrToStringUTF8(Native.LastError()) ?? "");
+    }
+
+    /// <summary>Path cost to the nearest goal; infinity when blocked, outside or cut off.</summary>
+    public float Distance(int x, int y) => Native.FlowFieldDistance(handle, x, y);
+    /// <summary>The next cell towards the goal; null at a goal or when unreachable.</summary>
+    public (int X, int Y)? Next(int x, int y)
+    {
+        int nx, ny;
+        return Native.FlowFieldNext(handle, x, y, &nx, &ny) ? (nx, ny) : null;
+    }
+    /// <summary>Unit direction towards the goal at a cell; (0, 0) when unreachable.</summary>
+    public (float X, float Y) Direction(int x, int y)
+    {
+        float dx, dy;
+        Native.FlowFieldDirection(handle, x, y, &dx, &dy);
+        return (dx, dy);
+    }
+    /// <summary>Smooth direction at a position in cell units.</summary>
+    public (float X, float Y) Sample(float x, float y)
+    {
+        float dx, dy;
+        Native.FlowFieldSample(handle, x, y, &dx, &dy);
+        return (dx, dy);
+    }
+}

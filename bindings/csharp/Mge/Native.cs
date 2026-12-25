@@ -176,6 +176,23 @@ public unsafe struct NativeVoxelHit
     public fixed float Point[3];
 }
 
+[StructLayout(LayoutKind.Sequential)]
+public struct NativeNavQueryOptions
+{
+    public nuint StructSize;
+    public float MaxSnapDistance;
+    public int MaxExpanded;
+    public byte Shortcut;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+public struct NativeGridPathOptions
+{
+    public nuint StructSize;
+    public byte AllowDiagonal, CutCorners;
+    public int MaxExpanded;
+}
+
 public static unsafe partial class Native
 {
     public const string Library = "mge_c";
@@ -515,4 +532,26 @@ public static unsafe partial class Native
     [return: MarshalAs(UnmanagedType.U1)] public static partial bool VoxelWorldSetBlock(nint world, int x, int y, int z, ushort block);
     [LibraryImport(Library, EntryPoint = "mge_voxel_world_raycast")]
     [return: MarshalAs(UnmanagedType.U1)] public static partial bool VoxelWorldRaycast(nint world, float* origin, float* dir, float maxDist, NativeVoxelHit* hit);
+
+    // Navigation (#380)
+    [LibraryImport(Library, EntryPoint = "mge_nav_query_options_default")] public static partial void NavQueryOptionsDefault(NativeNavQueryOptions* o);
+    [LibraryImport(Library, EntryPoint = "mge_grid_path_options_default")] public static partial void GridPathOptionsDefault(NativeGridPathOptions* o);
+    [LibraryImport(Library, EntryPoint = "mge_navmesh_build")] public static partial nint NavMeshBuild(float* positions, nuint vertexCount, uint* indices, nuint indexCount, float maxSlope);
+    [LibraryImport(Library, EntryPoint = "mge_navmesh_destroy")] public static partial void NavMeshDestroy(nint mesh);
+    [LibraryImport(Library, EntryPoint = "mge_navmesh_triangle_count")] public static partial int NavMeshTriangleCount(nint mesh);
+    [LibraryImport(Library, EntryPoint = "mge_navmesh_region_count")] public static partial int NavMeshRegionCount(nint mesh);
+    [LibraryImport(Library, EntryPoint = "mge_navmesh_add_link")] public static partial int NavMeshAddLink(nint mesh, float* start, float* end, [MarshalAs(UnmanagedType.U1)] bool bidirectional, float cost, uint userId, float maxSnap);
+    [LibraryImport(Library, EntryPoint = "mge_navmesh_find_path")] public static partial int NavMeshFindPath(nint mesh, float* start, float* end, NativeNavQueryOptions* o, float* points, int* links, nuint capacity);
+    [LibraryImport(Library, EntryPoint = "mge_navmesh_raycast")]
+    [return: MarshalAs(UnmanagedType.U1)] public static partial bool NavMeshRaycast(nint mesh, float* start, float* end, float maxSnap, float* fraction, float* position);
+    [LibraryImport(Library, EntryPoint = "mge_navmesh_find_nearest")]
+    [return: MarshalAs(UnmanagedType.U1)] public static partial bool NavMeshFindNearest(nint mesh, float* point, float maxDistance, float* outPosition);
+    [LibraryImport(Library, EntryPoint = "mge_grid_find_path")] public static partial int GridFindPath(int width, int height, float* costs, int sx, int sy, int gx, int gy, NativeGridPathOptions* o, int* cells, nuint capacity);
+    [LibraryImport(Library, EntryPoint = "mge_flow_field_build")] public static partial nint FlowFieldBuild(int width, int height, float* costs, int* goals, nuint goalCount, NativeGridPathOptions* o);
+    [LibraryImport(Library, EntryPoint = "mge_flow_field_destroy")] public static partial void FlowFieldDestroy(nint field);
+    [LibraryImport(Library, EntryPoint = "mge_flow_field_distance")] public static partial float FlowFieldDistance(nint field, int x, int y);
+    [LibraryImport(Library, EntryPoint = "mge_flow_field_next")]
+    [return: MarshalAs(UnmanagedType.U1)] public static partial bool FlowFieldNext(nint field, int x, int y, int* ox, int* oy);
+    [LibraryImport(Library, EntryPoint = "mge_flow_field_direction")] public static partial void FlowFieldDirection(nint field, int x, int y, float* dx, float* dy);
+    [LibraryImport(Library, EntryPoint = "mge_flow_field_sample")] public static partial void FlowFieldSample(nint field, float x, float y, float* dx, float* dy);
 }

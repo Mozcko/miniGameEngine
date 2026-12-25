@@ -2507,3 +2507,327 @@ impl Drop for VoxelWorld<'_> {
         unsafe { sys::mge_voxel_world_destroy(self.raw) }
     }
 }
+
+/// Navmesh query settings; `Default` = the engine defaults.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct NavQueryOptions {
+    /// Start/end farther than this from the mesh → no path
+    pub max_snap_distance: f32,
+    /// A* gives up after this many triangles
+    pub max_expanded: i32,
+    /// Drop corners that can be skipped in a straight line
+    pub shortcut: bool,
+}
+
+impl Default for NavQueryOptions {
+    fn default() -> Self {
+        let mut r: sys::mge_nav_query_options = unsafe { std::mem::zeroed() };
+        unsafe { sys::mge_nav_query_options_default(&mut r) };
+        Self {
+            max_snap_distance: r.max_snap_distance,
+            max_expanded: r.max_expanded,
+            shortcut: r.shortcut,
+        }
+    }
+}
+
+impl NavQueryOptions {
+    fn to_raw(self) -> sys::mge_nav_query_options {
+        sys::mge_nav_query_options {
+            struct_size: std::mem::size_of::<sys::mge_nav_query_options>(),
+            max_snap_distance: self.max_snap_distance,
+            max_expanded: self.max_expanded,
+            shortcut: self.shortcut,
+        }
+    }
+}
+
+/// Grid path / flow field settings; `Default` = the engine defaults.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct GridPathOptions {
+    pub allow_diagonal: bool,
+    /// Diagonals need one free orthogonal neighbour instead of two
+    pub cut_corners: bool,
+    pub max_expanded: i32,
+}
+
+impl Default for GridPathOptions {
+    fn default() -> Self {
+        let mut r: sys::mge_grid_path_options = unsafe { std::mem::zeroed() };
+        unsafe { sys::mge_grid_path_options_default(&mut r) };
+        Self {
+            allow_diagonal: r.allow_diagonal,
+            cut_corners: r.cut_corners,
+            max_expanded: r.max_expanded,
+        }
+    }
+}
+
+impl GridPathOptions {
+    fn to_raw(self) -> sys::mge_grid_path_options {
+        sys::mge_grid_path_options {
+            struct_size: std::mem::size_of::<sys::mge_grid_path_options>(),
+            allow_diagonal: self.allow_diagonal,
+            cut_corners: self.cut_corners,
+            max_expanded: self.max_expanded,
+        }
+    }
+}
+
+/// A navmesh path: points from start to end, and the off-mesh link taken to reach each (if any).
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct NavPath {
+    pub points: Vec<[f32; 3]>,
+    pub links: Vec<Option<i32>>,
+}
+
+impl NavPath {
+    pub fn is_empty(&self) -> bool {
+        self.points.is_empty()
+    }
+}
+
+/// Where a navmesh raycast left the mesh.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct NavRaycastHit {
+    /// Of start → end
+    pub fraction: f32,
+    pub position: [f32; 3],
+}
+
+/// A navigation mesh built from walkable triangles (Y up); headless.
+pub struct NavMesh {
+    raw: *mut sys::mge_navmesh,
+}
+
+impl NavMesh {
+    /// Triangles steeper than `max_slope_degrees` (<= 0 → 45) are not walkable. Counter-clockwise front faces.
+    pub fn build(positions: &[[f32; 3]], indices: &[u32], max_slope_degrees: f32) -> Option<Self> {
+        let raw = unsafe {
+            sys::mge_navmesh_build(
+                positions.as_ptr().cast(),
+                positions.len(),
+                indices.as_ptr(),
+                indices.len(),
+                max_slope_degrees,
+            )
+        };
+        (!raw.is_null()).then_some(Self { raw })
+    }
+    pub fn triangle_count(&self) -> i32 {
+        unsafe { sys::mge_navmesh_triangle_count(self.raw) }
+    }
+    /// Connected walkable areas.
+    pub fn region_count(&self) -> i32 {
+        unsafe { sys::mge_navmesh_region_count(self.raw) }
+    }
+    /// Off-mesh link (jump, ladder, teleport); `cost` None = straight-line distance. Returns its index, or None
+    /// when an end is farther than `max_snap_distance` from the mesh.
+    pub fn add_link(
+        &mut self,
+        start: [f32; 3],
+        end: [f32; 3],
+        bidirectional: bool,
+        cost: Option<f32>,
+        user_id: u32,
+        max_snap_distance: f32,
+    ) -> Option<i32> {
+        let i = unsafe {
+            sys::mge_navmesh_add_link(
+                self.raw,
+                start.as_ptr(),
+                end.as_ptr(),
+                bidirectional,
+                cost.unwrap_or(-1.0),
+                user_id,
+                max_snap_distance,
+            )
+        };
+        (i >= 0).then_some(i)
+    }
+    /// Path start → end (empty when there is none).
+    pub fn find_path(
+        &self,
+        start: [f32; 3],
+        end: [f32; 3],
+        options: &NavQueryOptions,
+    ) -> Result<NavPath> {
+        let raw_options = options.to_raw();
+        let mut capacity = 64usize;
+        loop {
+            let mut points = vec![[0.0f32; 3]; capacity];
+            let mut links = vec![-1i32; capacity];
+            let n = unsafe {
+                sys::mge_navmesh_find_path(
+                    self.raw,
+                    start.as_ptr(),
+                    end.as_ptr(),
+                    &raw_options,
+                    points.as_mut_ptr().cast(),
+                    links.as_mut_ptr(),
+                    capacity,
+                )
+            };
+            if n < 0 {
+                return Err(last_error(sys::MGE_ERROR_INVALID_ARGUMENT));
+            }
+            let n = n as usize;
+            if n <= capacity {
+                points.truncate(n);
+                links.truncate(n);
+                return Ok(NavPath {
+                    points,
+                    links: links.into_iter().map(|l| (l >= 0).then_some(l)).collect(),
+                });
+            }
+            capacity = n;
+        }
+    }
+    /// Straight line over the surface: where it leaves the mesh (wall or drop) before `end`, or None when clear.
+    pub fn raycast(
+        &self,
+        start: [f32; 3],
+        end: [f32; 3],
+        max_snap_distance: f32,
+    ) -> Option<NavRaycastHit> {
+        let mut fraction = 0.0;
+        let mut position = [0.0f32; 3];
+        let blocked = unsafe {
+            sys::mge_navmesh_raycast(
+                self.raw,
+                start.as_ptr(),
+                end.as_ptr(),
+                max_snap_distance,
+                &mut fraction,
+                position.as_mut_ptr(),
+            )
+        };
+        blocked.then_some(NavRaycastHit { fraction, position })
+    }
+    /// Closest walkable point within `max_distance`.
+    pub fn find_nearest(&self, point: [f32; 3], max_distance: f32) -> Option<[f32; 3]> {
+        let mut out = [0.0f32; 3];
+        let found = unsafe {
+            sys::mge_navmesh_find_nearest(self.raw, point.as_ptr(), max_distance, out.as_mut_ptr())
+        };
+        found.then_some(out)
+    }
+}
+
+impl Drop for NavMesh {
+    fn drop(&mut self) {
+        unsafe { sys::mge_navmesh_destroy(self.raw) }
+    }
+}
+
+fn check_grid(width: i32, height: i32, costs: &[f32]) -> Result<()> {
+    if width <= 0 || height <= 0 || costs.len() != width as usize * height as usize {
+        return Err(Error {
+            code: sys::MGE_ERROR_INVALID_ARGUMENT,
+            message: "costs must hold width * height values".into(),
+        });
+    }
+    Ok(())
+}
+
+/// A* on a grid of costs (row-major `costs[y * width + x]`; <= 0 blocked, else the cost of entering the cell).
+/// Returns the cells from start to goal, both included (empty when there is no path).
+pub fn grid_find_path(
+    width: i32,
+    height: i32,
+    costs: &[f32],
+    start: (i32, i32),
+    goal: (i32, i32),
+    options: &GridPathOptions,
+) -> Result<Vec<(i32, i32)>> {
+    check_grid(width, height, costs)?;
+    let raw_options = options.to_raw();
+    let mut capacity = 256usize;
+    loop {
+        let mut cells = vec![0i32; capacity * 2];
+        let n = unsafe {
+            sys::mge_grid_find_path(
+                width,
+                height,
+                costs.as_ptr(),
+                start.0,
+                start.1,
+                goal.0,
+                goal.1,
+                &raw_options,
+                cells.as_mut_ptr(),
+                capacity,
+            )
+        };
+        if n < 0 {
+            return Err(last_error(sys::MGE_ERROR_INVALID_ARGUMENT));
+        }
+        let n = n as usize;
+        if n <= capacity {
+            return Ok(cells[..n * 2].chunks(2).map(|c| (c[0], c[1])).collect());
+        }
+        capacity = n;
+    }
+}
+
+/// A flow field towards the nearest goal on a cost grid (same rules as [`grid_find_path`]); headless.
+pub struct FlowField {
+    raw: *mut sys::mge_flow_field,
+}
+
+impl FlowField {
+    pub fn build(
+        width: i32,
+        height: i32,
+        costs: &[f32],
+        goals: &[(i32, i32)],
+        options: &GridPathOptions,
+    ) -> Result<Self> {
+        check_grid(width, height, costs)?;
+        let flat: Vec<i32> = goals.iter().flat_map(|g| [g.0, g.1]).collect();
+        let raw_options = options.to_raw();
+        let raw = unsafe {
+            sys::mge_flow_field_build(
+                width,
+                height,
+                costs.as_ptr(),
+                flat.as_ptr(),
+                goals.len(),
+                &raw_options,
+            )
+        };
+        if raw.is_null() {
+            Err(last_error(sys::MGE_ERROR))
+        } else {
+            Ok(Self { raw })
+        }
+    }
+    /// Path cost to the nearest goal; infinite when blocked, outside or cut off.
+    pub fn distance(&self, x: i32, y: i32) -> f32 {
+        unsafe { sys::mge_flow_field_distance(self.raw, x, y) }
+    }
+    /// The next cell towards the goal; None at a goal or when unreachable.
+    pub fn next(&self, x: i32, y: i32) -> Option<(i32, i32)> {
+        let (mut nx, mut ny) = (0, 0);
+        let ok = unsafe { sys::mge_flow_field_next(self.raw, x, y, &mut nx, &mut ny) };
+        ok.then_some((nx, ny))
+    }
+    /// Unit direction towards the goal at a cell; (0, 0) when unreachable.
+    pub fn direction(&self, x: i32, y: i32) -> (f32, f32) {
+        let (mut dx, mut dy) = (0.0, 0.0);
+        unsafe { sys::mge_flow_field_direction(self.raw, x, y, &mut dx, &mut dy) };
+        (dx, dy)
+    }
+    /// Smooth direction at a position in cell units (cell (x, y) spans [x, x + 1) × [y, y + 1)).
+    pub fn sample(&self, x: f32, y: f32) -> (f32, f32) {
+        let (mut dx, mut dy) = (0.0, 0.0);
+        unsafe { sys::mge_flow_field_sample(self.raw, x, y, &mut dx, &mut dy) };
+        (dx, dy)
+    }
+}
+
+impl Drop for FlowField {
+    fn drop(&mut self) {
+        unsafe { sys::mge_flow_field_destroy(self.raw) }
+    }
+}
