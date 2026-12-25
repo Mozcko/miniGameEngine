@@ -9,6 +9,9 @@ The cube's rotation lives in a runtime `Spin { speed, angle }` component whose f
 `mge.component_add_field`, `mge.scene_save` and `mge.scene_load`. `S` saves the world to `odin_scene.json` in the working directory
 (headless runs save when they end), and the next start loads it, so the cube resumes where it stopped.
 
+Behind the cube stands a small maze (`GRID` in `main.odin`). At start-up `mge.grid_find_path` (grid A*, #380)
+solves it from `S` to `G` without diagonal moves, and the path is drawn as small cubes over the walls.
+
 ## Prerequisites
 
 - **Odin** compiler (`odin`)

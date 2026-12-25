@@ -435,6 +435,7 @@ typedef struct mge_lighting {
     float fog_density;
 } mge_lighting;
 
+/* color multiplies the mesh's vertex colours (RGB; alpha is ignored, the draw is opaque); NULL = white. */
 MGE_C_API void mge_renderer_draw_mesh(mge_app* app, mge_mesh* mesh, const float model[16],
                                       const float color[4]);
 MGE_C_API void mge_renderer_set_lighting(mge_app* app, const mge_lighting* lighting);

@@ -153,8 +153,11 @@ struct mge_app {
         mge_mesh* mesh = nullptr;
         glm::mat4 model{1.0f};
         mge_texture* texture = nullptr;
+        const mge::Texture2D* tint = nullptr; // mge_renderer_draw_mesh's colour (used without a texture)
     };
     std::vector<DrawItem> drawList;
+    // 1×1 textures holding mge_renderer_draw_mesh colours, by RGBA8 value (texture × vertex colour = tint)
+    std::unordered_map<std::uint32_t, mge::Texture2D> tintTextures;
     std::unique_ptr<mge::PostProcess> post; // Created by the first mge_renderer_set_post
     std::unique_ptr<mge::ShadowMap> shadowMap;
     mge::ShadowSettings shadowSettings;
@@ -317,7 +320,8 @@ namespace mge::c_impl {
             }
             shutdownModels(m_cApp);
             shutdownRenderSetup(m_cApp);
-            // Destroy renderers before GpuModule destroys the device
+            // Destroy renderers and textures before GpuModule destroys the device
+            m_cApp.tintTextures.clear();
             m_cApp.meshRenderer.reset();
             m_cApp.skyRenderer.reset();
             m_cApp.uiRenderer.reset();
