@@ -9,6 +9,9 @@ Link it with `mge_add_game(<name> ... MODULES ... gameplay)` or `target_link_lib
 | File | Contents |
 |---|---|
 | `Attributes.h/.cpp` | `Attributes` component (#513): numbers with a name and limits (`define`, `value`, `setBase`, `change`), and modifiers (`addModifier`, `removeModifiers(source)`, timed or until removed); `addAttributeSystem` and the `AttributeChanged` event |
+| `AbilityData.h/.cpp` | `EffectDef`, `AbilityDef` and `AbilityLibrary` (#514); `parseAbilities` / `parseAbilityText`, their JSON Schema and `registerAbilityLoader` (hot reload) |
+| `Abilities.h/.cpp` | `Abilities` component (what an entity knows, casts and has on it, and its tags), `AbilitySystem` (`cast`, `apply`, `remove`, `status`), `addAbilitySystem` and `AbilityEvent` |
+| `DataReader.h` | Internal: reads the module's JSON files with `path: message` errors, and builds their schemas |
 | `GameplayReflection.h/.cpp` | `registerGameplayComponents`: the module's components in scenes and saves |
 
 ## Attributes and modifiers
@@ -41,3 +44,62 @@ A value comes about in this order, whatever the order in which the modifiers wer
 - **Reading** by name compares strings. In a loop over many entities, `find(name)` once and use `value(index)`, if all of
   them define the same attributes in the same order.
 - **Saves** keep everything, with the time left and the ids of the modifiers. `GameplayReflection.h` shows the JSON.
+
+## Abilities and effects
+What they do is data, in `*.abilities.json` files. `mge validate` checks them, and
+[docs/schemas/abilities.schema.json](../../../docs/schemas/abilities.schema.json) gives an editor completion and descriptions.
+
+```json
+{
+  "format": "mge-abilities", "version": 1,
+  "effects": {
+    "burning": {"duration": 3, "period": 0.5, "changes": [{"attribute": "health", "by": -1.5}],
+                "tags": ["status.burning"], "stacking": "stack", "maxStacks": 3, "removes": ["status.frozen"]},
+    "frozen": {"duration": 2, "modifiers": [{"attribute": "speed", "op": "percent", "value": -0.5}],
+               "tags": ["status.frozen"]}
+  },
+  "abilities": {
+    "fireball": {"costs": {"mana": 20}, "cooldown": 3, "charges": 2, "castTime": 0.5,
+                 "blockedBy": ["status.stunned"], "effects": ["burning"]}
+  }
+}
+```
+
+```cpp
+mge::AbilitySystem m_magic{&events()};                      // Member of the game
+mge::registerAbilityLoader(assets());                       // onInit
+m_magic.use(assets().load<mge::AbilityLibrary>("spells.abilities.json"));
+mge::addAbilitySystem(world(), m_magic);                    // Before the attributes
+mge::addAttributeSystem(world(), &events());
+
+registry.add<mge::Abilities>(hero).grant("fireball");
+if (m_magic.cast(registry, hero, "fireball", enemy) == mge::AbilityCheck::Cooldown) { /* Not yet */ }
+m_magic.apply(registry, enemy, "burning", hero);            // Without an ability: a trap, a projectile
+registry.get<mge::Abilities>(enemy).hasTag("status");       // Also true with "status.burning"
+```
+
+An **effect** has `modifiers`, which count while it lasts, and `changes`, which move the base of an attribute as damage and
+healing do:
+
+| Field | What |
+|---|---|
+| `duration`, `permanent` | Seconds, or until it is removed. With neither, it is instant: only its `changes`, once |
+| `period` | Its `changes` come every so many seconds, the first time after one period. Without it, once at the start |
+| `changes` | `by`, plus `times` × the value that the attribute `from` of whoever caused it has when it starts: `{"attribute": "health", "from": "power", "times": -1}` |
+| `tags` | What its target is while it lasts |
+| `needs`, `blockedBy` | Tags that the target must have, all of them, or can't have |
+| `removes` | Ends the target's effects that have one of these tags |
+| `stacking`, `maxStacks` | When it comes again: `refresh` (its time starts again), `stack` (that, and it counts once more), `separate` (another one with its own time), `ignore` |
+
+An **ability** has `costs`, a `cooldown` for each of its `charges`, a `castTime`, `needs` and `blockedBy` for the tags of whoever
+uses it, and `effects` on the target or `selfEffects`.
+
+- **The cast** is paid for when it ends. It stops, for free, with `cancel`, or when a tag that blocks the ability appears.
+- **Areas and projectiles** are the game's: an ability without `effects` that emits `AbilityEvent::Kind::Used`. The game finds
+  who is there, and calls `apply`. `examples/spell_arena` does so for a bolt and a nova.
+- **HUD:** `status(registry, entity, ability)` has the charges, the seconds until the next one, and why it can't be used now.
+- **Events** come through the bus: casts that start, end or stop, effects that start, come again or end, with who caused them.
+- **Hot reload** also reaches the effects that are on: their modifiers, tags and period change, and their time left stays.
+  A file with mistakes is logged, and the one before stays. `add(library)` puts more on top of the file.
+- **Saves** have the `Abilities` component: what is known, cooldowns, the cast and the effects with their time left. The
+  modifiers are in `Attributes`, so save both.

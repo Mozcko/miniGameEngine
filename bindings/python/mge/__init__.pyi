@@ -1,4 +1,11 @@
 from mge._mge import (
+    Abilities,
+    AbilityCheck,
+    AbilityEvent,
+    AbilityEventKind,
+    AbilityStatus,
+    AbilitySystem,
+    ActiveEffect,
     Anchor,
     AnimatorCondition,
     AnimatorController,
@@ -116,6 +123,13 @@ from mge._mge import (
 )
 
 __all__ = [
+    "Abilities",
+    "AbilityCheck",
+    "AbilityEvent",
+    "AbilityEventKind",
+    "AbilityStatus",
+    "AbilitySystem",
+    "ActiveEffect",
     "Anchor",
     "AnimatorCondition",
     "AnimatorController",

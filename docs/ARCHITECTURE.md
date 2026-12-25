@@ -16,7 +16,7 @@ per‑file reference, see the `README.md` in each folder under `src/`.
  sandbox_world (lib, headless) ─────────►  mge_voxel     BlockRegistry, VoxelWorld, ChunkMesher, LOD, ChunkStreamer
    SandboxBlocks, SandboxTerrain,          mge_physics   swept collision, CharacterController, RigidBody, SpatialHash
    SandboxSounds                           mge_procgen   MeshData, primitives, noise, SDF
-                                           mge_gameplay  Attributes and modifiers (headless)
+                                           mge_gameplay  Attributes, abilities and effects (headless)
                                            mge_synth     Mixer (lock-free commands), samples, tones (headless)
                                            mge_core      Application runner + Module, ECS, cameras, Input, Log, Time, Profiler
                                                          (no SDL, no GPU)

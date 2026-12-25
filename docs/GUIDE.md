@@ -28,7 +28,7 @@ MGE is designed around three architectural pillars:
 12. [Assets: Code vs Files](#12-assets-code-vs-files)
 13. [Step-by-Step Tutorial: Building a Code-Only Game](#13-step-by-step-tutorial-building-a-code-only-game)
 14. [Networking](#14-networking)
-15. [Gameplay: Stats and Modifiers](#15-gameplay-stats-and-modifiers)
+15. [Gameplay: Stats, Abilities and Effects](#15-gameplay-stats-abilities-and-effects)
 
 ---
 
@@ -1158,7 +1158,7 @@ NET_ARENA_HOST=127.0.0.1:27960 ./build/net_arena_view            # Play in a win
 
 ---
 
-## 15. Gameplay: Stats and Modifiers
+## 15. Gameplay: Stats, Abilities and Effects
 
 The headless `mge_gameplay` module (`MODULES … gameplay` in `mge_add_game`) has parts that most games write again and again.
 
@@ -1182,5 +1182,36 @@ events().subscribe<mge::AttributeChanged>([&](const mge::AttributeChanged& chang
 });
 ```
 - `registerGameplayComponents(reflection)` puts them in scenes and saves.
+
+**Abilities and effects** are data. This is `spells.abilities.json`:
+```json
+{
+  "format": "mge-abilities", "version": 1,
+  "effects": {
+    "burning": {"duration": 3, "period": 0.5, "changes": [{"attribute": "health", "by": -1.5}],
+                "tags": ["status.burning"], "stacking": "stack", "maxStacks": 3, "removes": ["status.frozen"]},
+    "frozen": {"duration": 2, "modifiers": [{"attribute": "speed", "op": "percent", "value": -0.5}],
+               "tags": ["status.frozen"]}
+  },
+  "abilities": {
+    "fireball": {"costs": {"mana": 20}, "cooldown": 3, "charges": 2, "castTime": 0.5,
+                 "blockedBy": ["status.stunned"], "effects": ["burning"]}
+  }
+}
+```
+```cpp
+mge::registerAbilityLoader(assets());
+m_magic.use(assets().load<mge::AbilityLibrary>("spells.abilities.json")); // mge::AbilitySystem m_magic{&events()};
+mge::addAbilitySystem(world(), m_magic);                                  // Before addAttributeSystem
+
+registry.add<mge::Abilities>(hero).grant("fireball");
+m_magic.cast(registry, hero, "fireball", enemy);     // Ok, Cooldown, Cost, Tags…: why it can't be
+m_magic.apply(registry, enemy, "burning", hero);     // Without an ability: a trap, a projectile
+```
+- Costs come from the attributes, and effects change them: modifiers for as long as they last, `changes` for damage and healing.
+- Tags say who can do what: `"blockedBy": ["status.stunned"]`. `hasTag("status")` is also true with `status.burning`.
+- With `assets().setHotReload(true)`, saving the file changes the running game, also the effects that are on.
+  `mge validate spells.abilities.json` finds mistakes.
+- `examples/spell_arena` is a small game made of them, with cooldowns and charges in its HUD.
 
 More in [src/mge/gameplay/README.md](../src/mge/gameplay/README.md).

@@ -1,5 +1,35 @@
 {
   "$defs": {
+    "component.Abilities": {
+      "additionalProperties": false,
+      "properties": {
+        "castLeft": {
+          "type": "number"
+        },
+        "castTarget": {
+          "type": "number"
+        },
+        "castTime": {
+          "type": "number"
+        },
+        "casting": {
+          "type": "string"
+        },
+        "effects": {
+          "type": "array"
+        },
+        "known": {
+          "type": "array"
+        },
+        "lastEffect": {
+          "type": "number"
+        },
+        "tags": {
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
     "component.Attributes": {
       "additionalProperties": false,
       "properties": {
@@ -439,6 +469,9 @@
           },
           "description": "Component name → fields. Names without a definition here are game components (checked by mge validate against the reflection, not by the schema).",
           "properties": {
+            "Abilities": {
+              "$ref": "#/$defs/component.Abilities"
+            },
             "Attributes": {
               "$ref": "#/$defs/component.Attributes"
             },

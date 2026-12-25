@@ -12,6 +12,7 @@ add_library(mge_c STATIC
     Net.cpp
     Physics.cpp
     Physics2D.cpp
+    Abilities.cpp
     Attributes.cpp
     SoftBodies.cpp
     Vehicles.cpp
@@ -22,6 +23,7 @@ add_library(mge_c STATIC
     Worlds.cpp
     mge_c.h
     mge_c_internal.h
+    mge_c_structs.h
 )
 add_library(mge::c ALIAS mge_c)
 set_target_properties(mge_c PROPERTIES EXPORT_NAME c)
@@ -83,6 +85,7 @@ if(MGE_BUILD_C_SHARED)
         Net.cpp
         Physics.cpp
         Physics2D.cpp
+        Abilities.cpp
         Attributes.cpp
         SoftBodies.cpp
         Vehicles.cpp
@@ -93,6 +96,7 @@ if(MGE_BUILD_C_SHARED)
         Worlds.cpp
         mge_c.h
         mge_c_internal.h
+        mge_c_structs.h
     )
     target_compile_definitions(mge_c_shared PRIVATE MGE_C_BUILD_SHARED=1 MGE_C_HAS_JOLT=${MGE_C_HAS_JOLT})
     if(MGE_C_HAS_JOLT)

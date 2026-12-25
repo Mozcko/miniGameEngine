@@ -1,0 +1,68 @@
+{
+  "$schema": "../../docs/schemas/abilities.schema.json",
+  "format": "mge-abilities",
+  "version": 1,
+  "effects": {
+    "bolt_hit": {
+      "changes": [{"attribute": "health", "by": -4, "from": "power", "times": -1}]
+    },
+    "burning": {
+      "duration": 3, "period": 0.5, "tags": ["status.burning"],
+      "stacking": "stack", "maxStacks": 3,
+      "changes": [{"attribute": "health", "by": -1.5}],
+      "removes": ["status.frozen"]
+    },
+    "frozen": {
+      "duration": 3, "tags": ["status.frozen"],
+      "modifiers": [{"attribute": "speed", "op": "percent", "value": -0.75}],
+      "changes": [{"attribute": "health", "by": -8}],
+      "removes": ["status.burning"]
+    },
+    "warded": {
+      "duration": 2.5, "tags": ["immune.claws"]
+    },
+    "mending": {
+      "duration": 4, "period": 0.25, "tags": ["status.mending"],
+      "changes": [{"attribute": "health", "by": 2.5}]
+    },
+    "clawed": {
+      "blockedBy": ["immune.claws"],
+      "changes": [{"attribute": "health", "by": 0, "from": "power", "times": -1}]
+    },
+    "stunned": {
+      "duration": 0.8, "tags": ["status.stunned"], "stacking": "ignore",
+      "blockedBy": ["immune.claws"],
+      "modifiers": [{"attribute": "speed", "op": "override", "value": 0}]
+    },
+    "spirit": {
+      "permanent": true, "period": 0.25,
+      "changes": [{"attribute": "mana", "by": 2.5}]
+    }
+  },
+  "abilities": {
+    "bolt": {
+      "costs": {"mana": 6}, "cooldown": 0.35,
+      "blockedBy": ["status.stunned"]
+    },
+    "nova": {
+      "costs": {"mana": 25}, "cooldown": 5, "castTime": 0.35,
+      "blockedBy": ["status.stunned"]
+    },
+    "ward": {
+      "costs": {"mana": 15}, "cooldown": 8,
+      "selfEffects": ["warded"]
+    },
+    "mend": {
+      "costs": {"mana": 20}, "cooldown": 12, "charges": 2, "castTime": 0.8,
+      "blockedBy": ["status.stunned"], "selfEffects": ["mending"]
+    },
+    "claw": {
+      "cooldown": 1.1,
+      "blockedBy": ["status.frozen"], "effects": ["clawed"]
+    },
+    "slam": {
+      "cooldown": 4, "castTime": 0.6,
+      "blockedBy": ["status.frozen"], "effects": ["clawed", "stunned"]
+    }
+  }
+}

@@ -57,6 +57,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Ropes and cloths: a `SoftBody` component that `PhysicsWorld::step` moves, with pins to the world or to entities, wind, bending,
   friction and sleep, on voxels, bodies and characters. `buildSoftBodyMesh` and the new `DynamicMesh` draw them, and
   `examples/windy_yard` shows them. In C (`mge_soft_body_*`), Python, Rust and C# (#512).
+- Abilities and effects as data: `*.abilities.json` files with costs, cooldowns, charges, cast times, tags, damage and healing
+  over time and stacks, that an `AbilitySystem` runs on the attributes. Hot reload, also of the effects that are on, a JSON
+  Schema and `mge validate`, events for the HUD and sounds, scenes and saves, and C (`mge_ability_*`, `mge_effect_*`,
+  `mge_tag_*`), Python, Rust and C#. `examples/spell_arena` is a small game made of them (#514).
 - Attributes and modifiers in the new headless module `mge_gameplay`: an `Attributes` component with health, strength, speed…,
   their limits, and modifiers that add, multiply or override for a while or until their source is removed, in a documented
   order. `AttributeChanged` events, scenes and saves, and C (`mge_attributes_*`), Python, Rust and C# (#513).

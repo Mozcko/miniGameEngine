@@ -539,6 +539,32 @@ A value is (base + every `ADD`) × (1 + every `PERCENT`) × each `MULTIPLY`. An 
 
 The app takes time off the modifiers in each fixed step, before `on_fixed_update`. Scenes save all of it.
 
+### Abilities and effects (#514)
+What they cost and do is JSON (`"format": "mge-abilities"`, see [the module](../src/mge/gameplay/README.md) and `mge validate`):
+
+```c
+mge_abilities_load(app, "spells.abilities.json");
+mge_ability_grant(app, hero, "fireball");
+if (mge_ability_cast(app, hero, "fireball", enemy) == MGE_ABILITY_COOLDOWN) { /* Not yet */ }
+mge_effect_apply(app, enemy, "burning", hero); /* Without an ability: a trap, a projectile */
+bool burning = mge_tag_has(app, enemy, "status.burning");
+```
+
+| Function | Description |
+| :--- | :--- |
+| `mge_abilities_load(app, path)` | The file. Loading it again changes the effects that are on, too. With mistakes, nothing changes (`mge_last_error`). |
+| `mge_abilities_add(app, json)` | From a string, on top of the file. |
+| `mge_ability_{grant,revoke,count,name}` | What an entity can use. |
+| `mge_ability_{cast,can_cast}` | `MGE_ABILITY_OK`, or why not. `cast` starts the cast time if there is one. |
+| `mge_ability_{casting,cancel}` | What it is casting, with the time in all and left; stopping costs nothing. |
+| `mge_ability_get_status` | Charges and the seconds until the next one, for a HUD. |
+| `mge_effect_{apply,remove,remove_tagged,remove_id}` | Puts an effect on an entity, or ends some. |
+| `mge_effect_{count,get}` | Those that are on, with stacks and time left. |
+| `mge_tag_{add,remove,has}` | An entity's own tags; `has` also looks at those of its effects. |
+| `mge_abilities_on_event(app, fn, user_data)` | `fn(event, user_data)` after `on_update`: casts that start, end or stop, effects that start, come again or end. |
+
+The app makes time go by for them in each fixed step, before `on_fixed_update`.
+
 ### 2D rigid bodies (#510)
 Boxes, circles, capsules and convex polygons in the xy plane, y down, that roll, stack and hang from joints. Angles are around z,
 clockwise on screen:

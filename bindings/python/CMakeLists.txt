@@ -48,6 +48,7 @@ nanobind_add_module(_mge NB_STATIC STABLE_ABI NB_SUPPRESS_WARNINGS
     src/Jolt.cpp
     src/Physics.cpp
     src/Physics2D.cpp
+    src/Abilities.cpp
     src/Attributes.cpp
     src/SoftBodies.cpp
     src/Vehicles.cpp

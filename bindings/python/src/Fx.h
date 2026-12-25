@@ -61,6 +61,8 @@ namespace mge::python {
 
     // Adds tween / event methods to Application (called from initApp)
     void addFxMethods(nanobind::class_<mge::Application, PyApplication>& cls);
+    // Abilities.cpp (#514): abilities, on_ability_event
+    void addAbilityMethods(nanobind::class_<mge::Application, PyApplication>& cls);
     // Attributes.cpp (#513): on_attribute_change
     void addAttributeMethods(nanobind::class_<mge::Application, PyApplication>& cls);
 
