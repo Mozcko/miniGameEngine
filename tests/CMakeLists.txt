@@ -390,8 +390,9 @@ if(MGE_BUILD_CLI)
         cli/test_validate.cpp
         cli/test_snapshot.cpp
         cli/test_texture.cpp
+        cli/test_mesh.cpp
     )
-    target_link_libraries(mge_cli_tests PRIVATE mge_cli_core doctest_header)
+    target_link_libraries(mge_cli_tests PRIVATE mge_cli_core mge_gltf doctest_header)
     target_compile_definitions(mge_cli_tests PRIVATE
         MGE_CLI_GOLDEN_DIR="${miniGameEngine_SOURCE_DIR}/tools/mge/tests/golden"
         MGE_CLI_VALIDATE_DIR="${miniGameEngine_SOURCE_DIR}/tools/mge/tests/validate"

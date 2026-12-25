@@ -233,6 +233,7 @@ synth core) and adds `run-<name>` and a smoke test (runs from `<build>/smoke-cwd
 New project: `mge new` (wizard) or `mge new <name> --template 3d|2d|headless [--dir …] [--no-audio] [--license mit|apache|none]
 [--no-git] [--no-vscode] [-y]` → standalone project from `templates/<t>/` (`*.in`; placeholders `@GAME_NAME@ @GAME_CLASS@ @GAME_TITLE@
 @MGE_VERSION@`; `mge.project` marks it). Then `mge build|run|test|check|clean|pack|texture|inspect|capture|snapshot|validate|doctor` (`docs/CLI.md`). `scripts/new-game.sh` wraps
+@MGE_VERSION@`; `mge.project` marks it). Then `mge build|run|test|check|clean|pack|inspect|capture|snapshot|validate|mesh|doctor` (`docs/CLI.md`). `scripts/new-game.sh` wraps
 `mge new`. CI jobs `templates` and `cli` generate and build every template outside the repo.
 
 ## Procgen

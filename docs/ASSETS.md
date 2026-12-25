@@ -77,6 +77,10 @@ models in `onShutdown`.
   skins and animations.
 - **Errors**: missing files, truncated or malformed files, and bad accessors are logged and
   return `std::nullopt` (fuzz-style tests under ASan in `tests/gltf/`).
+- **Mesh optimization and LODs**: `mge mesh optimize` (vertex cache, overdraw, vertex fetch, optional
+  `KHR_mesh_quantization`) and `mge mesh lod` (an `MSFT_lod` chain) prepare models offline; the loader reads both
+  (normalized integer attributes through cgltf, `MSFT_lod` + `MSFT_screencoverage` into `GltfNode::lodNodes`). See
+  `docs/CLI.md`.
 - **Free asset packs**: [KayKit](https://kaylousberg.itch.io/), [Kenney](https://kenney.nl/assets) and
   [Quaternius](https://quaternius.com/) publish CC0 models as glTF/GLB that load directly. Keep their licence file next to the
   models in your game's asset folder; the engine repository itself ships none.
