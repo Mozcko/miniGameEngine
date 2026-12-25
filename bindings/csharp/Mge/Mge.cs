@@ -905,3 +905,116 @@ public record struct ShadowSettings
         LocalLights = LocalLights,
     };
 }
+
+/// <summary>Localized string tables from CSV ("key,en,es,…"); headless, no app needed.</summary>
+public sealed class Localization : SafeHandle
+{
+    public Localization() : base(0, true) => SetHandle(Native.LocalizationCreate());
+    public override bool IsInvalid => handle == 0;
+    public nint Handle => handle;
+    protected override bool ReleaseHandle()
+    {
+        Native.LocalizationDestroy(handle);
+        return true;
+    }
+    private static MgeException Error() => new(-1, Marshal.PtrToStringUTF8(Native.LastError()) ?? "");
+
+    /// <summary>Adds the CSV's languages and keys (later loads override); throws on malformed CSV.</summary>
+    public void LoadCsv(string csv)
+    {
+        if (!Native.LocalizationLoadCsv(handle, csv)) throw Error();
+    }
+    /// <summary>Path relative to the asset root (or absolute); asset packs first.</summary>
+    public void LoadCsvFile(string path)
+    {
+        if (!Native.LocalizationLoadCsvFile(handle, path)) throw Error();
+    }
+    public string Language
+    {
+        get => Marshal.PtrToStringUTF8(Native.LocalizationLanguage(handle)) ?? "";
+        set => Native.LocalizationSetLanguage(handle, value);
+    }
+    /// <summary>Text in the current language, else the fallback language ("en"), else the key itself.</summary>
+    public string Tr(string key) => Marshal.PtrToStringUTF8(Native.Tr(handle, key)) ?? "";
+    /// <summary>key.one / key.few / key.other… for count; {n} is replaced by it.</summary>
+    public string TrPlural(string key, long count) => Marshal.PtrToStringUTF8(Native.TrPlural(handle, key, count)) ?? "";
+}
+
+public enum DialogueStep { Line = 0, Options = 1, Command = 2, End = 3 }
+
+/// <summary>A Yarn Spinner subset dialogue (ADR 0009); headless. Keeps its Localization alive while set.</summary>
+public sealed class Dialogue : SafeHandle
+{
+    private Localization? _localization;
+    private Dialogue(nint raw) : base(0, true) => SetHandle(raw);
+    public override bool IsInvalid => handle == 0;
+    public nint Handle => handle;
+    protected override bool ReleaseHandle()
+    {
+        Native.DialogueDestroy(handle);
+        return true;
+    }
+    private static Dialogue Wrap(nint raw) =>
+        raw != 0 ? new Dialogue(raw) : throw new MgeException(-1, Marshal.PtrToStringUTF8(Native.LastError()) ?? "");
+    private static string Str(nint p) => Marshal.PtrToStringUTF8(p) ?? "";
+
+    /// <summary>Parses a script; throws with "line N: …" on a syntax error.</summary>
+    public static Dialogue Parse(string script) => Wrap(Native.DialogueCreate(script));
+    /// <summary>The same from a file under the asset root (asset packs first).</summary>
+    public static Dialogue Load(string path) => Wrap(Native.DialogueLoad(path));
+
+    public bool HasNode(string node) => Native.DialogueHasNode(handle, node);
+    /// <summary>Starts at a node (variables are kept); false if it does not exist.</summary>
+    public bool Start(string node) => Native.DialogueStart(handle, node);
+    public DialogueStep Advance() => (DialogueStep)Native.DialogueAdvance(handle);
+    public DialogueStep CurrentStep => (DialogueStep)Native.DialogueCurrentStep(handle);
+    public string LineText => Str(Native.DialogueLineText(handle));
+    /// <summary>"" for narration.</summary>
+    public string LineSpeaker => Str(Native.DialogueLineSpeaker(handle));
+    /// <summary>From #line:id, or "".</summary>
+    public string LineId => Str(Native.DialogueLineId(handle));
+    public int OptionCount => (int)Native.DialogueOptionCount(handle);
+    public string OptionText(int index) => Str(Native.DialogueOptionText(handle, (nuint)index));
+    /// <summary>False when the option's &lt;&lt;if&gt;&gt; failed.</summary>
+    public bool OptionAvailable(int index) => Native.DialogueOptionAvailable(handle, (nuint)index);
+    public void Choose(int index)
+    {
+        if (index < 0) throw new ArgumentOutOfRangeException(nameof(index));
+        int r = Native.DialogueChoose(handle, (nuint)index);
+        if (r != 0) throw new MgeException(r, Str(Native.LastError()));
+    }
+    /// <summary>A &lt;&lt;command args&gt;&gt; for the game.</summary>
+    public string CommandName => Str(Native.DialogueCommandName(handle));
+    /// <summary>The command's arguments (split on spaces, quotes kept together).</summary>
+    public string[] CommandArgs
+    {
+        get
+        {
+            var args = new string[(int)Native.DialogueCommandArgCount(handle)];
+            for (int i = 0; i < args.Length; ++i) args[i] = Str(Native.DialogueCommandArg(handle, (nuint)i));
+            return args;
+        }
+    }
+    /// <summary>Variables are named without the '$'.</summary>
+    public void SetNumber(string variable, double value) => Native.DialogueSetNumber(handle, variable, value);
+    public void SetBool(string variable, bool value) => Native.DialogueSetBool(handle, variable, value);
+    public void SetString(string variable, string value) => Native.DialogueSetString(handle, variable, value);
+    public double GetNumber(string variable) => Native.DialogueGetNumber(handle, variable);
+    public bool GetBool(string variable) => Native.DialogueGetBool(handle, variable);
+    public string GetString(string variable) => Str(Native.DialogueGetString(handle, variable));
+    public int VisitCount(string node) => Native.DialogueVisitCount(handle, node);
+    /// <summary>Lines and options with a #line:id are looked up in it (null turns it off).</summary>
+    public Localization? Localization
+    {
+        get => _localization;
+        set
+        {
+            Native.DialogueSetLocalization(handle, value?.Handle ?? 0);
+            _localization = value;
+        }
+    }
+    /// <summary>Mid-conversation state as JSON (node, position, variables, visits).</summary>
+    public string Save() => Str(Native.DialogueSave(handle));
+    /// <summary>Re-presents the saved line or options; false (state unchanged) when it doesn't match the script.</summary>
+    public bool Restore(string json) => Native.DialogueRestore(handle, json);
+}
