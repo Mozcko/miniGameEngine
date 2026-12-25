@@ -162,4 +162,18 @@ __all__ = [
     "QuestLog",
     "QuestObjective",
     "QuestState",
+    # Strategy toolkit (#517)
+    "FogOfWar",
+    "FogPicture",
+    "FogState",
+    "FogViewer",
+    "Formation",
+    "GroupOrders",
+    "NavAgent",
+    "ScreenView",
+    "Selectable",
+    "Selection",
+    "SelectMode",
+    "UnitOrders",
+    "formation_offsets",
 ]

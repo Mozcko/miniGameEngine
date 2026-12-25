@@ -246,7 +246,7 @@ if(MGE_BUILD_MODULES)
 
     # Visual snapshots (#358): `mge snapshot` per example with a snapshots.json (goldens in examples/<x>/snapshots/;
     # diffs in <build>/snapshots/<x>/). MGE_UPDATE_GOLDEN=1 rewrites the goldens
-    foreach(example sdf_scene action2d action3d catapult noir_room spell_arena)
+    foreach(example sdf_scene action2d action3d catapult noir_room outpost spell_arena)
         if(TARGET mge AND TARGET ${example} AND EXISTS ${PROJECT_SOURCE_DIR}/examples/${example}/snapshots.json)
             add_test(NAME "snapshot: ${example}"
                      COMMAND $<TARGET_FILE:mge> snapshot --binary $<TARGET_FILE:${example}>
@@ -332,6 +332,7 @@ add_executable(mge_gameplay_tests test_main.cpp
     gameplay/test_attributes.cpp
     gameplay/test_inventory.cpp
     gameplay/test_quests.cpp
+    gameplay/test_strategy.cpp
 )
 target_link_libraries(mge_gameplay_tests PRIVATE mge_gameplay mge_ui doctest_header)
 mge_set_warnings(mge_gameplay_tests)
@@ -409,6 +410,12 @@ if(MGE_BUILD_MODULES)
     target_link_libraries(golden_drop_tests PRIVATE golden_drop_logic doctest_header)
     mge_set_warnings(golden_drop_tests)
     doctest_discover_tests(golden_drop_tests TEST_PREFIX "golden_drop: ")
+
+    # Outpost (#517): the rules of the strategy game, headless
+    add_executable(outpost_tests test_main.cpp examples/test_outpost.cpp)
+    target_link_libraries(outpost_tests PRIVATE outpost_logic doctest_header)
+    mge_set_warnings(outpost_tests)
+    doctest_discover_tests(outpost_tests TEST_PREFIX "outpost: ")
 
     # Spell arena (#514, #515): spells and items from JSON, headless
     add_executable(spell_arena_tests test_main.cpp examples/test_spell_arena.cpp)
@@ -495,6 +502,7 @@ if(MGE_BUILD_MODULES)
         c/test_c_abilities.c
         c/test_c_items.c
         c/test_c_quests.c
+        c/test_c_strategy.c
         c/test_c_attributes.c
         c/test_c_worlds.c
     )
@@ -523,6 +531,7 @@ if(MGE_BUILD_MODULES)
     add_test(NAME "c:abilities: abilities, effects and tags from data" COMMAND mge_c_tests abilities)
     add_test(NAME "c:items: inventories, equipment and items from data" COMMAND mge_c_tests items)
     add_test(NAME "c:quests: objectives, failure and dialogues" COMMAND mge_c_tests quests)
+    add_test(NAME "c:strategy: fog of war, selection and group orders" COMMAND mge_c_tests strategy)
     add_test(NAME "c:attributes: attributes, modifiers and their changes" COMMAND mge_c_tests attributes)
     add_test(NAME "c:worlds: networking, replication, large worlds and jolt" COMMAND mge_c_tests worlds)
 endif()

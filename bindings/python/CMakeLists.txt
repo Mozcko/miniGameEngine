@@ -51,6 +51,7 @@ nanobind_add_module(_mge NB_STATIC STABLE_ABI NB_SUPPRESS_WARNINGS
     src/Abilities.cpp
     src/Items.cpp
     src/Quests.cpp
+    src/Strategy.cpp
     src/Attributes.cpp
     src/SoftBodies.cpp
     src/Vehicles.cpp

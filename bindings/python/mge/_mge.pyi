@@ -2280,6 +2280,312 @@ class QuestLog:
     def update(self, dt: float) -> None:
         """Time limits, without a running application."""
 
+class FogState(enum.Enum):
+    HIDDEN = 0
+
+    EXPLORED = 1
+    """Seen before, not now."""
+
+    VISIBLE = 2
+
+class FogViewer:
+    """Component: an entity (with a Transform) that sees the cells around it."""
+
+    def __init__(self, radius: float = 8.0, team: int = 0, eye_height: float = 0.0) -> None: ...
+
+    @property
+    def radius(self) -> float:
+        """In cells."""
+
+    @radius.setter
+    def radius(self, arg: float, /) -> None: ...
+
+    @property
+    def team(self) -> int:
+        """0 to 7."""
+
+    @property
+    def eye_height(self) -> float:
+        """
+        Sees over what is up to this much higher than its ground. math.inf: over everything.
+        """
+
+    @eye_height.setter
+    def eye_height(self, arg: float, /) -> None: ...
+
+class FogOfWar:
+    """
+    What each team sees of a grid of cells (x, y), and what it has seen. Cell (x, y) covers origin + [x, x + 1) by [y, y + 1), times cell_size, of the ground plane.
+    """
+
+    def __init__(self, width: int, height: int) -> None:
+        """All hidden and flat."""
+
+    @property
+    def size(self) -> tuple[int, int]: ...
+
+    def set_height(self, cell: tuple[int, int], height: float) -> None:
+        """
+        A cell that is higher than a viewer's eyes can be seen, but not what is behind it. math.inf: nobody sees over it.
+        """
+
+    def share_sight(self, team: int, for_team: int, on: bool = True) -> None:
+        """
+        What `team` sees also counts for `for_team`, but not the other way round.
+        """
+
+    def state(self, cell: tuple[int, int], team: int = 0) -> FogState: ...
+
+    def visible(self, cell: tuple[int, int], team: int = 0) -> bool: ...
+
+    def look(self, viewer: int, cell: tuple[int, int], how: FogViewer) -> None:
+        """
+        A viewer of the game's own, by a number that it chooses. Call it again whenever it moves.
+        """
+
+    def forget(self, viewer: int) -> None: ...
+
+    def update(self, world: World, origin: tuple[float, float] = (0.0, 0.0), cell_size: float = 1.0) -> None:
+        """In on_fixed_update: looks where all the FogViewers are now."""
+
+    def explore(self, cell: tuple[int, int], team: int = 0) -> None:
+        """As if it had been seen."""
+
+    def explore_all(self, team: int = 0) -> None: ...
+
+    @property
+    def revision(self) -> int:
+        """Changes with what is visible or explored."""
+
+    def save(self) -> str:
+        """What was explored, as JSON."""
+
+    def load(self, saved: str) -> bool:
+        """False, and nothing changes, if it isn't that, or of another size."""
+
+class FogPicture:
+    """
+    A team's fog as a picture to draw over the map: black, with an alpha that fades.
+    """
+
+    def __init__(self) -> None: ...
+
+    @property
+    def hidden(self) -> float:
+        """Alpha of what is hidden."""
+
+    @hidden.setter
+    def hidden(self, arg: float, /) -> None: ...
+
+    @property
+    def explored(self) -> float:
+        """Alpha of what is explored. What is visible has 0."""
+
+    @explored.setter
+    def explored(self, arg: float, /) -> None: ...
+
+    @property
+    def fade_seconds(self) -> float:
+        """From hidden to visible."""
+
+    @fade_seconds.setter
+    def fade_seconds(self, arg: float, /) -> None: ...
+
+    def update(self, fog: FogOfWar, team: int, dt: float) -> bool:
+        """True if a pixel changed."""
+
+    @property
+    def pixels(self) -> bytes:
+        """width * height RGBA pixels, first the row y = 0."""
+
+class Selectable:
+    """Component: what the player can choose."""
+
+    def __init__(self, radius: float = 0.5, team: int = 0, kind: int = 0, priority: int = 0) -> None: ...
+
+    @property
+    def radius(self) -> float:
+        """Around the Transform's position."""
+
+    @radius.setter
+    def radius(self, arg: float, /) -> None: ...
+
+    @property
+    def team(self) -> int: ...
+
+    @team.setter
+    def team(self, arg: int, /) -> None: ...
+
+    @property
+    def kind(self) -> int:
+        """Those that Selection.kind_at takes together."""
+
+    @kind.setter
+    def kind(self, arg: int, /) -> None: ...
+
+    @property
+    def priority(self) -> int:
+        """A box takes only the ones with the highest: units before buildings."""
+
+    @priority.setter
+    def priority(self, arg: int, /) -> None: ...
+
+    @property
+    def selected(self) -> bool:
+        """Written by the Selection."""
+
+class ScreenView:
+    """
+    A camera and the size of what it is drawn to: see Application.screen_view. Points are pixels, origin top left, y down.
+    """
+
+    def __init__(self, view_projection: Mat4, width: float, height: float) -> None: ...
+
+    def project(self, position: Vec3, radius: float = 0.0) -> tuple[Vec2, float] | None:
+        """
+        Where a sphere is on the screen (point, radius), or None behind the camera.
+        """
+
+    def ground(self, point: Vec2, y: float = 0.0) -> Vec3 | None:
+        """Where the line of sight through a point meets the height y, or None."""
+
+    def entity_at(self, world: World, point: Vec2, slop: float = 4.0) -> Entity | None:
+        """
+        The Selectable under a point, of any team, or at most `slop` pixels from it. None if none is.
+        """
+
+class SelectMode(enum.Enum):
+    REPLACE = 0
+
+    ADD = 1
+
+    TOGGLE = 2
+    """Those that are in it leave."""
+
+class Selection:
+    """
+    What one player has chosen, of one team (-1 = any). Entities that are gone leave by themselves.
+    """
+
+    def __init__(self, team: int = 0) -> None: ...
+
+    @property
+    def team(self) -> int: ...
+
+    @team.setter
+    def team(self, arg: int, /) -> None: ...
+
+    def entities(self, world: World) -> list[Entity]: ...
+
+    def click(self, world: World, view: ScreenView, point: Vec2, mode: SelectMode = SelectMode.REPLACE) -> list[Entity]: ...
+
+    def box(self, world: World, view: ScreenView, a: Vec2, b: Vec2, mode: SelectMode = SelectMode.REPLACE) -> list[Entity]:
+        """All that the box between two opposite corners touches."""
+
+    def kind_at(self, world: World, view: ScreenView, point: Vec2, mode: SelectMode = SelectMode.REPLACE) -> list[Entity]:
+        """All on the screen of the same kind as the one there (a double click)."""
+
+    def select(self, world: World, entities: _Sequence[Entity], mode: SelectMode = SelectMode.REPLACE) -> list[Entity]:
+        """[] clears it."""
+
+    def store(self, world: World, group: int) -> None:
+        """Keeps what is chosen as a group, 0 to 9."""
+
+    def recall(self, world: World, group: int, mode: SelectMode = SelectMode.REPLACE) -> bool:
+        """Chooses it again. False, and nothing changes, if nobody is left."""
+
+class NavAgent:
+    """Component: how a unit moves."""
+
+    def __init__(self, max_speed: float = 3.0, max_accel: float = 20.0, radius: float = 0.30000001192092896, separation: float = 4.0) -> None: ...
+
+    @property
+    def max_speed(self) -> float: ...
+
+    @max_speed.setter
+    def max_speed(self, arg: float, /) -> None: ...
+
+    @property
+    def max_accel(self) -> float: ...
+
+    @max_accel.setter
+    def max_accel(self, arg: float, /) -> None: ...
+
+    @property
+    def radius(self) -> float:
+        """They keep twice this between them."""
+
+    @radius.setter
+    def radius(self, arg: float, /) -> None: ...
+
+    @property
+    def separation(self) -> float:
+        """How hard they push each other away."""
+
+    @separation.setter
+    def separation(self, arg: float, /) -> None: ...
+
+    @property
+    def velocity(self) -> Vec2:
+        """x and z."""
+
+class Formation(enum.Enum):
+    BOX = 0
+
+    LINE = 1
+    """About four times as wide as deep."""
+
+    COLUMN = 2
+    """About four times as deep as wide."""
+
+    WEDGE = 3
+
+    CIRCLE = 4
+
+def formation_offsets(formation: Formation, count: int, spacing: float) -> list[Vec2]:
+    """
+    The places around (0, 0), the front ones first: x (right), y (forward).
+    """
+
+class UnitOrders:
+    """Component that GroupOrders adds to the units that it gives an order."""
+
+    @property
+    def moving(self) -> bool: ...
+
+    @property
+    def hold(self) -> bool:
+        """Stands still for now, because it shoots or so, and goes on later."""
+
+    @hold.setter
+    def hold(self, arg: bool, /) -> None: ...
+
+    @property
+    def places(self) -> list[Vec2]:
+        """Where it still has to go: x and z."""
+
+class GroupOrders:
+    """
+    Walks groups of units (entities with a Transform and a NavAgent) around the obstacles of a grid, each one to its own place in a formation.
+    """
+
+    def __init__(self, width: int, height: int, costs: _Sequence[float], origin: tuple[float, float] = (0.0, 0.0), cell_size: float = 1.0) -> None:
+        """costs: as for find_grid_path."""
+
+    def set_cost(self, cell: tuple[int, int], cost: float) -> None:
+        """Something was built or torn down: units on their way go around it."""
+
+    def move(self, world: World, units: _Sequence[Entity], target: Vec3, formation: Formation = Formation.BOX, spacing: float = 0.0, facing: Vec2 | None = None, queue: bool = False, keep_together: bool = True) -> int:
+        """
+        spacing 0: 2.5 times the largest radius. facing: x and z; None = the way they are going. queue: after what they are doing. keep_together: all as fast as the slowest one. Those that can't get there go as close as they can. Returns how many obey.
+        """
+
+    def stop(self, world: World, units: _Sequence[Entity]) -> None:
+        """They stay where they are. Also for units that the game puts elsewhere."""
+
+    def step(self, world: World, dt: float) -> None:
+        """Moves all the units. In on_fixed_update."""
+
 class SystemPhase(enum.Enum):
     FIXED = 0
 
@@ -5211,6 +5517,12 @@ class Application:
     def on_quest_event(self, callback: object) -> int:
         """
         Calls callback(QuestEvent) after on_update for each event; returns the subscription id, for unsubscribe.
+        """
+
+    @property
+    def screen_view(self) -> ScreenView:
+        """
+        The camera of the renderer and the window, to find what is under the mouse.
         """
 
     def on_attribute_change(self, callback: object) -> int:

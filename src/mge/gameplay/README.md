@@ -16,6 +16,9 @@ Link it with `mge_add_game(<name> ... MODULES ... gameplay)` or `target_link_lib
 | `InventoryUi.h` | `ui::InventoryUi`: the slots on screen, with drag & drop and tooltips. Header only; the one file here that needs `mge_ui` |
 | `QuestData.h/.cpp` | `QuestDef`, `ObjectiveDef` and `QuestLibrary` (#516); `parseQuests` / `parseQuestText`, their JSON Schema and `registerQuestLoader` (hot reload) |
 | `Quests.h/.cpp` | `QuestLog` (`start`, `report`, `set`, `complete`, `fail`, `state`, `save`…), `addQuestSystem`, `QuestEvent`, and `shareWithDialogue` / `runQuestCommand` for dialogues |
+| `FogOfWar.h/.cpp` | `FogOfWar` (#517): what each team sees of a grid of cells and what it has seen (`look`, `state`, `shareSight`, `save`); `FogViewer` component, `addFogSystem`, and `FogPicture` to draw it |
+| `Selection.h/.cpp` | `Selectable` component, `ScreenView` (world ↔ screen), `Selection` (click, box, all of a kind, groups 0–9) and `SelectGesture` (presses → clicks, double clicks and boxes) |
+| `GroupOrders.h/.cpp` | `GroupOrders`: groups of `NavAgent`s walk to a formation around obstacles (`move`, `stop`, `setCost`, `step`); `formationOffsets`, `UnitOrders` component, `addGroupOrderSystem` |
 | `DataReader.h` | Internal: reads the module's JSON files with `path: message` errors, and builds their schemas |
 | `GameplayReflection.h/.cpp` | `registerGameplayComponents`: the module's components in scenes and saves |
 
@@ -258,3 +261,70 @@ case mge::DialogueRunner::Step::Command:
 `"inactive"`, `"active"`, `"done"`, `"failed"` or `"skipped"`. The other variables of the script go to the log, so a `when` can look
 at what the player said. `runQuestCommand` does it before and after a command. `examples/dialogue` has a quest whose guard can
 let the player in, or not.
+
+## Strategy games
+Three tools that don't need each other, for games that are seen from above. All of them work on the ground plane (x and z)
+and a grid of cells, where `NavGridMapping{origin, cellSize}` says which cell a place is in. `examples/outpost` uses the three.
+
+### Fog of war
+```cpp
+mge::FogOfWar fog({128, 128});                       // All hidden and flat
+fog.setHeight({40, 12}, mge::FogOfWar::kWall);       // Nobody sees over it. With numbers: hills
+registry.add<mge::FogViewer>(scout, {8.0f, 0});      // Radius in cells, team
+mge::addFogSystem(world(), fog, mapping);            // Fixed phase, after whatever moves things
+
+if (!fog.visible(glm::ivec2(mapping.toGrid(enemyPosition)), 0)) { /* Don't draw it */ }
+```
+- A cell is `Hidden`, `Explored` (seen before) or `Visible`, for each of 8 teams. `shareSight(1, 0)`: what team 1 sees also
+  counts for team 0.
+- **Sight:** a cell that is higher than the viewer's eyes (its ground + `eyeHeight`) is seen, but hides what is behind it.
+  Sight on flat ground is symmetric: if A sees B, B sees A. An infinite `eyeHeight` sees over everything.
+- **Without entities:** `look(number, cell, how)` and `forget(number)`.
+- **On screen:** `FogPicture picture;` and, per frame, `if (picture.update(fog, team, dt))` upload `picture.pixels()`: one RGBA
+  pixel per cell, black with an alpha that fades. Drawn with a linear filter, its edges are soft.
+- **Cost:** only viewers that changed cell look again. One with a radius of 10 takes about 4 µs.
+- `save()` / `load()` keep what was explored. `explore` and `exploreAll` are for a map that the player finds.
+
+### Choosing units
+```cpp
+registry.add<mge::Selectable>(soldier, {0.5f, 0});   // Radius, team; then kind and priority
+mge::Selection selection;                            // Of team 0. Another one with `filter`: what the fog hides
+mge::SelectGesture gesture;
+
+const mge::ScreenView view(mge::cameraMatrices(world(), camera, viewport()), viewport());
+gesture.press(mouse);                                // When the button goes down
+gesture.move(mouse);                                 // While it is down. gesture.box() is the rectangle to draw
+if (auto done = gesture.release(mouse, time().unscaledElapsed())) {
+    selection.apply(registry, view, *done, shift ? mge::SelectMode::Toggle : mge::SelectMode::Replace);
+}
+```
+- A click takes the one under the pointer, or the nearest within 4 pixels. A double click takes all of its `kind` on the screen.
+  A box takes only those with the highest `priority` in it: units before buildings.
+- `store(registry, 1)` and `recall(registry, 1)` are the groups of the number keys.
+- `entities(registry)` has only those that still exist. `Selectable::selected` is for drawing a ring.
+- `view.ground(mouse)` is the place under the pointer, and `mge::entityAt(registry, view, mouse)` the unit, of any team.
+
+### Orders for groups
+```cpp
+mge::GroupOrders orders;
+orders.setMap({128, 128}, costs, mapping);           // As for findGridPath: <= 0 blocked, else the cost of a cell
+registry.add<mge::NavAgent>(soldier, {});            // Speed, radius…
+mge::addGroupOrderSystem(world(), orders);           // Fixed phase
+
+mge::GroupOrders::Options how;
+how.formation = mge::Formation::Wedge;               // Box, Line, Column, Wedge, Circle
+how.queue = shift;                                   // After what they are doing
+orders.move(registry, selection.entities(registry), target, how);
+```
+- Each unit gets its own place in the formation, one that it can walk to: a formation that doesn't fit wraps around walls.
+  They go through a flow field that the whole group shares, and don't walk through each other.
+- With `keepTogether` (the default) all are as fast as the slowest one. `facing` turns the formation; without it, it faces the
+  way they go.
+- `setCost(cell, 0)` when something is built: those on their way go around it, and those that can't get there any more go
+  as close as they can.
+- `UnitOrders::hold = true` makes a unit stand still, because it shoots or so. `stop` ends its orders, and is also for a unit
+  that the game puts elsewhere. `UnitOrders::moving()` says if it is on its way.
+- **Cost:** 500 units take about 0.35 ms per step while they walk. An order for all of them, across a map of 256 × 256, takes
+  about 16 ms, once.
+
+`FogViewer`, `Selectable`, `NavAgent` and `UnitOrders` are saved with scenes: units go on with their orders after a load.

@@ -375,7 +375,11 @@ unequip/useItem/sort` on slots of the `Inventory` component (`addSlots`, `addEqu
 Quests (#516): `*.quests.json` (`"mge-quests"`) → `QuestLibrary` (`registerQuestLoader`, `parseQuestText`); `QuestLog log(&events)`: `start`, `report(event, subject)`,
 `set(variable, value)`, `complete/fail(quest, objective)`, `state`, `save/load`; `addQuestSystem` (time limits); `QuestEvent`; dialogues: `shareWithDialogue(log, runner)`
 (`$quest_<name>[_<objective>]`), `runQuestCommand(log, runner)` (`<<quest start x>>`). Every change ends in `QuestLog::settle()`. Example `examples/dialogue`.
-C: `mge_attributes_*`, `mge_ability_*`, `mge_effect_*`, `mge_tag_*`, `mge_item(s)_*`, `mge_inventory_*`, `mge_quest(s)_*`. Reflection of components with private state: `reflect<T>(name).property<M>(field, get, set)`.
+Strategy (#517, x/z plane over a grid, `NavGridMapping`): `FogOfWar fog(size)` (8 teams; `FogViewer` + `addFogSystem`, or `look(id, cell, how)`; `state/visible(cell, team)`,
+`setHeight(cell, kWall)`, `shareSight`, `FogPicture::update` → RGBA); `Selection` + `Selectable` + `ScreenView(camera, viewport)` (`project/ground/ray`; `click/box/kindAt`, groups
+`store/recall`), `SelectGesture`; `GroupOrders` (`setMap(size, costs, mapping)`, `setCost`, `move(registry, units, target, {formation, facing, queue})`, `stop`) + `NavAgent` +
+`addGroupOrderSystem`; `UnitOrders::hold/moving()`. Agents share the internal `core/nav/AgentStep.h` with `stepNavAgents`. Example `examples/outpost`.
+C: `mge_fog_*`, `mge_screen_view_*`, `mge_selection_*`, `mge_nav_agent_*`, `mge_group_orders_*`, `mge_unit_*`, `mge_attributes_*`, `mge_ability_*`, `mge_effect_*`, `mge_tag_*`, `mge_item(s)_*`, `mge_inventory_*`, `mge_quest(s)_*`. Reflection of components with private state: `reflect<T>(name).property<M>(field, get, set)`.
 
 ## Jolt (#222, ADR 0010, optional)
 `-DMGE_WITH_JOLT=ON` builds `mge_jolt` (Jolt Physics v5.7.0 via FetchContent; local: `-DFETCHCONTENT_SOURCE_DIR_JOLTPHYSICS=…`).

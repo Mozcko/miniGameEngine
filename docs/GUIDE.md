@@ -28,7 +28,7 @@ MGE is designed around three architectural pillars:
 12. [Assets: Code vs Files](#12-assets-code-vs-files)
 13. [Step-by-Step Tutorial: Building a Code-Only Game](#13-step-by-step-tutorial-building-a-code-only-game)
 14. [Networking](#14-networking)
-15. [Gameplay: Stats, Abilities, Items and Quests](#15-gameplay-stats-abilities-items-and-quests)
+15. [Gameplay: Stats, Abilities, Items, Quests and Strategy](#15-gameplay-stats-abilities-items-quests-and-strategy)
 
 ---
 
@@ -1158,7 +1158,7 @@ NET_ARENA_HOST=127.0.0.1:27960 ./build/net_arena_view            # Play in a win
 
 ---
 
-## 15. Gameplay: Stats, Abilities, Items and Quests
+## 15. Gameplay: Stats, Abilities, Items, Quests and Strategy
 
 The headless `mge_gameplay` module (`MODULES … gameplay` in `mge_add_game`) has parts that most games write again and again.
 
@@ -1277,5 +1277,22 @@ m_quests.complete("wolves", "revenge");   // What only the game knows
 - A dialogue does all of that with commands such as `<<quest start wolves>>`, and asks with `<<if $quest_wolves == "done">>`:
   `mge::runQuestCommand(m_quests, runner)`. The conversation of `examples/dialogue` has a quest.
 - `m_quests.save()` is JSON for the save file of the game.
+
+**Strategy games** are seen from above and played with groups of units:
+```cpp
+registry.add<mge::NavAgent>(soldier, {});
+registry.add<mge::Selectable>(soldier, {0.5f, 0});   // Radius, team
+registry.add<mge::FogViewer>(soldier, {8.0f, 0});    // Radius in cells, team
+
+m_orders.setMap(size, costs, mapping);               // mge::GroupOrders: the grid of findGridPath
+mge::addGroupOrderSystem(world(), m_orders);
+mge::addFogSystem(world(), m_fog, mapping);          // mge::FogOfWar m_fog{size};
+
+const mge::ScreenView view(mge::cameraMatrices(world(), camera, viewport()), viewport());
+m_selection.box(registry, view, corner, mouse);      // mge::Selection
+if (auto place = view.ground(mouse)) m_orders.move(registry, m_selection.entities(registry), *place);
+if (m_fog.visible(glm::ivec2(mapping.toGrid(enemyPosition)), 0)) { /* Draw it */ }
+```
+`examples/outpost` is a whole small game with it.
 
 More in [src/mge/gameplay/README.md](../src/mge/gameplay/README.md).

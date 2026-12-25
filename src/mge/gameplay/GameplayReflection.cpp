@@ -3,7 +3,10 @@
 #include <mge/core/serial/Reflection.h>
 #include <mge/gameplay/Abilities.h>
 #include <mge/gameplay/Attributes.h>
+#include <mge/gameplay/FogOfWar.h>
+#include <mge/gameplay/GroupOrders.h>
 #include <mge/gameplay/Inventory.h>
+#include <mge/gameplay/Selection.h>
 
 #include <array>
 #include <cmath>
@@ -78,6 +81,13 @@ namespace mge {
             visit("equips", slot.equips, plain.equips);
             visit("modifiers", slot.modifiers, plain.modifiers);
         }
+        template <typename T, typename Visit>
+        std::enable_if_t<std::is_same_v<std::remove_const_t<T>, UnitMove>> eachField(T& move, Visit&& visit) {
+            const UnitMove plain;
+            visit("goal", move.goal, plain.goal);
+            visit("place", move.place, plain.place);
+            visit("pace", move.pace, plain.pace);
+        }
 
         // An object with the fields that don't have their default value
         template <typename T> struct SparseCodec {
@@ -127,6 +137,7 @@ namespace mge {
     template <> struct FieldCodec<AbilityState> : SparseCodec<AbilityState> {};
     template <> struct FieldCodec<ActiveEffect> : SparseCodec<ActiveEffect> {};
     template <> struct FieldCodec<InventorySlot> : SparseCodec<InventorySlot> {};
+    template <> struct FieldCodec<UnitMove> : SparseCodec<UnitMove> {};
 
     void registerGameplayComponents(Reflection& reflection) {
         reflection.reflect<Attributes>("Attributes")
@@ -149,6 +160,9 @@ namespace mge {
                     inventory.slots = std::move(slots);
                     inventory.changed = true;
                 });
+        MGE_REFLECT(reflection, FogViewer, radius, team, eyeHeight);
+        MGE_REFLECT(reflection, Selectable, radius, team, kind, priority); // Not whether it is selected
+        MGE_REFLECT(reflection, UnitOrders, moves, hold, hasPost, post);
     }
 
 } // namespace mge

@@ -615,6 +615,29 @@ app.on_quest_event(lambda event: print(event.kind, event.quest, event.objective)
 - In a `Dialogue`: `quests.share_with_dialogue(talk)` before it starts, and `quests.run_command(talk)` at `DialogueStep.Command`, for
   `<<quest start wolves>>` and `<<if $quest_wolves == "done">>`.
 
+### Strategy toolkit (headless)
+Fog of war, choosing units on the screen, and orders for groups (see [the module](../src/mge/gameplay/README.md#strategy-games)):
+```python
+grid = dict(origin=(-32, -32), cell_size=0.5)
+fog = mge.FogOfWar(128, 128)
+orders = mge.GroupOrders(128, 128, costs, **grid)       # As for find_grid_path
+selection = mge.Selection(team=0)
+
+world.add(soldier, mge.NavAgent(max_speed=4))
+world.add(soldier, mge.Selectable(0.5, team=0))
+world.add(soldier, mge.FogViewer(8, team=0))
+
+view = app.screen_view
+units = selection.box(world, view, corner, mouse)       # Or click, kind_at; store and recall for groups
+orders.move(world, units, view.ground(mouse), mge.Formation.WEDGE)
+
+orders.step(world, dt)                                  # In on_fixed_update
+fog.update(world, **grid)
+fog.visible((40, 12), team=0)
+```
+- `FogPicture.update(fog, team, dt)` and `.pixels` are the fog as an RGBA picture.
+- `world.get(soldier, mge.UnitOrders)` has `moving`, `places` and `hold`, once it had an order.
+
 ### Camera Rigs
 - **`mge.ThirdPersonCamera(config=ThirdPersonConfig(), yaw_degrees=-90, pitch_degrees=-15)`**: orbit camera (yaw -90 looks
   towards -Z). `ThirdPersonConfig` fields: `pivot_offset`, `shoulder_offset`, `distance`, `min_/max_distance`,

@@ -45,6 +45,7 @@ namespace mge::python {
         void setView(const glm::mat4& view);
         void setProjection(const glm::mat4& projection);
         const glm::mat4& projection() const { return m_projection; }
+        const glm::mat4& view() const { return m_view; }
 
         void setLighting(const mge::Lighting& lighting) { m_lighting = lighting; }
         // The lighting of this frame: the game's, or the day/night cycle's with auto lighting
