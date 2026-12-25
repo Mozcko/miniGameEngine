@@ -1827,9 +1827,9 @@ class NavMesh:
     def find_nearest(self, point: Vec3, max_distance: float) -> Vec3 | None:
         """Closest walkable point within max_distance, or None."""
 
-def find_grid_path(width: int, height: int, costs: _Sequence[float], start: tuple[int, int], goal: tuple[int, int], allow_diagonal: bool = True, cut_corners: bool = False, max_expanded: int = 100000) -> list[tuple[int, int]]:
+def find_grid_path(width: int, height: int, costs: _Sequence[float], start: tuple[int, int], goal: tuple[int, int], allow_diagonal: bool = True, cut_corners: bool = False, max_expanded: int = 100000, uniform_cost: bool = False) -> list[tuple[int, int]]:
     """
-    A* on a grid of costs (row-major costs[y * width + x]; <= 0 blocked). Returns [(x, y), …] with start and goal, or [] when there is no path.
+    A* on a grid of costs (row-major costs[y * width + x]; <= 0 blocked). Returns [(x, y), …] with start and goal, or [] when there is no path. uniform_cost: free cells all cost 1, whatever their cost; much faster around large obstacles (Jump Point Search).
     """
 
 class FlowField:

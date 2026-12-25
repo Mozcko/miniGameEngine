@@ -81,6 +81,13 @@ fn grid_paths_and_flow_fields() {
     assert_eq!(path[0], (0, 0));
     assert_eq!(*path.last().unwrap(), (4, 0));
     assert!(path.iter().all(|&(x, y)| costs[(y * 5 + x) as usize] > 0.0));
+    assert!(!options.uniform_cost);
+    let uniform = GridPathOptions {
+        uniform_cost: true,
+        ..options
+    };
+    let path = mge::grid_find_path(5, 5, &costs, (0, 0), (4, 0), &uniform).unwrap();
+    assert_eq!(path.len(), 13);
     assert!(mge::grid_find_path(5, 5, &costs, (0, 0), (2, 0), &options)
         .unwrap()
         .is_empty());

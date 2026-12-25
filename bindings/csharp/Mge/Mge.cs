@@ -1766,6 +1766,9 @@ public record struct GridPathOptions
     /// <summary>Diagonals need one free orthogonal neighbour instead of two.</summary>
     public bool CutCorners;
     public int MaxExpanded;
+    /// <summary>GridPath.Find: free cells all cost 1, whatever their cost. Much faster around large obstacles (Jump Point
+    /// Search).</summary>
+    public bool UniformCost;
 
     public static unsafe GridPathOptions Default
     {
@@ -1773,13 +1776,17 @@ public record struct GridPathOptions
         {
             NativeGridPathOptions n;
             Native.GridPathOptionsDefault(&n);
-            return new() { AllowDiagonal = n.AllowDiagonal != 0, CutCorners = n.CutCorners != 0, MaxExpanded = n.MaxExpanded };
+            return new()
+            {
+                AllowDiagonal = n.AllowDiagonal != 0, CutCorners = n.CutCorners != 0, MaxExpanded = n.MaxExpanded,
+                UniformCost = n.UniformCost != 0,
+            };
         }
     }
     internal readonly unsafe NativeGridPathOptions ToNative() => new()
     {
         StructSize = (nuint)sizeof(NativeGridPathOptions), AllowDiagonal = (byte)(AllowDiagonal ? 1 : 0),
-        CutCorners = (byte)(CutCorners ? 1 : 0), MaxExpanded = MaxExpanded,
+        CutCorners = (byte)(CutCorners ? 1 : 0), MaxExpanded = MaxExpanded, UniformCost = (byte)(UniformCost ? 1 : 0),
     };
 }
 

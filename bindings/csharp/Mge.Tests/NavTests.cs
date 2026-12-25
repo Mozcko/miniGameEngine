@@ -63,6 +63,8 @@ public class NavTests
         Assert.Equal(13, path.Length);
         Assert.Equal((0, 0), path[0]);
         Assert.Equal((4, 0), path[^1]);
+        Assert.False(options.UniformCost);
+        Assert.Equal(13, GridPath.Find(5, 5, costs, (0, 0), (4, 0), options with { UniformCost = true }).Length);
         Assert.Empty(GridPath.Find(5, 5, costs, (0, 0), (2, 0), options));
         Assert.Throws<ArgumentException>(() => GridPath.Find(0, 5, costs, (0, 0), (4, 0)));
 

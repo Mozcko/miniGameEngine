@@ -53,6 +53,7 @@ def test_grid_path_and_flow_field():
     path = mge.find_grid_path(w, h, costs, (0, 0), (4, 0))
     assert path[0] == (0, 0) and path[-1] == (4, 0)
     assert all(costs[y * w + x] > 0 for x, y in path)
+    assert len(mge.find_grid_path(w, h, costs, (0, 0), (4, 0), uniform_cost=True)) == len(path)
     assert mge.find_grid_path(w, h, [0.0] * (w * h), (0, 0), (4, 0)) == []
     with pytest.raises(ValueError):
         mge.find_grid_path(w, h, [1.0], (0, 0), (1, 0))

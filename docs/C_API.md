@@ -395,7 +395,7 @@ invalid arguments.
 | `mge_navmesh_find_path(mesh, start, end, &options, out_points, out_links, capacity)` | Path corners (xyz) and the link taken to reach each. |
 | `mge_navmesh_raycast(mesh, start, end, max_snap, &fraction, position)` | True when the line leaves the walkable surface. |
 | `mge_navmesh_find_nearest(mesh, point, max_distance, out)` | Closest walkable point. |
-| `mge_grid_find_path(w, h, costs, sx, sy, gx, gy, &options, out_cells, capacity)` | A* over a row-major cost grid (<= 0 blocked). |
+| `mge_grid_find_path(w, h, costs, sx, sy, gx, gy, &options, out_cells, capacity)` | A* over a row-major cost grid (<= 0 blocked). `options.uniform_cost`: free cells all cost 1 (Jump Point Search, much faster around large obstacles). |
 | `mge_flow_field_build(w, h, costs, goals, goal_count, &options)` | Flow field towards the nearest goal (NULL if none is usable). |
 | `mge_flow_field_distance/next/direction/sample(field, …)` | Cost to the goal, next cell, unit direction per cell or smoothly at a position. |
 

@@ -111,6 +111,11 @@ static int test_grid(void) {
     TEST_ASSERT_EQ(cells[(count - 1) * 2], 4);
     TEST_ASSERT_EQ(cells[(count - 1) * 2 + 1], 0);
     for (i = 0; i < count; ++i) TEST_ASSERT(costs[cells[i * 2 + 1] * 5 + cells[i * 2]] > 0.0f);
+    /* As if every free cell cost 1 */
+    options.uniform_cost = true;
+    TEST_ASSERT_EQ(mge_grid_find_path(5, 5, costs, 0, 0, 4, 0, &options, cells, 32), count);
+    TEST_ASSERT_EQ(cells[(count - 1) * 2], 4);
+    options.uniform_cost = false;
     TEST_ASSERT_EQ(mge_grid_find_path(5, 5, costs, 0, 0, 2, 0, NULL, cells, 32), 0); /* Goal blocked */
     TEST_ASSERT_EQ(mge_grid_find_path(0, 5, costs, 0, 0, 4, 0, NULL, cells, 32), -1);
 

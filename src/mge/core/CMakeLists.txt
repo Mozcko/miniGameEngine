@@ -7,6 +7,7 @@ add_library(mge_core STATIC
     Assets.h Assets.cpp
     AssetManager.h AssetManager.cpp
     AssetPack.h AssetPack.cpp
+    Bits.h
     Camera2D.h Camera2D.cpp
     2d/SpriteSheet.h 2d/SpriteSheet.cpp
     anim/AnimationClip.h anim/AnimationClip.cpp
@@ -36,9 +37,12 @@ add_library(mge_core STATIC
     dialogue/DialogueAsset.h dialogue/DialogueAsset.cpp
     nav/FlowField.h nav/FlowField.cpp
     nav/GridPath.h nav/GridPath.cpp
+    nav/GridSearch.h
     nav/HexGrid.h nav/HexGrid.cpp
+    nav/JumpPoints.h nav/JumpPoints.cpp
     nav/NavAgent.h nav/NavAgent.cpp
     nav/NavMesh.h nav/NavMesh.cpp
+    nav/OpenList.h nav/OpenList.cpp
     Log.h Log.cpp
     Module.h
     CpuTicks.h CpuTicks.cpp

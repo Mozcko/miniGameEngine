@@ -2749,6 +2749,9 @@ pub struct GridPathOptions {
     /// Diagonals need one free orthogonal neighbour instead of two
     pub cut_corners: bool,
     pub max_expanded: i32,
+    /// `grid_find_path`: free cells all cost 1, whatever their cost. Much faster around large obstacles (Jump
+    /// Point Search)
+    pub uniform_cost: bool,
 }
 
 impl Default for GridPathOptions {
@@ -2759,6 +2762,7 @@ impl Default for GridPathOptions {
             allow_diagonal: r.allow_diagonal,
             cut_corners: r.cut_corners,
             max_expanded: r.max_expanded,
+            uniform_cost: r.uniform_cost,
         }
     }
 }
@@ -2770,6 +2774,7 @@ impl GridPathOptions {
             allow_diagonal: self.allow_diagonal,
             cut_corners: self.cut_corners,
             max_expanded: self.max_expanded,
+            uniform_cost: self.uniform_cost,
         }
     }
 }

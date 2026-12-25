@@ -478,8 +478,9 @@ hit = physics.raycast(mge.Vec3(0, 10, 0), mge.Vec3(0, -1, 0))  # JoltRayHit (bod
   (index or -1), `find_path(start, end, max_snap_distance=2, max_expanded=65536, shortcut=True)` → `NavPath` (`points`,
   `links` (-1 or the link taken), `found`, `length`), `raycast(start, end, max_snap_distance=1)` → `NavRaycastHit`
   (`hit`, `fraction`, `position`), `find_nearest(point, max_distance)` → `Vec3 | None`.
-- **`mge.find_grid_path(width, height, costs, start, goal, allow_diagonal=True, cut_corners=False, max_expanded=100000)`**:
+- **`mge.find_grid_path(width, height, costs, start, goal, allow_diagonal=True, cut_corners=False, max_expanded=100000, uniform_cost=False)`**:
   A* over row-major `costs` (`<= 0` = blocked) → `[(x, y), …]` (start and goal included; `[]` when there is no path).
+  `uniform_cost`: free cells all cost 1 (Jump Point Search, much faster around large obstacles).
 - **`mge.FlowField(width, height, costs, goals, …same options)`**: `distance(x, y)` (`inf` when unreachable),
   `next(x, y)` → `(x, y) | None`, `direction(x, y)`, `sample(x, y)` (smooth, in cell units).
 

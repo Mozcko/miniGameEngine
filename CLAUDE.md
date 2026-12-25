@@ -318,7 +318,8 @@ setBool/setTrigger`, `update(dt)` (Fixed phase via `addAnimatorSystem`) → `eve
 `layer().weight()`; `AnimatorState::clip` maps a state to the game's clip/sprite animation; `rootMotionDelta(clip, joint, t0, t1, loop)`.
 
 ## Navigation (#209, core, headless)
-`<mge/core/nav/…>`: `findGridPath` (+`findGridPathAsync`), `FlowField` + `steering::`, hex grids (`findHexPath`), `NavAgent` +
+`<mge/core/nav/…>`: `findGridPath` (+`findGridPathAsync`; costs from a function or, faster, a row-major array; `options.uniformCost`
+= Jump Point Search; `GridPathScratch`, #498), `FlowField` + `steering::`, hex grids (`findHexPath`), `NavAgent` +
 `addNavAgentSystem` (flow-field crowds), `NavMesh` (`build` from collision triangles, `findPath` → `NavPath{points, links}`,
 off-mesh links, `raycast`, `findNavPathAsync`, `advanceAlongPath`). Voxel worlds: `voxelWalkableCost` (mge_physics `VoxelNav.h`).
 Demo: `examples/nav_dungeon` (enemies chase the player; procedural or glTF level).
