@@ -295,6 +295,9 @@ registry.view<mge::Transform, Velocity>().each(
     });
 ```
 
+For the few sets of components that you visit most, call `registry.group<mge::Transform, Velocity>()` once at the start: the
+same loop then goes through packed arrays, several times as fast (`src/mge/core/README.md`, "Groups").
+
 ### System Phases
 
 Register systems to execute automatically in designated phases:

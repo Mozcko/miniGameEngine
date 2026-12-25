@@ -46,6 +46,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `PhysicsWorld` and `CollisionWorld` (the search for pairs) by themselves, and `updateSkinnedModels`, `updateLodGroups`
   and `RenderQueue::cull` with their new last parameter, `jobs`. Also `World::jobs()` for the loops of your own systems,
   `OcclusionBuffer::findVisible` and `parallelSort` (#497).
+- `Registry::group<A, B>()` keeps the entities that have all of those components together in memory: `each<A, B>` takes 0.3 ns
+  per entity instead of 4. For runtime components `groupRaw`, `mge_component_group` in C, and the same in Rust and C# (#502).
 - Systems can run at the same time: `addSystem` takes a `SystemAccess` with what the system reads and writes, and those of
   a phase that don't touch the same share the worker threads, with the same result as in order. The others run as before.
   Debug builds assert on components that a system uses without declaring them. `World::setDeterministic`, on with

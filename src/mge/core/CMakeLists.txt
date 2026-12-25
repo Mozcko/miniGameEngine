@@ -70,6 +70,7 @@ add_library(mge_core STATIC
     math/Smoothing.h
     ecs/Camera.h ecs/Camera.cpp
     ecs/Entity.h
+    ecs/PoolGroup.h ecs/PoolGroup.cpp
     ecs/Registry.h ecs/Registry.cpp
     ecs/Transform.h ecs/Transform.cpp
     ecs/SystemAccess.h ecs/SystemAccess.cpp
@@ -173,6 +174,7 @@ mge_install_headers(core
     math/Smoothing.h
     ecs/Camera.h
     ecs/Entity.h
+    ecs/PoolGroup.h
     ecs/Registry.h
     ecs/Transform.h
     ecs/SystemAccess.h

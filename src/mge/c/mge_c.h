@@ -308,6 +308,14 @@ MGE_C_API void mge_component_remove(mge_app* app, mge_entity entity, mge_compone
 MGE_C_API void mge_component_each(mge_app* app, const mge_component_id* comp_ids, size_t comp_count,
                                   void (*callback)(mge_entity entity, void** components, void* user_data),
                                   void* user_data);
+/**
+ * Keeps the entities that have all of these components (two or more) together, in the same order in the
+ * memory of each one: mge_component_each over exactly these, in any order, then takes less time. Call it
+ * once, in on_init, for the sets that the game visits most. A component can be in one group; an error leaves
+ * everything as it was. Pointers to a component in a group are valid only until a component of the group is
+ * added to any entity that doesn't have it, or removed: get them again after that.
+ */
+MGE_C_API mge_result mge_component_group(mge_app* app, const mge_component_id* comp_ids, size_t comp_count);
 
 /* Scenes and saves with runtime components (#208) */
 /** Field types for mge_component_add_field. MGE_FIELD_ENTITY is an mge_entity (remapped on load). */

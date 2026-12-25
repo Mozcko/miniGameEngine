@@ -332,6 +332,42 @@ namespace {
             doNotOptimize(*registry);
         });
 
+        // The same with the two components in a group (#502), and with components registered at run time
+        const auto grouped = std::make_shared<Registry>();
+        grouped->group<Position, Velocity>();
+        for (int i = 0; i < count; ++i) {
+            const Entity e = grouped->create();
+            grouped->add<Position>(e, Position{static_cast<float>(i), 0.0f, 0.0f});
+            grouped->add<Velocity>(e, Velocity{1.0f, 0.5f, 0.25f});
+        }
+        runner.add("ecs: iterate a group of 2 components", "ns/entity", count, [grouped] {
+            grouped->each<Position, Velocity>([](Entity, Position& p, Velocity& v) {
+                p.x += v.x * 0.016f;
+                p.y += v.y * 0.016f;
+                p.z += v.z * 0.016f;
+            });
+            doNotOptimize(*grouped);
+        });
+        for (const bool asGroup : {false, true}) {
+            const auto runtime = std::make_shared<Registry>();
+            const std::array<ComponentTypeId, 2> types = {
+                runtime->registerRuntimeComponent("Position", sizeof(Position), alignof(Position)),
+                runtime->registerRuntimeComponent("Velocity", sizeof(Velocity), alignof(Velocity))};
+            if (asGroup) runtime->groupRaw(types.data(), types.size());
+            for (int i = 0; i < count; ++i) {
+                const Entity e = runtime->create();
+                for (const ComponentTypeId type : types) runtime->addRaw(e, type);
+            }
+            runner.add(asGroup ? "ecs: iterate a group of 2 runtime components"
+                               : "ecs: iterate 2 runtime components",
+                       "ns/entity", count, [runtime, types] {
+                           runtime->eachRaw(types, [](Entity, void** data) {
+                               static_cast<Position*>(data[0])->x += static_cast<Velocity*>(data[1])->x;
+                           });
+                           doNotOptimize(*runtime);
+                       });
+        }
+
         // Systems that declare what they use (#496): 4 that don't touch the same
         const auto fourSystems = [count](JobSystem* jobs) {
             auto world = std::make_shared<World>();

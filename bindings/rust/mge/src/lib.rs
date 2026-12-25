@@ -613,6 +613,16 @@ impl App {
         };
         self.each_raw(&[a.id, b.id], &mut visit);
     }
+    /// Keeps the entities with both components together in memory, for a faster [`App::each2`] over them (in either
+    /// order). Call it once, at the start. A component can be in one group only.
+    pub fn group2<A: Copy + 'static, B: Copy + 'static>(
+        &mut self,
+        a: ComponentId<A>,
+        b: ComponentId<B>,
+    ) -> Result<()> {
+        let ids = [a.id, b.id];
+        check(unsafe { sys::mge_component_group(self.raw, ids.as_ptr(), ids.len()) })
+    }
     fn each_raw(
         &mut self,
         ids: &[sys::mge_component_id],

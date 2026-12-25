@@ -145,6 +145,25 @@ static bool on_init_ecs(mge_app* app, void* user_data) {
         return false;
     }
 
+    // 5b. The same in a group (#502)
+    mge_component_id twice[2] = {posId, posId};
+    if (mge_component_group(app, bothTypes, 1) == MGE_OK || mge_component_group(app, twice, 2) == MGE_OK ||
+        mge_component_group(app, NULL, 2) == MGE_OK || mge_component_group(NULL, bothTypes, 2) == MGE_OK ||
+        strlen(mge_last_error()) == 0) {
+        *result = 40;
+        return false;
+    }
+    if (mge_component_group(app, bothTypes, 2) != MGE_OK) {
+        *result = 41;
+        return false;
+    }
+    gotP1 = (Position*)mge_component_get(app, e1, posId);
+    mge_component_each(app, bothTypes, 2, each_pos_vel_callback, NULL);
+    if (s_eachCount != 2 || gotP1->x != 12.0f) {
+        *result = 42;
+        return false;
+    }
+
     // 6. Component removal
     mge_component_remove(app, e1, velId);
     if (mge_component_has(app, e1, velId)) {

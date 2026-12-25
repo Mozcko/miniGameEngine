@@ -3,6 +3,7 @@
 #include <mge/core/Log.h>
 #include <mge/core/ScratchVector.h>
 #include <mge/core/ecs/Entity.h>
+#include <mge/core/ecs/PoolGroup.h>
 
 #include <algorithm>
 #include <atomic>
@@ -34,26 +35,6 @@ namespace mge {
         };
         inline thread_local RunningSystem runningSystem;
 
-        // Sparse-set storage for a component type:
-        //   sparse[entity.index] -> position in dense arrays (or kAbsent)
-        //   dense[i] = owning entity, data[i] = component
-        // Iteration traverses contiguous arrays; add/remove/lookup is O(1).
-        class PoolBase {
-        public:
-            virtual ~PoolBase() = default;
-            virtual void remove(std::uint32_t index) = 0;
-            bool contains(std::uint32_t index) const {
-                return index < m_sparse.size() && m_sparse[index] != kAbsent;
-            }
-            std::size_t size() const { return m_dense.size(); }
-            const std::vector<Entity>& entities() const { return m_dense; }
-
-        protected:
-            static constexpr std::uint32_t kAbsent = 0xFFFFFFFFu;
-            std::vector<std::uint32_t> m_sparse;
-            std::vector<Entity> m_dense;
-        };
-
         template <typename T> class Pool : public PoolBase {
         public:
             template <typename... Args> T& emplace(Entity entity, Args&&... args) {
@@ -63,15 +44,22 @@ namespace mge {
                     existing = T{std::forward<Args>(args)...};
                     return existing;
                 }
+                if (m_group) m_group->beforeChange();
                 if (entity.index >= m_sparse.size()) m_sparse.resize(entity.index + 1, kAbsent);
                 m_sparse[entity.index] = static_cast<std::uint32_t>(m_dense.size());
                 m_dense.push_back(entity);
                 m_data.push_back(T{std::forward<Args>(args)...});
-                return m_data.back();
+                if (!m_group) return m_data.back();
+                m_group->added(entity.index);
+                return get(entity.index);
             }
 
             void remove(std::uint32_t index) override {
                 if (!contains(index)) return;
+                if (m_group) {
+                    m_group->beforeChange();
+                    m_group->removing(index);
+                }
                 // Swap-and-pop: the last element fills the gap (arrays remain contiguous)
                 const std::uint32_t position = m_sparse[index];
                 const std::uint32_t last = static_cast<std::uint32_t>(m_dense.size() - 1);
@@ -87,8 +75,14 @@ namespace mge {
 
             T& get(std::uint32_t index) { return m_data[m_sparse[index]]; }
             const T& get(std::uint32_t index) const { return m_data[m_sparse[index]]; }
+            T* data() { return m_data.data(); } // In the order of entities()
 
         private:
+            void swapData(std::uint32_t a, std::uint32_t b) override {
+                using std::swap;
+                swap(m_data[a], m_data[b]);
+            }
+
             std::vector<T> m_data;
         };
 
@@ -96,6 +90,7 @@ namespace mge {
         // Keeps aligned memory in fixed-size pages (kPageSize) that are never moved or freed
         // until the pool is destroyed: pointers survive additions (addRaw), whereas removals
         // use swap-and-pop (invalidating the removed pointer and the last element moved into its slot).
+        // In a group, entering and leaving it also exchanges two elements.
         class RawPool : public PoolBase {
         public:
             static constexpr std::size_t kPageSize = 64;
@@ -141,6 +136,7 @@ namespace mge {
                 if (entity.index >= m_sparse.size()) {
                     m_sparse.resize(entity.index + 1, kAbsent);
                 }
+                if (m_group) m_group->beforeChange();
                 const std::size_t pos = m_dense.size();
                 const std::size_t pageIndex = pos / kPageSize;
                 if (pageIndex >= m_pages.size()) {
@@ -156,11 +152,17 @@ namespace mge {
                 m_sparse[entity.index] = static_cast<std::uint32_t>(pos);
                 void* ptr = slotPtr(pos);
                 if (m_elementSize > 0) std::memset(ptr, 0, m_elementSize);
-                return ptr;
+                if (!m_group) return ptr;
+                m_group->added(entity.index);
+                return get(entity.index);
             }
 
             void remove(std::uint32_t index) override {
                 if (!contains(index)) return;
+                if (m_group) {
+                    m_group->beforeChange();
+                    m_group->removing(index);
+                }
                 const std::uint32_t position = m_sparse[index];
                 const std::uint32_t last = static_cast<std::uint32_t>(m_dense.size() - 1);
                 if (position != last) {
@@ -185,11 +187,18 @@ namespace mge {
                 return pos != kAbsent ? slotPtr(pos) : nullptr;
             }
 
+            // The component at a place of entities()
+            void* at(std::size_t position) { return slotPtr(position); }
+
             std::size_t elementSize() const { return m_elementSize; }
             std::size_t elementAlign() const { return m_elementAlign; }
             std::size_t stride() const { return m_stride; }
 
         private:
+            void swapData(std::uint32_t a, std::uint32_t b) override {
+                std::swap_ranges(slotPtr(a), slotPtr(a) + m_elementSize, slotPtr(b));
+            }
+
             static std::size_t calculateStride(std::size_t size, std::size_t align) {
                 const std::size_t aligned = (size + align - 1) & ~(align - 1);
                 return std::max<std::size_t>(aligned > 0 ? aligned : align, 1);
@@ -250,7 +259,9 @@ namespace mge {
         template <typename T, typename... Args> T& add(Entity entity, Args&&... args) {
             MGE_ASSERT(valid(entity), "add() called on an invalid entity");
             MGE_ASSERT(canChange<T>(), kUndeclaredWrite);
-            return pool<T>().emplace(entity, std::forward<Args>(args)...);
+            ecs_detail::Pool<T>& components = pool<T>();
+            MGE_ASSERT(components.contains(entity.index) || canReorder(components), kUndeclaredGroup);
+            return components.emplace(entity, std::forward<Args>(args)...);
         }
 
         template <typename T> bool has(Entity entity) const {
@@ -271,7 +282,10 @@ namespace mge {
         template <typename T> void remove(Entity entity) {
             MGE_ASSERT(canChange<T>(), kUndeclaredWrite);
             if (!valid(entity)) return;
-            if (auto* p = findPool<T>()) p->remove(entity.index);
+            auto* p = findPool<T>();
+            if (!p || !p->contains(entity.index)) return;
+            MGE_ASSERT(canReorder(*p), kUndeclaredGroup);
+            p->remove(entity.index);
         }
 
         template <typename T> std::size_t count() const {
@@ -285,11 +299,24 @@ namespace mge {
         // Shortcut: registry.each<A, B>([](Entity e, A& a, B& b) { ... });
         template <typename... Ts, typename Fn> void each(Fn&& fn);
 
+        // Keeps the entities that have all of Ts together, in the same order in the storage of each type
+        // (#502). each<Ts...>, with the types in any order, is then a walk through arrays, several times as
+        // fast; the other queries work as before. For the few sets of components that a game visits most:
+        // adding or removing any of Ts costs a little more. Call it once, at the start. A type can be in one
+        // group: false, and an error in the log, if one of them is in another already. While it exists,
+        // adding one of Ts to an entity may move those of another entity (a reference to one is valid only
+        // until the next add or remove of any of Ts), and a system with a SystemAccess that adds or removes
+        // one of them has to declare that it writes all.
+        template <typename... Ts> bool group();
+        // Entities in the group of exactly Ts, 0 if there is none
+        template <typename... Ts> std::size_t groupSize() const;
+
         // --- Runtime components (C, Python, etc.) ---
         // Pointers returned by addRaw(), getRaw(), and eachRaw() remain valid when adding
         // components (pages are never relocated). Removing a component (removeRaw) or destroying
         // an entity (destroy) performs swap-and-pop and invalidates pointers to that component and
-        // to the one that was last in its pool.
+        // to the one that was last in its pool. Those of components in a group (groupRaw) are valid until a
+        // component of the group is added to an entity that doesn't have it, or removed.
         bool isValidRuntimeComponent(ComponentTypeId type) const {
             return type < m_rawPools.size() && m_rawPools[type] != nullptr;
         }
@@ -310,6 +337,9 @@ namespace mge {
             eachRaw(types.data(), types.size(), std::forward<Fn>(callback));
         }
 
+        // group() for runtime components
+        bool groupRaw(const ComponentTypeId* types, std::size_t typeCount);
+
     private:
         template <typename... Ts> friend class View;
         friend class SystemAccess;
@@ -321,6 +351,8 @@ namespace mge {
             "A system adds or removes a component that its SystemAccess doesn't write";
         static constexpr const char* kUndeclaredEntities =
             "A system with a SystemAccess can't create or destroy entities, nor register components";
+        static constexpr const char* kUndeclaredGroup = "A system adds or removes a component of a group: "
+                                                        "its SystemAccess has to write all of the group's";
         bool isUnrestricted() const { return ecs_detail::runningSystem.registry != this; }
         template <typename T> bool canUse() const {
             return isUnrestricted() || isDeclared(ecs_detail::typeId<T>(), false);
@@ -328,6 +360,7 @@ namespace mge {
         template <typename T> bool canChange() const {
             return isUnrestricted() || isDeclared(ecs_detail::typeId<T>(), true);
         }
+        bool canReorder(const ecs_detail::PoolBase& pool) const;
         static bool isDeclared(std::size_t type, bool write);
         static bool isDeclaredRuntime(ComponentTypeId type, bool write);
 
@@ -350,9 +383,14 @@ namespace mge {
             return const_cast<ecs_detail::Pool<T>*>(std::as_const(*this).findPool<T>());
         }
 
+        bool makeGroup(std::vector<ecs_detail::PoolGroup::Member> members, bool runtime);
+        // The group of exactly these pools, nullptr if there is none
+        static const ecs_detail::PoolGroup* groupOf(std::initializer_list<const ecs_detail::PoolBase*> pools);
+
         std::vector<std::uint32_t> m_generations; // Current generation of each index
         std::vector<std::uint32_t> m_freeIndices; // Free indices available for reuse
         std::size_t m_alive = 0;
+        std::vector<std::unique_ptr<ecs_detail::PoolGroup>> m_groups;
         std::vector<std::unique_ptr<ecs_detail::PoolBase>> m_pools;   // Indexed by typeId
         std::vector<std::unique_ptr<ecs_detail::RawPool>> m_rawPools; // Indexed by ComponentTypeId
         std::unordered_map<std::string, ComponentTypeId> m_runtimeComponentNames;
@@ -360,7 +398,8 @@ namespace mge {
     };
 
     // View over entities that have all components Ts. Iterates the smallest pool
-    // and checks the rest, so cost is proportional to the least common component.
+    // and checks the rest, so cost is proportional to the least common component. If the components are a
+    // group (Registry::group) it goes through their arrays instead.
     template <typename... Ts> class View {
     public:
         explicit View(Registry& registry) : m_registry(registry) {}
@@ -368,11 +407,46 @@ namespace mge {
         template <typename Fn> void each(Fn&& fn) {
             const ecs_detail::PoolBase* smallest = smallestPool();
             if (!smallest || smallest->size() == 0) return; // Some type has no components yet
+            if constexpr (sizeof...(Ts) > 1) {
+                if (smallest->group()) {
+                    if (const auto* group = Registry::groupOf({m_registry.findPool<Ts>()...})) {
+                        eachInGroup(*group, fn);
+                        return;
+                    }
+                }
+            }
             // Copy the entity list: the callback may add/remove components or destroy
             // entities without invalidating the iterator or visiting entities created during this pass.
             ScratchVector<Entity> entities;
             *entities = smallest->entities();
-            for (Entity entity : *entities) {
+            visit(*entities, 0, fn);
+        }
+
+        std::size_t count() {
+            std::size_t n = 0;
+            each([&n](Entity, Ts&...) { n++; });
+            return n;
+        }
+
+    private:
+        template <typename Fn> void eachInGroup(const ecs_detail::PoolGroup& group, Fn& fn) {
+            ecs_detail::GroupWalk walk(group);
+            const Entity* const entities = group.members().front().pool->entities().data();
+            const std::size_t size = group.size();
+            const std::tuple<Ts*...> data(m_registry.findPool<Ts>()->data()...);
+            for (std::size_t i = 0; i < size; ++i) {
+                const Entity entity = entities[i];
+                fn(entity, std::get<Ts*>(data)[i]...);
+                if (walk.changed()) { // The arrays may be elsewhere now, and in another order
+                    visit(walk.entities(), i + 1, fn);
+                    return;
+                }
+            }
+        }
+
+        template <typename Fn> void visit(const std::vector<Entity>& entities, std::size_t first, Fn& fn) {
+            for (std::size_t i = first; i < entities.size(); ++i) {
+                const Entity entity = entities[i];
                 if (!m_registry.valid(entity)) {
                     continue;
                 }
@@ -385,13 +459,6 @@ namespace mge {
             }
         }
 
-        std::size_t count() {
-            std::size_t n = 0;
-            each([&n](Entity, Ts&...) { n++; });
-            return n;
-        }
-
-    private:
         const ecs_detail::PoolBase* smallestPool() const {
             const ecs_detail::PoolBase* pools[] = {m_registry.findPool<Ts>()...};
             const ecs_detail::PoolBase* best = nullptr;
@@ -407,6 +474,16 @@ namespace mge {
 
     template <typename... Ts> View<Ts...> Registry::view() {
         return View<Ts...>(*this);
+    }
+
+    template <typename... Ts> bool Registry::group() {
+        static_assert(sizeof...(Ts) > 1, "A group has two or more component types");
+        return makeGroup({{&pool<Ts>(), ecs_detail::typeId<Ts>()}...}, false);
+    }
+
+    template <typename... Ts> std::size_t Registry::groupSize() const {
+        const ecs_detail::PoolGroup* group = groupOf({findPool<Ts>()...});
+        return group ? group->size() : 0;
     }
 
     template <typename... Ts, typename Fn> void Registry::each(Fn&& fn) {
