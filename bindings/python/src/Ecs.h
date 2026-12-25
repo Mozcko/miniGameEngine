@@ -37,6 +37,8 @@ namespace mge::python {
         bool operator!=(const PyEntity& other) const { return id != other.id; }
     };
 
+    class PyCellStreamer;
+
     class PyWorld {
     public:
         PyWorld();
@@ -61,11 +63,27 @@ namespace mge::python {
         void addSystem(nanobind::object phase, const std::string& name, nanobind::object fn);
         void clear();
 
+        // Scenes and large worlds (Worlds.cpp)
+        mge::Reflection& reflection(); // Built-in components + registerComponent()'s Python classes
+        void registerComponent(nanobind::object cls, nanobind::object name, nanobind::object factory);
+        std::vector<PyEntity> loadScene(const mge::json::Value& scene);
+        void addStreamer(PyCellStreamer* streamer) { m_streamers.push_back(streamer); }
+        void removeStreamer(PyCellStreamer* streamer);
+        // Drops the Python components of entities destroyed by the engine (unloaded cells)
+        void purgeDead();
+
     private:
+        void closeStreamers();
+
         std::unique_ptr<mge::World> m_ownedWorld;
         mge::World* m_worldRef = nullptr;
         std::unordered_map<uint64_t, std::unordered_map<PyTypeObject*, nanobind::object>> m_pyComponents;
         std::vector<std::shared_ptr<nanobind::object>> m_pySystems;
+        std::unique_ptr<mge::Reflection> m_reflection;
+        std::vector<PyCellStreamer*> m_streamers;
     };
+
+    // Adds the scene methods to World (Worlds.cpp, called from initEcs)
+    void addSceneMethods(nanobind::class_<PyWorld>& cls);
 
 } // namespace mge::python

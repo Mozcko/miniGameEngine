@@ -39,6 +39,14 @@ namespace mge {
         return *m_types.back();
     }
 
+    ReflectedType& Reflection::reflectCustom(const std::string& name) {
+        ReflectedType& type = slot(name);
+        type = ReflectedType{};
+        type.name = name;
+        type.custom = true;
+        return type;
+    }
+
     // ---- Runtime components ----
 
     std::size_t runtimeFieldSize(RuntimeFieldType type) {

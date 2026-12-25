@@ -14,6 +14,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`subscribe`/`emit`/`publish`); callback exceptions stop the app and are raised by `run()`; parity 131 → 150 of 367 (#383).
 - Python bindings: `ThirdPersonCamera` + `ThirdPersonConfig` (with `apply(app, entity)`) and `Camera2D` (follow deadzone,
   bounds, shake, screen/world conversions); parity 150 → 173 of 367 (#383).
+- Python bindings: navigation (`NavMesh` with off-mesh links, raycast and nearest point; `find_grid_path`; `FlowField`);
+  parity 173 → 190 of 367 (#383).
+- Python bindings: scenes (`World.save_scene`/`load_scene`, `scene_to_json`/`scene_from_json`, and
+  `register_component` to save Python component classes), `FloatingOrigin` and `CellStreamer`; core
+  `Reflection::reflectCustom` for components stored outside the registry; parity 190 → 210 of 367 (#383).
 - Rust and C# bindings: rendering setup – textures (sync/async/RGBA), textured draws and UI images, post-processing,
   point/spot lights, shadows, sky and day/night, asset packs and load progress, with headless tests; parity 94 → 128 (Rust)
   and 93 → 127 (C#) of 367 (#383).

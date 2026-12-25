@@ -319,6 +319,42 @@ Lightweight sparse-set ECS supporting built-in and pure Python components:
   `set_follow(dead_w, dead_h, half_life)` + `follow(target, dt)`, `set_bounds(enabled, min_x, min_y, max_x, max_y)`,
   `shake(intensity, duration, seed=1)` + `update(dt)`, `shaking`, `world_to_screen(p)`, `screen_to_world(p)`.
 
+### Navigation (headless)
+- **`mge.NavMesh(positions: list[Vec3], indices: list[int], max_slope_degrees=45)`** (Y up, CCW triangles):
+  `triangle_count`, `region_count`, `add_link(start, end, bidirectional=False, cost=-1, user_id=0, max_snap_distance=1)`
+  (index or -1), `find_path(start, end, max_snap_distance=2, max_expanded=65536, shortcut=True)` → `NavPath` (`points`,
+  `links` (-1 or the link taken), `found`, `length`), `raycast(start, end, max_snap_distance=1)` → `NavRaycastHit`
+  (`hit`, `fraction`, `position`), `find_nearest(point, max_distance)` → `Vec3 | None`.
+- **`mge.find_grid_path(width, height, costs, start, goal, allow_diagonal=True, cut_corners=False, max_expanded=100000)`**:
+  A* over row-major `costs` (`<= 0` = blocked) → `[(x, y), …]` (start and goal included; `[]` when there is no path).
+- **`mge.FlowField(width, height, costs, goals, …same options)`**: `distance(x, y)` (`inf` when unreachable),
+  `next(x, y)` → `(x, y) | None`, `direction(x, y)`, `sample(x, y)` (smooth, in cell units).
+
+### Scenes & Large Worlds
+- **Scenes** (`mge-scene` JSON, ADR 0007): `world.save_scene(path)`, `world.load_scene(path)` → the new entities in file
+  order, and `world.scene_to_json()` / `world.scene_from_json(text)`. Entities are added; nothing is removed.
+- **Python components in scenes**: `world.register_component(cls, name=None, factory=None)`. A default instance (`cls()`, or
+  `factory()`) names the fields: its public attributes. Their values give the types: `bool`, `int`, `float`, `str`,
+  `Vec2/3/4`, `Quat`, `Entity` (remapped on load), and lists / dicts of plain values. Give an entity field the default
+  `mge.Entity()`, not `None`. Unregistered classes aren't saved.
+  ```python
+  @dataclass
+  class Health:
+      current: float = 100.0
+      last_attacker: mge.Entity = field(default_factory=mge.Entity)
+
+  world.register_component(Health)
+  world.save_scene("save.json")
+  ```
+- **`mge.FloatingOrigin(threshold=512, granularity=64)`**: world position = `origin` (doubles) + local (float).
+  `update(focus, world=None)` → the shift it applied to the world's root `Transform`s (subtract it from your own local
+  positions) or `None`; `to_world(local)` → `(x, y, z)`, `to_local((x, y, z))` → `Vec3`, `origin`, `rebase_count`.
+- **`mge.CellStreamer(world, origin, loader, cell_size=256, load_radius=512, unload_radius=640, vertical=False,
+  max_loads_per_update=4)`**: `loader(x, y, z)` returns the cell's scene (text or dict, positions relative to the cell's
+  minimum corner) or `None` when it is empty. `update(focus)` every frame, `flush(focus)` to load everything now,
+  `resident_count`, `entity_count`, `cell_entities(x, y, z)`. `update()` raises an exception of the loader; the streamer
+  does nothing once its world is gone.
+
 ---
 
 ## 5. Development & Testing

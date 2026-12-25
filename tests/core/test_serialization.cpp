@@ -16,6 +16,8 @@
 #include <chrono>
 #include <filesystem>
 #include <fstream>
+#include <functional>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -465,4 +467,48 @@ TEST_CASE("dumpWorld: runtime components described with reflectRuntime appear") 
     CHECK(dump["componentCounts"]["Stats"].asNumber() == 1.0);
     CHECK(dump["entities"][0]["components"]["Stats"]["health"].asNumber() == 12.5);
     CHECK(dump["entities"][0]["components"]["Stats"]["level"].asNumber() == 3.0);
+}
+
+TEST_CASE("Reflection: a custom component stored outside the registry goes through scenes (#383)") {
+    std::map<std::uint32_t, int> scores; // By entity index, like a language binding's own storage
+    Reflection reflection;
+    registerCoreComponents(reflection);
+    ReflectedType& type = reflection.reflectCustom("Score");
+    type.each = [&](Registry& registry, const std::function<void(Entity, const void*)>& fn) {
+        registry.each<Transform>([&](Entity e, Transform&) {
+            if (const auto it = scores.find(e.index); it != scores.end()) fn(e, &it->second);
+        });
+    };
+    type.find = [&](Registry&, Entity e) -> const void* {
+        const auto it = scores.find(e.index);
+        return it == scores.end() ? nullptr : &it->second;
+    };
+    type.getOrAdd = [&](Registry&, Entity e) -> void* { return &scores[e.index]; };
+    ReflectedField value;
+    value.name = "value";
+    value.save = [](const void* c, const SerialContext&) -> json::Value {
+        return *static_cast<const int*>(c);
+    };
+    value.load = [](void* c, const json::Value& j, const SerialContext&) {
+        *static_cast<int*>(c) = j.asInt();
+        return j.isNumber();
+    };
+    type.fields.push_back(value);
+    REQUIRE(reflection.find("Score") == &type);
+    CHECK(type.custom);
+
+    Registry registry;
+    const Entity e = registry.create();
+    registry.add<Transform>(e);
+    scores[e.index] = 42;
+    const json::Value scene = saveScene(registry, reflection);
+    CHECK(scene["entities"][0]["components"]["Score"].number("value") == 42.0);
+
+    const SceneLoadResult loaded = loadScene(registry, reflection, scene);
+    REQUIRE(loaded.entities.size() == 1);
+    CHECK(loaded.warnings.empty());
+    CHECK(scores.at(loaded.entities[0].index) == 42);
+
+    // Registering the name again starts from an empty entry
+    CHECK(reflection.reflectCustom("Score").fields.empty());
 }

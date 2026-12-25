@@ -1,6 +1,6 @@
 """miniGameEngine Python bindings via nanobind"""
 
-from collections.abc import Sequence as _Sequence
+from collections.abc import Callable, Sequence as _Sequence
 import enum
 from typing import Final, overload
 
@@ -589,6 +589,27 @@ class RigidBody:
 
 class World:
     def __init__(self) -> None: ...
+
+    def register_component(self, cls: object, name: object | None = None, factory: object | None = None) -> None:
+        """
+        Makes a Python component class part of scenes and streamed cells, under `name` (default: the class name). factory() builds a default instance (default: the class itself); its public attributes are the saved fields and their values give the types.
+        """
+
+    def save_scene(self, path: object) -> None:
+        """
+        Saves every entity with registered components as mge-scene JSON (atomic replace).
+        """
+
+    def load_scene(self, path: object) -> list[Entity]:
+        """
+        Adds a scene file's entities to the world and returns them, in file order.
+        """
+
+    def scene_to_json(self) -> str:
+        """The scene as text (what save_scene writes)."""
+
+    def scene_from_json(self, text: str) -> list[Entity]:
+        """Adds the entities of a scene given as text and returns them."""
 
     def create(self) -> Entity: ...
 
@@ -1421,6 +1442,127 @@ class Camera2D:
     def world_to_screen(self, point: Vec2) -> Vec2: ...
 
     def screen_to_world(self, point: Vec2) -> Vec2: ...
+
+class NavRaycastHit:
+    @property
+    def hit(self) -> bool: ...
+
+    @property
+    def fraction(self) -> float: ...
+
+    @property
+    def position(self) -> Vec3: ...
+
+class NavPath:
+    @property
+    def points(self) -> list[Vec3]: ...
+
+    @property
+    def links(self) -> list[int]:
+        """Off-mesh link taken to reach each point, or -1."""
+
+    @property
+    def found(self) -> bool: ...
+
+    @property
+    def length(self) -> float: ...
+
+    def __len__(self) -> int: ...
+
+class NavMesh:
+    def __init__(self, positions: _Sequence[Vec3], indices: _Sequence[int], max_slope_degrees: float = 45.0) -> None:
+        """
+        Builds a navmesh from a triangle list (Y up, counter-clockwise front faces).
+        """
+
+    @property
+    def triangle_count(self) -> int: ...
+
+    @property
+    def region_count(self) -> int: ...
+
+    def add_link(self, start: Vec3, end: Vec3, bidirectional: bool = False, cost: float = -1.0, user_id: int = 0, max_snap_distance: float = 1.0) -> int:
+        """
+        Off-mesh link (jump, ladder, teleport); cost < 0 = straight-line distance. Returns its index, or -1 when an end is off the mesh.
+        """
+
+    def find_path(self, start: Vec3, end: Vec3, max_snap_distance: float = 2.0, max_expanded: int = 65536, shortcut: bool = True) -> NavPath: ...
+
+    def raycast(self, start: Vec3, end: Vec3, max_snap_distance: float = 1.0) -> NavRaycastHit:
+        """
+        Straight line over the surface; hit = it left the mesh (wall or drop) before end.
+        """
+
+    def find_nearest(self, point: Vec3, max_distance: float) -> Vec3 | None:
+        """Closest walkable point within max_distance, or None."""
+
+def find_grid_path(width: int, height: int, costs: _Sequence[float], start: tuple[int, int], goal: tuple[int, int], allow_diagonal: bool = True, cut_corners: bool = False, max_expanded: int = 100000) -> list[tuple[int, int]]:
+    """
+    A* on a grid of costs (row-major costs[y * width + x]; <= 0 blocked). Returns [(x, y), …] with start and goal, or [] when there is no path.
+    """
+
+class FlowField:
+    def __init__(self, width: int, height: int, costs: _Sequence[float], goals: _Sequence[tuple[int, int]], allow_diagonal: bool = True, cut_corners: bool = False, max_expanded: int = 100000) -> None:
+        """Flow field towards the nearest goal, same cost grid as find_grid_path."""
+
+    def distance(self, x: int, y: int) -> float:
+        """Path cost to the nearest goal; inf when blocked, outside or cut off."""
+
+    def next(self, x: int, y: int) -> tuple[int, int] | None:
+        """The next cell towards the goal, or None at a goal or when unreachable."""
+
+    def direction(self, x: int, y: int) -> Vec2:
+        """Unit direction towards the goal at a cell (0, 0 when unreachable)."""
+
+    def sample(self, x: float, y: float) -> Vec2:
+        """Smooth direction at a position in cell units."""
+
+class FloatingOrigin:
+    def __init__(self, threshold: float = 512.0, granularity: float = 64.0) -> None:
+        """
+        World position = origin (double) + local (float). Rebases when the focus is farther than threshold; the origin snaps to granularity.
+        """
+
+    def update(self, focus: Vec3, world: World | None = None) -> Vec3 | None:
+        """
+        Moves the origin when focus (local) passed the threshold, shifting the world's root Transforms. Returns the shift to subtract from your own local positions, or None.
+        """
+
+    @property
+    def origin(self) -> tuple[float, float, float]:
+        """The origin's world position as (x, y, z) doubles."""
+
+    def to_world(self, local: Vec3) -> tuple[float, float, float]:
+        """Local position -> world (x, y, z) doubles."""
+
+    def to_local(self, world: tuple[float, float, float]) -> Vec3:
+        """World (x, y, z) -> local Vec3."""
+
+    @property
+    def rebase_count(self) -> int: ...
+
+class CellStreamer:
+    def __init__(self, world: World, origin: FloatingOrigin, loader: Callable, cell_size: float = 256.0, load_radius: float = 512.0, unload_radius: float = 640.0, vertical: bool = False, max_loads_per_update: int = 4) -> None:
+        """
+        Streams scene cells around a focus. loader(x, y, z) returns the cell's scene (JSON text or a dict, positions relative to the cell's minimum corner) or None for an empty cell.
+        """
+
+    def update(self, focus: Vec3) -> None:
+        """
+        Unloads distant cells and loads up to max_loads_per_update new ones around focus (local); they appear in the world on the next update.
+        """
+
+    def flush(self, focus: Vec3) -> None:
+        """Loads every cell wanted around focus now (loading screens, teleports)."""
+
+    def cell_entities(self, x: int, y: int, z: int) -> list[Entity] | None:
+        """Entities of a resident cell, or None when it isn't resident."""
+
+    @property
+    def resident_count(self) -> int: ...
+
+    @property
+    def entity_count(self) -> int: ...
 
 class ModuleFlags(enum.Enum):
     NONE = 0

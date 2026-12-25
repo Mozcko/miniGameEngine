@@ -145,6 +145,7 @@ namespace mge {
     struct ReflectedType {
         std::string name;
         bool runtime = false; // Registered with reflectRuntime (a Registry runtime component, by name)
+        bool custom = false;  // Registered with reflectCustom
         std::vector<ReflectedField> fields;
         // Calls fn for every entity that has the component
         std::function<void(Registry&, const std::function<void(Entity, const void*)>&)> each;
@@ -231,6 +232,9 @@ namespace mge {
         // Looked up by name in each registry; components smaller than the described fields are skipped with
         // an error. Calling it again for the same name keeps the fields added so far.
         RuntimeTypeBuilder reflectRuntime(const std::string& name);
+        // A component stored outside the Registry's typed pools (language bindings): returns the empty entry
+        // registered (or replaced) under `name`; the caller fills in each/getOrAdd/find and the fields
+        ReflectedType& reflectCustom(const std::string& name);
         const ReflectedType* find(std::string_view name) const;
         const std::vector<std::unique_ptr<ReflectedType>>& types() const { return m_types; }
 

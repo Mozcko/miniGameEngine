@@ -21,6 +21,7 @@
 #include <mge/core/ecs/Registry.h>
 #include <mge/core/ecs/Transform.h>
 #include <mge/core/ecs/World.h>
+#include <mge/core/serial/Reflection.h>
 #include <mge/gpu/GpuDevice.h>
 #include <mge/gpu/GpuMesh.h>
 #include <mge/gpu/GpuModule.h>
@@ -70,5 +71,7 @@ namespace mge::python {
     void initDialogue(nanobind::module_& m);
     void initFx(nanobind::module_& m);
     void initCameras(nanobind::module_& m);
+    void initNav(nanobind::module_& m);
+    void initWorlds(nanobind::module_& m);
 
 } // namespace mge::python

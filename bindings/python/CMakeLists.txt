@@ -46,9 +46,11 @@ nanobind_add_module(_mge NB_STATIC STABLE_ABI NB_SUPPRESS_WARNINGS
     src/Fx.cpp
     src/Ecs.cpp
     src/Math.cpp
+    src/Nav.cpp
     src/Module.cpp
     src/Render.cpp
     src/Voxel.cpp
+    src/Worlds.cpp
 )
 
 target_include_directories(_mge PRIVATE
