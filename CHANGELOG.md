@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- `mge_narrative`: `ClueJournal` (clues, protagonist filters, deductions, JSON progress), `AcousticStealth` (noise vs masking at sensors, suspicion events) and `ActionPrompt` (press/hold/mash QTEs with retries) (#412).
+- `mge_narrative` (#406, ADR 0014): an opt-in headless module for 3D narrative games (links core, physics and glTF
+  only; `MODULES narrative` in `mge_add_game`, `MGE_HAS_NARRATIVE` in `<mge/mge.h>`), exempt from M14 binding parity.
+  Scaffold only; the systems arrive with #411–#416.
 - C API effects and camera rigs (#379): particle emitters (presets or `mge_particle_params`, positioned or attached
   to an entity, drawn as billboards in the scene pass), eased tweens, sequences, integer-typed events with copied
   payloads, the third-person orbit camera and the 2D camera. Headless apps step them too.
@@ -24,6 +28,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `GpuDevice::uploadTextureLevel`/`supportsSampledFormat`; headless `parseKtx2`/`writeKtx2` (`<mge/procgen/Ktx2.h>`).
   New CLI `mge texture compress|info` (bc7enc + astcenc, CLI only) and `mge pack --compress-textures`. Material
   samplers now use mip levels. The runtime loader adds about 20 KiB to games using `Texture2D`.
+- `mge mesh optimize` and `mge mesh lod` (#384): meshoptimizer in the CLI only. `optimize` reorders glTF primitives for
+  the vertex cache, overdraw and vertex fetch (optional `--quantize`: `KHR_mesh_quantization`) and reports
+  vertices, triangles, ACMR/ATVR and overdraw before and after (`--json`); `lod` adds simplified levels as `MSFT_lod`
+  with `MSFT_screencoverage` hints, which the loader turns into `LodGroup`s.
 - C API physics, networking and large worlds (#382): optional Jolt worlds (`mge_jolt_*`: bodies, five joint types with
   break forces, raycasts, ECS bodies; `MGE_ERROR_UNSUPPORTED` without `-DMGE_WITH_JOLT=ON`), UDP and simulated
   transports with server/client sessions (`mge_net_*`), replication with client prediction (`mge_replication_*`), the
