@@ -370,9 +370,7 @@ namespace mge {
 
     // --- JobGroup ---
 
-    JobGroup::JobGroup(JobSystem& jobs)
-        : m_jobs(jobs),
-          m_parent(thisThread.group && &thisThread.group->m_jobs == &jobs ? thisThread.group : nullptr) {}
+    JobGroup::JobGroup(JobSystem& jobs) : m_jobs(jobs), m_parent(thisThread.group) {}
 
     JobGroup::~JobGroup() {
         finish();

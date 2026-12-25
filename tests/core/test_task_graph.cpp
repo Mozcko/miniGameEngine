@@ -54,42 +54,53 @@ TEST_CASE("TaskGraph: every task runs once, after those that it waits for (#495)
     }
 }
 
-TEST_CASE("TaskGraph: independent tasks run at the same time, if they take long enough (#495)") {
+TEST_CASE("TaskGraph: independent tasks run at the same time (#495)") {
     JobSystem jobs(2);
     TaskGraph graph;
     std::atomic<int> running{0}, most{0};
-    std::chrono::microseconds time(0);
     const TaskGraph::Task first = graph.add([] {});
     for (int i = 0; i < 6; ++i) {
         graph.add(
             [&] {
                 const int now = ++running;
                 if (now > most) most = now;
-                test::keepBusy(time);
+                test::keepBusy(std::chrono::microseconds(200));
                 running--;
             },
             {first});
     }
-    const auto mostAtOnce = [&](std::chrono::microseconds taskTime) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(2)); // So that the workers sleep
-        most = 0;
-        time = taskTime;
+    CHECK(test::waitUntil([&] { // The system may be running other programs
         graph.run(&jobs);
-        return most.load();
-    };
-    const std::chrono::microseconds little(2), enough(200);
-    // It goes by the last time
-    mostAtOnce(little);
-    const long before = test::timesAsleep();
-    for (int i = 0; i < 20; ++i) mostAtOnce(little);
-    // Only this thread, once each time: the workers would have to wake up first. With some margin, because a
-    // task seems to take longer if the system stops it for a while.
-    CHECK(test::timesAsleep() - before < 40);
-    // And by how it goes, if it takes longer now
-    CHECK(test::waitUntil([&] {
-        mostAtOnce(little);
-        return mostAtOnce(enough) == 3;
+        return most == 3;
     }));
+}
+
+TEST_CASE("TaskGraph: only wakes up workers if there is enough to do (#495)") {
+    JobSystem jobs(2);
+    TaskGraph graph;
+    std::chrono::microseconds time(0);
+    const TaskGraph::Task first = graph.add([] {});
+    for (int i = 0; i < 6; ++i) graph.add([&time] { test::keepBusy(time); }, {first});
+    const auto little = [&] {
+        time = std::chrono::microseconds(1);
+        graph.run(&jobs);
+    };
+    const auto enough = [&] {
+        time = std::chrono::microseconds(500);
+        graph.run(&jobs);
+    };
+    // It goes by the last time, and by how it goes if it takes longer now. Not always: a task also takes
+    // longer if the system stops it for a while.
+    little();
+    long wokenByLittle = 0, wokenByEnough = 0;
+    for (int i = 0; i < 20; ++i) {
+        wokenByLittle += test::workersWokenBy(little);
+        wokenByEnough += test::workersWokenBy(enough);
+        little();
+    }
+    if (test::threadUse().sleeps == 0) return; // Not known
+    CHECK(wokenByLittle < 20);
+    CHECK(wokenByEnough > 20);
 }
 
 TEST_CASE("TaskGraph: if a task throws, those that wait for it don't run (#495)") {

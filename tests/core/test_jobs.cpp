@@ -204,6 +204,47 @@ TEST_CASE("JobSystem: workers never miss a job, awake or asleep (#495)") {
     }
 }
 
+TEST_CASE("JobSystem: a job doesn't wait in the queue while a worker has nothing to do (#495)") {
+    JobSystem jobs(2);
+    for (int i = 0; i < 2000; ++i) {
+        CAPTURE(i);
+        if (i % 4 >= 2) { // Only one of them is awake, looking for work
+            std::this_thread::sleep_for(JobSystem::kWakeUpTime * 2);
+            std::atomic<bool> awake{false};
+            jobs.run([&] { awake = true; });
+            REQUIRE(waitUntil([&] { return awake.load(); }));
+        }
+        keepBusy(JobSystem::kWakeUpTime * (i % 40) / 20);
+        std::atomic<int> started{0}, together{0};
+        const auto job = [&] {
+            started++;
+            together += waitUntil([&] { return started == 2; });
+        };
+        JobGroup group(jobs);
+        for (int k = 0; k < 2; ++k) {
+            if (i % 2 == 0) {
+                jobs.run(job);
+            } else {
+                group.run(job);
+            }
+        }
+        REQUIRE(waitUntil([&] { return together == 2; })); // This thread doesn't help
+        REQUIRE(waitUntil([&] { return jobs.pendingCount() == 0; }));
+    }
+}
+
+TEST_CASE("JobSystem: workers without work sleep (#495)") {
+    JobSystem jobs(3);
+    for (int round = 0; round < 10; ++round) {
+        for (int i = 0; i < 20; ++i) jobs.run([] {});
+        jobs.waitIdle();
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+    const test::ThreadUse before = test::threadUse();
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    CHECK(test::threadUse().running - before.running < std::chrono::milliseconds(10));
+}
+
 TEST_CASE("parallelFor: every item once, in the same blocks whatever the threads (#495)") {
     JobSystem one(1), several(7);
     for (const std::size_t count : {0u, 1u, 2u, 63u, 64u, 65u, 1000u}) {
@@ -243,31 +284,33 @@ TEST_CASE("parallelFor: this thread and all workers, awake or asleep, do it toge
 
 TEST_CASE("parallelFor: only wakes up workers if there is enough to do (#495)") {
     JobSystem jobs(2);
-    const auto threadsFor = [&jobs](std::chrono::microseconds blockTime) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(2)); // So that the workers sleep
-        std::mutex mutex;
-        std::vector<std::thread::id> threads;
-        jobs.parallelFor(10, 1, [&](std::size_t, std::size_t) {
-            keepBusy(blockTime);
-            const std::lock_guard<std::mutex> lock(mutex);
-            const std::thread::id id = std::this_thread::get_id();
-            if (std::find(threads.begin(), threads.end(), id) == threads.end()) threads.push_back(id);
-        });
-        return threads.size();
+    std::size_t blocks = 0;
+    std::chrono::microseconds blockTime{0};
+    const auto loop = [&] {
+        jobs.parallelFor(blocks, 1, [&](std::size_t, std::size_t) { keepBusy(blockTime); });
     };
-    const std::chrono::microseconds little(1), enough(500);
-    // It goes by the last time
-    threadsFor(little);
-    const long before = test::timesAsleep();
-    for (int i = 0; i < 20; ++i) threadsFor(little);
-    // Only this thread, once each time: the workers would have to wake up first. With some margin, because a
-    // loop seems to take longer if the system stops it for a while.
-    CHECK(test::timesAsleep() - before < 40);
-    // And by how it goes, if it takes longer now
-    CHECK(waitUntil([&] {
-        threadsFor(little);
-        return threadsFor(enough) == 3;
-    }));
+    const auto little = [&] {
+        blocks = 3;
+        blockTime = std::chrono::microseconds(1);
+        loop();
+    };
+    const auto enough = [&] {
+        blocks = 10;
+        blockTime = std::chrono::microseconds(500);
+        loop();
+    };
+    // It goes by the last time, and by how it goes if it takes longer now. Not always: a loop also takes
+    // longer if the system stops it for a while.
+    little();
+    long wokenByLittle = 0, wokenByEnough = 0;
+    for (int i = 0; i < 20; ++i) {
+        wokenByLittle += test::workersWokenBy(little);
+        wokenByEnough += test::workersWokenBy(enough);
+        little();
+    }
+    if (test::threadUse().sleeps == 0) return; // Not known
+    CHECK(wokenByLittle < 20);
+    CHECK(wokenByEnough > 20);
 }
 
 TEST_CASE("parallelFor: loops inside loops, also in jobs (#495)") {
@@ -387,25 +430,46 @@ TEST_CASE("JobGroup: wait only runs what it waits for (#495)") {
     CHECK_FALSE(background);
 }
 
-TEST_CASE("JobGroup: whoever waits for a job helps with the loops and groups inside it (#495)") {
+TEST_CASE("JobGroup: wait doesn't start background jobs while others finish its own (#495)") {
     JobSystem jobs(1);
-    std::atomic<bool> started{false}, together{true};
-    const auto needsTwoThreads = [&](std::atomic<int>& running) {
-        running++;
-        if (!waitUntil([&] { return running == 2; })) together = false;
-    };
+    const std::thread::id here = std::this_thread::get_id();
+    std::atomic<bool> started{false}, backgroundHere{false};
     JobGroup group(jobs);
     group.run([&] {
         started = true;
-        std::atomic<int> inLoop{0}, inGroup{0};
-        jobs.parallelFor(2, 1, [&](std::size_t, std::size_t) { needsTwoThreads(inLoop); });
-        JobGroup inner(jobs);
-        for (int i = 0; i < 2; ++i) inner.run([&] { needsTwoThreads(inGroup); });
-        inner.wait();
+        keepBusy(std::chrono::milliseconds(2));
     });
     REQUIRE(waitUntil([&] { return started.load(); })); // By the worker
+    jobs.run([&] { backgroundHere = std::this_thread::get_id() == here; });
     group.wait();
-    CHECK(together);
+    REQUIRE(waitUntil([&] { return jobs.pendingCount() == 0; }));
+    CHECK_FALSE(backgroundHere);
+}
+
+TEST_CASE("JobGroup: whoever waits for a job helps with the loops and groups inside it (#495)") {
+    JobSystem jobs(1);
+    for (const int sleep : {0, 2}) { // ms: the thread that waits is still looking for work, or asleep
+        CAPTURE(sleep);
+        std::atomic<bool> started{false}, together{true};
+        const auto needsTwoThreads = [&](std::atomic<int>& running) {
+            running++;
+            if (!waitUntil([&] { return running == 2; })) together = false;
+        };
+        JobGroup group(jobs);
+        group.run([&] {
+            started = true;
+            std::atomic<int> inLoop{0}, inGroup{0};
+            std::this_thread::sleep_for(std::chrono::milliseconds(sleep));
+            jobs.parallelFor(2, 1, [&](std::size_t, std::size_t) { needsTwoThreads(inLoop); });
+            std::this_thread::sleep_for(std::chrono::milliseconds(sleep));
+            JobGroup inner(jobs);
+            for (int i = 0; i < 2; ++i) inner.run([&] { needsTwoThreads(inGroup); });
+            inner.wait();
+        });
+        REQUIRE(waitUntil([&] { return started.load(); })); // By the worker
+        group.wait();
+        CHECK(together);
+    }
 }
 
 TEST_CASE("JobGroup: a thread that waits never misses the end of a job, awake or asleep (#495)") {
@@ -420,6 +484,28 @@ TEST_CASE("JobGroup: a thread that waits never misses the end of a job, awake or
         REQUIRE(waitUntil([&] { return started.load(); }));
         group.wait(); // Would hang
     }
+}
+
+TEST_CASE("JobGroup: several threads can wait at once, each for its own jobs (#495)") {
+    JobSystem jobs(3);
+    std::atomic<int> done{0};
+    const auto waitOften = [&](int seed) {
+        for (int i = 0; i < 300; ++i) {
+            std::atomic<bool> started{false};
+            JobGroup group(jobs);
+            group.run([&] {
+                started = true;
+                keepBusy(JobSystem::kWakeUpTime * ((i * 7 + seed) % 40) / 20);
+                done++;
+            });
+            waitUntil([&] { return started.load(); });
+            group.wait(); // Would hang
+        }
+    };
+    std::vector<std::thread> threads;
+    for (int seed = 0; seed < 3; ++seed) threads.emplace_back(waitOften, seed * 13);
+    for (std::thread& thread : threads) thread.join();
+    CHECK(done == 900);
 }
 
 TEST_CASE("JobGroup: the first exception comes out of wait, after the other jobs (#495)") {
