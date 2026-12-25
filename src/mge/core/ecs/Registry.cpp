@@ -3,6 +3,9 @@
 #include <mge/core/Log.h>
 #include <mge/core/ecs/SystemAccess.h>
 
+#include <algorithm>
+#include <utility>
+
 namespace mge {
 
     namespace {
@@ -16,6 +19,63 @@ namespace mge {
 
     bool Registry::isDeclaredRuntime(ComponentTypeId type, bool write) {
         return ecs_detail::runningSystem.access->allows(SystemAccess::Kind::RuntimeComponent, type, write);
+    }
+
+    bool Registry::canReorder(const ecs_detail::PoolBase& pool) const {
+        const ecs_detail::PoolGroup* group = pool.group();
+        if (!group || isUnrestricted()) return true;
+        return std::all_of(group->members().begin(), group->members().end(), [group](const auto& member) {
+            return group->isRuntime() ? isDeclaredRuntime(member.type, true) : isDeclared(member.type, true);
+        });
+    }
+
+    const ecs_detail::PoolGroup* Registry::groupOf(std::initializer_list<const ecs_detail::PoolBase*> pools) {
+        const ecs_detail::PoolBase* first = *pools.begin();
+        const ecs_detail::PoolGroup* group = first ? first->group() : nullptr;
+        if (!group || group->members().size() != pools.size()) return nullptr;
+        for (const ecs_detail::PoolBase* pool : pools)
+            if (!pool || pool->group() != group) return nullptr;
+        return group;
+    }
+
+    bool Registry::makeGroup(std::vector<ecs_detail::PoolGroup::Member> members, bool runtime) {
+        MGE_ASSERT(isUnrestricted(), kUndeclaredEntities);
+        for (std::size_t i = 0; i < members.size(); ++i) {
+            for (std::size_t j = 0; j < i; ++j) {
+                if (members[i].pool != members[j].pool) continue;
+                MGE_LOG_ERROR("Ecs", "group: a component is in the list twice");
+                return false;
+            }
+        }
+        const ecs_detail::PoolGroup* existing = members.front().pool->group();
+        const bool same = existing && existing->members().size() == members.size() &&
+                          std::all_of(members.begin(), members.end(), [existing](const auto& member) {
+                              return member.pool->group() == existing;
+                          });
+        if (same) return true;
+        if (std::any_of(members.begin(), members.end(),
+                        [](const auto& member) { return member.pool->group() != nullptr; })) {
+            MGE_LOG_ERROR("Ecs", "group: a component can only be in one group");
+            return false;
+        }
+        m_groups.push_back(std::make_unique<ecs_detail::PoolGroup>(std::move(members), runtime));
+        return true;
+    }
+
+    bool Registry::groupRaw(const ComponentTypeId* types, std::size_t typeCount) {
+        if (!types || typeCount < 2) {
+            MGE_LOG_ERROR("Ecs", "groupRaw: a group has two or more components");
+            return false;
+        }
+        std::vector<ecs_detail::PoolGroup::Member> members;
+        for (std::size_t i = 0; i < typeCount; ++i) {
+            if (!isValidRuntimeComponent(types[i])) {
+                MGE_LOG_ERROR("Ecs", "groupRaw: component ", types[i], " isn't registered");
+                return false;
+            }
+            members.push_back({m_rawPools[types[i]].get(), types[i]});
+        }
+        return makeGroup(std::move(members), true);
     }
 
     Entity Registry::create() {
@@ -115,7 +175,9 @@ namespace mge {
             return nullptr;
         }
         MGE_ASSERT(isUnrestricted() || isDeclaredRuntime(type, true), kUndeclaredWrite);
-        return m_rawPools[type]->emplace(entity);
+        ecs_detail::RawPool& components = *m_rawPools[type];
+        MGE_ASSERT(components.contains(entity.index) || canReorder(components), kUndeclaredGroup);
+        return components.emplace(entity);
     }
 
     void* Registry::getRaw(Entity entity, ComponentTypeId type) {
@@ -141,6 +203,7 @@ namespace mge {
     bool Registry::removeRaw(Entity entity, ComponentTypeId type) {
         if (!hasRaw(entity, type)) return false;
         MGE_ASSERT(isUnrestricted() || isDeclaredRuntime(type, true), kUndeclaredWrite);
+        MGE_ASSERT(canReorder(*m_rawPools[type]), kUndeclaredGroup);
         m_rawPools[type]->remove(entity.index);
         return true;
     }
@@ -171,9 +234,6 @@ namespace mge {
         }
         if (!smallest || smallest->size() == 0) return;
 
-        // Copy entities before iterating to tolerate structural additions/removals during the callback
-        ScratchVector<Entity> entities;
-        *entities = smallest->entities();
         void* stackPtrs[kStackCap];
         std::vector<void*> heapPtrs;
         void** ptrs = stackPtrs;
@@ -182,23 +242,45 @@ namespace mge {
             ptrs = heapPtrs.data();
         }
 
-        for (Entity entity : *entities) {
-            if (!valid(entity)) {
-                continue;
-            }
-            bool hasAll = true;
-            for (std::size_t i = 0; i < typeCount; ++i) {
-                void* ptr = pools[i]->tryGetRaw(entity.index);
-                if (!ptr) {
-                    hasAll = false;
-                    break;
+        const auto visit = [&](const std::vector<Entity>& entities, std::size_t first) {
+            for (std::size_t i = first; i < entities.size(); ++i) {
+                const Entity entity = entities[i];
+                if (!valid(entity)) {
+                    continue;
                 }
-                ptrs[i] = ptr;
+                bool hasAll = true;
+                for (std::size_t p = 0; p < typeCount; ++p) {
+                    ptrs[p] = pools[p]->tryGetRaw(entity.index);
+                    if (!ptrs[p]) {
+                        hasAll = false;
+                        break;
+                    }
+                }
+                if (hasAll) callback(entity, ptrs);
             }
-            if (!hasAll) {
-                continue;
+        };
+
+        const ecs_detail::PoolGroup* group = smallest->group();
+        const bool grouped = group && group->members().size() == typeCount &&
+                             std::all_of(pools, pools + typeCount,
+                                         [group](const auto* pool) { return pool->group() == group; });
+        if (grouped) {
+            ecs_detail::GroupWalk walk(*group);
+            const std::size_t size = group->size();
+            for (std::size_t i = 0; i < size; ++i) {
+                const Entity entity = smallest->entities()[i];
+                for (std::size_t p = 0; p < typeCount; ++p) ptrs[p] = pools[p]->at(i);
+                callback(entity, ptrs);
+                if (walk.changed()) {
+                    visit(walk.entities(), i + 1);
+                    return;
+                }
             }
-            callback(entity, ptrs);
+            return;
         }
+        // Copy entities before iterating to tolerate structural additions/removals during the callback
+        ScratchVector<Entity> entities;
+        *entities = smallest->entities();
+        visit(*entities, 0);
     }
 }

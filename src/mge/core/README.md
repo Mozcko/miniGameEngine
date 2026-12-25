@@ -179,6 +179,7 @@ app.world().addSystem(mge::SystemPhase::Fixed, "movement", [](mge::World& w, flo
 | `Registry` | `create`, `destroy` (removes all components), `valid`, `aliveCount`; per component type: `add` (replaces if present), `get`, `tryGet` (nullptr if absent), `has`, `remove`, `count` |
 | Storage | One **sparse set** per type: dense contiguous arrays of entities and components, O(1) add/get/remove (swap‑and‑pop). Type ids come from a static counter. Runtime components (`RawPool`) use fixed 64-element aligned pages that never relocate, so pointers stay valid across `addRaw()` calls; removal (`removeRaw`/`destroy`) uses swap-and-pop and invalidates pointers to that component and to the one that was last in its pool |
 | `view<A, B…>()` / `each<A, B…>(fn)` | Iterates the **smallest** pool and checks the others (pools looked up once per call). `fn(Entity, A&, B&…)` may modify components but must not add/remove these types during the iteration. Don't repeat a type in the list |
+| `group<A, B…>()` | Keeps the entities with all of these together, for a much faster `each` over them: see below (#502) |
 | `Transform` | `position`, `rotation` (quat), `scale`, `localMatrix()` (T·R·S) |
 | `Parent` + `TransformSystem::update` | Computes `WorldTransform` (world = parent world · local), parents first. Invalid parents → root; cycles or depth > 256 → root + warning |
 | `World` | `registry()` + systems per `SystemPhase` (Fixed / Update / Render), run in registration order. `Application` owns one (`app.world()`): **Fixed** runs in every fixed step before `onFixedUpdate`, **Update** before `onUpdate`, **Render** before `onRender` |
@@ -186,6 +187,32 @@ app.world().addSystem(mge::SystemPhase::Fixed, "movement", [](mge::World& w, flo
 
 Benchmark (`bench/ecs_bench`, Release, this dev machine): 100k entities, `each<Position, Velocity>`
 ≈ **2.7 ns/entity**; create + 2.5 components ≈ 86 ns/entity. Tests: `tests/core/test_ecs.cpp`.
+
+### Groups (#502)
+
+`each<A, B>` looks every entity of the smallest pool up in the others: about 4 ns per entity. A group removes the lookup:
+
+```cpp
+registry.group<mge::Transform, Velocity>();   // once, at the start; false if one of them is in another group
+registry.each<mge::Transform, Velocity>(...); // the same call as before: about 0.3 ns per entity
+```
+
+The pools of a group keep the entities that have all of its components at the front, in the same order, so `each` over exactly
+those types (in any order) goes through the arrays from start to end. `groupSize<A, B>()` tells how many there are.
+
+- Every other query, such as `each<A>` or `each<A, B, C>`, gives the same as before at the same speed, but the order of the
+  entities of a grouped pool is another one. (No query promises an order, though it is the same on every run.)
+- Adding or removing a component of the group moves up to two elements in **each** of its pools. So group what is visited
+  every frame and seldom added or removed. A type can be in one group: choose the set that matters most.
+- During `each` the callback may create and destroy entities and add and remove components, as without a group. The entities
+  still to visit are then looked up one by one, so do it seldom in those loops.
+- **How long pointers last.** The references of `add`, `get` and `each` were only good until the next add or remove of that
+  type; in a group, until the next one of *any* of its types. For runtime components it is a real difference: the pointers
+  of `addRaw`, `getRaw` and `eachRaw` survive additions (#176), except in a group (`groupRaw`), where adding a component to
+  an entity that doesn't have it may exchange two elements. Get the pointer again after that. Pages still never move, so
+  an old pointer is to another entity's component, not to freed memory.
+- A system with a `SystemAccess` that adds or removes a component of a group has to write all of the group's (Debug builds
+  assert it). One that only changes values doesn't.
 
 ### Systems at the same time (#496)
 

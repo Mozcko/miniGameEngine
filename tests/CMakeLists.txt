@@ -35,6 +35,7 @@ add_executable(mge_core_tests
     core/test_ik.cpp
     core/test_easing.cpp
     core/test_ecs.cpp
+    core/test_ecs_groups.cpp
     core/test_geometry.cpp
     core/test_grid_path.cpp
     core/test_grid_search.cpp

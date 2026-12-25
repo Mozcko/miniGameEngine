@@ -70,6 +70,8 @@ impl Game for Ecs {
         assert_eq!(seen, 2);
         assert_eq!(app.component(a, health).unwrap().current, 10.0);
 
+        assert!(app.group2(health, health).is_err());
+        app.group2(health, velocity).unwrap();
         let mut pairs = Vec::new();
         app.each2(health, velocity, |e, h, v| {
             v.v[1] = h.current;

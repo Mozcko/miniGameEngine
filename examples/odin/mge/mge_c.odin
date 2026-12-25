@@ -280,6 +280,7 @@ foreign lib {
 	component_has :: proc(app: ^App, entity: Entity, comp_id: Component_Id) -> bool ---
 	component_remove :: proc(app: ^App, entity: Entity, comp_id: Component_Id) ---
 	component_each :: proc(app: ^App, comp_ids: [^]Component_Id, comp_count: c.size_t, callback: proc "c" (entity: Entity, components: [^]rawptr, user_data: rawptr), user_data: rawptr) ---
+	component_group :: proc(app: ^App, comp_ids: [^]Component_Id, comp_count: c.size_t) -> Result ---
 
 	/* Scenes and saves with runtime components (#208) */
 	component_add_field :: proc(app: ^App, comp_id: Component_Id, name: cstring, type: Field_Type, offset: c.size_t) -> bool ---

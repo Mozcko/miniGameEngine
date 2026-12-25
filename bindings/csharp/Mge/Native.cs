@@ -597,6 +597,7 @@ public static unsafe partial class Native
     // Runtime component iteration, reflected fields and systems (#383)
     [LibraryImport(Library, EntryPoint = "mge_component_each")]
     public static partial void ComponentEach(nint app, uint* ids, nuint count, delegate* unmanaged<ulong, void**, nint, void> fn, nint user);
+    [LibraryImport(Library, EntryPoint = "mge_component_group")] public static partial int ComponentGroup(nint app, uint* ids, nuint count);
     [LibraryImport(Library, EntryPoint = "mge_component_add_field", StringMarshalling = StringMarshalling.Utf8)]
     [return: MarshalAs(UnmanagedType.U1)] public static partial bool ComponentAddField(nint app, uint id, string name, int type, nuint offset);
     [LibraryImport(Library, EntryPoint = "mge_system_add", StringMarshalling = StringMarshalling.Utf8)]

@@ -443,6 +443,20 @@ void mge_component_each(mge_app* app, const mge_component_id* comp_ids, size_t c
     });
 }
 
+mge_result mge_component_group(mge_app* app, const mge_component_id* comp_ids, size_t comp_count) {
+    if (!app || !app->world || !comp_ids) {
+        mge::c_impl::setLastError("mge_component_group: invalid arguments");
+        return MGE_ERROR_INVALID_ARGUMENT;
+    }
+    const std::vector<mge::ComponentTypeId> types(comp_ids, comp_ids + comp_count);
+    if (!app->world->registry().groupRaw(types.data(), types.size())) {
+        mge::c_impl::setLastError("mge_component_group: it takes two or more different registered components "
+                                  "that aren't in another group");
+        return MGE_ERROR_INVALID_ARGUMENT;
+    }
+    return MGE_OK;
+}
+
 /* --- Systems --- */
 mge_result mge_system_add(mge_app* app, mge_system_phase phase, const char* name,
                           void (*fn)(mge_app* app, float dt, void* user_data), void* user_data) {

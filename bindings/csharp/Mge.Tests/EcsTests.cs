@@ -42,6 +42,8 @@ public class EcsTests
             Assert.Equal(10f, app.GetComponent(a, health)!.Value.Current);
 
             var pairs = new List<Entity>();
+            Assert.ThrowsAny<Exception>(() => app.Group(health, health));
+            app.Group(health, velocity);
             app.Each(health, velocity, (Entity e, ref Health h, ref Velocity v) => { v.Y = h.Current; pairs.Add(e); });
             Assert.Equal([b], pairs);
             Assert.Equal(3f, app.GetComponent(b, velocity)!.Value.Y);

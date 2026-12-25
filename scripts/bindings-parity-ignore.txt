@@ -13,3 +13,7 @@ mge_log_error
 # Loops on several threads: Rust has rayon and std::thread::scope, C# has
 # Parallel.For, and in Python the GIL would run one block at a time.
 mge_parallel_for
+
+# Rust has App::group2 and C# App.Group. A Python component is an object on
+# Python's heap, so the order of the pools makes no difference there.
+mge_component_group

@@ -346,6 +346,14 @@ public sealed unsafe class App
         EachRaw([a.Id, b.Id], (e, c) => f(e, ref *(TA*)c[0], ref *(TB*)c[1]));
     }
 
+    /// <summary>Keeps the entities with both components together in memory, for a faster Each over them (in either order).
+    /// Call it once, at the start. A component can be in one group only.</summary>
+    public void Group<TA, TB>(ComponentId<TA> a, ComponentId<TB> b) where TA : unmanaged where TB : unmanaged
+    {
+        var ids = stackalloc uint[] { a.Id, b.Id };
+        Check(Native.ComponentGroup(Live, ids, 2));
+    }
+
     private delegate void RawVisit(Entity e, void** components);
 
     private void EachRaw(uint[] ids, RawVisit visit)
