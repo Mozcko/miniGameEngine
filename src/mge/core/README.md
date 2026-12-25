@@ -27,6 +27,8 @@ by the CI `core-only` job, which builds this target on a machine without SDL/GL 
 | `Clock.h/.cpp` | `mge` | Time source: `SteadyClock` (real time), `ManualClock` (tests / deterministic headless runs, optional auto‑step) |
 | `Time.h` | `mge` | App‑owned time state (`app.time()`): scaled/unscaled delta, fixed delta, interpolation alpha, totals, time scale |
 | `Profiler.h/.cpp` | `mge` | Per-frame CPU profiling instrumentation: `Profiler`, `ScopedTimer`, `MGE_PROFILE_SCOPE` |
+| `Allocations.h/.cpp` | `mge` | `totalAllocations()` / `threadAllocations()`: heap allocations through `operator new`, counted with `MGE_COUNT_ALLOCATIONS` (#494) |
+| `ScratchVector.h` | `mge` | `ScratchVector<T>`: a temporary `std::vector` whose memory is reused, for code that runs every frame (#494) |
 | `Json.h/.cpp` | `mge::json` | Minimal JSON reader/writer (`parse` → `Value` with typed fallbacks and line/column errors, `write` compact or indented) for data files (#216) |
 | `2d/SpriteSheet.h/.cpp` | `mge` | `SpriteSheet` (grid or named frames, pivots, durations, `uv()`), `SpriteAnimation` (loop / once / ping-pong), `SpriteAnimator`, `parseAsepriteJson` (frame tags → animations) (#216) |
 | `2d/Tilemap.h/.cpp` | `mge` | `Tilemap`: layers of Tiled-style tile ids (flip bits), runtime edits with dirty chunks, orthogonal / isometric / hexagonal projections, tilesets with animated tiles and properties, object layers, `autotileMask4`, `parseTiledJson` (.tmj) (#216) |
@@ -316,4 +318,5 @@ void doWork() {
   - CMake option `MGE_PROFILING` (default `ON`): when `OFF`, `MGE_PROFILE_SCOPE` expands to nothing while preserving the `Profiler` class.
   - Environment variable `MGE_PROFILE=0` disables profiling at runtime (`config.profiling = false`).
   - CMake option `MGE_TRACY` (default `OFF`): when `ON`, fetches Tracy Profiler, enables `TRACY_ENABLE`, emits `ZoneScopedN(name)` in `MGE_PROFILE_SCOPE` (requiring string literals), and marks frame boundaries with `FrameMark` in `Profiler::endFrame()`.
+- **Heap allocations (#494):** with the CMake option `MGE_COUNT_ALLOCATIONS` (default `OFF`, `ON` in the `dev` and `ci` presets) the global `operator new` is replaced by one that counts. `Entry::allocations` has those of the main thread in the last frame (scopes inside included) and `frameAllocations()` those of every thread; `DebugOverlay` and `mge inspect` show both. When `OFF` they are always 0 and cost nothing. The engine's systems allocate only while they warm up (`tests/physics/test_steady_state.cpp` checks it); for a temporary list in code that runs every frame, use `ScratchVector<T>`.
 - **GPU timestamps:** SDL3 GPU does not support GPU timestamp queries. Therefore, no GPU timestamp queries are implemented in the engine; the engine continues monitoring and displaying swapchain acquire wait time (`DebugOverlay`), which reflects GPU / presentation synchronization cost.

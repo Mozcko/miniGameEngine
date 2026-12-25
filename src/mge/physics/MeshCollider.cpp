@@ -1,5 +1,7 @@
 #include <mge/physics/MeshCollider.h>
 
+#include <mge/core/ScratchVector.h>
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -556,8 +558,8 @@ namespace mge {
     }
 
     ShapeCastHit MeshCollider::sphereCast(const Sphere& sphere, const glm::vec3& delta, float skin) const {
-        std::vector<std::uint32_t> candidates;
-        return sphereCast(sphere, delta, skin, candidates);
+        ScratchVector<std::uint32_t> candidates;
+        return sphereCast(sphere, delta, skin, *candidates);
     }
 
     ShapeCastHit MeshCollider::sphereCast(const Sphere& sphere, const glm::vec3& delta, float skin,
@@ -601,8 +603,8 @@ namespace mge {
     }
 
     ShapeCastHit MeshCollider::capsuleCast(const Capsule& capsule, const glm::vec3& delta, float skin) const {
-        std::vector<std::uint32_t> candidates;
-        return capsuleCast(capsule, delta, skin, candidates);
+        ScratchVector<std::uint32_t> candidates;
+        return capsuleCast(capsule, delta, skin, *candidates);
     }
 
     ShapeCastHit MeshCollider::capsuleCast(const Capsule& capsule, const glm::vec3& delta, float skin,
@@ -651,8 +653,8 @@ namespace mge {
 
     bool MeshCollider::overlapSphere(const Sphere& sphere, std::vector<ShapeContact>& outContacts,
                                      float extraRadius) const {
-        std::vector<std::uint32_t> candidates;
-        return overlapSphere(sphere, outContacts, extraRadius, candidates);
+        ScratchVector<std::uint32_t> candidates;
+        return overlapSphere(sphere, outContacts, extraRadius, *candidates);
     }
 
     bool MeshCollider::overlapSphere(const Sphere& sphere, std::vector<ShapeContact>& outContacts,
@@ -676,8 +678,8 @@ namespace mge {
 
     bool MeshCollider::overlapCapsule(const Capsule& capsule, std::vector<ShapeContact>& outContacts,
                                       float extraRadius) const {
-        std::vector<std::uint32_t> candidates;
-        return overlapCapsule(capsule, outContacts, extraRadius, candidates);
+        ScratchVector<std::uint32_t> candidates;
+        return overlapCapsule(capsule, outContacts, extraRadius, *candidates);
     }
 
     bool MeshCollider::overlapCapsule(const Capsule& capsule, std::vector<ShapeContact>& outContacts,

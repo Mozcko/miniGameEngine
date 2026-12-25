@@ -1,8 +1,9 @@
 #include <mge/physics/KinematicController2D.h>
 
+#include <mge/core/ScratchVector.h>
+
 #include <algorithm>
 #include <cmath>
-#include <vector>
 
 namespace mge {
 
@@ -34,9 +35,9 @@ namespace mge {
         bool solidAt(const Collision2DScene& scene, const Rect2& b) {
             if (scene.tiles && overlapsSolidTiles(b, *scene.tiles)) return true;
             if (!scene.colliders) return false;
-            std::vector<CollisionWorld2D::SolidBox> solids;
-            scene.colliders->solidBoxes(b, scene.mask, scene.ignore, solids);
-            for (const auto& s : solids)
+            ScratchVector<CollisionWorld2D::SolidBox> solids;
+            scene.colliders->solidBoxes(b, scene.mask, scene.ignore, *solids);
+            for (const auto& s : *solids)
                 if (!s.oneWay && b.min.x < s.box.max.x && s.box.min.x < b.max.x && b.min.y < s.box.max.y &&
                     s.box.min.y < b.max.y)
                     return true;

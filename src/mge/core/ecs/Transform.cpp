@@ -1,10 +1,11 @@
 #include <mge/core/ecs/Transform.h>
 
 #include <mge/core/Log.h>
+#include <mge/core/ScratchVector.h>
 #include <mge/core/ecs/Registry.h>
 
 #include <glm/gtc/matrix_transform.hpp>
-#include <unordered_map>
+#include <cstdint>
 #include <vector>
 
 namespace mge {
@@ -21,11 +22,11 @@ namespace mge {
 
         struct Solver {
             Registry& registry;
-            std::unordered_map<std::uint32_t, glm::mat4> done; // index -> world matrix for this frame
+            std::vector<std::uint8_t>& done; // By entity index: its WorldTransform is up to date
 
             glm::mat4 world(Entity entity, int depth) {
-                auto it = done.find(entity.index);
-                if (it != done.end()) return it->second;
+                if (entity.index >= done.size()) done.resize(entity.index + 1, 0);
+                if (done[entity.index]) return registry.get<WorldTransform>(entity).matrix;
 
                 const Transform& transform = registry.get<Transform>(entity);
                 glm::mat4 matrix = transform.localMatrix();
@@ -39,22 +40,19 @@ namespace mge {
                         matrix = world(parent->entity, depth + 1) * matrix;
                     }
                 }
-                done.emplace(entity.index, matrix);
+                if (!done[entity.index]) { // In a cycle, the deepest visit stays
+                    done[entity.index] = 1;
+                    registry.add<WorldTransform>(entity, WorldTransform{matrix});
+                }
                 return matrix;
             }
         };
     }
 
     void TransformSystem::update(Registry& registry) {
-        // Collect entities first (adding WorldTransform during iteration is not allowed)
-        std::vector<Entity> entities;
-        registry.each<Transform>([&](Entity entity, Transform&) { entities.push_back(entity); });
-
-        Solver solver{registry, {}};
-        for (Entity entity : entities) {
-            glm::mat4 matrix = solver.world(entity, 0);
-            registry.add<WorldTransform>(entity, WorldTransform{matrix});
-        }
+        ScratchVector<std::uint8_t> done;
+        Solver solver{registry, *done};
+        registry.each<Transform>([&](Entity entity, Transform&) { solver.world(entity, 0); });
     }
 
     bool worldPose(Registry& registry, Entity entity, glm::vec3& position, glm::quat& rotation) {

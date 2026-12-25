@@ -1,6 +1,7 @@
 #include <mge/physics/CapsuleCharacterController.h>
 
 #include <mge/core/Log.h>
+#include <mge/core/ScratchVector.h>
 
 #include <algorithm>
 #include <array>
@@ -28,13 +29,13 @@ namespace mge {
         // Depenetrates a capsule from overlapping triangles using MeshCollider::overlapCapsule (#203).
         void depenetrateCapsule(Capsule& cap, const MeshCollider& collider, float skin,
                                 std::vector<std::uint32_t>& candidates) {
-            std::vector<ShapeContact> contacts;
+            ScratchVector<ShapeContact> contacts;
             for (int iter = 0; iter < kMaxDepenetrationIters; ++iter) {
-                if (!collider.overlapCapsule(cap, contacts, 0.0f, candidates)) {
+                if (!collider.overlapCapsule(cap, *contacts, 0.0f, candidates)) {
                     break;
                 }
                 ShapeContact deepest;
-                for (const ShapeContact& c : contacts) {
+                for (const ShapeContact& c : *contacts) {
                     if (c.penetration > deepest.penetration) {
                         deepest = c;
                     }
@@ -256,8 +257,8 @@ namespace mge {
             return result;
         }
 
-        std::vector<std::uint32_t> candidates;
-        candidates.reserve(32);
+        ScratchVector<std::uint32_t> scratchCandidates;
+        std::vector<std::uint32_t>& candidates = *scratchCandidates;
 
         if (options.flyMode) {
             return moveCapsuleFly(capsule, clampedDelta, collider, skin, candidates);

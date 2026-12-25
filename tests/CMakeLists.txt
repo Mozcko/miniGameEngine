@@ -22,6 +22,7 @@ add_executable(mge_core_tests
     core/test_application.cpp
     core/test_frame_limiter.cpp
     core/test_system.cpp
+    core/test_allocations.cpp
     core/test_inspect.cpp
     core/test_assets.cpp
     core/test_camera.cpp
@@ -112,19 +113,11 @@ add_executable(mge_synth_tests
     synth/test_spatial.cpp
     synth/test_buses.cpp
     synth/test_stream.cpp
+    synth/test_no_alloc.cpp
 )
 target_link_libraries(mge_synth_tests PRIVATE mge_synth doctest_header)
 mge_set_warnings(mge_synth_tests)
 doctest_discover_tests(mge_synth_tests TEST_PREFIX "synth: ")
-
-# "The audio thread does not allocate memory": overrides operator new, so it runs in its own
-# executable and is not built with sanitizers (ASan and TSan already override new/delete)
-if(NOT MGE_SANITIZERS AND NOT MGE_TSAN)
-    add_executable(mge_synth_alloc_tests test_main.cpp synth/test_no_alloc.cpp)
-    target_link_libraries(mge_synth_alloc_tests PRIVATE mge_synth doctest_header)
-    mge_set_warnings(mge_synth_alloc_tests)
-    doctest_discover_tests(mge_synth_alloc_tests TEST_PREFIX "synth: ")
-endif()
 
 add_executable(mge_voxel_tests
     test_main.cpp
@@ -157,6 +150,7 @@ add_executable(mge_physics_tests
     physics/test_tile_collision2d.cpp
     physics/test_kinematic2d.cpp
     physics/test_collision2d.cpp
+    physics/test_steady_state.cpp
 )
 target_link_libraries(mge_physics_tests PRIVATE mge_physics doctest_header)
 mge_set_warnings(mge_physics_tests)

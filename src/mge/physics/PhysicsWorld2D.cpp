@@ -1,11 +1,12 @@
 #include <mge/physics/PhysicsWorld2D.h>
 
+#include <mge/core/ScratchVector.h>
 #include <mge/core/ecs/Registry.h>
 #include <mge/core/ecs/Transform.h>
 
 #include <algorithm>
 #include <cmath>
-#include <map>
+#include <cstdint>
 #include <vector>
 
 namespace mge {
@@ -34,15 +35,14 @@ namespace mge {
 
     void PhysicsWorld2D::step(Registry& registry, CollisionWorld2D& colliders, const TileCollisionMap* tiles,
                               float dt) const {
-        std::vector<Body> bodies;
+        ScratchVector<Body> scratchBodies;
+        std::vector<Body>& bodies = *scratchBodies;
         registry.each<Transform, Collider2D, RigidBody2D>(
             [&](Entity e, Transform& t, Collider2D& c, RigidBody2D& b) {
                 if (c.enabled && !c.isTrigger) bodies.push_back({e, &t, &c, &b});
             });
         std::sort(bodies.begin(), bodies.end(),
                   [](const Body& a, const Body& b) { return key(a.entity) < key(b.entity); });
-        std::map<std::uint64_t, std::size_t> index;
-        for (std::size_t i = 0; i < bodies.size(); ++i) index[key(bodies[i].entity)] = i;
 
         // --- Integrate and sweep ---
         for (Body& body : bodies) {
@@ -84,18 +84,20 @@ namespace mge {
         // --- Separate overlapping bodies (and bodies from static round colliders) ---
         Collision2DScene tileScene;
         tileScene.tiles = tiles;
-        std::vector<Entity> touching;
+        ScratchVector<Entity> touching;
         for (int iteration = 0; iteration < settings.contactIterations; ++iteration) {
             bool any = false;
             for (std::size_t i = 0; i < bodies.size(); ++i) {
                 Body& a = bodies[i];
                 const float invA = inverseMass(a.body);
                 const Shape2D shapeA = a.collider->at(glm::vec2(a.transform->position));
-                colliders.overlap(shapeA, touching, a.collider->mask, false, a.entity);
-                for (const Entity other : touching) {
-                    const auto it = index.find(key(other));
-                    Body* b = it != index.end() ? &bodies[it->second] : nullptr;
-                    if (b && it->second < i) continue; // Each body pair once
+                colliders.overlap(shapeA, *touching, a.collider->mask, false, a.entity);
+                for (const Entity other : *touching) {
+                    const auto it = std::lower_bound(
+                        bodies.begin(), bodies.end(), key(other),
+                        [](const Body& body, std::uint64_t k) { return key(body.entity) < k; });
+                    Body* b = it != bodies.end() && it->entity == other ? &*it : nullptr;
+                    if (b && b < &a) continue; // Each body pair once
                     const Collider2D* otherCollider = colliders.collider(other);
                     if (!b && otherCollider->shape == Shape2DType::Box)
                         continue; // Static boxes: the sweep did it

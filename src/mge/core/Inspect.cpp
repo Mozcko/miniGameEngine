@@ -84,9 +84,16 @@ namespace mge {
             scope["meanMs"] = double(entry.averageMs);
             scope["maxMs"] = double(entry.maxMs);
             scope["calls"] = double(entry.calls);
+            if (countsAllocations()) scope["allocations"] = double(entry.allocations);
             profiler.emplace_back(std::move(scope));
         }
         root["profiler"] = std::move(profiler);
+        if (countsAllocations()) {
+            json::Value::Object allocations;
+            allocations["count"] = double(app.profiler().frameAllocations().count);
+            allocations["bytes"] = double(app.profiler().frameAllocations().bytes);
+            root["frameAllocations"] = std::move(allocations);
+        }
 
         json::Value::Array modules;
         for (const std::string& name : app.moduleNames()) modules.emplace_back(name);

@@ -1,5 +1,6 @@
 #include <mge/physics/CollisionWorld.h>
 
+#include <mge/core/ScratchVector.h>
 #include <mge/physics/GridQuery.h>
 #include <mge/physics/VoxelCollision.h>
 #include <mge/physics/VoxelRaycast.h>
@@ -7,7 +8,6 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
-#include <unordered_set>
 
 #include <glm/gtc/matrix_transform.hpp>
 
@@ -445,29 +445,29 @@ namespace mge {
                                      a.collider.halfExtents);
         }
         if (sa == ColliderShapeType::Mesh && a.collider.mesh) {
-            std::vector<ShapeContact> contacts;
+            ScratchVector<ShapeContact> contacts;
             const glm::vec3 toLocal = -meshOriginOf(a.collider, a.position, a.rotation);
             if (sb == ColliderShapeType::Sphere) {
                 return a.collider.mesh->overlapSphere(
                     Sphere{worldCenterOf(b.collider, b.position, b.rotation) + toLocal, b.collider.radius},
-                    contacts);
+                    *contacts);
             }
             if (sb == ColliderShapeType::Capsule) {
                 return a.collider.mesh->overlapCapsule(
-                    shifted(worldCapsuleOf(b.collider, b.position, b.rotation), toLocal), contacts);
+                    shifted(worldCapsuleOf(b.collider, b.position, b.rotation), toLocal), *contacts);
             }
         }
         if (sb == ColliderShapeType::Mesh && b.collider.mesh) {
-            std::vector<ShapeContact> contacts;
+            ScratchVector<ShapeContact> contacts;
             const glm::vec3 toLocal = -meshOriginOf(b.collider, b.position, b.rotation);
             if (sa == ColliderShapeType::Sphere) {
                 return b.collider.mesh->overlapSphere(
                     Sphere{worldCenterOf(a.collider, a.position, a.rotation) + toLocal, a.collider.radius},
-                    contacts);
+                    *contacts);
             }
             if (sa == ColliderShapeType::Capsule) {
                 return b.collider.mesh->overlapCapsule(
-                    shifted(worldCapsuleOf(a.collider, a.position, a.rotation), toLocal), contacts);
+                    shifted(worldCapsuleOf(a.collider, a.position, a.rotation), toLocal), *contacts);
             }
         }
         // Mesh vs box and mesh vs mesh fall back to the bounding boxes (documented in CollisionWorld.h)
@@ -530,9 +530,9 @@ namespace mge {
     }
 
     void CollisionWorld::syncFromRegistry(Registry& registry) {
-        std::unordered_set<std::uint64_t> seen;
+        ScratchVector<std::uint64_t> seen;
         registry.each<Transform, Collider>([&](Entity e, const Transform& tf, const Collider& col) {
-            seen.insert(packEntity(e));
+            seen->push_back(packEntity(e));
             Transform worldTf = tf;
             if (const auto* wt = registry.tryGet<WorldTransform>(e)) {
                 worldTf.position = glm::vec3(wt->matrix[3]);
@@ -547,23 +547,25 @@ namespace mge {
         });
 
         // Remove entries whose entity was destroyed or lost its Collider component
-        std::vector<Entity> toRemove;
+        std::sort(seen->begin(), seen->end());
+        ScratchVector<Entity> toRemove;
         for (const Entry& entry : m_entries) {
-            if (seen.count(packEntity(entry.entity)) == 0) {
-                toRemove.push_back(entry.entity);
+            if (!std::binary_search(seen->begin(), seen->end(), packEntity(entry.entity))) {
+                toRemove->push_back(entry.entity);
             }
         }
-        for (const Entity e : toRemove) remove(e);
+        for (const Entity e : *toRemove) remove(e);
     }
 
     const std::vector<TriggerEvent>& CollisionWorld::stepTriggers() {
         if (m_broadphaseDirty) rebuildBroadphase();
 
-        std::vector<std::pair<std::uint32_t, std::uint32_t>> rawPairs;
-        m_broadphase.computePairs(rawPairs);
+        ScratchVector<std::pair<std::uint32_t, std::uint32_t>> rawPairs;
+        m_broadphase.computePairs(*rawPairs);
 
-        std::vector<EntityPairKey> currentPairs;
-        for (const auto& [idxA, idxB] : rawPairs) {
+        ScratchVector<EntityPairKey> scratchPairs;
+        std::vector<EntityPairKey>& currentPairs = *scratchPairs;
+        for (const auto& [idxA, idxB] : *rawPairs) {
             const Entry& a = m_entries[idxA];
             const Entry& b = m_entries[idxB];
             if (!a.collider.enabled || !b.collider.enabled) continue;
@@ -601,7 +603,7 @@ namespace mge {
             }
         }
 
-        m_activeTriggerPairs = std::move(currentPairs);
+        m_activeTriggerPairs.swap(currentPairs);
         return m_triggerEvents;
     }
 
@@ -687,7 +689,7 @@ namespace mge {
 
         std::optional<CollisionShapeCastHit> best;
         float bestFrac = 1.0f;
-        std::vector<std::uint32_t> candidates;
+        ScratchVector<std::uint32_t> candidates;
 
         for (const Entry& e : m_entries) {
             if (!e.collider.enabled) continue;
@@ -698,7 +700,7 @@ namespace mge {
             if (e.collider.shape == ColliderShapeType::Mesh && e.collider.mesh) {
                 const glm::vec3 origin = meshOriginOf(e.collider, e.position, e.rotation);
                 const ShapeCastHit h = e.collider.mesh->sphereCast(
-                    Sphere{sphere.center - origin, sphere.radius}, delta, skin, candidates);
+                    Sphere{sphere.center - origin, sphere.radius}, delta, skin, *candidates);
                 if (h.hit && h.fraction <= bestFrac) {
                     bestFrac = h.fraction;
                     best = CollisionShapeCastHit{e.entity, h.fraction, h.normal, h.point + origin, false};
@@ -770,7 +772,7 @@ namespace mge {
 
         std::optional<CollisionShapeCastHit> best;
         float bestFrac = 1.0f;
-        std::vector<std::uint32_t> candidates;
+        ScratchVector<std::uint32_t> candidates;
 
         for (const Entry& e : m_entries) {
             if (!e.collider.enabled) continue;
@@ -781,7 +783,7 @@ namespace mge {
             if (e.collider.shape == ColliderShapeType::Mesh && e.collider.mesh) {
                 const glm::vec3 origin = meshOriginOf(e.collider, e.position, e.rotation);
                 const ShapeCastHit h =
-                    e.collider.mesh->capsuleCast(shifted(capsule, -origin), delta, skin, candidates);
+                    e.collider.mesh->capsuleCast(shifted(capsule, -origin), delta, skin, *candidates);
                 if (h.hit && h.fraction <= bestFrac) {
                     bestFrac = h.fraction;
                     best = CollisionShapeCastHit{e.entity, h.fraction, h.normal, h.point + origin, false};
@@ -857,7 +859,7 @@ namespace mge {
         outEntities.clear();
         if (sphere.radius <= 0.0f) return;
         const Aabb box = Aabb::fromCenterExtents(sphere.center, glm::vec3(sphere.radius));
-        std::vector<ShapeContact> contacts;
+        ScratchVector<ShapeContact> contacts;
         for (const Entry& e : m_entries) {
             if (!e.collider.enabled) continue;
             if (!includeTriggers && e.collider.isTrigger) continue;
@@ -882,7 +884,7 @@ namespace mge {
                        e.collider.mesh->overlapSphere(
                            Sphere{sphere.center - meshOriginOf(e.collider, e.position, e.rotation),
                                   sphere.radius},
-                           contacts);
+                           *contacts);
                 break;
             }
             if (hits) outEntities.push_back(e.entity);
@@ -896,7 +898,7 @@ namespace mge {
         outEntities.clear();
         if (capsule.radius <= 0.0f) return;
         const Aabb box = capsule.bounds();
-        std::vector<ShapeContact> contacts;
+        ScratchVector<ShapeContact> contacts;
         for (const Entry& e : m_entries) {
             if (!e.collider.enabled) continue;
             if (!includeTriggers && e.collider.isTrigger) continue;
@@ -919,7 +921,7 @@ namespace mge {
             case ColliderShapeType::Mesh:
                 hits = e.collider.mesh &&
                        e.collider.mesh->overlapCapsule(
-                           shifted(capsule, -meshOriginOf(e.collider, e.position, e.rotation)), contacts);
+                           shifted(capsule, -meshOriginOf(e.collider, e.position, e.rotation)), *contacts);
                 break;
             }
             if (hits) outEntities.push_back(e.entity);

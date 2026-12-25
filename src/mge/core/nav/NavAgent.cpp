@@ -1,10 +1,12 @@
 #include <mge/core/nav/NavAgent.h>
 
+#include <mge/core/ScratchVector.h>
 #include <mge/core/ecs/Transform.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
-#include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace mge {
@@ -26,7 +28,8 @@ namespace mge {
             Transform* transform;
             glm::vec2 position; // World x/z
         };
-        std::vector<Item> items;
+        ScratchVector<Item> scratchItems;
+        std::vector<Item>& items = *scratchItems;
         registry.each<NavAgent, Transform>([&](Entity, NavAgent& agent, Transform& transform) {
             if (agent.active)
                 items.push_back({&agent, &transform, {transform.position.x, transform.position.z}});
@@ -37,13 +40,16 @@ namespace mge {
         float bucketSize = 0.0f;
         for (const Item& item : items) bucketSize = std::max(bucketSize, item.agent->radius * 2.0f);
         bucketSize = std::max(bucketSize, 1e-3f);
-        std::unordered_map<std::int64_t, std::vector<std::size_t>> buckets;
+        ScratchVector<std::pair<std::int64_t, std::size_t>> buckets; // Sorted by bucket, then item
         const auto bucketOf = [&](glm::vec2 p) { return cellOf(p / bucketSize); };
         for (std::size_t i = 0; i < items.size(); i++)
-            buckets[bucketKey(bucketOf(items[i].position))].push_back(i);
+            buckets->emplace_back(bucketKey(bucketOf(items[i].position)), i);
+        std::sort(buckets->begin(), buckets->end());
 
-        std::vector<glm::vec2> neighbours;
-        std::vector<glm::vec2> newVelocity(items.size());
+        ScratchVector<glm::vec2> neighbours;
+        ScratchVector<glm::vec2> scratchVelocity;
+        std::vector<glm::vec2>& newVelocity = *scratchVelocity;
+        newVelocity.resize(items.size());
         for (std::size_t i = 0; i < items.size(); i++) {
             const Item& item = items[i];
             NavAgent& agent = *item.agent;
@@ -52,17 +58,18 @@ namespace mge {
             agent.arrived = !field.reachable(cell) || field.distance(cell) == 0.0f;
             const glm::vec2 desired = agent.arrived ? glm::vec2(0.0f) : field.sample(grid) * agent.maxSpeed;
 
-            neighbours.clear();
+            neighbours->clear();
             const glm::ivec2 b = bucketOf(item.position);
             for (int dy = -1; dy <= 1; dy++) {
                 for (int dx = -1; dx <= 1; dx++) {
-                    const auto it = buckets.find(bucketKey(b + glm::ivec2(dx, dy)));
-                    if (it == buckets.end()) continue;
-                    for (std::size_t j : it->second)
-                        if (j != i) neighbours.push_back(items[j].position);
+                    const std::int64_t key = bucketKey(b + glm::ivec2(dx, dy));
+                    auto it = std::lower_bound(buckets->begin(), buckets->end(),
+                                               std::pair<std::int64_t, std::size_t>(key, 0));
+                    for (; it != buckets->end() && it->first == key; ++it)
+                        if (it->second != i) neighbours->push_back(items[it->second].position);
                 }
             }
-            const glm::vec2 push = steering::separation(item.position, neighbours, agent.radius * 2.0f,
+            const glm::vec2 push = steering::separation(item.position, *neighbours, agent.radius * 2.0f,
                                                         agent.separationStrength);
             newVelocity[i] =
                 steering::steer(agent.velocity, desired + push, agent.maxAccel, agent.maxSpeed, dt);

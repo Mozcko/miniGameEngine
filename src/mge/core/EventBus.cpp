@@ -1,12 +1,14 @@
 #include <mge/core/EventBus.h>
 
 #include <mge/core/Log.h>
+#include <mge/core/ScratchVector.h>
 
 #include <algorithm>
 
 namespace mge {
     bool EventBus::unsubscribe(SubscriptionId id) {
-        for (auto& [type, handlers] : m_handlers) {
+        for (auto& [type, channel] : m_channels) {
+            std::vector<std::shared_ptr<Handler>>& handlers = channel.handlers;
             for (auto it = handlers.begin(); it != handlers.end(); ++it) {
                 if ((*it)->id != id) continue;
                 (*it)->alive = false; // A dispatch in progress may still hold it
@@ -18,11 +20,12 @@ namespace mge {
     }
 
     void EventBus::deliver(TypeKey type, const void* event) {
-        const auto it = m_handlers.find(type);
-        if (it == m_handlers.end()) return;
+        const auto it = m_channels.find(type);
+        if (it == m_channels.end()) return;
         // Snapshot: handlers may (un)subscribe while we iterate; new ones see only later events
-        const std::vector<std::shared_ptr<Handler>> handlers = it->second;
-        for (const std::shared_ptr<Handler>& handler : handlers) {
+        ScratchVector<std::shared_ptr<Handler>> handlers;
+        *handlers = it->second.handlers;
+        for (const std::shared_ptr<Handler>& handler : *handlers) {
             if (handler->alive) handler->call(event);
         }
     }
@@ -30,10 +33,14 @@ namespace mge {
     std::size_t EventBus::dispatch() {
         std::size_t delivered = 0;
         for (int round = 0; round < kMaxRounds && !m_queue.empty(); round++) {
-            std::vector<Queued> batch;
-            batch.swap(m_queue);
-            for (const Queued& queued : batch) deliver(queued.type, queued.event.get());
-            delivered += batch.size();
+            ScratchVector<Queued> batch;
+            batch->swap(m_queue);
+            for (Queued& queued : *batch) {
+                deliver(queued.type, queued.box->get());
+                queued.box->reset();
+                m_channels[queued.type].spare.push_back(std::move(queued.box));
+            }
+            delivered += batch->size();
         }
         if (!m_queue.empty()) {
             MGE_LOG_WARN("EventBus", m_queue.size(), " events still queued after ", kMaxRounds,
@@ -43,10 +50,10 @@ namespace mge {
     }
 
     void EventBus::clear() {
-        for (auto& [type, handlers] : m_handlers) {
-            for (const std::shared_ptr<Handler>& handler : handlers) handler->alive = false;
+        for (auto& [type, channel] : m_channels) {
+            for (const std::shared_ptr<Handler>& handler : channel.handlers) handler->alive = false;
         }
-        m_handlers.clear();
+        m_channels.clear();
         m_queue.clear();
     }
 }

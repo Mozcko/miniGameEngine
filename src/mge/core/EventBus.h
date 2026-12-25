@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -35,7 +36,7 @@ namespace mge {
             entry->call = [handler = std::move(handler)](const void* event) {
                 handler(*static_cast<const E*>(event));
             };
-            m_handlers[typeKey<E>()].push_back(entry);
+            m_channels[typeKey<E>()].handlers.push_back(entry);
             return entry->id;
         }
 
@@ -43,10 +44,16 @@ namespace mge {
 
         // Queues an event for the next dispatch()
         template <typename E> void emit(E event) {
-            Queued queued;
-            queued.type = typeKey<E>();
-            queued.event = std::make_shared<E>(std::move(event));
-            m_queue.push_back(std::move(queued));
+            Channel& channel = m_channels[typeKey<E>()];
+            std::unique_ptr<Box> box;
+            if (channel.spare.empty()) {
+                box = std::make_unique<BoxOf<E>>();
+            } else {
+                box = std::move(channel.spare.back());
+                channel.spare.pop_back();
+            }
+            static_cast<BoxOf<E>&>(*box).event.emplace(std::move(event));
+            m_queue.push_back({typeKey<E>(), std::move(box)});
         }
 
         // Delivers an event right now (bypasses the queue)
@@ -57,8 +64,8 @@ namespace mge {
 
         std::size_t pending() const { return m_queue.size(); }
         template <typename E> std::size_t subscriberCount() const {
-            const auto it = m_handlers.find(typeKey<E>());
-            return it == m_handlers.end() ? 0 : it->second.size();
+            const auto it = m_channels.find(typeKey<E>());
+            return it == m_channels.end() ? 0 : it->second.handlers.size();
         }
         // Drops the queue and every subscription
         void clear();
@@ -75,14 +82,30 @@ namespace mge {
             std::function<void(const void*)> call;
             bool alive = true;
         };
+        // A queued event. Its box is used again once delivered, so emitting doesn't allocate every frame
+        struct Box {
+            virtual ~Box() = default;
+            virtual const void* get() const = 0;
+            virtual void reset() = 0;
+        };
+        template <typename E> struct BoxOf final : Box {
+            std::optional<E> event;
+            const void* get() const override { return &*event; }
+            void reset() override { event.reset(); }
+        };
         struct Queued {
             TypeKey type = nullptr;
-            std::shared_ptr<const void> event;
+            std::unique_ptr<Box> box;
+        };
+        // Per event type
+        struct Channel {
+            std::vector<std::shared_ptr<Handler>> handlers;
+            std::vector<std::unique_ptr<Box>> spare;
         };
 
         void deliver(TypeKey type, const void* event);
 
-        std::unordered_map<TypeKey, std::vector<std::shared_ptr<Handler>>> m_handlers;
+        std::unordered_map<TypeKey, Channel> m_channels;
         std::vector<Queued> m_queue;
         SubscriptionId m_nextId = kInvalidSubscription;
     };

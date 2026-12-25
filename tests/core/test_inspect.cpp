@@ -125,11 +125,14 @@ TEST_CASE("MGE_INSPECT writes world, profiler, modules and sections after the fr
         CHECK(scope["meanMs"].isNumber());
         CHECK(scope["maxMs"].isNumber());
         CHECK(scope["calls"].isNumber());
+        CHECK(scope.contains("allocations") == countsAllocations()); // #494
         frameScope |= scope["name"].asString() == "frame";
         systemScope |= scope["name"].asString() == "spin";
     }
     CHECK(frameScope);
     CHECK(systemScope);
+    CHECK(root.contains("frameAllocations") == countsAllocations());
+    if (countsAllocations()) CHECK(root["frameAllocations"]["bytes"].isNumber());
     fs::remove(file);
 }
 

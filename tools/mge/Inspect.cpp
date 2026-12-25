@@ -69,12 +69,19 @@ namespace mge::cli {
             std::stable_sort(scopes.begin(), scopes.end(), [](const json::Value* a, const json::Value* b) {
                 return (*a)["meanMs"].asNumber() > (*b)["meanMs"].asNumber();
             });
-            out << "\nProfiler (mean / max ms, calls in the last frame):\n";
+            const bool allocations = root.contains("frameAllocations");
+            out << "\nProfiler (mean / max ms, calls" << (allocations ? " and heap allocations" : "")
+                << " in the last frame):\n";
             for (std::size_t i = 0; i < scopes.size() && i < maxScopes; ++i) {
                 const json::Value& s = *scopes[i];
                 out << "  " << s["name"].asString() << ": " << formatMs(s["meanMs"].asNumber()) << " / "
-                    << formatMs(s["maxMs"].asNumber()) << ", " << s["calls"].asInt() << '\n';
+                    << formatMs(s["maxMs"].asNumber()) << ", " << s["calls"].asInt();
+                if (allocations) out << ", " << s["allocations"].asInt() << " allocs";
+                out << '\n';
             }
+            if (allocations)
+                out << "  All threads: " << root["frameAllocations"]["count"].asInt() << " allocations, "
+                    << root["frameAllocations"]["bytes"].asInt() << " bytes\n";
         }
 
         const json::Value& sections = root["sections"];

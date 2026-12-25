@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <map>
 #include <optional>
+#include <utility>
 #include <vector>
 
 // 2D shape colliders (#217), headless: boxes, circles and vertical capsules with layers/masks, triggers,
@@ -168,7 +169,8 @@ namespace mge {
         static std::uint64_t key(Entity e) { return (std::uint64_t(e.index) << 32) | e.generation; }
 
         std::map<std::uint64_t, Entry> m_entries;
-        std::map<std::pair<std::uint64_t, std::uint64_t>, bool> m_touching; // (trigger, other) → touching now
+        // (trigger, other) touching now, sorted
+        std::vector<std::pair<std::uint64_t, std::uint64_t>> m_touching;
         std::vector<TriggerEvent2D> m_events;
     };
 

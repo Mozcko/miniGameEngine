@@ -1,5 +1,7 @@
 # Engine core: standard library and GLM (header-only) ONLY. Including SDL or GPU is forbidden.
 add_library(mge_core STATIC
+    Allocations.h Allocations.cpp
+    ScratchVector.h
     Application.h Application.cpp
     System.h System.cpp
     Assets.h Assets.cpp
@@ -94,6 +96,10 @@ else()
     target_compile_definitions(mge_core PUBLIC MGE_PROFILING=0)
 endif()
 
+if(MGE_COUNT_ALLOCATIONS)
+    target_compile_definitions(mge_core PUBLIC MGE_COUNT_ALLOCATIONS=1)
+endif()
+
 if(MGE_TRACY)
     target_compile_definitions(mge_core PUBLIC TRACY_ENABLE)
     target_link_libraries(mge_core PUBLIC TracyClient)
@@ -110,6 +116,8 @@ mge_install_headers(core
     serial/Scene.h
     serial/SceneInstance.h
     serial/SaveFile.h
+    Allocations.h
+    ScratchVector.h
     Application.h
     System.h
     Assets.h

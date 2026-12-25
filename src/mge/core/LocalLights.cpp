@@ -1,5 +1,6 @@
 #include <mge/core/LocalLights.h>
 
+#include <mge/core/ScratchVector.h>
 #include <mge/core/ecs/Registry.h>
 #include <mge/core/ecs/Transform.h>
 
@@ -60,14 +61,14 @@ namespace mge {
             std::uint64_t key;
             LocalLight light;
         };
-        std::vector<Keyed> keyed;
+        ScratchVector<Keyed> keyed;
         registry.each<Transform, PointLight>([&](Entity e, Transform& t, PointLight& p) {
             if (p.enabled && p.intensity > 0.0f) {
                 LocalLight light =
                     LocalLight::point(worldPosition(registry, e, t), p.color, p.intensity, p.range);
                 light.castsShadow = p.castsShadow;
                 light.id = (e.index + 1u) * 2u;
-                keyed.push_back({key(e), light});
+                keyed->push_back({key(e), light});
             }
         });
         registry.each<Transform, SpotLight>([&](Entity e, Transform& t, SpotLight& s) {
@@ -77,13 +78,12 @@ namespace mge {
                                      s.intensity, s.range, s.innerAngle, s.outerAngle);
                 light.castsShadow = s.castsShadow;
                 light.id = (e.index + 1u) * 2u + 1u;
-                keyed.push_back({key(e) | (1ull << 63), light}); // Spots after points of the same entity
+                keyed->push_back({key(e) | (1ull << 63), light}); // Spots after points of the same entity
             }
         });
-        std::stable_sort(keyed.begin(), keyed.end(),
-                         [](const Keyed& a, const Keyed& b) { return a.key < b.key; });
-        out.reserve(keyed.size());
-        for (const Keyed& k : keyed) out.push_back(k.light);
+        std::sort(keyed->begin(), keyed->end(), [](const Keyed& a, const Keyed& b) { return a.key < b.key; });
+        out.reserve(keyed->size());
+        for (const Keyed& k : *keyed) out.push_back(k.light);
     }
 
     std::size_t selectLocalLights(const std::vector<LocalLight>& lights, const glm::vec3& center,

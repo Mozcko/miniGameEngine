@@ -6,7 +6,8 @@
 
 namespace mge {
 
-    Profiler::Profiler() : m_mainThreadId(std::this_thread::get_id()) {}
+    Profiler::Profiler()
+        : m_mainThreadId(std::this_thread::get_id()), m_allocationsBefore(totalAllocations()) {}
 
     void Profiler::setEnabled(bool enabled) {
         m_enabled = enabled;
@@ -28,8 +29,7 @@ namespace mge {
                    "Profiler must only be used from the main thread");
         m_openStack.clear();
         for (auto& acc : m_accumulators) {
-            acc.totalDuration = std::chrono::steady_clock::duration{0};
-            acc.calls = 0;
+            acc = {};
         }
     }
 
@@ -49,6 +49,7 @@ namespace mge {
             const float lastMs = std::chrono::duration<float, std::milli>(acc.totalDuration).count();
             entry.lastMs = lastMs;
             entry.calls = acc.calls;
+            entry.allocations = acc.allocations;
 
             if (hist.count == 0) {
                 entry.averageMs = lastMs;
@@ -69,9 +70,11 @@ namespace mge {
             }
             entry.maxMs = maxVal;
 
-            acc.totalDuration = std::chrono::steady_clock::duration{0};
-            acc.calls = 0;
+            acc = {};
         }
+        const AllocationStats now = totalAllocations();
+        m_frameAllocations = {now.count - m_allocationsBefore.count, now.bytes - m_allocationsBefore.bytes};
+        m_allocationsBefore = now;
 
 #if defined(TRACY_ENABLE)
         FrameMark;
@@ -105,7 +108,8 @@ namespace mge {
         }
 
         m_accumulators[index].calls++;
-        m_openStack.push_back({index, std::chrono::steady_clock::now()});
+        m_openStack.push_back({index, std::chrono::steady_clock::now(), 0});
+        m_openStack.back().startAllocations = threadAllocations().count; // After the push, which may allocate
     }
 
     void Profiler::end() {
@@ -121,7 +125,10 @@ namespace mge {
         const OpenScope open = m_openStack.back();
         m_openStack.pop_back();
         const auto elapsed = std::chrono::steady_clock::now() - open.startTime;
-        m_accumulators[open.entryIndex].totalDuration += elapsed;
+        Accumulator& accumulator = m_accumulators[open.entryIndex];
+        accumulator.totalDuration += elapsed;
+        accumulator.allocations +=
+            static_cast<std::uint32_t>(threadAllocations().count - open.startAllocations);
     }
 
 } // namespace mge

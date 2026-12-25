@@ -87,7 +87,7 @@ namespace mge {
         const auto& entries = profiler.entries();
         m_profile.reserve(entries.size());
         for (const auto& entry : entries) {
-            m_profile.push_back({entry.name, entry.averageMs, entry.maxMs, entry.depth});
+            m_profile.push_back({entry.name, entry.averageMs, entry.maxMs, entry.depth, entry.allocations});
         }
     }
 
@@ -112,6 +112,8 @@ namespace mge {
             const std::string indent(static_cast<std::size_t>(std::max(item.depth, 0)) * 2, ' ');
             profileLines.push_back(indent + item.name + "  " + fixed1(item.averageMs) + " / " +
                                    fixed1(item.maxMs) + " ms");
+            if (item.allocations > 0)
+                profileLines.back() += "  " + std::to_string(item.allocations) + " allocs";
         }
 
         const float pad = 4.0f * scale;

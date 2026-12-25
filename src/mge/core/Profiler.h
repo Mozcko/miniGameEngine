@@ -1,5 +1,7 @@
 #pragma once
 
+#include <mge/core/Allocations.h>
+
 #include <chrono>
 #include <cstdint>
 #include <string>
@@ -28,6 +30,8 @@ namespace mge {
             float maxMs = 0.0f;      // Maximum over the last ~2 s (or kWindowFrames frames)
             std::uint32_t calls = 0; // Calls in the last frame
             int depth = 0;           // Nesting depth (for indentation in the overlay)
+            // Heap allocations in the last frame, scopes inside included (0 unless countsAllocations())
+            std::uint32_t allocations = 0;
         };
 
         Profiler();
@@ -43,6 +47,8 @@ namespace mge {
         void begin(std::string_view name); // Prefer ScopedTimer
         void end();
         const std::vector<Entry>& entries() const; // In order of first appearance (stable across frames)
+        // Heap allocations of every thread in the last frame (0 unless countsAllocations())
+        const AllocationStats& frameAllocations() const { return m_frameAllocations; }
         void setEnabled(bool enabled);
         bool enabled() const; // Disabled = begin/end are no-ops (~0 cost)
 
@@ -52,11 +58,13 @@ namespace mge {
         struct OpenScope {
             std::size_t entryIndex;
             std::chrono::steady_clock::time_point startTime;
+            std::uint64_t startAllocations;
         };
 
         struct Accumulator {
             std::chrono::steady_clock::duration totalDuration{0};
             std::uint32_t calls = 0;
+            std::uint32_t allocations = 0;
         };
 
         struct EntryHistory {
@@ -72,6 +80,8 @@ namespace mge {
         std::vector<Accumulator> m_accumulators;
         std::vector<EntryHistory> m_history;
         std::vector<OpenScope> m_openStack;
+        AllocationStats m_allocationsBefore; // All threads, when the last frame ended
+        AllocationStats m_frameAllocations;
     };
 
     class ScopedTimer {

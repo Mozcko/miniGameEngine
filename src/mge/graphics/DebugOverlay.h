@@ -4,6 +4,7 @@
 
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -52,6 +53,7 @@ namespace mge {
             float averageMs = 0.0f;
             float maxMs = 0.0f;
             int depth = 0;
+            std::uint32_t allocations = 0; // Shown when the build counts them (MGE_COUNT_ALLOCATIONS)
         };
 
         // Copies entries from Profiler to draw below the counters
