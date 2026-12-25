@@ -1,6 +1,7 @@
 // NOLINTBEGIN(readability-identifier-naming)
 #include <mge/c/mge_c_internal.h>
 
+#include <algorithm>
 #include <cstring>
 
 namespace {
@@ -83,16 +84,32 @@ namespace mge::c_impl {
         if (!app.gpu || !app.meshRenderer) return false;
         const auto* frame = app.gpu->frame();
         if (!frame) return false;
-        const glm::vec4 clearColor(app.dayNight.sky().zenithColor, 1.0f);
-        if (!app.meshRenderer->begin(*frame->cmd, frame->swapchain, frame->width, frame->height, clearColor))
-            return false;
+        prepareScenePass(app); // Lights and the shadow pass, recorded before the main pass
+        SDL_GPUTexture* target = frame->swapchain;
+        std::uint32_t width = frame->width, height = frame->height;
+        if (app.post) {
+            target = app.post->beginScene(frame->width, frame->height);
+            width = app.post->sceneWidth();
+            height = app.post->sceneHeight();
+            if (!target) return false;
+        }
+        const glm::vec4 clearColor(
+            app.skyEnabled ? app.dayNight.sky().zenithColor : frameLighting(app).fogColor, 1.0f);
+        if (!app.meshRenderer->begin(*frame->cmd, target, width, height, clearColor)) return false;
         const glm::mat4 viewProj = app.projMatrix * app.viewMatrix;
         app.meshRenderer->setCamera(viewProj, cameraPosition(app));
-        app.meshRenderer->setLighting(app.currentLighting);
-        if (app.skyRenderer)
+        app.meshRenderer->setLighting(frameLighting(app));
+        if (app.skyRenderer && app.skyEnabled)
             app.skyRenderer->draw(*app.meshRenderer, glm::inverse(viewProj), cameraPosition(app),
                                   app.dayNight.sky());
         app.inRenderPass = true;
+        // The draws recorded during on_render
+        for (const mge_app::DrawItem& item : app.drawList) {
+            if (!item.mesh || !item.mesh->alive) continue;
+            const Texture2D* texture = item.texture && item.texture->alive ? &item.texture->texture : nullptr;
+            app.meshRenderer->draw(item.mesh->gpuMesh, item.model, texture, MeshPass::Opaque, MeshMaterial{});
+        }
+        app.drawList.clear();
         return true;
     }
 
@@ -105,18 +122,21 @@ namespace mge::c_impl {
 extern "C" {
 
 void mge_renderer_draw_mesh(mge_app* app, mge_mesh* mesh, const float model[16], const float color[4]) {
-    if (!app || !mesh || !mesh->alive || !app->gpu || !app->meshRenderer) return;
-
-    const auto* frame = app->gpu->frame();
-    if (!frame) return;
-
-    glm::mat4 modelMat = model ? glm::make_mat4(model) : glm::mat4(1.0f);
-
-    if (!mge::c_impl::beginScenePass(*app)) return;
-
     (void)color;
-    mge::MeshMaterial mat;
-    app->meshRenderer->draw(mesh->gpuMesh, modelMat, nullptr, mge::MeshPass::Opaque, mat);
+    mge_renderer_draw_textured(app, mesh, model, nullptr);
+}
+
+void mge_renderer_draw_textured(mge_app* app, mge_mesh* mesh, const float model[16], mge_texture* texture) {
+    if (!app || !mesh || !mesh->alive || !app->gpu || !app->meshRenderer || !app->gpu->frame()) return;
+    if (texture && !texture->alive) texture = nullptr;
+    const glm::mat4 modelMat = model ? glm::make_mat4(model) : glm::mat4(1.0f);
+    // Recorded and drawn when the pass opens (after the shadow pass, #381); late draws go straight in
+    if (!app->inRenderPass) {
+        app->drawList.push_back({mesh, modelMat, texture});
+        return;
+    }
+    app->meshRenderer->draw(mesh->gpuMesh, modelMat, texture ? &texture->texture : nullptr,
+                            mge::MeshPass::Opaque, mge::MeshMaterial{});
 }
 
 void mge_renderer_set_lighting(mge_app* app, const mge_lighting* lighting) {
@@ -136,10 +156,6 @@ void mge_renderer_set_lighting(mge_app* app, const mge_lighting* lighting) {
     if (lighting->fog_density > 0.0f) {
         app->currentLighting.fogEnd = 1.0f / lighting->fog_density;
         app->currentLighting.fogStart = app->currentLighting.fogEnd * 0.4f;
-    }
-
-    if (app->meshRenderer) {
-        app->meshRenderer->setLighting(app->currentLighting);
     }
 }
 
@@ -208,6 +224,16 @@ mge_texture* mge_texture_create_rgba(mge_app* app, int width, int height, const 
 
 void mge_texture_destroy(mge_texture* texture) {
     if (!texture) return;
+    if (texture->app) { // Still loading (#381): its decode finishes on the worker and is dropped
+        auto& pending = texture->app->pendingTextures;
+        const auto it = std::find_if(pending.begin(), pending.end(),
+                                     [&](const mge_app::PendingTexture& p) { return p.texture == texture; });
+        if (it != pending.end()) {
+            pending.erase(it);
+            ++texture->app->assetProgress.completed;
+            ++texture->app->assetProgress.failed;
+        }
+    }
     if (texture->alive && texture->app) {
         if (texture->app->gpu) {
             texture->app->gpu->device().tracker().unregisterResource(texture->trackerId);
