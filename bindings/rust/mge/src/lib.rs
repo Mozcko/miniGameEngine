@@ -28,6 +28,7 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 pub use mge_sys as sys;
 
 pub mod math;
+pub mod net;
 
 /// An error reported by the C API: its result code and `mge_last_error()` text.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -2969,7 +2970,7 @@ impl Tween {
 
 /// Closures handed to the C API by key (tweens, events), owned on the main thread until they end or the app
 /// shuts down. A closure runs outside any borrow, so it may start tweens or emit events itself.
-mod callbacks {
+pub(crate) mod callbacks {
     use std::cell::{Cell, RefCell};
     use std::collections::HashMap;
     use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -3028,6 +3029,9 @@ mod callbacks {
         if let Some(k) = key {
             remove(k);
         }
+    }
+    pub(crate) fn mark_panicked() {
+        PANICKED.with(|p| p.set(true));
     }
     /// Drops every closure; returns whether one panicked.
     pub fn reset() -> bool {
