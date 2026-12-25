@@ -139,7 +139,7 @@ TEST_CASE("extrude of a concave L-shape: watertight, counts, and bounds") {
     CHECK(box.max == glm::vec3(2, 2, 0.5f));
 }
 
-TEST_CASE("lathe: straight profile yields exact-radius cylinder; with poles it is closed") {
+TEST_CASE("lathe: straight profile yields exact-radius cylinder, with poles it is closed") {
     MeshData open = lathe({{1, -1}, {1, 1}}, 16);
     for (const glm::vec3& p : open.positions)
         CHECK(glm::length(glm::vec2(p.x, p.z)) == doctest::Approx(1.0f));

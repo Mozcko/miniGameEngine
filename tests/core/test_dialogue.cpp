@@ -91,7 +91,7 @@ TEST_CASE("Dialogue: lines, speakers, tags, options and the first branch") {
     CHECK_FALSE(r.running());
 }
 
-TEST_CASE("Dialogue: game variables enable options; commands; elseif / else; stop") {
+TEST_CASE("Dialogue: game variables enable options, commands, elseif / else, stop") {
     const DialogueProgram p = program();
     DialogueRunner rich(p);
     rich.set("gold", 12);

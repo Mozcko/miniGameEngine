@@ -24,7 +24,7 @@ TEST_CASE("PCG32 reproduces reference vectors (pcg32_srandom(42, 54))") {
     for (std::uint32_t value : expected) CHECK(rng.nextU32() == value);
 }
 
-TEST_CASE("Same seed and stream -> same sequence; different stream -> different sequence") {
+TEST_CASE("Same seed and stream -> same sequence, different stream -> different sequence") {
     Pcg32 a(1234, 1), b(1234, 1), c(1234, 2);
     bool anyDifferent = false;
     for (int i = 0; i < 100; i++) {

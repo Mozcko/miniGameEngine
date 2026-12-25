@@ -171,7 +171,7 @@ TEST_CASE("Render: GPU skinning matches CPU skinning, at rest and bent (#201)") 
     }
 }
 
-TEST_CASE("JointPalette: grows past its first buffer; drawSkinned rejects joints outside the palette") {
+TEST_CASE("JointPalette: grows past its first buffer, drawSkinned rejects joints outside the palette") {
     GpuTestContext gpu;
     if (!gpu.available()) return;
     GpuDevice& device = gpu.device();

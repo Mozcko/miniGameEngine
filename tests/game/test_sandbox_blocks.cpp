@@ -32,7 +32,7 @@ TEST_CASE("Sandbox: passable blocks are non-solid and non-opaque") {
     }
 }
 
-TEST_CASE("Sandbox: glass and leaves are solid but transparent; the rest are solid and opaque") {
+TEST_CASE("Sandbox: glass and leaves are solid but transparent, the rest are solid and opaque") {
     Registered r;
     for (BlockId id : {r.b.glass, r.b.leaves}) {
         CHECK(r.registry.isSolid(id));
@@ -76,7 +76,7 @@ TEST_CASE("Sandbox: all blocks have both texture and color (both paths)") {
     }
 }
 
-TEST_CASE("Sandbox: leaves and plants in cutout pass; water, lava, and glass translucent") {
+TEST_CASE("Sandbox: leaves and plants in cutout pass, water, lava, and glass translucent") {
     Registered r;
     for (BlockId id : {r.b.leaves, r.b.rose, r.b.flower, r.b.sapling, r.b.cobweb})
         CHECK(r.registry.get(id).renderLayer() == RenderLayer::Cutout);

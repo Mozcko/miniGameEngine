@@ -55,7 +55,7 @@ TEST_CASE("sampleChannel: exact values at keys, linear in between, clamped outsi
     CHECK(sampleChannel(c, 10.0f) == glm::vec4(0, 0, 1, 0));
 }
 
-TEST_CASE("sampleChannel: step holds the previous key; cubic spline passes through keys and uses tangents") {
+TEST_CASE("sampleChannel: step holds the previous key, cubic spline passes through keys and uses tangents") {
     const AnimationChannel step = channel(AnimationPath::Scale, AnimationInterpolation::Step, {0.0f, 1.0f},
                                           {{1, 1, 1, 0}, {2, 2, 2, 0}});
     CHECK(sampleChannel(step, 0.999f) == glm::vec4(1, 1, 1, 0));
@@ -95,7 +95,7 @@ TEST_CASE("sampleChannel: rotations slerp along the shortest path and stay norma
                glm::vec3(std::cos(glm::radians(45.0f)), 0, -std::sin(glm::radians(45.0f)))));
 }
 
-TEST_CASE("clipTime loops or clamps; samplePose writes only animated joints") {
+TEST_CASE("clipTime loops or clamps, samplePose writes only animated joints") {
     AnimationClip clip;
     clip.channels.push_back(channel(AnimationPath::Translation, AnimationInterpolation::Linear, {0.0f, 2.0f},
                                     {{0, 0, 0, 0}, {4, 0, 0, 0}}, 1));
@@ -115,7 +115,7 @@ TEST_CASE("clipTime loops or clamps; samplePose writes only animated joints") {
     CHECK(clamped.local[1].position.x == 4.0f);
 }
 
-TEST_CASE("blendPoses: weight 0 and 1 return the inputs exactly; 0.5 is halfway") {
+TEST_CASE("blendPoses: weight 0 and 1 return the inputs exactly, 0.5 is halfway") {
     Pose a;
     Pose b;
     a.local.resize(1);
@@ -142,7 +142,7 @@ TEST_CASE("blendPoses: weight 0 and 1 return the inputs exactly; 0.5 is halfway"
     CHECK(a.local[0].position.x == doctest::Approx(1.05f));
 }
 
-TEST_CASE("Skeleton: joints in any order are evaluated parents first; cycles become roots") {
+TEST_CASE("Skeleton: joints in any order are evaluated parents first, cycles become roots") {
     std::vector<Joint> joints(3);
     joints[0].name = "hand";
     joints[0].parent = 2;
@@ -168,7 +168,7 @@ TEST_CASE("Skeleton: joints in any order are evaluated parents first; cycles bec
     CHECK(broken.joint(2).parent == -1);
 }
 
-TEST_CASE("Skinning: rest pose is identity; bending the tip matches a CPU reference") {
+TEST_CASE("Skinning: rest pose is identity, bending the tip matches a CPU reference") {
     Skeleton skeleton = twoBoneSkeleton();
     std::vector<glm::mat4> skin;
     computeSkinMatrices(skeleton, skeleton.restPose(), skin);

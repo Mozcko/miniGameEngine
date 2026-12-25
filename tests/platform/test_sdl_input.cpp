@@ -36,7 +36,7 @@ TEST_CASE("Mouse buttons") {
     CHECK(mouseButtonFromSdl(99) == MouseButton::Count);
 }
 
-TEST_CASE("Keyboard events update state; key repeats do not trigger edges") {
+TEST_CASE("Keyboard events update state, key repeats do not trigger edges") {
     InputState input;
     input.beginFrame();
     applySdlEvent(input, keyEvent(SDL_SCANCODE_W, true));

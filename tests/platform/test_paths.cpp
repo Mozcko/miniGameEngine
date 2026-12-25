@@ -5,7 +5,7 @@
 #include <cstdlib>
 #include <filesystem>
 
-TEST_CASE("userDataPath: the override is created and returned; SDL gives a writable folder otherwise") {
+TEST_CASE("userDataPath: the override is created and returned, SDL gives a writable folder otherwise") {
     const std::filesystem::path dir =
         std::filesystem::temp_directory_path() / "mge_user_data_test" / "nested";
     std::filesystem::remove_all(dir.parent_path());

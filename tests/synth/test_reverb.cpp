@@ -71,7 +71,7 @@ TEST_CASE("Reverb: wet = 0 returns the dry input exactly") {
     CHECK(output == input);
 }
 
-TEST_CASE("Reverb: stays finite and bounded for 10 s of white noise; width 0 gives a mono tail") {
+TEST_CASE("Reverb: stays finite and bounded for 10 s of white noise, width 0 gives a mono tail") {
     Reverb reverb(kRate);
     ReverbSettings settings;
     settings.roomSize = 1.0f;

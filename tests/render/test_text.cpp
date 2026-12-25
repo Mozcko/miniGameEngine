@@ -282,7 +282,7 @@ TEST_CASE("Batch2D: sprite rotates 90 degrees clockwise around its centre") {
     checkPos(c[3], 95, 90);   // Bottom-left (-10, +5) -> (-5, -10)
 }
 
-TEST_CASE("Batch2D: sprite pivot (0, 0) rotates around the top-left; scale grows from the pivot") {
+TEST_CASE("Batch2D: sprite pivot (0, 0) rotates around the top-left, scale grows from the pivot") {
     const Texture2D tex;
     Batch2D batch;
     SpriteDraw d;
@@ -330,7 +330,7 @@ TEST_CASE("Batch2D: flipX swaps u, flipY swaps v") {
     CHECK(normal[0].uv == glm::vec2(0.0f, 1.0f)); // Screen top-left = (uMin, vMax), as image()
 }
 
-TEST_CASE("Batch2D: sprites with the same texture share one draw command; zero size draws nothing") {
+TEST_CASE("Batch2D: sprites with the same texture share one draw command, zero size draws nothing") {
     const Texture2D tex;
     Batch2D batch;
     SpriteDraw d;

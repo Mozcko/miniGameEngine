@@ -187,7 +187,7 @@ TEST_CASE("noir_room: masked search, live bug and the lie ending (#417)") {
     std::filesystem::remove(tempFile("masked.sav"));
 }
 
-TEST_CASE("noir_room: unmasked search alerts the bug; the timed choice times out (#417)") {
+TEST_CASE("noir_room: unmasked search alerts the bug, the timed choice times out (#417)") {
     Player p;
     p.playIntro();
     p.openLamp();

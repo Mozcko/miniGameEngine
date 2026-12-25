@@ -106,7 +106,7 @@ TEST_CASE("Animator: events fire once per crossing, across loops and with large 
     CHECK(countEvents(exact, "footstep") == 1);
 }
 
-TEST_CASE("Animator: triggers are consumed by the transition that uses them; exit time waits for the clip") {
+TEST_CASE("Animator: triggers are consumed by the transition that uses them, exit time waits for the clip") {
     Animator a(locomotion());
     a.setTrigger("jump");
     CHECK(a.getBool("jump"));

@@ -65,7 +65,7 @@ TEST_CASE("Terrain: deterministic, distinct across chunks and by seed") {
     CHECK(differ > 8);
 }
 
-TEST_CASE("Terrain: below the world is stone; above the world is empty") {
+TEST_CASE("Terrain: below the world is stone, above the world is empty") {
     Fixture f;
     const ChunkData below = f.generate({0, -1, 0});
     for (BlockId id : below.blocks()) CHECK(id == f.b.stone);

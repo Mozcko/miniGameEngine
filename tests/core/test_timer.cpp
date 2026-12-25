@@ -35,7 +35,7 @@ TEST_CASE("Timer: no drift over 10,000 small steps") {
     CHECK(t.elapsed() < 1e-3f + 1e-4f);
 }
 
-TEST_CASE("Timer: duration <= 0 fires on every update; negative or NaN dt is ignored") {
+TEST_CASE("Timer: duration <= 0 fires on every update, negative or NaN dt is ignored") {
     Timer repeat(0.0f, true);
     CHECK(repeat.update(0.016f) == 1);
     CHECK(repeat.update(0.016f) == 1);

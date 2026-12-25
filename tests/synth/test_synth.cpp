@@ -69,7 +69,7 @@ TEST_CASE("Oscillator: pulse width changes how long the square wave stays high")
     CHECK(float(high) / float(out.size()) == doctest::Approx(0.25f).epsilon(0.02));
 }
 
-TEST_CASE("Oscillator: deterministic seeded noise, zero-centered; 8-bit noise loops") {
+TEST_CASE("Oscillator: deterministic seeded noise, zero-centered, 8-bit noise loops") {
     Oscillator a, b, c;
     for (Oscillator* osc : {&a, &b, &c}) {
         osc->setWaveform(Waveform::Noise);

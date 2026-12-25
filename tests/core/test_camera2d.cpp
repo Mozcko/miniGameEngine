@@ -16,7 +16,7 @@ namespace {
     }
 }
 
-TEST_CASE("Camera2D: the view centre maps to the screen centre; round trip with zoom and rotation") {
+TEST_CASE("Camera2D: the view centre maps to the screen centre, round trip with zoom and rotation") {
     Camera2D cam = makeCamera();
     CHECK(cam.worldToScreen(cam.position).x == doctest::Approx(400.0f));
     CHECK(cam.worldToScreen(cam.position).y == doctest::Approx(300.0f));
@@ -30,7 +30,7 @@ TEST_CASE("Camera2D: the view centre maps to the screen centre; round trip with 
     }
 }
 
-TEST_CASE("Camera2D: zoom scales distances; visible bounds match the viewport") {
+TEST_CASE("Camera2D: zoom scales distances, visible bounds match the viewport") {
     Camera2D cam = makeCamera();
     cam.zoom = 2.0f;
     const glm::vec2 a = cam.worldToScreen({100.0f, 50.0f});
@@ -42,7 +42,7 @@ TEST_CASE("Camera2D: zoom scales distances; visible bounds match the viewport") 
     CHECK(view.center().x == doctest::Approx(100.0f));
 }
 
-TEST_CASE("Camera2D: a target inside the deadzone does not move the camera; outside it is followed") {
+TEST_CASE("Camera2D: a target inside the deadzone does not move the camera, outside it is followed") {
     Camera2D cam = makeCamera();
     cam.deadzoneHalfSize = {40.0f, 30.0f};
     cam.followHalfLife = 0.0f; // Snap, to check the deadzone edges exactly

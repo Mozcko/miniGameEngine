@@ -121,7 +121,7 @@ TEST_CASE("UI layout: rows, fixed, percent and fill sizes, spacers, scale") {
     CHECK(big.lineHeight() == 40.0f);
 }
 
-TEST_CASE("UI layout: anchors inside the safe area; content-sized anchored panels") {
+TEST_CASE("UI layout: anchors inside the safe area, content-sized anchored panels") {
     Context ui;
     const Insets safe{20.0f, 10.0f, 30.0f, 40.0f};
     Rect centered, corner, panel;
@@ -146,7 +146,7 @@ TEST_CASE("UI layout: anchors inside the safe area; content-sized anchored panel
     CHECK(panel.center().y == doctest::Approx(10.0f + 550.0f / 2.0f));
 }
 
-TEST_CASE("UI input: a click is a press and a release on the same widget; panels capture the mouse") {
+TEST_CASE("UI input: a click is a press and a release on the same widget, panels capture the mouse") {
     Context ui;
     Rect button;
     bool clicked = false;
@@ -508,7 +508,7 @@ TEST_CASE("UI grids and drag & drop with the mouse and with the gamepad") {
     CHECK_FALSE(ui.isDragging());
 }
 
-TEST_CASE("UI modals take input and focus; tooltips follow hover and focus") {
+TEST_CASE("UI modals take input and focus, tooltips follow hover and focus") {
     Context ui;
     bool showModal = false;
     bool behind = false, yes = false;

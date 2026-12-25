@@ -41,7 +41,7 @@ TEST_CASE("Booleans: union, subtraction, and intersection") {
     CHECK(inter({-0.5f, 0, 0}) > 0.0f);
 }
 
-TEST_CASE("Smooth booleans: k = 0 matches hard; smooth union never exceeds hard union") {
+TEST_CASE("Smooth booleans: k = 0 matches hard, smooth union never exceeds hard union") {
     auto a = sdf::sphere(1.0f);
     auto b = sdf::opTranslate(sdf::box({0.5f, 0.5f, 0.5f}), {1.2f, 0, 0});
     for (float x = -2.0f; x <= 2.0f; x += 0.25f) {
@@ -104,7 +104,7 @@ TEST_CASE("surfaceNets: torus (genus 1) and composite shapes are watertight") {
     CHECK(windingMatchesNormals(mesh));
 }
 
-TEST_CASE("surfaceNets: higher resolution yields more vertices; empty if no surface inside") {
+TEST_CASE("surfaceNets: higher resolution yields more vertices, empty if no surface inside") {
     auto shape = sdf::sphere(1.0f);
     CHECK(sdf::surfaceNets(shape, kBounds, 48).vertexCount() >
           sdf::surfaceNets(shape, kBounds, 16).vertexCount());

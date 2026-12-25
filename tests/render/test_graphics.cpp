@@ -193,7 +193,7 @@ TEST_CASE("Render: sandbox scene with procedural atlas (no image files, #34)") {
     sandboxScene("sandbox_scene_procedural", true);
 }
 
-TEST_CASE("RenderQueue: sorted by pass; opaque and cutout front-to-back, transparent back-to-front") {
+TEST_CASE("RenderQueue: sorted by pass, opaque and cutout front-to-back, transparent back-to-front") {
     // Fake "non-empty" meshes: the queue only inspects indexCount
     GpuMesh mesh;
     mesh.indexCount = 3;
