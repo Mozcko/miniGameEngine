@@ -191,6 +191,7 @@ public struct NativeGridPathOptions
     public nuint StructSize;
     public byte AllowDiagonal, CutCorners;
     public int MaxExpanded;
+    public byte UniformCost;
 }
 
 [StructLayout(LayoutKind.Sequential)]

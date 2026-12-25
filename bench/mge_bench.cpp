@@ -597,6 +597,33 @@ namespace {
             doNotOptimize(path);
         });
 
+        // The same map as an array, and one with a single wall that A* has to flood half of. Every free cell
+        // costs 1, so Jump Point Search can be used as well (#498)
+        auto scattered = std::make_shared<std::vector<float>>();
+        auto oneWall = std::make_shared<std::vector<float>>();
+        for (int y = 0; y < kSize; y++) {
+            for (int x = 0; x < kSize; x++) {
+                scattered->push_back(cost(x, y));
+                oneWall->push_back(x == kSize / 2 && y > 5 ? 0.0f : 1.0f);
+            }
+        }
+        const auto addSearch = [&runner](const char* name, std::shared_ptr<const std::vector<float>> costs,
+                                         glm::ivec2 start, glm::ivec2 goal, bool uniformCost) {
+            mge::GridPathOptions options;
+            options.uniformCost = uniformCost;
+            runner.add(name, "ns/query", 1, [=] {
+                auto path = mge::findGridPath({kSize, kSize}, start, goal, costs->data(), options);
+                doNotOptimize(path);
+            });
+        };
+        const glm::ivec2 corner(kSize - 1);
+        const glm::ivec2 left(kSize / 4, kSize - 20);
+        const glm::ivec2 right(kSize * 3 / 4, kSize - 20);
+        addSearch("nav: A* 256x256, cost array", scattered, {0, 0}, corner, false);
+        addSearch("nav: JPS 256x256, cost array", scattered, {0, 0}, corner, true);
+        addSearch("nav: A* 256x256 around a wall", oneWall, left, right, false);
+        addSearch("nav: JPS 256x256 around a wall", oneWall, left, right, true);
+
         runner.add("nav: flow field build 256x256", "ns/cell", static_cast<std::uint64_t>(kSize * kSize),
                    [=] {
                        mge::FlowField field;

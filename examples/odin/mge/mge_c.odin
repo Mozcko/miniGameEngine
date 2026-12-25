@@ -213,6 +213,7 @@ Grid_Path_Options :: struct {
 	allow_diagonal: bool, // default true
 	cut_corners:    bool, // Diagonals need one free orthogonal neighbour instead of two (default false)
 	max_expanded:   i32, // default 100000
+	uniform_cost:   bool, // Free cells all cost 1: Jump Point Search (default false)
 }
 
 @(default_calling_convention = "c", link_prefix = "mge_")

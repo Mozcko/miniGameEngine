@@ -1020,6 +1020,8 @@ typedef struct mge_grid_path_options {
     bool allow_diagonal;  /* default true */
     bool cut_corners;     /* Diagonals need one free orthogonal neighbour instead of two (default false) */
     int32_t max_expanded; /* default 100000 */
+    bool uniform_cost; /* mge_grid_find_path: free cells all cost 1, whatever their cost. Much faster around
+                        * large obstacles (Jump Point Search; default false) */
 } mge_grid_path_options;
 
 /* Fills an options struct with the defaults (struct_size included). */

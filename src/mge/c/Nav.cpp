@@ -43,6 +43,7 @@ namespace {
         out.allowDiagonal = options.allow_diagonal;
         out.cutCorners = options.cut_corners;
         out.maxExpanded = options.max_expanded;
+        out.uniformCost = options.uniform_cost;
         return out;
     }
 
@@ -85,6 +86,7 @@ MGE_C_API void mge_grid_path_options_default(mge_grid_path_options* options) {
     options->allow_diagonal = defaults.allowDiagonal;
     options->cut_corners = defaults.cutCorners;
     options->max_expanded = defaults.maxExpanded;
+    options->uniform_cost = defaults.uniformCost;
 }
 
 MGE_C_API mge_navmesh* mge_navmesh_build(const float* positions, size_t vertex_count, const uint32_t* indices,
@@ -193,8 +195,8 @@ MGE_C_API int32_t mge_grid_find_path(int32_t width, int32_t height, const float*
     mge_grid_path_options local;
     mge_grid_path_options_default(&local);
     if (!readOptions(options, local, "mge_grid_path_options")) return -1;
-    const std::vector<glm::ivec2> cells = mge::findGridPath(
-        {width, height}, {start_x, start_y}, {goal_x, goal_y}, gridCost(width, costs), gridOptions(local));
+    const std::vector<glm::ivec2> cells =
+        mge::findGridPath({width, height}, {start_x, start_y}, {goal_x, goal_y}, costs, gridOptions(local));
     const std::size_t written = std::min(capacity, cells.size());
     for (std::size_t i = 0; i < written; ++i) {
         out_cells[i * 2 + 0] = cells[i].x;

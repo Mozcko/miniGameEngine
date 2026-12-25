@@ -136,6 +136,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   NVIDIA/Linux, #447) and fewer binds. New `GpuDevice::uploadMeshesPacked`; `GpuMesh` gains `shared`,
   `firstIndex`, `vertexOffset` and `vertexBuffer()/indexBuffer()/skinBuffer()`; `GpuModelPrimitive::skinned()`.
   Primitives with morph targets keep their own buffers (#448).
+- `findGridPath` is about five times as fast, with the same paths: 256×256 cells from corner to corner in 0.8 ms instead of
+  3.9 ms. It keeps its working memory between searches (`GridPathScratch`, or one per thread by default) and takes the
+  costs from an array as well. `GridPathOptions::uniformCost` finds paths with Jump Point Search on maps where every free
+  cell costs 1, about 50 times faster around large obstacles; `uniform_cost` in the C API and the bindings (#498).
 
 ### Fixed
 - `-DMGE_TRACY=ON` didn't compile: the names of World systems aren't literals. CI builds it now (#500).

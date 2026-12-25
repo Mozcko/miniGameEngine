@@ -20,12 +20,17 @@ namespace mge::python {
     namespace {
         using Cell = std::pair<int, int>;
 
-        mge::GridCost gridCost(int width, int height, const std::vector<float>& costs) {
+        // The costs row by row
+        const float* gridCosts(int width, int height, const std::vector<float>& costs) {
             if (width <= 0 || height <= 0) throw nb::value_error("Grid: width and height must be > 0");
             if (costs.size() != static_cast<std::size_t>(width) * static_cast<std::size_t>(height))
                 throw nb::value_error("Grid: costs must hold width * height values (row-major)");
+            return costs.data();
+        }
+
+        mge::GridCost gridCost(int width, int height, const std::vector<float>& costs) {
             // The callback runs while costs is alive (inside the call that received it)
-            const float* data = costs.data();
+            const float* data = gridCosts(width, height, costs);
             return [width, data](int x, int y) {
                 return data[static_cast<std::size_t>(y) * static_cast<std::size_t>(width) +
                             static_cast<std::size_t>(x)];
@@ -125,10 +130,12 @@ namespace mge::python {
         m.def(
             "find_grid_path",
             [](int width, int height, const std::vector<float>& costs, Cell start, Cell goal,
-               bool allowDiagonal, bool cutCorners, int maxExpanded) {
-                const std::vector<glm::ivec2> cells = mge::findGridPath(
-                    {width, height}, {start.first, start.second}, {goal.first, goal.second},
-                    gridCost(width, height, costs), gridOptions(allowDiagonal, cutCorners, maxExpanded));
+               bool allowDiagonal, bool cutCorners, int maxExpanded, bool uniformCost) {
+                mge::GridPathOptions options = gridOptions(allowDiagonal, cutCorners, maxExpanded);
+                options.uniformCost = uniformCost;
+                const std::vector<glm::ivec2> cells =
+                    mge::findGridPath({width, height}, {start.first, start.second}, {goal.first, goal.second},
+                                      gridCosts(width, height, costs), options);
                 std::vector<Cell> out;
                 out.reserve(cells.size());
                 for (const glm::ivec2& c : cells) out.emplace_back(c.x, c.y);
@@ -138,9 +145,11 @@ namespace mge::python {
             nb::arg("allow_diagonal") = gridDefaults.allowDiagonal,
             nb::arg("cut_corners") = gridDefaults.cutCorners,
             nb::arg("max_expanded") = gridDefaults.maxExpanded,
+            nb::arg("uniform_cost") = gridDefaults.uniformCost,
             "A* on a grid of costs (row-major costs[y * width + x]; <= 0 blocked). Returns [(x, y), …] with "
-            "start "
-            "and goal, or [] when there is no path.");
+            "start and goal, or [] when there is no path. uniform_cost: free cells all cost 1, whatever "
+            "their "
+            "cost; much faster around large obstacles (Jump Point Search).");
 
         nb::class_<mge::FlowField>(m, "FlowField")
             .def(
