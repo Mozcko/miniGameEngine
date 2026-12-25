@@ -34,6 +34,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `mge_spot_light_*`); sun shadows (`mge_shadow_settings`, `mge_renderer_set_shadows`); sky and day/night control
   (`mge_sky_set_enabled/set_day_length/set_auto_lighting`, `mge_renderer_get_lighting`). 3D draws are now
   recorded during `on_render` and drawn at its end, after the shadow pass.
+- Texture sampling: `TextureSampler` per material (nearest/linear, trilinear mipmaps, anisotropy, clamp/repeat/mirrored wrap; cached in `MeshRenderer`), generated mip chains (`TextureOptions::mipmaps`, `GraphicsAssetOptions::textureMipmaps`, `TextureCache`), and glTF samplers mapped by `uploadModel` (#407).
 - C API effects and camera rigs (#379): particle emitters (presets or `mge_particle_params`, positioned or attached
   to an entity, drawn as billboards in the scene pass), eased tweens, sequences, integer-typed events with copied
   payloads, the third-person orbit camera and the 2D camera. Headless apps step them too.

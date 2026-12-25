@@ -11,6 +11,10 @@
 //     mge::Handle<mge::GpuModel> knight = assets().load<mge::GpuModel>("models/knight.glb");
 namespace mge {
 
-    void registerGraphicsAssetLoaders(AssetManager& assets, GpuDevice& device);
+    struct GraphicsAssetOptions {
+        bool textureMipmaps = false; // Texture2D assets get a generated mip chain (#407)
+    };
+    void registerGraphicsAssetLoaders(AssetManager& assets, GpuDevice& device,
+                                      const GraphicsAssetOptions& options = {});
 
 } // namespace mge

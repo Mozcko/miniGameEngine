@@ -35,6 +35,41 @@ namespace mge {
     // PBR (#363): metallic/roughness only matter with Shading::Pbr; the normal map, occlusion, emissive and
     // doubleSided work with both. Textures follow glTF (metallicRoughness: G = roughness, B = metallic;
     // occlusion: R) and multiply their factors; nullptr = the factor alone. They must outlive the frame.
+    // How a mesh texture is sampled (#407). The default (nearest, clamp to edge, base level only) is the
+    // engine's pixel-exact look for procedural and voxel textures.
+    enum class TextureFilter : std::uint8_t {
+        Nearest,
+        Linear
+    };
+    enum class TextureWrap : std::uint8_t {
+        ClampToEdge,
+        Repeat,
+        MirroredRepeat
+    };
+    struct TextureSampler {
+        TextureFilter magFilter = TextureFilter::Nearest;
+        TextureFilter minFilter = TextureFilter::Nearest;
+        bool mipmaps = false; // Sample the mip chain (Texture2D with TextureOptions::mipmaps or KTX2 levels)
+        TextureFilter mipFilter = TextureFilter::Linear; // Between mip levels (trilinear with Linear)
+        float maxAnisotropy = 1.0f;                      // > 1 = anisotropic filtering (up to 16)
+        TextureWrap wrapU = TextureWrap::ClampToEdge;
+        TextureWrap wrapV = TextureWrap::ClampToEdge;
+
+        // Filtered, tiled and mipmapped: photos, tiled architecture, close-up inspection
+        static TextureSampler linearRepeat(float anisotropy = 1.0f) {
+            TextureSampler s;
+            s.magFilter = s.minFilter = TextureFilter::Linear;
+            s.mipmaps = true;
+            s.maxAnisotropy = anisotropy;
+            s.wrapU = s.wrapV = TextureWrap::Repeat;
+            return s;
+        }
+        // Packed description (sampler cache key)
+        std::uint32_t key() const;
+        bool operator==(const TextureSampler& o) const { return key() == o.key(); }
+        bool operator!=(const TextureSampler& o) const { return key() != o.key(); }
+    };
+
     struct MeshMaterial {
         float detailScale = 4.0f;    // Noise cells per world unit
         float detailStrength = 0.0f; // 0 = no detail; 0.1–0.3 = subtle
@@ -53,6 +88,8 @@ namespace mge {
         const Texture2D* normalTexture = nullptr; // Tangent space (OpenGL convention, +Y up), like glTF
         const Texture2D* occlusionTexture = nullptr;
         const Texture2D* emissiveTexture = nullptr;
+        TextureSampler sampler;                                     // Base colour texture (#407)
+        TextureSampler mapSampler = TextureSampler::linearRepeat(); // PBR maps
 
         // A PBR material with constant parameters (e.g. for procedural meshes)
         static MeshMaterial pbr(float metallic, float roughness,
@@ -71,7 +108,7 @@ namespace mge {
                    occlusionStrength == o.occlusionStrength && doubleSided == o.doubleSided &&
                    metallicRoughnessTexture == o.metallicRoughnessTexture &&
                    normalTexture == o.normalTexture && occlusionTexture == o.occlusionTexture &&
-                   emissiveTexture == o.emissiveTexture;
+                   emissiveTexture == o.emissiveTexture && sampler == o.sampler && mapSampler == o.mapSampler;
         }
         bool operator!=(const MeshMaterial& o) const { return !(*this == o); }
     };

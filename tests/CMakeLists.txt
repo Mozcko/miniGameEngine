@@ -270,6 +270,7 @@ if(MGE_BUILD_MODULES)
         render/test_environment.cpp
         render/test_ssao.cpp
         render/test_inspect.cpp
+        render/test_texture_sampling.cpp
         render/test_instancing.cpp
         render/test_particles3d.cpp
         render/test_shadows.cpp

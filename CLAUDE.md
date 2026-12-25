@@ -103,6 +103,9 @@ No globbing: every target lists its sources explicitly – add new files to that
    PBR (#363, ADR 0013): `MeshMaterial::pbr(metallic, roughness, emissive)` or `shading = Shading::Pbr` (default Lambert = the
    procedural look) + optional `metallicRoughness/normal/occlusion/emissiveTexture` maps and `doubleSided`; GGX in `lighting.glsl`,
    fragment body in `mge/mesh_shading.glsl`; no vertex tangents (derivative frames). `uploadModel` maps glTF materials onto it.
+   Samplers (#407): `MeshMaterial::sampler` (base colour; default nearest + clamp = unchanged look) / `mapSampler` (PBR maps) =
+   `TextureSampler{filters, mipmaps, maxAnisotropy, wrapU/V}` (`linearRepeat()`; cached per key in MeshRenderer); mip chains with
+   `Texture2D::fromPixels/fromFile/fromMemory(…, TextureOptions{keepCpuCopy, mipmaps})`; `uploadModel` maps `GltfSampler`s (none = default).
    IBL (#364): `EnvironmentMap env(device)` → `env.update(cmd, sky)` per frame (budgeted rebakes) or `bake`/`bakeEquirect`/
    `loadHdr` (compute: sky cube, irradiance, GGX-prefiltered mips, GPU BRDF LUT) → `lighting.environment = &env` replaces the
    hemisphere ambient in mesh shading (`MGE_ENVIRONMENT`; sky radiance shared via `mge/sky.glsl`).
