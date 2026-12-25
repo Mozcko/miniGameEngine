@@ -6,6 +6,8 @@ add_library(mge_narrative STATIC
     AcousticStealth.h AcousticStealth.cpp
     ActionPrompt.h ActionPrompt.cpp
     ShotDirector.h ShotDirector.cpp
+    Hotspot.h Hotspot.cpp
+    PropInspect.h PropInspect.cpp
 )
 add_library(mge::narrative ALIAS mge_narrative)
 set_target_properties(mge_narrative PROPERTIES EXPORT_NAME narrative)
@@ -25,4 +27,6 @@ mge_install_headers(narrative
     AcousticStealth.h
     ActionPrompt.h
     ShotDirector.h
+    Hotspot.h
+    PropInspect.h
 )
