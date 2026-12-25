@@ -55,6 +55,11 @@ namespace mge {
         glm::vec3 restPosition{0.0f};
         glm::quat restRotation{1.0f, 0.0f, 0.0f, 0.0f};
 
+        // What pushes the body during the whole next step, in N and N·m. The step leaves them at 0. addForce
+        // adds to them.
+        glm::vec3 force{0.0f};
+        glm::vec3 torque{0.0f};
+
         // Needed only after a change that isn't of the velocity or the Transform, such as gravityScale or a
         // smaller shape
         void wake() {
@@ -96,6 +101,14 @@ namespace mge {
         // world space. Nothing happens to static bodies.
         void applyImpulse(const glm::vec3& impulse);
         void applyImpulse(const glm::vec3& impulse, const glm::vec3& offset, const glm::quat& rotation);
+
+        // A steady push during the next step, in N: a thruster, wind, a magnet. Call it in every fixed step
+        // while it lasts. `offset` as in applyImpulse.
+        void addForce(const glm::vec3& push) { force += push; }
+        void addForce(const glm::vec3& push, const glm::vec3& offset) {
+            force += push;
+            torque += glm::cross(offset, push);
+        }
 
         // Velocity of the point of the body at `offset` from its center
         glm::vec3 velocityAt(const glm::vec3& offset) const {

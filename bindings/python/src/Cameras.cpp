@@ -1,7 +1,9 @@
-// Camera rigs for Python (#383): ThirdPersonCamera and Camera2D, mirroring the C API's camera functions.
+// Camera rigs for Python (#383): ThirdPersonCamera, ChaseCamera and Camera2D, mirroring the C API's camera
+// functions.
 #include "App.h"
 
 #include <mge/core/Camera2D.h>
+#include <mge/core/ChaseCamera.h>
 #include <mge/core/ThirdPersonCamera.h>
 #include <mge/core/ecs/Transform.h>
 
@@ -12,35 +14,90 @@ namespace mge::python {
     namespace nb = nanobind;
 
     namespace {
-        glm::mat4 viewOf(const mge::ThirdPersonCamera& camera) {
+        template <typename Rig> glm::mat4 viewOf(const Rig& rig) {
             mge::Transform transform;
-            camera.apply(transform);
+            rig.apply(transform);
             return glm::inverse(glm::translate(glm::mat4(1.0f), transform.position) *
                                 glm::mat4_cast(transform.rotation));
         }
 
-        void applyToApp(const mge::ThirdPersonCamera& camera, mge::Application& baseApp,
-                        std::optional<PyEntity> entity) {
-            auto& app = static_cast<PyApplication&>(baseApp);
-            const glm::mat4 projection = app.scene().projection();
-            app.scene().setView(viewOf(camera));
-            if (projection == glm::mat4(1.0f)) {
-                // No projection yet: a 60° perspective matching the window
-                const glm::vec2 viewport(app.viewport());
-                const float aspect = viewport.y > 0.0f ? viewport.x / viewport.y : 16.0f / 9.0f;
-                app.scene().setProjection(glm::perspectiveRH_ZO(glm::radians(60.0f), aspect, 0.1f, 500.0f));
-            }
+        float aspectOf(const PyApplication& app) {
+            const glm::vec2 viewport(app.viewport());
+            return viewport.y > 0.0f ? viewport.x / viewport.y : 16.0f / 9.0f;
+        }
+
+        // Writes the entity's Transform, if there's one to write
+        template <typename Rig>
+        void applyTo(const Rig& rig, PyApplication& app, const std::optional<PyEntity>& entity) {
             if (!entity || entity->isNull()) return;
             mge::Registry& registry = app.world().registry();
             const mge::Entity e = entity->toEngine();
             if (!registry.valid(e)) return;
-            mge::Transform transform =
-                registry.has<mge::Transform>(e) ? registry.get<mge::Transform>(e) : mge::Transform{};
-            camera.apply(transform);
-            if (registry.has<mge::Transform>(e))
-                registry.get<mge::Transform>(e) = transform;
-            else
-                registry.add<mge::Transform>(e, transform);
+            if (!registry.has<mge::Transform>(e)) registry.add<mge::Transform>(e);
+            rig.apply(registry.get<mge::Transform>(e));
+        }
+
+        void applyThirdPerson(const mge::ThirdPersonCamera& camera, mge::Application& baseApp,
+                              std::optional<PyEntity> entity) {
+            auto& app = static_cast<PyApplication&>(baseApp);
+            app.scene().setView(viewOf(camera));
+            if (app.scene().projection() == glm::mat4(1.0f)) {
+                // No projection yet: a 60° perspective matching the window
+                app.scene().setProjection(
+                    glm::perspectiveRH_ZO(glm::radians(60.0f), aspectOf(app), 0.1f, 500.0f));
+            }
+            applyTo(camera, app, entity);
+        }
+
+        void applyChase(const mge::ChaseCamera& camera, mge::Application& baseApp,
+                        std::optional<PyEntity> entity) {
+            auto& app = static_cast<PyApplication&>(baseApp);
+            app.scene().setView(viewOf(camera));
+            app.scene().setProjection(
+                glm::perspectiveRH_ZO(glm::radians(camera.fov()), aspectOf(app), 0.1f, 1000.0f));
+            applyTo(camera, app, entity);
+        }
+
+        void initChaseCamera(nb::module_& m) {
+            using Config = mge::ChaseCameraConfig;
+            using Camera = mge::ChaseCamera;
+            nb::class_<Config>(m, "ChaseConfig")
+                .def(nb::init<>())
+                .def_rw("distance", &Config::distance, "Behind the target.")
+                .def_rw("height", &Config::height, "Over it.")
+                .def_rw("look_height", &Config::lookHeight, "Of the point it looks at, over the target.")
+                .def_rw("look_ahead", &Config::lookAhead, "And how far in front of it.")
+                .def_rw("turn_smoothing", &Config::turnSmoothing, "1/s; <= 0 snaps.")
+                .def_rw("height_smoothing", &Config::heightSmoothing, "1/s: less = bumps are seen less.")
+                .def_rw("follow_velocity", &Config::followVelocity,
+                        "0 = looks where the target points, 1 = where it goes.")
+                .def_rw("slope", &Config::slope, "How much it goes along with hills, 0..1.")
+                .def_rw("fov", &Config::fov, "Degrees, vertical.")
+                .def_rw("fast_fov", &Config::fastFov, "At fast_speed.")
+                .def_rw("fast_distance", &Config::fastDistance, "Farther at fast_speed.")
+                .def_rw("fast_speed", &Config::fastSpeed, "m/s.")
+                .def_rw("speed_smoothing", &Config::speedSmoothing);
+
+            nb::class_<Camera>(m, "ChaseCamera")
+                .def(nb::init<const Config&>(), nb::arg("config") = Config{},
+                     "Follows a vehicle from behind: it turns after it with some delay, and sees farther the "
+                     "faster it goes.")
+                .def("update", &Camera::update, nb::arg("dt"), nb::arg("position"), nb::arg("rotation"),
+                     nb::arg("velocity"), "Follows a target that points to its local -z; dt <= 0 freezes it.")
+                .def("snap", &Camera::snap, nb::arg("position"), nb::arg("rotation"),
+                     "Behind the target at once.")
+                .def_prop_rw("look_back", &Camera::lookBack, &Camera::setLookBack,
+                             "Looks at the target from the front, to see what comes behind.")
+                .def_prop_ro("position", [](const Camera& c) { return c.position(); })
+                .def_prop_ro("look_direction", [](const Camera& c) { return c.lookDirection(); })
+                .def_prop_ro("fov", &Camera::fov, "Degrees, vertical.")
+                .def("view", &viewOf<Camera>, "The view matrix.")
+                .def("apply", &applyChase, nb::arg("app"), nb::arg("entity") = nb::none(),
+                     "Sets the app's view matrix and a perspective with its field of view; optionally "
+                     "writes an entity's Transform.")
+                .def_prop_rw(
+                    "config", [](Camera& c) { return c.config(); },
+                    [](Camera& c, const Config& config) { c.config() = config; });
         }
     } // namespace
 
@@ -81,8 +138,8 @@ namespace mge::python {
             .def("flat_forward", &mge::ThirdPersonCamera::flatForward,
                  "Horizontal forward on XZ (move the character relative to the view).")
             .def("right", &mge::ThirdPersonCamera::right)
-            .def("view", &viewOf, "The view matrix.")
-            .def("apply", &applyToApp, nb::arg("app"), nb::arg("entity") = nb::none(),
+            .def("view", &viewOf<mge::ThirdPersonCamera>, "The view matrix.")
+            .def("apply", &applyThirdPerson, nb::arg("app"), nb::arg("entity") = nb::none(),
                  "Sets the app's view matrix (and a 60° projection if none was set); optionally writes an "
                  "entity's Transform.")
             .def(
@@ -95,6 +152,8 @@ namespace mge::python {
             .def_prop_rw(
                 "config", [](mge::ThirdPersonCamera& c) { return c.config(); },
                 [](mge::ThirdPersonCamera& c, const Config& config) { c.config() = config; });
+
+        initChaseCamera(m);
 
         nb::class_<mge::Camera2D>(m, "Camera2D")
             .def(

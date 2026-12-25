@@ -200,6 +200,18 @@ pub fn apply_impulse(
     check(unsafe { sys::mge_rigid_body_apply_impulse(app.raw, entity.0, impulse.as_ptr(), at) })
 }
 
+/// A push, in N, over the next step only: call it before each one. At a point in world space (None: at the
+/// center, without spin).
+pub fn add_force(
+    app: &mut App,
+    entity: Entity,
+    force: [f32; 3],
+    point: Option<[f32; 3]>,
+) -> Result<()> {
+    let at = point.as_ref().map_or(std::ptr::null(), |p| p.as_ptr());
+    check(unsafe { sys::mge_rigid_body_add_force(app.raw, entity.0, force.as_ptr(), at) })
+}
+
 /// Hits, velocities, contacts and new positions wake a body by themselves: this is for anything else.
 pub fn wake(app: &mut App, entity: Entity) -> Result<()> {
     check(unsafe { sys::mge_rigid_body_wake(app.raw, entity.0) })
@@ -301,6 +313,17 @@ impl JointDesc {
     }
 }
 
+/// What a ray meets first.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RaycastHit {
+    /// None = the voxels
+    pub entity: Option<Entity>,
+    pub point: [f32; 3],
+    pub normal: [f32; 3],
+    /// 0 if the ray starts inside
+    pub distance: f32,
+}
+
 /// Moves the entities of an app that have a rigid body and a Transform.
 pub struct PhysicsWorld {
     raw: *mut sys::mge_physics_world,
@@ -323,6 +346,39 @@ impl PhysicsWorld {
     /// and 0.5 s by default). `velocity` 0 = never.
     pub fn set_sleep(&mut self, velocity: f32, delay: f32) -> Result<()> {
         check(unsafe { sys::mge_physics_world_set_sleep(self.raw, velocity, delay) })
+    }
+    /// The first body, or solid block of `voxels`, that the ray meets. `direction` doesn't need to be a unit
+    /// vector, and it goes through `ignore`, such as the body it comes from.
+    pub fn raycast(
+        &self,
+        app: &App,
+        voxels: Option<&mut VoxelWorld>,
+        origin: [f32; 3],
+        direction: [f32; 3],
+        max_distance: f32,
+        ignore: Option<Entity>,
+    ) -> Option<RaycastHit> {
+        // SAFETY: plain data, filled in by the call
+        let mut hit: sys::mge_body_raycast_hit = unsafe { std::mem::zeroed() };
+        let found = unsafe {
+            sys::mge_physics_world_raycast(
+                self.raw,
+                app.raw,
+                voxels.map_or(std::ptr::null_mut(), |v| v.raw),
+                origin.as_ptr(),
+                direction.as_ptr(),
+                max_distance,
+                ignore.unwrap_or(Entity::NULL).0,
+                &mut hit,
+            )
+        };
+        let entity = Entity(hit.entity);
+        found.then_some(RaycastHit {
+            entity: (entity != Entity::NULL).then_some(entity),
+            point: hit.point,
+            normal: hit.normal,
+            distance: hit.distance,
+        })
     }
     /// How many sleep, after the last step
     pub fn sleeping_count(&self) -> usize {

@@ -41,4 +41,8 @@ namespace mge {
     std::optional<VoxelRaycastHit> raycastVoxels(const VoxelWorld& world, const Ray& ray,
                                                  float maxDistance = 100.0f);
 
+    // The same walk over blocks that aren't in a VoxelWorld. blockId stays kAir.
+    std::optional<VoxelRaycastHit> raycastBlocks(const Ray& ray, float maxDistance,
+                                                 const std::function<bool(const glm::ivec3&)>& isTarget);
+
 } // namespace mge

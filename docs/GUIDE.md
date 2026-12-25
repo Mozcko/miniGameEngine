@@ -670,6 +670,18 @@ for (int i = 0; i < 10; ++i) {
 - `breakForce` makes a joint that breaks; `brokenJoints()` tells which did in the last step.
 - `examples/joints` builds a rope bridge, a wrecking ball and **ragdolls** of nine bodies held by cones.
 
+**Vehicles** are a rigid body and a `Vehicle` with its wheels, driven in the same step:
+```cpp
+registry.add<mge::RigidBody>(car, mge::RigidBody::box({0.9f, 0.35f, 2.1f}, 1200.0f)); // Points to -z
+registry.add<mge::Vehicle>(car, mge::Vehicle::car(1.6f, 2.6f, -0.1f, 0.35f)); // Track, wheelbase, height, radius
+
+mge::Vehicle& vehicle = registry.get<mge::Vehicle>(car); // In onFixedUpdate
+vehicle.throttle = platform().axis("throttle");
+vehicle.steer = platform().axis("steer");
+```
+- `grip` of each wheel says what it drives on: 1.2 asphalt, 0.6 grass, 0.15 ice.
+- `mge::ChaseCamera` follows it. `examples/racing` is a whole race.
+
 The optional `mge_jolt` module has the same joints on Jolt Physics.
 
 **In 2D** the parts are `Collider2D`, `RigidBody2D` and `PhysicsWorld2D`, with y down:

@@ -723,6 +723,62 @@ TEST_CASE("MeshCollider: which edges are sharp") {
     CHECK(mesh.isSharpEdge(2, 0));
     CHECK_FALSE(mesh.isSharpEdge(1, 1, false)); // From below it is a corner that goes in
     CHECK_FALSE(mesh.isSharpEdge(2, 0, false));
+    CHECK(mesh.neighbor(0, 0) == MeshCollider::kNoTriangle);
+    CHECK(mesh.neighbor(0, 2) == 1);
+    CHECK(mesh.neighbor(1, 0) == 0);
+    CHECK(mesh.neighbor(1, 1) == 2);
+    CHECK(mesh.neighbor(2, 0) == 1);
+}
+
+TEST_CASE("Rotation: a fast box that passes low over an edge doesn't hit it (#511)") {
+    Registry registry;
+    PhysicsWorld physics;
+    physics.settings().gravity = glm::vec3(0.0f);
+    float clearance = 0.0f;
+    SUBCASE("folds of a mesh, slightly under it") {
+        // Ridges of 3 degrees on each side every 4 m
+        auto mesh = std::make_shared<MeshCollider>();
+        for (int i = 0; i < 20; ++i) {
+            const float z = 2.0f * static_cast<float>(i);
+            const float from = i % 2 == 0 ? 0.0f : 0.1f;
+            const glm::vec3 a(-5, from, z), b(5, from, z), c(5, 0.1f - from, z + 2),
+                d(-5, 0.1f - from, z + 2);
+            mesh->addTriangle(a, c, b);
+            mesh->addTriangle(a, d, c);
+        }
+        mesh->build();
+        REQUIRE(mesh->triangle(0).normal.y > 0.9f);
+        const Entity ground = registry.create();
+        registry.add<Transform>(ground);
+        registry.add<RigidBody>(ground, RigidBody::staticMesh(mesh));
+        clearance = 0.18f;
+    }
+    SUBCASE("other boxes") {
+        for (int i = 0; i < 10; ++i) {
+            const Entity box = registry.create();
+            registry.add<Transform>(box).position = {0.0f, -0.5f, 2.0f + 4.0f * static_cast<float>(i)};
+            RigidBody& body = registry.add<RigidBody>(box, RigidBody::box({3.0f, 0.5f, 1.0f}, 0.0f));
+            body.rotates = true;
+        }
+        clearance = 0.08f;
+    }
+    for (const float turn : {0.0f, 0.4f, -0.7f}) {
+        for (const float start : {-3.0f, -3.1f, -3.2f, -3.3f}) {
+            const Entity flies = registry.create();
+            Transform& transform = registry.add<Transform>(flies);
+            transform.position = {0.0f, clearance + 0.3f, start};
+            transform.rotation = glm::angleAxis(turn, glm::vec3(0, 1, 0)) *
+                                 glm::angleAxis(0.02f, glm::normalize(glm::vec3(1, 0, 1)));
+            RigidBody& body = registry.add<RigidBody>(flies, RigidBody::box({0.9f, 0.3f, 2.0f}, 1000.0f));
+            body.velocity = {0.0f, 0.0f, 25.0f};
+            body.linearDamping = 0.0f;
+            for (int i = 0; i < 90; ++i) physics.step(registry, kDt);
+            CHECK(body.velocity.z == doctest::Approx(25.0f));
+            CHECK(std::abs(body.velocity.y) < 1e-3f);
+            CHECK(glm::length(body.angularVelocity) < 1e-3f);
+            registry.destroy(flies);
+        }
+    }
 }
 
 TEST_CASE("Rotation: a box rests on a small bump in a flat mesh (#508)") {

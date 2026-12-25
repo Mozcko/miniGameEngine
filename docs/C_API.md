@@ -451,6 +451,31 @@ mge_joint joint = mge_joint_add(physics, app, door, MGE_NULL_ENTITY, &hinge);
 | `mge_physics_world_broken_joints(world, out, capacity)` | Those whose `break_force` was exceeded in the last step; returns how many. |
 | `mge_physics_world_shift_origin(world, shift)` | After a rebase of a floating origin: moves the joints held to the world. |
 
+### Vehicles (#511)
+A vehicle is an entity with a `Transform`, a rigid body that rotates and a list of wheels. `mge_physics_world_step` drives it:
+
+```c
+mge_vehicle_desc desc;
+mge_vehicle_desc_default(&desc);
+desc.top_speed = 50.0f;
+mge_vehicle_wheel wheels[4];
+mge_vehicle_car_wheels(1.6f, 2.6f, -0.1f, 0.35f, MGE_DRIVE_REAR, wheels); /* Track, wheelbase, height, radius */
+mge_vehicle_set(app, car, &desc, wheels, 4);
+
+mge_vehicle_set_input(app, car, throttle, brake, steer, handbrake); /* In on_fixed_update */
+```
+
+| Function | Description |
+| :--- | :--- |
+| `mge_vehicle_{desc,wheel}_default`, `mge_vehicle_car_wheels` | Defaults, and the four wheels of a car. |
+| `mge_vehicle_{set,has,remove}` | `wheels = NULL` keeps the ones it has, to change the rest while it drives. |
+| `mge_vehicle_set_input(app, entity, throttle, brake, steer, handbrake)` | Stays until the next call. |
+| `mge_vehicle_set_grip(app, entity, wheel, grip)` | What it drives on: 1.2 asphalt, 0.6 grass, 0.15 ice. `wheel = -1` for all. |
+| `mge_vehicle_get_state`, `mge_vehicle_get_wheel` | Speed and wheels on the ground; where to draw a wheel, how much it slides, what it is on. |
+| `mge_chase_camera_{create,destroy,update,snap,set_look_back,position,view,fov,apply}` | A camera that follows it from behind (`mge_chase_config`). It doesn't look for walls. |
+| `mge_rigid_body_add_force(app, entity, force, point)` | For the next step only; any rigid body. |
+| `mge_physics_world_raycast(world, app, voxels, origin, direction, max, ignore, &hit)` | The first body or block. |
+
 ### 2D rigid bodies (#510)
 Boxes, circles, capsules and convex polygons in the xy plane, y down, that roll, stack and hang from joints. Angles are around z,
 clockwise on screen:

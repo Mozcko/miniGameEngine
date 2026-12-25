@@ -17,6 +17,7 @@ namespace mge {
         glm::mat3 inverseInertia{0.0f};
         glm::vec3 inertia{0.0f}; // Around its own axes
         glm::vec3 acceleration{0.0f};
+        glm::vec3 torque{0.0f};
         float inverseMass = 0.0f;
         float linearDamping = 0.0f;
         float angularDamping = 0.0f;

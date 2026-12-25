@@ -57,6 +57,7 @@ add_library(mge_core STATIC
     FrameLimiter.h FrameLimiter.cpp
     EventBus.h EventBus.cpp
     FlyController.h FlyController.cpp
+    ChaseCamera.h ChaseCamera.cpp
     ThirdPersonCamera.h ThirdPersonCamera.cpp
     Time.h
     Timer.h Timer.cpp
@@ -162,6 +163,7 @@ mge_install_headers(core
     FrameLimiter.h
     EventBus.h
     FlyController.h
+    ChaseCamera.h
     ThirdPersonCamera.h
     Time.h
     Timer.h

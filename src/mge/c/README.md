@@ -17,6 +17,7 @@ For the complete API reference, architecture rules, and guides, see [docs/C_API.
 | `Render.cpp` | Procedural meshes, GPU mesh uploads, drawing, lighting, camera matrices, sky day/night, and 2D UI drawing. |
 | `Audio.cpp` | Procedural sfxr sound synthesis, WAV loading, playback, music songs, buses, and volume controls. |
 | `VoxelPhysics.cpp` | Block registration, voxel world management with C callbacks, and raycasting. |
+| `Physics.cpp`, `Physics2D.cpp`, `Vehicles.cpp` | Rigid bodies, joints and rays (#507, #509), 2D bodies (#510) and vehicles (#511). |
 
 ## Quick Start
 

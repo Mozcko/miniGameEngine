@@ -5,6 +5,7 @@
 #include <mge/core/EventBus.h>
 #include <mge/core/Particles.h>
 #include <mge/core/Sequence.h>
+#include <mge/core/ChaseCamera.h>
 #include <mge/core/ThirdPersonCamera.h>
 #include <mge/core/Tween.h>
 
@@ -31,6 +32,10 @@ struct mge_sequence {
 
 struct mge_third_person_camera {
     mge::ThirdPersonCamera camera;
+};
+
+struct mge_chase_camera {
+    mge::ChaseCamera camera;
 };
 
 struct mge_camera2d {
@@ -72,6 +77,36 @@ namespace {
         std::memcpy(&out, in, std::min(in->struct_size, sizeof(T)));
         out.struct_size = sizeof(T);
         return true;
+    }
+
+    // --- Camera rigs ---
+
+    glm::quat quatOf(const float q[4]) {
+        const glm::quat rotation(q[3], q[0], q[1], q[2]);
+        const float length = glm::length(rotation);
+        return length > 1e-6f ? rotation / length : glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
+    }
+
+    template <typename Rig> glm::mat4 viewOf(const Rig& rig) {
+        mge::Transform transform;
+        rig.apply(transform);
+        return glm::inverse(glm::translate(glm::mat4(1.0f), transform.position) *
+                            glm::mat4_cast(transform.rotation));
+    }
+
+    float aspectOf(const mge_app& app) {
+        const mge::GpuFrame* frame = app.gpu ? app.gpu->frame() : nullptr;
+        return frame && frame->height > 0 ? float(frame->width) / float(frame->height) : 16.0f / 9.0f;
+    }
+
+    // Writes the entity's Transform, if there's one to write
+    template <typename Rig> void applyTo(const Rig& rig, const mge_app& app, mge_entity entity) {
+        if (entity == MGE_NULL_ENTITY || !app.world) return;
+        const mge::Entity e = toEngineEntity(entity);
+        mge::Registry& registry = app.world->registry();
+        if (!registry.valid(e)) return;
+        if (!registry.has<mge::Transform>(e)) registry.add<mge::Transform>(e);
+        rig.apply(registry.get<mge::Transform>(e));
     }
 
     mge::ParticleEmitterDesc presetDesc(mge_particle_preset preset) {
@@ -470,37 +505,103 @@ MGE_C_API void mge_third_person_camera_right(const mge_third_person_camera* came
 
 MGE_C_API void mge_third_person_camera_view(const mge_third_person_camera* camera, float out_view[16]) {
     if (!camera || !out_view) return;
-    mge::Transform transform;
-    camera->camera.apply(transform);
-    const glm::mat4 view = glm::inverse(glm::translate(glm::mat4(1.0f), transform.position) *
-                                        glm::mat4_cast(transform.rotation));
-    std::memcpy(out_view, glm::value_ptr(view), sizeof(float) * 16);
+    std::memcpy(out_view, glm::value_ptr(viewOf(camera->camera)), sizeof(float) * 16);
 }
 
 MGE_C_API void mge_third_person_camera_apply(const mge_third_person_camera* camera, mge_app* app,
                                              mge_entity entity) {
     if (!camera || !app) return;
-    float view[16];
-    mge_third_person_camera_view(camera, view);
-    app->viewMatrix = glm::make_mat4(view);
+    app->viewMatrix = viewOf(camera->camera);
     if (app->projMatrix == glm::mat4(1.0f)) {
-        const mge::GpuFrame* frame = app->gpu ? app->gpu->frame() : nullptr;
-        const float aspect =
-            frame && frame->height > 0 ? float(frame->width) / float(frame->height) : 16.0f / 9.0f;
-        app->projMatrix = glm::perspectiveRH_ZO(glm::radians(60.0f), aspect, 0.1f, 500.0f);
+        app->projMatrix = glm::perspectiveRH_ZO(glm::radians(60.0f), aspectOf(*app), 0.1f, 500.0f);
     }
     app->customCamera = true;
-    if (entity == MGE_NULL_ENTITY || !app->world) return;
-    const mge::Entity e = toEngineEntity(entity);
-    mge::Registry& registry = app->world->registry();
-    if (!registry.valid(e)) return;
-    mge::Transform transform =
-        registry.has<mge::Transform>(e) ? registry.get<mge::Transform>(e) : mge::Transform{};
-    camera->camera.apply(transform);
-    if (registry.has<mge::Transform>(e))
-        registry.get<mge::Transform>(e) = transform;
-    else
-        registry.add<mge::Transform>(e, transform);
+    applyTo(camera->camera, *app, entity);
+}
+
+/* --- Chase camera (#511) --- */
+
+MGE_C_API void mge_chase_config_default(mge_chase_config* config) {
+    if (!config) return;
+    const mge::ChaseCameraConfig d;
+    std::memset(config, 0, sizeof(*config));
+    config->struct_size = sizeof(*config);
+    config->distance = d.distance;
+    config->height = d.height;
+    config->look_height = d.lookHeight;
+    config->look_ahead = d.lookAhead;
+    config->turn_smoothing = d.turnSmoothing;
+    config->height_smoothing = d.heightSmoothing;
+    config->follow_velocity = d.followVelocity;
+    config->slope = d.slope;
+    config->fov = d.fov;
+    config->fast_fov = d.fastFov;
+    config->fast_distance = d.fastDistance;
+    config->fast_speed = d.fastSpeed;
+    config->speed_smoothing = d.speedSmoothing;
+}
+
+MGE_C_API mge_chase_camera* mge_chase_camera_create(const mge_chase_config* config) {
+    mge_chase_config c;
+    mge_chase_config_default(&c);
+    if (!readStruct(config, c, "mge_chase_config")) return nullptr;
+    mge::ChaseCameraConfig d;
+    d.distance = c.distance;
+    d.height = c.height;
+    d.lookHeight = c.look_height;
+    d.lookAhead = c.look_ahead;
+    d.turnSmoothing = c.turn_smoothing;
+    d.heightSmoothing = c.height_smoothing;
+    d.followVelocity = c.follow_velocity;
+    d.slope = c.slope;
+    d.fov = c.fov;
+    d.fastFov = c.fast_fov;
+    d.fastDistance = c.fast_distance;
+    d.fastSpeed = c.fast_speed;
+    d.speedSmoothing = c.speed_smoothing;
+    return new mge_chase_camera{mge::ChaseCamera(d)};
+}
+
+MGE_C_API void mge_chase_camera_destroy(mge_chase_camera* camera) {
+    delete camera;
+}
+
+MGE_C_API void mge_chase_camera_update(mge_chase_camera* camera, float dt, const float position[3],
+                                       const float rotation[4], const float velocity[3]) {
+    if (!camera || !position || !rotation) return;
+    camera->camera.update(dt, vec3Of(position), quatOf(rotation),
+                          velocity ? vec3Of(velocity) : glm::vec3(0.0f));
+}
+
+MGE_C_API void mge_chase_camera_snap(mge_chase_camera* camera, const float position[3],
+                                     const float rotation[4]) {
+    if (camera && position && rotation) camera->camera.snap(vec3Of(position), quatOf(rotation));
+}
+
+MGE_C_API void mge_chase_camera_set_look_back(mge_chase_camera* camera, bool look_back) {
+    if (camera) camera->camera.setLookBack(look_back);
+}
+
+MGE_C_API void mge_chase_camera_position(const mge_chase_camera* camera, float out_position[3]) {
+    if (camera && out_position) store(camera->camera.position(), out_position);
+}
+
+MGE_C_API void mge_chase_camera_view(const mge_chase_camera* camera, float out_view[16]) {
+    if (!camera || !out_view) return;
+    std::memcpy(out_view, glm::value_ptr(viewOf(camera->camera)), sizeof(float) * 16);
+}
+
+MGE_C_API float mge_chase_camera_fov(const mge_chase_camera* camera) {
+    return camera ? camera->camera.fov() : 0.0f;
+}
+
+MGE_C_API void mge_chase_camera_apply(const mge_chase_camera* camera, mge_app* app, mge_entity entity) {
+    if (!camera || !app) return;
+    app->viewMatrix = viewOf(camera->camera);
+    app->projMatrix =
+        glm::perspectiveRH_ZO(glm::radians(camera->camera.fov()), aspectOf(*app), 0.1f, 1000.0f);
+    app->customCamera = true;
+    applyTo(camera->camera, *app, entity);
 }
 
 /* --- Camera2D --- */

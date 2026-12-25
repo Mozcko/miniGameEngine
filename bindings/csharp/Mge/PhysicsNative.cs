@@ -32,6 +32,15 @@ public unsafe struct NativeJointDesc
     public byte CollideConnected; // C bool
 }
 
+[StructLayout(LayoutKind.Sequential)]
+public unsafe struct NativeBodyRaycastHit
+{
+    public ulong Entity;
+    public float Distance;
+    public fixed float Point[3];
+    public fixed float Normal[3];
+}
+
 public static unsafe partial class Native
 {
     public const uint JointInvalid = 0xFFFFFFFF;
@@ -49,6 +58,7 @@ public static unsafe partial class Native
     [LibraryImport(Library, EntryPoint = "mge_rigid_body_get_desc")] public static partial int RigidBodyGetDesc(nint app, ulong entity, NativeRigidBodyDesc* desc);
     [LibraryImport(Library, EntryPoint = "mge_rigid_body_set_velocity")] public static partial int RigidBodySetVelocity(nint app, ulong entity, float* linear, float* angular);
     [LibraryImport(Library, EntryPoint = "mge_rigid_body_apply_impulse")] public static partial int RigidBodyApplyImpulse(nint app, ulong entity, float* impulse, float* point);
+    [LibraryImport(Library, EntryPoint = "mge_rigid_body_add_force")] public static partial int RigidBodyAddForce(nint app, ulong entity, float* force, float* point);
     [LibraryImport(Library, EntryPoint = "mge_rigid_body_wake")] public static partial int RigidBodyWake(nint app, ulong entity);
     [LibraryImport(Library, EntryPoint = "mge_collision_mesh_create")] public static partial nint CollisionMeshCreate(float* positions, nuint vertexCount, uint* indices, nuint indexCount);
     [LibraryImport(Library, EntryPoint = "mge_collision_mesh_destroy")] public static partial void CollisionMeshDestroy(nint mesh);
@@ -58,4 +68,6 @@ public static unsafe partial class Native
     [LibraryImport(Library, EntryPoint = "mge_physics_world_set_sleep")] public static partial int PhysicsWorldSetSleep(nint world, float velocity, float delay);
     [LibraryImport(Library, EntryPoint = "mge_physics_world_sleeping_count")] public static partial int PhysicsWorldSleepingCount(nint world);
     [LibraryImport(Library, EntryPoint = "mge_physics_world_step")] public static partial int PhysicsWorldStep(nint world, nint app, nint voxels, float dt);
+    [LibraryImport(Library, EntryPoint = "mge_physics_world_raycast")]
+    [return: MarshalAs(UnmanagedType.U1)] public static partial bool PhysicsWorldRaycast(nint world, nint app, nint voxels, float* origin, float* direction, float maxDistance, ulong ignore, NativeBodyRaycastHit* hit);
 }

@@ -126,4 +126,11 @@ __all__ = [
     "TriggerEvent2D",
     "Joint2DDesc",
     "Joint2DType",
+    # Vehicles (#511)
+    "Vehicle",
+    "VehicleWheel",
+    "VehicleDrive",
+    "BodyRaycastHit",
+    "ChaseCamera",
+    "ChaseConfig",
 ]

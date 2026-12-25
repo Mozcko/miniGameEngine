@@ -50,6 +50,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`PhysicsWorld2D::addRevoluteJoint` and the rest). Worlds without them behave exactly as before. `PhysicsWorld2D::step` is no
   longer `const`. In C (`mge_physics2d_*`), Python, Rust and C#. Also `Batch2D::polygon` and `circle`, and
   `examples/golden_drop`, a puzzle of ropes, ramps and seesaws (#510).
+- Vehicles on the engine's own physics: a `Vehicle` component with any number of wheels (springs, tires that slide, engine,
+  brakes, traction control, ABS, handbrake), driven by `PhysicsWorld::step` on voxels, meshes and other bodies; `ChaseCamera`
+  follows them. `examples/racing` is a race with three rivals. Also `RigidBody::addForce` and `PhysicsWorld::raycast`. All of it
+  in C (`mge_vehicle_*`, `mge_chase_camera_*`), Python, Rust and C# (#511).
 - `PointLight` and `SpotLight` are saved in scenes and prefabs (`registerCoreComponents`, scene schema) (#383).
 - Heap allocation counter: `-DMGE_COUNT_ALLOCATIONS=ON` (on in the `dev` and `ci` presets, free when off) counts them per
   frame and per profiler scope, shown by the overlay and `mge inspect`. A frame of core systems, physics (3D and 2D),
@@ -188,6 +192,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `VoxelWorld::revision` and `eachDirty`; `ChunkSnapshot::capture` is four times as fast and can reuse memory (#503).
 
 ### Fixed
+- Bodies that rotate: fast boxes no longer stop dead at the seams of a mesh or at edges that they pass over, and two hinges
+  between the same two bodies hold as one instead of fighting each other (#511).
 - `-DMGE_TRACY=ON` didn't compile: the names of World systems aren't literals. CI builds it now (#500).
 - C API: `mge_renderer_draw_mesh` ignored its `color`, so every mesh drew in its vertex colours (grey for the
   procedural cubes of the C, Zig and Odin examples); the colour now tints the draw through a cached 1×1 texture.

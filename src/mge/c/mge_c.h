@@ -788,6 +788,11 @@ MGE_C_API mge_result mge_rigid_body_set_velocity(mge_app* app, mge_entity entity
 MGE_C_API mge_result mge_rigid_body_apply_impulse(mge_app* app, mge_entity entity, const float impulse[3],
                                                   const float point[3]);
 
+/* A push, in N, that lasts until the end of the next step: call it before every step to keep pushing. At a
+ * point in world space, or at the center if it's NULL. */
+MGE_C_API mge_result mge_rigid_body_add_force(mge_app* app, mge_entity entity, const float force[3],
+                                              const float point[3]);
+
 /* Hits, velocities, contacts, new positions and mge_rigid_body_set_desc wake a body by themselves: this is
  * for anything else. */
 MGE_C_API mge_result mge_rigid_body_wake(mge_app* app, mge_entity entity);
@@ -810,6 +815,106 @@ MGE_C_API int32_t mge_physics_world_sleeping_count(const mge_physics_world* worl
 /* Moves every body of the app (call it from on_fixed_update). voxels, which may be NULL, is solid ground. */
 MGE_C_API mge_result mge_physics_world_step(mge_physics_world* world, mge_app* app, mge_voxel_world* voxels,
                                             float dt);
+
+typedef struct mge_body_raycast_hit {
+    mge_entity entity; /* MGE_NULL_ENTITY = the voxels */
+    float distance;    /* 0 if the ray starts inside */
+    float point[3];
+    float normal[3];
+} mge_body_raycast_hit;
+
+/* The first body, or solid block of voxels (which may be NULL), that the ray meets. direction doesn't need to
+ * be a unit vector. ignore: a body it goes through, such as the one it comes from, or MGE_NULL_ENTITY. */
+MGE_C_API bool mge_physics_world_raycast(mge_physics_world* world, mge_app* app, mge_voxel_world* voxels,
+                                         const float origin[3], const float direction[3], float max_distance,
+                                         mge_entity ignore, mge_body_raycast_hit* out_hit);
+
+/* --- Vehicles (#511) ---
+ * A rigid body that rotates with wheels: springs, an engine, brakes, steering and tires that grip and slide.
+ * mge_physics_world_step drives it. In the body's space, x is right, y up and -z forward. */
+typedef enum mge_vehicle_drive {
+    MGE_DRIVE_REAR = 0,
+    MGE_DRIVE_FRONT = 1,
+    MGE_DRIVE_ALL = 2
+} mge_vehicle_drive;
+
+typedef struct mge_vehicle_wheel {
+    size_t struct_size;
+    float attach[3]; /* Where its center is with the spring fully compressed */
+    float radius;
+    float suspension_length; /* Travel of the center below attach */
+    float steering;          /* Share of the vehicle's steering angle: 1 = front wheels, -0.3 = rear */
+    bool driven;             /* The engine moves it */
+    bool handbrake;          /* The handbrake locks it */
+    float grip;              /* Force that it stands, in times its load (default 1.2) */
+} mge_vehicle_wheel;
+
+typedef struct mge_vehicle_desc {
+    size_t struct_size;
+    float acceleration;  /* m/s2 from standstill; less and less up to top_speed (default 12) */
+    float top_speed;     /* m/s */
+    float reverse_speed; /* m/s */
+    float braking;       /* m/s2 */
+    float coasting;      /* m/s2 that it loses without throttle */
+    bool traction_control;
+    bool anti_lock;
+    bool auto_hold;             /* Without throttle, it brakes when it's almost stopped */
+    float max_steer;            /* Radians */
+    float steer_speed;          /* Radians per second */
+    bool steer_assist;          /* At speed, turns the wheels no more than the grip can use */
+    float suspension_frequency; /* Hz: 1.5 is soft, 4 hard */
+    float suspension_damping;   /* 1 = doesn't bounce */
+    float peak_slip;            /* More = lazier tires */
+    float slide_grip;           /* Share of the grip left when a tire slides: less = drifts more */
+    float stability;            /* 0 = may tip over, 1 = never */
+    float downforce;            /* Extra weight at top speed, in times its own */
+} mge_vehicle_desc;
+
+typedef struct mge_vehicle_state {
+    size_t struct_size;
+    float speed; /* m/s forward */
+    int32_t wheel_count;
+    int32_t grounded_wheels;
+} mge_vehicle_state;
+
+typedef struct mge_vehicle_wheel_state {
+    size_t struct_size;
+    float position[3]; /* World space, to draw it: the wheel turns around its local x axis */
+    float rotation[4];
+    bool grounded;
+    mge_entity ground; /* The body under it; MGE_NULL_ENTITY = voxels, or nothing */
+    float contact_point[3];
+    float contact_normal[3];
+    float length;      /* Of the spring */
+    float steer_angle; /* Radians, right is positive */
+    float spin;        /* rad/s, forward is positive */
+    float load;        /* N */
+    float skid;        /* m/s at which the tire slides: marks, smoke, sound */
+} mge_vehicle_wheel_state;
+
+MGE_C_API void mge_vehicle_desc_default(mge_vehicle_desc* desc);
+MGE_C_API void mge_vehicle_wheel_default(mge_vehicle_wheel* wheel);
+/* The four wheels of a car: track between left and right, wheelbase between front and rear, attached at
+ * height over the center of the body. Front left, front right, rear left, rear right; the front ones steer.
+ */
+MGE_C_API void mge_vehicle_car_wheels(float track, float wheelbase, float height, float wheel_radius,
+                                      mge_vehicle_drive drive, mge_vehicle_wheel out_wheels[4]);
+/* Adds or replaces the entity's vehicle; it also needs a Transform and a rigid body that rotates. wheels NULL
+ * = the ones it has, as they are: to change the rest while it drives. desc NULL = defaults. */
+MGE_C_API mge_result mge_vehicle_set(mge_app* app, mge_entity entity, const mge_vehicle_desc* desc,
+                                     const mge_vehicle_wheel* wheels, size_t wheel_count);
+MGE_C_API bool mge_vehicle_has(mge_app* app, mge_entity entity);
+MGE_C_API void mge_vehicle_remove(mge_app* app, mge_entity entity);
+/* throttle -1..1 (against the movement it brakes first), brake 0..1, steer -1..1 (right is positive),
+ * handbrake 0..1. They stay until the next call. */
+MGE_C_API mge_result mge_vehicle_set_input(mge_app* app, mge_entity entity, float throttle, float brake,
+                                           float steer, float handbrake);
+/* What a wheel drives on: 1.2 asphalt, 0.6 grass, 0.15 ice. wheel -1 = all. */
+MGE_C_API mge_result mge_vehicle_set_grip(mge_app* app, mge_entity entity, int32_t wheel, float grip);
+/* Set out_state->struct_size first, in both. */
+MGE_C_API mge_result mge_vehicle_get_state(mge_app* app, mge_entity entity, mge_vehicle_state* out_state);
+MGE_C_API mge_result mge_vehicle_get_wheel(mge_app* app, mge_entity entity, int32_t wheel,
+                                           mge_vehicle_wheel_state* out_state);
 
 /* --- Joints (#509) ---
  * They hold two bodies together where they are when the joint is made, or one to the world. Angles, positions
@@ -1527,6 +1632,42 @@ MGE_C_API void mge_third_person_camera_view(const mge_third_person_camera* camer
  * matching the window). Optionally also writes an entity's Transform (MGE_NULL_ENTITY = none). */
 MGE_C_API void mge_third_person_camera_apply(const mge_third_person_camera* camera, mge_app* app,
                                              mge_entity entity);
+/* Camera that follows a vehicle from behind (#511): it turns after it with some delay, and sees farther the
+ * faster it goes. */
+typedef struct mge_chase_camera mge_chase_camera;
+typedef struct mge_chase_config {
+    size_t struct_size;
+    float distance;         /* Behind the target (default 6) */
+    float height;           /* Over it (2.2) */
+    float look_height;      /* Of the point it looks at, over the target */
+    float look_ahead;       /* And how far in front of it */
+    float turn_smoothing;   /* 1/s; <= 0 snaps */
+    float height_smoothing; /* 1/s: less = bumps are seen less */
+    float follow_velocity;  /* 0 = looks where the target points, 1 = where it goes */
+    float slope;            /* How much it goes along with hills, 0..1 */
+    float fov, fast_fov;    /* Degrees, standing still and at fast_speed (60, 72) */
+    float fast_distance;    /* Farther at fast_speed */
+    float fast_speed;       /* m/s */
+    float speed_smoothing;
+} mge_chase_config;
+MGE_C_API void mge_chase_config_default(mge_chase_config* config);
+/* config NULL = defaults. */
+MGE_C_API mge_chase_camera* mge_chase_camera_create(const mge_chase_config* config);
+MGE_C_API void mge_chase_camera_destroy(mge_chase_camera* camera);
+/* Follows a target that points to its local -z, with a rotation x, y, z, w. dt <= 0 freezes it. */
+MGE_C_API void mge_chase_camera_update(mge_chase_camera* camera, float dt, const float position[3],
+                                       const float rotation[4], const float velocity[3]);
+/* Behind the target at once. */
+MGE_C_API void mge_chase_camera_snap(mge_chase_camera* camera, const float position[3],
+                                     const float rotation[4]);
+/* Looks at the target from the front, to see what comes behind. */
+MGE_C_API void mge_chase_camera_set_look_back(mge_chase_camera* camera, bool look_back);
+MGE_C_API void mge_chase_camera_position(const mge_chase_camera* camera, float out_position[3]);
+MGE_C_API void mge_chase_camera_view(const mge_chase_camera* camera, float out_view[16]);
+MGE_C_API float mge_chase_camera_fov(const mge_chase_camera* camera); /* Degrees, vertical */
+/* Drives the app camera: sets the view matrix, and a perspective with its field of view that matches the
+ * window. Optionally also writes an entity's Transform (MGE_NULL_ENTITY = none). */
+MGE_C_API void mge_chase_camera_apply(const mge_chase_camera* camera, mge_app* app, mge_entity entity);
 /* 2D camera in world units: position at the view centre, zoom = screen pixels per unit, y down. */
 MGE_C_API mge_camera2d* mge_camera2d_create(float viewport_width, float viewport_height);
 MGE_C_API void mge_camera2d_destroy(mge_camera2d* camera);

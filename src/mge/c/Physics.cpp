@@ -84,6 +84,14 @@ namespace {
                    : nullptr;
     }
 
+    // Loads the chunks that a body or a ray gets to, like mge_voxel_world_get_block
+    mge::SolidQuery solidIn(mge_voxel_world* voxels) {
+        if (!voxels || !voxels->world) return {};
+        return [voxels](const glm::ivec3& p) {
+            return voxels->registry->isSolid(mge_voxel_world_get_block(voxels, p.x, p.y, p.z));
+        };
+    }
+
 } // namespace
 
 extern "C" {
@@ -208,6 +216,22 @@ mge_result mge_rigid_body_apply_impulse(mge_app* app, mge_entity entity, const f
     return MGE_OK;
 }
 
+mge_result mge_rigid_body_add_force(mge_app* app, mge_entity entity, const float force[3],
+                                    const float point[3]) {
+    if (!app || !force) return MGE_ERROR_INVALID_ARGUMENT;
+    mge::RigidBody* body = bodyOf(app, entity);
+    if (!body) return MGE_ERROR_NOT_FOUND;
+    if (!point) {
+        body->addForce(toVec3(force));
+        return MGE_OK;
+    }
+    const mge::Transform* transform =
+        app->world->registry().tryGet<mge::Transform>(mge::c_impl::toEngineEntity(entity));
+    if (!transform) return MGE_ERROR_NOT_FOUND;
+    body->addForce(toVec3(force), toVec3(point) - transform->position);
+    return MGE_OK;
+}
+
 mge_result mge_rigid_body_wake(mge_app* app, mge_entity entity) {
     if (!app) return MGE_ERROR_INVALID_ARGUMENT;
     mge::RigidBody* body = bodyOf(app, entity);
@@ -273,17 +297,33 @@ int32_t mge_physics_world_sleeping_count(const mge_physics_world* world) {
 
 mge_result mge_physics_world_step(mge_physics_world* world, mge_app* app, mge_voxel_world* voxels, float dt) {
     if (!world || !app || !app->world || !(dt >= 0.0f)) return MGE_ERROR_INVALID_ARGUMENT;
-    if (voxels && voxels->world) {
-        // Loads the chunks that a body gets to, like mge_voxel_world_get_block
-        world->world.setVoxels([voxels](const glm::ivec3& p) {
-            return voxels->registry->isSolid(mge_voxel_world_get_block(voxels, p.x, p.y, p.z));
-        });
-    } else {
-        world->world.setVoxels({});
-    }
+    world->world.setVoxels(solidIn(voxels));
     world->world.step(app->world->registry(), dt);
     world->world.setVoxels({}); // Nothing keeps `voxels` after the call
     return MGE_OK;
+}
+
+bool mge_physics_world_raycast(mge_physics_world* world, mge_app* app, mge_voxel_world* voxels,
+                               const float origin[3], const float direction[3], float max_distance,
+                               mge_entity ignore, mge_body_raycast_hit* out_hit) {
+    if (!world || !app || !app->world || !origin || !direction) return false;
+    const glm::vec3 towards = toVec3(direction);
+    const float length = glm::length(towards);
+    if (!(length > 0.0f) || !(max_distance >= 0.0f)) return false;
+    world->world.setVoxels(solidIn(voxels));
+    const auto hit = world->world.raycast(
+        app->world->registry(), mge::Ray{toVec3(origin), towards / length}, max_distance,
+        ignore == MGE_NULL_ENTITY ? mge::kNullEntity : mge::c_impl::toEngineEntity(ignore));
+    world->world.setVoxels({});
+    if (!hit) return false;
+    if (out_hit) {
+        out_hit->entity =
+            hit->entity == mge::kNullEntity ? MGE_NULL_ENTITY : mge::c_impl::fromEngineEntity(hit->entity);
+        out_hit->distance = hit->distance;
+        store(hit->point, out_hit->point);
+        store(hit->normal, out_hit->normal);
+    }
+    return true;
 }
 
 void mge_joint_desc_default(mge_joint_desc* desc, mge_joint_type type) {

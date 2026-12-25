@@ -23,8 +23,8 @@ namespace mge {
                              [&world](BlockId id) { return world.registry().isSolid(id); });
     }
 
-    std::optional<VoxelRaycastHit> raycastVoxels(const VoxelWorld& world, const Ray& ray, float maxDistance,
-                                                 const std::function<bool(BlockId)>& pickable) {
+    std::optional<VoxelRaycastHit> raycastBlocks(const Ray& ray, float maxDistance,
+                                                 const std::function<bool(const glm::ivec3&)>& isTarget) {
         if (std::isnan(maxDistance) || maxDistance < 0.0f) {
             return std::nullopt;
         }
@@ -34,18 +34,12 @@ namespace mge {
 
         glm::ivec3 currentBlock = blockAt(ray.origin);
 
-        const auto isTarget = [&world, &pickable](const glm::ivec3& block) {
-            const BlockId id = world.getBlock(block);
-            return pickable ? pickable(id) : world.registry().isSolid(id);
-        };
-
         // If the ray starts inside a target block, report an immediate hit at distance 0
         if (isTarget(currentBlock)) {
             VoxelRaycastHit hit;
             hit.block = currentBlock;
             hit.normal = glm::ivec3(0);
             hit.distance = 0.0f;
-            hit.blockId = world.getBlock(currentBlock);
             hit.point = ray.origin;
             hit.face = BlockFace::Top;
             return hit;
@@ -121,7 +115,6 @@ namespace mge {
                 hit.normal = glm::ivec3(0);
                 hit.normal[lastStepAxis] = -step[lastStepAxis];
                 hit.distance = t;
-                hit.blockId = world.getBlock(currentBlock);
                 hit.point = ray.at(t);
                 hit.face = faceFromNormal(hit.normal);
                 return hit;
@@ -131,6 +124,18 @@ namespace mge {
         }
 
         return std::nullopt;
+    }
+
+    std::optional<VoxelRaycastHit> raycastVoxels(const VoxelWorld& world, const Ray& ray, float maxDistance,
+                                                 const std::function<bool(BlockId)>& pickable) {
+        auto hit = raycastBlocks(ray, maxDistance, [&world, &pickable](const glm::ivec3& block) {
+            const BlockId id = world.getBlock(block);
+            return pickable ? pickable(id) : world.registry().isSolid(id);
+        });
+        if (hit) {
+            hit->blockId = world.getBlock(hit->block);
+        }
+        return hit;
     }
 
 } // namespace mge

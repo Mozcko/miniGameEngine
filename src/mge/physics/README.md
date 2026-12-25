@@ -7,7 +7,7 @@ and `<mge/mge.h>` exposes it automatically.
 
 | File | Contents |
 |------|----------|
-| `PhysicsReflection.h/.cpp` | `registerPhysicsComponents(reflection)`: `RigidBody` and `CharacterController` for scenes and saves (#208) |
+| `PhysicsReflection.h/.cpp` | `registerPhysicsComponents(reflection)`: `RigidBody`, `Vehicle` and `CharacterController` for scenes and saves (#208) |
 | `GridQuery.h` | `SolidQuery = function<bool(ivec3)>`, `solidQuery(world)` |
 | `VoxelNav.h` | `voxelWalkableCost(isSolid, origin, clearance)`: one floor level of a voxel world as a `GridCost` for `findGridPath` / `FlowField` (#209) |
 | `VoxelRaycast.h` | Forwarding header for voxel raycasting (`mge::raycastVoxels`) |
@@ -24,6 +24,9 @@ and `<mge/mge.h>` exposes it automatically.
 | `RotatingBodies.h/.cpp`, `Narrowphase.h/.cpp` | Internal: the solver of the bodies that rotate and its contacts (#507) |
 | `SleepingBodies.h/.cpp` | Internal: the rotating bodies at rest, and what wakes them (#508) |
 | `Joints.h/.cpp`, `SolverBody.h` | Internal: the joints of those bodies (#509). Descriptors: `<mge/core/physics/JointDesc.h>`, shared with `mge_jolt` |
+| `Vehicle.h/.cpp` | `VehicleWheel`, `Vehicle` component, `wheelPose` (#511) |
+| `Vehicles.h/.cpp` | Internal: springs, tires, engine and brakes of the vehicles, within `PhysicsWorld::step` (#511) |
+| `ShapeRaycast.h/.cpp` | Internal: ray against the shape of a body, for `PhysicsWorld::raycast` (#511) |
 | `TileCollision2D.h/.cpp` | 2D tiles (y down): `TileShape` (solid, one-way, slopes, ladders), `TileCollisionMap`, `tileCollisionFromTilemap`, `moveBox2D`, `raycastTiles` (#217) |
 | `KinematicController2D.h/.cpp` | Platformer controller: variable jump, coyote time, jump buffer, wall slide/jump, dash, ladders (#217) |
 | `Collision2D.h/.cpp` | `Shape2D` (box, circle, capsule, convex polygon), `overlaps`, `raycastShape`, `Collider2D`, `CollisionWorld2D` (layers/masks, triggers, queries, platform displacement), `moveBox2D(scene)` (#217, #510) |
@@ -156,6 +159,46 @@ physics.setMotor(joint, true, 2.0f);     // rad/s
 - Give the limbs of a ragdoll some damping (`angularDamping` 1, `linearDamping` 0.3), or one hanging over an edge swings for long.
 
 `examples/joints` has a rope bridge, a wrecking ball, a rotor, a spring and ragdolls.
+
+### Forces and rays (#511)
+
+```cpp
+body.addForce({0.0f, 400.0f, 0.0f});                           // N, during the next step. Call it before each one
+body.addForce(thrust, nozzle - transform.position);            // Off the center it also turns it
+if (const auto hit = physics.raycast(registry, ray, 50.0f, shooter)) { // shooter: the ray goes through it
+    // hit->entity (kNullEntity = voxels), distance, point, normal
+}
+```
+
+`raycast` looks at every body, so it suits some dozens of rays per step in a world of hundreds of bodies.
+
+### Vehicles – `<mge/physics/Vehicle.h>` (#511)
+
+```cpp
+registry.add<Transform>(car).position = {0.0f, 1.0f, 0.0f};
+registry.add<RigidBody>(car, RigidBody::box({0.9f, 0.35f, 2.1f}, 1200.0f));   // Points to its local -z
+registry.add<Vehicle>(car, Vehicle::car(1.6f, 2.6f, -0.1f, 0.35f));           // Track, wheelbase, height, radius
+
+Vehicle& vehicle = registry.get<Vehicle>(car);   // Each fixed step, before physics.step
+vehicle.throttle = 1.0f;                         // -1..1; also brake, steer (right is positive) and handbrake
+const WheelPose pose = wheelPose(vehicle, 0, transform.position, transform.rotation); // To draw a wheel
+```
+
+`PhysicsWorld::step` drives every body that rotates and has a `Vehicle`, on voxels, meshes and other bodies.
+
+- **Any wheels**: a `Vehicle` is a list of them. `steering`, `driven` and `handbrake` say what each one does, so three, six or steering
+  rear wheels need no code.
+- **Accelerations, not forces**: `acceleration`, `braking` and the suspension don't change with the mass or with where the wheels are.
+- **Arcade by default**: `tractionControl`, `antiLock`, `steerAssist` and `stability = 0.5` make it easy to drive. For drifts give the
+  rear wheels less `grip`, lower `slideGrip` and turn `steerAssist` off. For a simulation turn all four off.
+- **`wheel.grip`** can change at any time: 1.2 on asphalt, 0.6 on grass, 0.15 on ice.
+- **To draw and to hear**: `wheel.skid` (m/s at which it slides) is for smoke, marks and sound, `wheel.spin` and `vehicle.speed` for the
+  engine.
+- It pushes what it drives on, rides on platforms and bridges, and wakes what sleeps under it. It stays awake while it stands on its wheels, also parked.
+- Scenes save the settings, not the input or the wheels' state: after a load the springs take a moment to settle.
+- A wheel is a fan of rays, so it climbs curbs lower than its radius, but it isn't solid from the side: the chassis is what hits walls.
+
+`mge::ChaseCamera` (`mge_core`) follows it. `examples/racing` is a race with three rivals.
 
 ## 2D rigid bodies – `<mge/physics/PhysicsWorld2D.h>` (#217, #510)
 

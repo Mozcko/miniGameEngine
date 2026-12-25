@@ -71,7 +71,8 @@ namespace mge {
             const RigidBody& body = *entry.body;
             sleeper.body = i;
             entry.asleep = true;
-            if (changed || !body.sleeping || !body.canSleep || !isStill(body) || !body.oriented() ||
+            const bool pushed = body.force != glm::vec3(0.0f) || body.torque != glm::vec3(0.0f);
+            if (changed || pushed || !body.sleeping || !body.canSleep || !isStill(body) || !body.oriented() ||
                 body.inverseMass() <= 0.0f || entry.transform->position != sleeper.position ||
                 entry.transform->rotation != sleeper.rotation ||
                 (next % kBlockTurns == m_turn && solidBlocks(voxels, sleeper.bounds) != sleeper.blocks)) {

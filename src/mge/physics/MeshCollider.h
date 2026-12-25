@@ -92,6 +92,12 @@ namespace mge {
             const std::size_t slot = triangleIndex * 6 + static_cast<std::size_t>(edge) * 2;
             return m_smoothEdges.empty() || !m_smoothEdges[slot + (fromFront ? 0 : 1)];
         }
+        // The triangle that goes on from that edge, or kNoTriangle on a border or before build()
+        static constexpr std::uint32_t kNoTriangle = 0xFFFFFFFFu;
+        std::uint32_t neighbor(std::size_t triangleIndex, int edge) const {
+            const std::size_t slot = triangleIndex * 3 + static_cast<std::size_t>(edge);
+            return m_neighbors.empty() ? kNoTriangle : m_neighbors[slot];
+        }
         // Triangles that turn less than this (about 3.6 degrees) at their edge count as flat
         static constexpr float kFlatEdgeCosine = 0.998f;
 
@@ -134,7 +140,8 @@ namespace mge {
         std::vector<CollisionTriangle> m_triangles;
         std::vector<std::uint32_t> m_triIndices;
         std::vector<BvhNode> m_nodes;
-        std::vector<bool> m_smoothEdges; // Per triangle and edge: from the front, from the back
+        std::vector<bool> m_smoothEdges;        // Per triangle and edge: from the front, from the back
+        std::vector<std::uint32_t> m_neighbors; // Per triangle and edge
         Aabb m_bounds;
     };
 
