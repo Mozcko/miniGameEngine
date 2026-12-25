@@ -14,5 +14,6 @@
   <ItemGroup>
     <ProjectReference Include="../Mge/Mge.csproj" />
     <Content Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../testdata/skinned.gltf" Link="data/skinned.gltf" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

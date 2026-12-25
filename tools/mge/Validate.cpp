@@ -1,5 +1,6 @@
 #include "Validate.h"
 
+#include <mge/narrative/ChapterManifest.h>
 #include <mge/narrative/ShotDirector.h>
 #include <mge/core/AssetPack.h>
 #include <mge/core/dialogue/Dialogue.h>
@@ -12,6 +13,8 @@
 #include <cmath>
 #include <fstream>
 #include <iostream>
+#include <map>
+#include <set>
 #include <sstream>
 
 namespace mge::cli {
@@ -562,6 +565,12 @@ namespace mge::cli {
         if (endsWith(name, ".shots.json") ||
             (endsWith(name, ".json") && text.find("\"mge-shots\"") != std::string_view::npos))
             return FileKind::Shots;
+        if (endsWith(name, ".chapter.json") ||
+            (endsWith(name, ".json") && text.find("\"mge-chapter\"") != std::string_view::npos))
+            return FileKind::Chapter;
+        if (endsWith(name, ".vo.json") ||
+            (endsWith(name, ".json") && text.find("\"mge-vo\"") != std::string_view::npos))
+            return FileKind::VoManifest;
         if (endsWith(name, ".json") && text.find("\"mge-scene\"") != std::string_view::npos)
             return FileKind::Scene;
         if (text.find("title:") != std::string_view::npos && text.find("\n---") != std::string_view::npos)
@@ -692,6 +701,132 @@ namespace mge::cli {
         std::stable_sort(out.begin(), out.end(), [](const Diagnostic& a, const Diagnostic& b) {
             return a.line != b.line ? a.line < b.line : a.column < b.column;
         });
+        return out;
+    }
+
+    namespace {
+        std::optional<json::Value> parseJsonFile(std::string_view text, const std::string& file,
+                                                 std::vector<Diagnostic>& out) {
+            json::ParseResult parsed = json::parse(text);
+            if (!parsed) {
+                out.push_back(make(file, "json.syntax", parsed.error));
+                return std::nullopt;
+            }
+            return std::move(parsed.value);
+        }
+        void addPathErrors(const std::vector<std::string>& errors, const std::string& file,
+                           const std::string& code, std::vector<Diagnostic>& out) {
+            for (const std::string& error : errors) {
+                Diagnostic d = make(file, code, error);
+                if (const std::size_t colon = error.find(": "); colon != std::string::npos) {
+                    d.path = error.substr(0, colon);
+                    d.message = error.substr(colon + 2);
+                }
+                out.push_back(std::move(d));
+            }
+        }
+    } // namespace
+
+    std::vector<Diagnostic> validateChapterText(std::string_view text, const std::string& file) {
+        std::vector<Diagnostic> out;
+        const std::optional<json::Value> value = parseJsonFile(text, file, out);
+        if (!value) return out;
+        std::vector<std::string> errors;
+        narrative::parseChapterManifest(*value, &errors);
+        addPathErrors(errors, file, "chapter.invalid", out);
+        return out;
+    }
+
+    std::vector<Diagnostic> validateVoManifestText(std::string_view text, const std::string& file) {
+        std::vector<Diagnostic> out;
+        const std::optional<json::Value> value = parseJsonFile(text, file, out);
+        if (!value) return out;
+        if (!(*value)["lines"].isObject()) {
+            Diagnostic d = make(file, "vo.invalid", "expected \"lines\": {\"line:id\": \"path\", …}");
+            d.path = "/lines";
+            out.push_back(std::move(d));
+            return out;
+        }
+        for (const auto& [id, path] : (*value)["lines"].asObject()) {
+            if (path.isString() && !path.asString().empty()) continue;
+            Diagnostic d = make(file, "vo.invalid", "expected a file path for \"" + id + "\"");
+            d.path = "/lines/" + jsonPointerEscape(id);
+            out.push_back(std::move(d));
+        }
+        return out;
+    }
+
+    std::vector<Diagnostic> validateAcrossFiles(const std::vector<std::filesystem::path>& files) {
+        std::vector<Diagnostic> out;
+        std::vector<narrative::ChapterManifest> chapters;
+        std::map<std::string, std::string> chapterFiles; // id → file
+        std::vector<std::pair<std::string, std::vector<std::pair<std::string, int>>>>
+            yarnLines;                                                      // file → (id, line)
+        std::vector<std::pair<std::string, std::set<std::string>>> keySets; // CSV / VO keys
+        for (const std::filesystem::path& file : files) {
+            std::string text;
+            if (!readText(file, text)) continue;
+            const std::string name = file.string();
+            switch (detectFileKind(file, text)) {
+            case FileKind::Chapter: {
+                const json::ParseResult parsed = json::parse(text);
+                if (!parsed) break;
+                if (std::optional<narrative::ChapterManifest> m =
+                        narrative::parseChapterManifest(*parsed.value)) {
+                    chapterFiles[m->chapterId] = name;
+                    chapters.push_back(std::move(*m));
+                }
+                break;
+            }
+            case FileKind::Dialogue: {
+                DialogueProgram program;
+                if (!program.parse(text)) break;
+                std::vector<std::pair<std::string, int>> ids;
+                for (const auto& entry : program.stringTable()) {
+                    // Line number of the "#line:<id>" tag in the script, for editors
+                    const std::size_t at = text.find("#line:" + entry.first);
+                    const int line =
+                        at == std::string::npos
+                            ? 0
+                            : int(std::count(text.begin(), text.begin() + std::ptrdiff_t(at), '\n')) + 1;
+                    ids.emplace_back(entry.first, line);
+                }
+                yarnLines.emplace_back(name, std::move(ids));
+                break;
+            }
+            case FileKind::Localization: {
+                std::vector<CsvRow> rows;
+                std::string error;
+                int errorLine = 0;
+                if (!parseCsvRows(text, rows, error, errorLine) || rows.empty()) break;
+                std::set<std::string> keys;
+                for (std::size_t r = 1; r < rows.size(); ++r)
+                    if (!rows[r].cells.empty()) keys.insert(rows[r].cells[0]);
+                keySets.emplace_back(name, std::move(keys));
+                break;
+            }
+            case FileKind::VoManifest: {
+                const json::ParseResult parsed = json::parse(text);
+                if (!parsed || !(*parsed.value)["lines"].isObject()) break;
+                std::set<std::string> keys;
+                for (const auto& entry : (*parsed.value)["lines"].asObject()) keys.insert(entry.first);
+                keySets.emplace_back(name, std::move(keys));
+                break;
+            }
+            default: break;
+            }
+        }
+        for (const narrative::ContinuityError& error : narrative::checkContinuity(chapters)) {
+            Diagnostic d = make(chapterFiles[error.chapterId], "chapter.continuity", error.message);
+            d.path = error.flag.empty() ? "/order" : "/entryRequires";
+            out.push_back(std::move(d));
+        }
+        for (const auto& [yarnFile, ids] : yarnLines)
+            for (const auto& [keysFile, keys] : keySets)
+                for (const auto& [id, line] : ids)
+                    if (!keys.count(id))
+                        out.push_back(make(yarnFile, "lines.missing-key",
+                                           "#line:" + id + " has no entry in " + keysFile, line));
         return out;
     }
 
@@ -833,12 +968,16 @@ namespace mge::cli {
         case FileKind::Localization: return validateLocalizationText(text, name);
         case FileKind::Pack: return validatePackFile(file);
         case FileKind::Shots: return validateShotsText(text, name);
+        case FileKind::Chapter: return validateChapterText(text, name);
+        case FileKind::VoManifest: return validateVoManifestText(text, name);
         case FileKind::Unknown: break;
         }
-        return {
-            make(name, "file.unknown-type",
-                 "unknown file type (expected .scene.json/.prefab.json, .shots.json, .yarn, .csv or .pak)", 0,
-                 "warning")};
+        return {make(
+            name, "file.unknown-type",
+            "unknown file type (expected .scene.json/.prefab.json, .shots.json, .chapter.json, .vo.json, "
+            ".yarn, "
+            ".csv or .pak)",
+            0, "warning")};
     }
 
     int cmdValidate(int argc, char* argv[]) {
@@ -900,11 +1039,13 @@ namespace mge::cli {
             return 2;
         }
         std::size_t errors = 0, warnings = 0;
-        for (const std::filesystem::path& file : files) {
-            for (const Diagnostic& d : validateFile(file, options)) {
-                (d.severity == "error" ? errors : warnings)++;
-                std::cout << (human ? diagnosticText(d) : diagnosticJson(d)) << '\n';
-            }
+        std::vector<Diagnostic> all;
+        for (const std::filesystem::path& file : files)
+            for (Diagnostic& d : validateFile(file, options)) all.push_back(std::move(d));
+        for (Diagnostic& d : validateAcrossFiles(files)) all.push_back(std::move(d));
+        for (const Diagnostic& d : all) {
+            (d.severity == "error" ? errors : warnings)++;
+            std::cout << (human ? diagnosticText(d) : diagnosticJson(d)) << '\n';
         }
         if (human)
             std::cout << files.size() << " file(s): " << errors << " error(s), " << warnings

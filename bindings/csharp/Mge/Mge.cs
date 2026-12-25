@@ -381,6 +381,146 @@ public sealed unsafe class App
     public void SetTimeOfDay(float hour) => Native.SkySetTimeOfDay(Live, hour);
     public void AdvanceSky(float hours) => Native.SkyAdvanceTime(Live, hours);
 
+    // ---- Rendering setup (#381) ----
+    /// <summary>Like DrawMesh, sampling a texture (null = white) with the mesh's UVs.</summary>
+    public void DrawTextured(Mesh mesh, ReadOnlySpan<float> model, Texture? texture)
+    {
+        if (model.Length != 16) throw new ArgumentException("4×4 matrix expected");
+        fixed (float* m = model)
+            Native.DrawTextured(Live, mesh.Handle, m, texture?.Handle ?? 0);
+    }
+
+    /// <summary>A textured 2D quad in the UI layer (logical pixels, y down).</summary>
+    public void Image(Texture texture, float x, float y, float w, float h, (float R, float G, float B, float A) color)
+    {
+        float* c = stackalloc float[4] { color.R, color.G, color.B, color.A };
+        Native.UiImage(Live, texture.Handle, x, y, w, h, c);
+    }
+
+    /// <summary>Turns post-processing on with these settings, or every effect off with null.</summary>
+    public void SetPost(PostSettings? settings)
+    {
+        if (settings is { } s)
+        {
+            NativePostSettings n = s.ToNative();
+            Check(Native.SetPost(Live, &n));
+        }
+        else Check(Native.SetPost(Live, null));
+    }
+
+    /// <summary>Sun shadows for the recorded 3D draws.</summary>
+    public void SetShadows(ShadowSettings settings)
+    {
+        NativeShadowSettings n = settings.ToNative();
+        Check(Native.SetShadows(Live, &n));
+    }
+
+    /// <summary>The lighting used this frame (the set one, or the day/night one with auto lighting).</summary>
+    public Lighting GetLighting()
+    {
+        NativeLighting n;
+        Native.GetLighting(Live, &n);
+        return new Lighting
+        {
+            SunDirection = (n.SunDir[0], n.SunDir[1], n.SunDir[2]),
+            SunColor = (n.SunColor[0], n.SunColor[1], n.SunColor[2]),
+            SunIntensity = n.SunIntensity,
+            SkyAmbient = (n.SkyAmbient[0], n.SkyAmbient[1], n.SkyAmbient[2]),
+            GroundAmbient = (n.GroundAmbient[0], n.GroundAmbient[1], n.GroundAmbient[2]),
+            FogColor = (n.FogColor[0], n.FogColor[1], n.FogColor[2]),
+            FogDensity = n.FogDensity,
+        };
+    }
+
+    public void SetSkyEnabled(bool enabled) => Native.SkySetEnabled(Live, enabled);
+    public float TimeOfDay => Native.SkyGetTimeOfDay(Live);
+    /// <summary>Seconds per 24 hours; &gt; 0 advances the sky every frame.</summary>
+    public void SetDayLength(float seconds) => Native.SkySetDayLength(Live, seconds);
+    /// <summary>With auto lighting the sun, ambient and fog follow the time of day.</summary>
+    public void SetSkyAutoLighting(bool enabled) => Native.SkySetAutoLighting(Live, enabled);
+
+    public void SetPointLight(Entity e, PointLight light)
+    {
+        NativePointLight n = light.ToNative();
+        Check(Native.PointLightSet(Live, e.Value, &n));
+    }
+    public PointLight? GetPointLight(Entity e)
+    {
+        NativePointLight n;
+        return Native.PointLightGet(Live, e.Value, &n) == 0 ? PointLight.FromNative(n) : null;
+    }
+    public bool HasPointLight(Entity e) => Native.PointLightHas(Live, e.Value);
+    public void RemovePointLight(Entity e) => Native.PointLightRemove(Live, e.Value);
+
+    public void SetSpotLight(Entity e, SpotLight light)
+    {
+        NativeSpotLight n = light.ToNative();
+        Check(Native.SpotLightSet(Live, e.Value, &n));
+    }
+    public SpotLight? GetSpotLight(Entity e)
+    {
+        NativeSpotLight n;
+        return Native.SpotLightGet(Live, e.Value, &n) == 0 ? SpotLight.FromNative(n) : null;
+    }
+    public bool HasSpotLight(Entity e) => Native.SpotLightHas(Live, e.Value);
+    public void RemoveSpotLight(Entity e) => Native.SpotLightRemove(Live, e.Value);
+
+    /// <summary>Asynchronous loads since the last ResetAssetProgress.</summary>
+    public AssetProgress AssetProgress
+    {
+        get
+        {
+            NativeAssetProgress p = Native.AssetsProgress(Live);
+            return new AssetProgress(p.Requested, p.Completed, p.Failed, p.Fraction);
+        }
+    }
+    public void ResetAssetProgress() => Native.AssetsResetProgress(Live);
+    /// <summary>Blocks until every pending load is uploaded.</summary>
+    public void FinishAssets() => Native.AssetsFinishAll(Live);
+
+    /// <summary>Mounts an asset pack (mge pack); every loader reads mounted packs first. The last mounted wins.</summary>
+    public static void MountAssetPack(string path) => Check(Native.AssetPackMount(path));
+    public static void UnmountAssetPacks() => Native.AssetPacksUnmountAll();
+    /// <summary>In a mounted pack or under the asset root.</summary>
+    public static bool AssetExists(string path) => Native.AssetExists(path);
+
+    // ---- glTF models and animation (#377) ----
+    /// <summary>The entity of a named node in the model instance rooted at <paramref name="root"/>, or null.</summary>
+    public Entity? FindNode(Entity root, string name)
+    {
+        ulong e = Native.ModelFindNode(Live, root.Value, name);
+        return e == Native.NullEntity ? null : new Entity(e);
+    }
+    /// <summary>Plays a clip on every skinned or morphed node of an instance (its root) or on one node.</summary>
+    public void PlayAnimation(Entity entity, int clip, bool loop = true, float speed = 1f) =>
+        Check(Native.AnimationPlay(Live, entity.Value, clip, loop, speed));
+    /// <summary>Stops the clip and keeps the current pose.</summary>
+    public void StopAnimation(Entity entity) => Native.AnimationStop(Live, entity.Value);
+    public float AnimationTime(Entity entity) => Native.AnimationTime(Live, entity.Value);
+    /// <summary>Attaches a copy of the controller to an instance (root) or node.</summary>
+    public void AttachAnimator(Entity entity, AnimatorController controller) =>
+        Check(Native.AnimatorAttach(Live, entity.Value, controller.Handle));
+    public void SetAnimatorFloat(Entity entity, string name, float value) => Native.AnimatorSetFloat(Live, entity.Value, name, value);
+    public void SetAnimatorBool(Entity entity, string name, bool value) => Native.AnimatorSetBool(Live, entity.Value, name, value);
+    public void SetAnimatorTrigger(Entity entity, string name) => Native.AnimatorSetTrigger(Live, entity.Value, name);
+    /// <summary>The animator's current state index, or null without an animator.</summary>
+    public int? AnimatorState(Entity entity)
+    {
+        int s = Native.AnimatorCurrentState(Live, entity.Value);
+        return s < 0 ? null : s;
+    }
+    public string? AnimatorStateName(Entity entity) => Marshal.PtrToStringUTF8(Native.AnimatorCurrentStateName(Live, entity.Value));
+    public float AnimatorNormalizedTime(Entity entity) => Native.AnimatorNormalizedTime(Live, entity.Value);
+    /// <summary>Events crossed during the last animator step.</summary>
+    public IReadOnlyList<string> AnimatorEvents(Entity entity)
+    {
+        var events = new List<string>();
+        nuint count = Native.AnimatorEventCount(Live, entity.Value);
+        for (nuint i = 0; i < count; i++)
+            if (Marshal.PtrToStringUTF8(Native.AnimatorEventName(Live, entity.Value, i)) is { } name) events.Add(name);
+        return events;
+    }
+
     // ---- Audio ----
     public void Play(Sound sound, float gain = 1f, float pan = 0f) => Native.AudioPlay(Live, sound.Handle, gain, pan);
     /// <summary>Plays a built-in song: "platformer", "night" or anything else for the sandbox ambient theme (no-op without audio).</summary>
@@ -433,6 +573,86 @@ public sealed class Sound : SafeHandle
         nint raw = Native.SfxCreatePreset(app.Raw, (int)preset, seed);
         return raw == 0 ? null : new Sound(raw);
     }
+}
+
+/// <summary>A glTF model (.gltf / .glb), destroyed with its instances by Dispose (or the finalizer). Headless apps
+/// get the node tree, skins and clips without GPU data.</summary>
+public sealed class Model : SafeHandle
+{
+    private Model(nint raw) : base(0, true) => SetHandle(raw);
+    public override bool IsInvalid => handle == 0;
+    public nint Handle => handle;
+    protected override bool ReleaseHandle()
+    {
+        Native.ModelDestroy(handle);
+        return true;
+    }
+
+    /// <summary>Loads through the asset root and packs (absolute paths as they are); null on failure.</summary>
+    public static Model? Load(App app, string path) => Wrap(Native.ModelLoad(app.Raw, path));
+    public static unsafe Model? LoadMemory(App app, ReadOnlySpan<byte> data)
+    {
+        fixed (byte* p = data) return Wrap(Native.ModelLoadMemory(app.Raw, p, (nuint)data.Length));
+    }
+    private static Model? Wrap(nint raw) => raw == 0 ? null : new Model(raw);
+
+    public int NodeCount => (int)Native.ModelNodeCount(handle);
+    public int MeshCount => (int)Native.ModelMeshCount(handle);
+    /// <summary>Clips = the file's animations, in file order.</summary>
+    public int ClipCount => Native.ModelClipCount(handle);
+    public string? ClipName(int clip) => Marshal.PtrToStringUTF8(Native.ModelClipName(handle, clip));
+    public float ClipDuration(int clip) => Native.ModelClipDuration(handle, clip);
+    public int? FindClip(string name)
+    {
+        int clip = Native.ModelFindClip(handle, name);
+        return clip < 0 ? null : clip;
+    }
+    /// <summary>Creates the model's entities under a new root entity (move it with SetTransform).</summary>
+    public Entity? Instantiate(App app)
+    {
+        ulong e = Native.ModelInstantiate(app.Raw, handle);
+        return e == Native.NullEntity ? null : new Entity(e);
+    }
+}
+
+public enum AnimatorParameter { Float = 0, Bool = 1, Trigger = 2 }
+public enum AnimatorCondition { Greater = 0, Less = 1, IsTrue = 2, IsFalse = 3 }
+
+/// <summary>A state machine of clips (one layer), built once and attached with App.AttachAnimator.</summary>
+public sealed class AnimatorController : SafeHandle
+{
+    public AnimatorController() : base(0, true) => SetHandle(Native.AnimatorControllerCreate());
+    public override bool IsInvalid => handle == 0;
+    public nint Handle => handle;
+    protected override bool ReleaseHandle()
+    {
+        Native.AnimatorControllerDestroy(handle);
+        return true;
+    }
+
+    private static void Check(int result)
+    {
+        if (result != 0) throw new MgeException(result, Marshal.PtrToStringUTF8(Native.LastError()) ?? "");
+    }
+
+    public void AddParameter(string name, AnimatorParameter type) => Check(Native.AnimatorAddParameter(handle, name, (int)type));
+    /// <summary>Returns the state index (the first state is the default), or null. duration = the clip's length.</summary>
+    public int? AddState(string name, int clip, float duration, float speed = 1f, bool loop = true)
+    {
+        int s = Native.AnimatorAddState(handle, name, clip, duration, speed, loop);
+        return s < 0 ? null : s;
+    }
+    /// <summary>A named event <paramref name="time"/> seconds into the state, reported once per crossing.</summary>
+    public void AddEvent(int state, float time, string name) => Check(Native.AnimatorAddEvent(handle, state, time, name));
+    public void SetDefaultState(int state) => Check(Native.AnimatorSetDefaultState(handle, state));
+    /// <summary>from null = any state; duration = crossfade seconds; exitTime = normalized time to wait for.</summary>
+    public int? AddTransition(int? from, int to, float duration = 0f, float? exitTime = null)
+    {
+        int t = Native.AnimatorAddTransition(handle, from ?? -1, to, duration, exitTime ?? -1f);
+        return t < 0 ? null : t;
+    }
+    public void AddCondition(int transition, string parameter, AnimatorCondition op, float threshold = 0f) =>
+        Check(Native.AnimatorAddCondition(handle, transition, parameter, (int)op, threshold));
 }
 
 /// <summary>Column-major 4×4 matrices (the layout the C API expects).</summary>
@@ -490,4 +710,198 @@ public static class MathF4
         float l = MathF.Sqrt(Dot(a, a));
         return (a.X / l, a.Y / l, a.Z / l);
     }
+}
+
+public enum AssetState { Loading = 0, Ready = 1, Failed = 2 }
+
+/// <summary>Progress of the asynchronous loads (App.AssetProgress); Completed counts ready and failed loads.</summary>
+public readonly record struct AssetProgress(uint Requested, uint Completed, uint Failed, float Fraction);
+
+/// <summary>A GPU texture, released by Dispose (or the finalizer). Factories return null when it can't be created.</summary>
+public sealed class Texture : SafeHandle
+{
+    private Texture(nint raw) : base(0, true) => SetHandle(raw);
+    public override bool IsInvalid => handle == 0;
+    public nint Handle => handle;
+    protected override bool ReleaseHandle()
+    {
+        Native.TextureDestroy(handle);
+        return true;
+    }
+    private static Texture? Wrap(nint raw) => raw == 0 ? null : new Texture(raw);
+
+    /// <summary>A PNG / JPG / … file relative to the asset root (or absolute).</summary>
+    public static Texture? Load(App app, string path) => Wrap(Native.TextureLoad(app.Raw, path));
+    /// <summary>Returns at once; decoded on a worker and uploaded later (see State).</summary>
+    public static Texture? LoadAsync(App app, string path) => Wrap(Native.TextureLoadAsync(app.Raw, path));
+    /// <summary>From RGBA8 pixels, rows top to bottom (width * height * 4 bytes).</summary>
+    public static unsafe Texture? FromRgba(App app, int width, int height, ReadOnlySpan<byte> pixels)
+    {
+        if (width <= 0 || height <= 0 || pixels.Length != (long)width * height * 4) return null;
+        fixed (byte* p = pixels) return Wrap(Native.TextureCreateRgba(app.Raw, width, height, p));
+    }
+
+    public AssetState State => (AssetState)Native.TextureState(handle);
+    public unsafe (int Width, int Height) Size
+    {
+        get
+        {
+            int w = 0, h = 0;
+            Native.TextureSize(handle, &w, &h);
+            return (w, h);
+        }
+    }
+}
+
+public enum Tonemap { None = 0, Aces = 1, AgX = 2 }
+public enum Antialiasing { None = 0, Fxaa = 1, Smaa = 2 }
+
+/// <summary>Post-processing settings (App.SetPost). Default = every effect off; Modern = bloom, ACES, FXAA, vignette.</summary>
+public record struct PostSettings
+{
+    public bool Bloom;
+    public float BloomThreshold, BloomIntensity;
+    public Tonemap Tonemap;
+    public float Exposure;
+    public Antialiasing Antialiasing;
+    /// <summary>0 = off … 1 = black corners.</summary>
+    public float Vignette;
+    public float Saturation, Contrast;
+    /// <summary>&lt; 1 renders smaller and upscales (pixelated look).</summary>
+    public float RenderScale;
+
+    public static unsafe PostSettings Default
+    {
+        get
+        {
+            NativePostSettings n;
+            Native.PostSettingsDefault(&n);
+            return FromNative(n);
+        }
+    }
+    public static unsafe PostSettings Modern
+    {
+        get
+        {
+            NativePostSettings n;
+            Native.PostSettingsModern(&n);
+            return FromNative(n);
+        }
+    }
+    private static PostSettings FromNative(NativePostSettings n) => new()
+    {
+        Bloom = n.Bloom != 0, BloomThreshold = n.BloomThreshold, BloomIntensity = n.BloomIntensity,
+        Tonemap = (Tonemap)n.Tonemap, Exposure = n.Exposure, Antialiasing = (Antialiasing)n.Antialiasing,
+        Vignette = n.Vignette, Saturation = n.Saturation, Contrast = n.Contrast, RenderScale = n.RenderScale,
+    };
+    internal readonly unsafe NativePostSettings ToNative() => new()
+    {
+        StructSize = (nuint)sizeof(NativePostSettings), Bloom = (byte)(Bloom ? 1 : 0),
+        BloomThreshold = BloomThreshold, BloomIntensity = BloomIntensity, Tonemap = (int)Tonemap, Exposure = Exposure,
+        Antialiasing = (int)Antialiasing, Vignette = Vignette, Saturation = Saturation, Contrast = Contrast,
+        RenderScale = RenderScale,
+    };
+}
+
+/// <summary>A point light component, lit at its entity's Transform.</summary>
+public record struct PointLight
+{
+    public (float R, float G, float B) Color;
+    public float Intensity;
+    /// <summary>Light reaches 0 here.</summary>
+    public float Range;
+    public bool Enabled, CastShadow;
+
+    public static unsafe PointLight Default
+    {
+        get
+        {
+            NativePointLight n;
+            Native.PointLightDefault(&n);
+            return FromNative(n);
+        }
+    }
+    internal static unsafe PointLight FromNative(NativePointLight n) => new()
+    {
+        Color = (n.Color[0], n.Color[1], n.Color[2]), Intensity = n.Intensity, Range = n.Range,
+        Enabled = n.Enabled != 0, CastShadow = n.CastShadow != 0,
+    };
+    internal readonly unsafe NativePointLight ToNative()
+    {
+        NativePointLight n = default;
+        n.Color[0] = Color.R; n.Color[1] = Color.G; n.Color[2] = Color.B;
+        n.Intensity = Intensity; n.Range = Range;
+        n.Enabled = (byte)(Enabled ? 1 : 0); n.CastShadow = (byte)(CastShadow ? 1 : 0);
+        return n;
+    }
+}
+
+/// <summary>A spot light component; shines along its entity's rotated -Z.</summary>
+public record struct SpotLight
+{
+    public (float R, float G, float B) Color;
+    public float Intensity, Range;
+    /// <summary>Degrees from the axis: full intensity inside.</summary>
+    public float InnerAngle;
+    /// <summary>Fades to 0 here.</summary>
+    public float OuterAngle;
+    public bool Enabled, CastShadow;
+
+    public static unsafe SpotLight Default
+    {
+        get
+        {
+            NativeSpotLight n;
+            Native.SpotLightDefault(&n);
+            return FromNative(n);
+        }
+    }
+    internal static unsafe SpotLight FromNative(NativeSpotLight n) => new()
+    {
+        Color = (n.Color[0], n.Color[1], n.Color[2]), Intensity = n.Intensity, Range = n.Range,
+        InnerAngle = n.InnerAngle, OuterAngle = n.OuterAngle, Enabled = n.Enabled != 0, CastShadow = n.CastShadow != 0,
+    };
+    internal readonly unsafe NativeSpotLight ToNative()
+    {
+        NativeSpotLight n = default;
+        n.Color[0] = Color.R; n.Color[1] = Color.G; n.Color[2] = Color.B;
+        n.Intensity = Intensity; n.Range = Range; n.InnerAngle = InnerAngle; n.OuterAngle = OuterAngle;
+        n.Enabled = (byte)(Enabled ? 1 : 0); n.CastShadow = (byte)(CastShadow ? 1 : 0);
+        return n;
+    }
+}
+
+/// <summary>Cascaded sun shadows (App.SetShadows). Default = enabled with the engine defaults.</summary>
+public record struct ShadowSettings
+{
+    public bool Enabled;
+    /// <summary>Per cascade.</summary>
+    public uint Resolution;
+    /// <summary>1–4.</summary>
+    public int CascadeCount;
+    public float MaxDistance, DepthBias;
+    /// <summary>In shadow texels.</summary>
+    public float NormalOffset;
+    /// <summary>Shadow-casting point/spot lights that get atlas tiles.</summary>
+    public int LocalLights;
+
+    public static unsafe ShadowSettings Default
+    {
+        get
+        {
+            NativeShadowSettings n;
+            Native.ShadowSettingsDefault(&n);
+            return new()
+            {
+                Enabled = n.Enabled != 0, Resolution = n.Resolution, CascadeCount = n.CascadeCount,
+                MaxDistance = n.MaxDistance, DepthBias = n.DepthBias, NormalOffset = n.NormalOffset, LocalLights = n.LocalLights,
+            };
+        }
+    }
+    internal readonly unsafe NativeShadowSettings ToNative() => new()
+    {
+        StructSize = (nuint)sizeof(NativeShadowSettings), Enabled = (byte)(Enabled ? 1 : 0), Resolution = Resolution,
+        CascadeCount = CascadeCount, MaxDistance = MaxDistance, DepthBias = DepthBias, NormalOffset = NormalOffset,
+        LocalLights = LocalLights,
+    };
 }

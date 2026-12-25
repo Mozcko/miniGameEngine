@@ -302,6 +302,7 @@ mge validate --print-schema shots > docs/schemas/shots.schema.json
 
 Exit code 1 if there is any error, 0 with warnings only, 2 for bad arguments. The type comes from the name
 (`.scene.json`, `.prefab.json`, `.shots.json`, `.yarn`, `.csv`, `.pak`) or, for other `.json` files, `"format": "mge-scene"` / `"mge-shots"`.
+(`.scene.json`, `.prefab.json`, `.chapter.json`, `.vo.json`, `.yarn`, `.csv`, `.pak`) or, for other `.json` files, `"format": "mge-scene"` / `"mge-chapter"` / `"mge-vo"`.
 
 | Kind | Checks (codes) |
 |------|----------------|
@@ -309,6 +310,9 @@ Exit code 1 if there is any error, 0 with warnings only, 2 for bad arguments. Th
 | Yarn dialogue | `DialogueProgram::parse` errors with their line (`dialogue.syntax`), no nodes (`dialogue.empty`) |
 | Localization CSV | header `key,<lang>,…` (`localization.header`), duplicate keys, empty keys, missing translations (warning), more cells than languages, unbalanced `{ }`, placeholders that differ between languages (`localization.placeholder-mismatch`) |
 | Shot manifest | JSON syntax; the JSON Schema `docs/schemas/shots.schema.json` (`schema.*`); references between sections – grades of shots, shots and grades of timeline steps, nested timelines (`shots.reference`) (#413) |
+| Chapter manifest | `narrative::parseChapterManifest` errors (`chapter.invalid`); across the chapters given: every `entryRequires` flag provided by an earlier chapter's `exitProvides`, unique ids and orders (`chapter.continuity`) (#415) |
+| Voice-over manifest | `{"lines": {"line:id": "path"}}` shape (`vo.invalid`) |
+| Across files | every Yarn `#line:id` is a key of each localization CSV and voice-over manifest given (`lines.missing-key`, with the Yarn line) (#415) |
 | Asset pack | opens with `AssetPack` (`pack.invalid`) and reads every entry (`pack.entry`) |
 
 The scene schema is generated from the reflection (`--print-schema scene`); a test fails when the checked-in file is

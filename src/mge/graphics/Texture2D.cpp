@@ -3,6 +3,7 @@
 #include <mge/core/Assets.h>
 #include <mge/core/Log.h>
 
+#include <algorithm>
 #include <cstring>
 #include <limits>
 
@@ -150,17 +151,30 @@ namespace mge {
         return texture;
     }
 
+    std::uint32_t Texture2D::fullMipCount(std::uint32_t width, std::uint32_t height) {
+        std::uint32_t levels = 1;
+        for (std::uint32_t size = std::max(width, height); size > 1; size >>= 1) ++levels;
+        return levels;
+    }
+
     Texture2D Texture2D::fromPixels(GpuDevice& device, std::uint32_t width, std::uint32_t height,
                                     const std::uint8_t* rgba, bool keepCpuCopy) {
+        return fromPixels(device, width, height, rgba, TextureOptions{keepCpuCopy, false});
+    }
+
+    Texture2D Texture2D::fromPixels(GpuDevice& device, std::uint32_t width, std::uint32_t height,
+                                    const std::uint8_t* rgba, const TextureOptions& options) {
+        const bool keepCpuCopy = options.keepCpuCopy;
+        const bool mips = options.mipmaps && std::max(width, height) > 1;
         Texture2D texture;
         SDL_GPUTextureCreateInfo info{};
         info.type = SDL_GPU_TEXTURETYPE_2D;
         info.format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
-        info.usage = SDL_GPU_TEXTUREUSAGE_SAMPLER;
+        info.usage = SDL_GPU_TEXTUREUSAGE_SAMPLER | (mips ? SDL_GPU_TEXTUREUSAGE_COLOR_TARGET : 0u);
         info.width = width;
         info.height = height;
         info.layer_count_or_depth = 1;
-        info.num_levels = 1;
+        info.num_levels = mips ? fullMipCount(width, height) : 1;
         info.sample_count = SDL_GPU_SAMPLECOUNT_1;
         texture.m_texture = device.createTexture(info);
         if (!texture.m_texture) return {};
@@ -168,6 +182,11 @@ namespace mge {
         texture.m_height = height;
         const std::vector<std::uint8_t> flipped = flipRows(rgba, width, height);
         if (!device.uploadToTexture(texture.m_texture, 0, 0, width, height, flipped.data())) return {};
+        texture.m_levels = info.num_levels;
+        if (mips) {
+            if (!device.generateMipmaps(texture.m_texture)) return {};
+            texture.m_generatedMips = true;
+        }
         if (keepCpuCopy) texture.m_original.assign(rgba, rgba + std::size_t(width) * height * 4);
         return texture;
     }
@@ -207,6 +226,12 @@ namespace mge {
     }
 
     Texture2D Texture2D::fromFile(GpuDevice& device, const std::filesystem::path& path, bool keepCpuCopy) {
+        return fromFile(device, path, TextureOptions{keepCpuCopy, false});
+    }
+
+    Texture2D Texture2D::fromFile(GpuDevice& device, const std::filesystem::path& path,
+                                  const TextureOptions& options) {
+        const bool keepCpuCopy = options.keepCpuCopy;
         const std::filesystem::path full = path.is_absolute() ? path : assetPath(path.generic_string());
         int width = 0, height = 0, channels = 0;
         const std::optional<std::vector<std::uint8_t>> bytes = readAssetFile(path);
@@ -229,7 +254,7 @@ namespace mge {
             return {};
         }
         Texture2D texture = fromPixels(device, static_cast<std::uint32_t>(width),
-                                       static_cast<std::uint32_t>(height), pixels, keepCpuCopy);
+                                       static_cast<std::uint32_t>(height), pixels, options);
         stbi_image_free(pixels);
         if (texture) MGE_LOG_DEBUG("Texture", full.filename().string(), ": ", width, "x", height);
         return texture;
@@ -237,6 +262,12 @@ namespace mge {
 
     Texture2D Texture2D::fromMemory(GpuDevice& device, const std::uint8_t* bytes, std::size_t size,
                                     bool keepCpuCopy) {
+        return fromMemory(device, bytes, size, TextureOptions{keepCpuCopy, false});
+    }
+
+    Texture2D Texture2D::fromMemory(GpuDevice& device, const std::uint8_t* bytes, std::size_t size,
+                                    const TextureOptions& options) {
+        const bool keepCpuCopy = options.keepCpuCopy;
         if (!bytes || size == 0 || size > static_cast<std::size_t>(std::numeric_limits<int>::max())) {
             MGE_LOG_ERROR("Texture", "fromMemory: invalid input buffer");
             return {};
@@ -257,7 +288,7 @@ namespace mge {
             return {};
         }
         Texture2D texture = fromPixels(device, static_cast<std::uint32_t>(width),
-                                       static_cast<std::uint32_t>(height), pixels, keepCpuCopy);
+                                       static_cast<std::uint32_t>(height), pixels, options);
         stbi_image_free(pixels);
         return texture;
     }
@@ -273,7 +304,9 @@ namespace mge {
         if (m_format != SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM) return false; // Compressed / sRGB KTX2
         const std::vector<std::uint8_t> flipped = flipRows(rgba, width, height);
         // On the GPU the region is flipped vertically
-        return device.uploadToTexture(m_texture, x, m_height - y - height, width, height, flipped.data());
+        if (!device.uploadToTexture(m_texture, x, m_height - y - height, width, height, flipped.data()))
+            return false;
+        return !m_generatedMips || device.generateMipmaps(m_texture);
     }
 
     bool Texture2D::copyFromOriginal(GpuDevice& device, std::uint32_t srcX, std::uint32_t srcY,

@@ -8,11 +8,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Rust and C# bindings: rendering setup – textures (sync/async/RGBA), textured draws and UI images, post-processing,
+  point/spot lights, shadows, sky and day/night, asset packs and load progress, with headless tests; parity 94 → 128 (Rust)
+  and 93 → 127 (C#) of 367 (#383).
+- Rust and C# bindings: glTF models, animation players and the Animator (`Model`, `AnimatorController`), with
+  headless tests on a shared `bindings/testdata/skinned.gltf`; parity 63 → 94 (Rust) and 62 → 93 (C#) of 367 (#383).
 - Rust and C# wrappers for more C API functions (#354): gamepads (queries, bindings, rumble, last device, test injection), mouse delta and cursor lock, lighting, sky time of day, UI outlines and lines, songs and audio volumes/mute, plane (C#) and cylinder meshes.
 - glTF node conventions and a shot dumper for narrative rooms (#416): `narrative::parseSceneConvention` reads `CAM_`, `ZONE_CAM_`, `ZONE_REVERB_`, `HS_`, `LIGHT_` and `SPAWN_` nodes (options such as `__fov35`, `__p2`, `__blend0.5`, `__r1.2`, `__spot`), `instantiateSceneConvention` creates the camera zones, hotspots and lights, `addConventionShots` fills a shot manifest; `DevShotDumper` (free camera from the current shot, zone/frustum/hotspot line-of-sight overlays, copyable shot, node-name and sub-hotspot snippets).
 - Room hotspots and close-up prop inspection (#414): `narrative::selectHotspot` (player proximity + facing cone, then the framed camera's line of sight via `CollisionWorld::raycast`; rejection reasons per candidate), `projectToScreen` for prompt anchors, `PropInspect` (clamped orbit/zoom, pages, sub-hotspots picked on the rotated prop's exact `MeshCollider` surface), `InspectRenderer` + `MeshRenderer::beginOverlay` (prop drawn over the frame with cleared depth and a key/fill/rim light rig).
 - `mge_narrative`: `ShotDirector` – JSON shot manifests (camera, FOV, easing, letterbox, grade presets, light cues, timelines) with live reload, a Yarn command bridge (`<<shot>>`, `<<cut>>`, `<<grade>>`, `<<wait>>`, `<<sfx>>`, `<<voice>>`) and `mge validate` support (`docs/schemas/shots.schema.json`, `--print-schema shots`) (#413).
 - `mge_narrative`: framed room cameras – `CameraZone` + `CameraZoneDirector` (priorities, exit-margin hysteresis, cut or blend) and `MovementLatch` (camera-relative movement that survives cuts) (#411).
+- `mge_narrative`: `ChapterManifest` + `checkContinuity`, `StorySave` (semantic checkpoints with default backfill, content-hashed quicksaves that fall back to their beat) and `NarrativeTrace` (bounded JSON-lines playtest trace); `mge validate` checks chapter continuity and `#line:id` parity across Yarn, localization CSV and voice-over manifests (#415).
 - `mge_narrative`: `ClueJournal` (clues, protagonist filters, deductions, JSON progress), `AcousticStealth` (noise vs masking at sensors, suspicion events) and `ActionPrompt` (press/hold/mash QTEs with retries) (#412).
 - `mge_narrative` (#406, ADR 0014): an opt-in headless module for 3D narrative games (links core, physics and glTF
   only; `MODULES narrative` in `mge_add_game`, `MGE_HAS_NARRATIVE` in `<mge/mge.h>`), exempt from M14 binding parity.
@@ -33,6 +39,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `mge_spot_light_*`); sun shadows (`mge_shadow_settings`, `mge_renderer_set_shadows`); sky and day/night control
   (`mge_sky_set_enabled/set_day_length/set_auto_lighting`, `mge_renderer_get_lighting`). 3D draws are now
   recorded during `on_render` and drawn at its end, after the shadow pass.
+- Texture sampling: `TextureSampler` per material (nearest/linear, trilinear mipmaps, anisotropy, clamp/repeat/mirrored wrap; cached in `MeshRenderer`), generated mip chains (`TextureOptions::mipmaps`, `GraphicsAssetOptions::textureMipmaps`, `TextureCache`), and glTF samplers mapped by `uploadModel` (#407).
+- Depth of field in `PostProcess` (`PostSettings::dof`, focal distance/region/falloff, max blur radius) and HDR game passes with optional scene depth (`addPass(fragment, {PostStage::Hdr, true})`, `mgeLinearDepth` in `mge/post.glsl`) (#408).
 - C API effects and camera rigs (#379): particle emitters (presets or `mge_particle_params`, positioned or attached
   to an entity, drawn as billboards in the scene pass), eased tweens, sequences, integer-typed events with copied
   payloads, the third-person orbit camera and the 2D camera. Headless apps step them too.

@@ -10,6 +10,14 @@ add_library(mge_narrative STATIC
     ClueJournal.h ClueJournal.cpp
     AcousticStealth.h AcousticStealth.cpp
     ActionPrompt.h ActionPrompt.cpp
+    ShotDirector.h ShotDirector.cpp
+    Hotspot.h Hotspot.cpp
+    PropInspect.h PropInspect.cpp
+    CameraZone.h CameraZone.cpp
+    MovementLatch.h MovementLatch.cpp
+    ChapterManifest.h ChapterManifest.cpp
+    StorySave.h StorySave.cpp
+    NarrativeTrace.h NarrativeTrace.cpp
     SceneConvention.h SceneConvention.cpp
     DevShotDumper.h DevShotDumper.cpp
 )
@@ -35,6 +43,14 @@ mge_install_headers(narrative
     ClueJournal.h
     AcousticStealth.h
     ActionPrompt.h
+    ShotDirector.h
+    Hotspot.h
+    PropInspect.h
+    CameraZone.h
+    MovementLatch.h
+    ChapterManifest.h
+    StorySave.h
+    NarrativeTrace.h
     SceneConvention.h
     DevShotDumper.h
 )

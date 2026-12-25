@@ -62,6 +62,19 @@ fn check(result: sys::mge_result) -> Result<()> {
     }
 }
 
+/// Copies a C string owned by the engine (`None` for NULL).
+fn opt_string(ptr: *const std::os::raw::c_char) -> Option<String> {
+    if ptr.is_null() {
+        return None;
+    }
+    // SAFETY: a NUL-terminated string the C API keeps alive until the next call
+    Some(
+        unsafe { CStr::from_ptr(ptr) }
+            .to_string_lossy()
+            .into_owned(),
+    )
+}
+
 fn cstring(text: &str) -> CString {
     CString::new(text.replace('\0', "")).expect("no interior NUL")
 }
@@ -608,6 +621,173 @@ impl App {
         }
     }
 
+    // --- Rendering setup (#381) ---
+    /// Like [`App::draw_mesh`], sampling a texture (`None` = white) with the mesh's UVs.
+    pub fn draw_textured(&mut self, mesh: &Mesh, model: &[f32; 16], texture: Option<&Texture>) {
+        let t = texture.map_or(std::ptr::null_mut(), |t| t.raw);
+        unsafe { sys::mge_renderer_draw_textured(self.raw, mesh.raw, model.as_ptr(), t) }
+    }
+    /// A textured 2D quad in the UI layer (logical pixels, y down).
+    pub fn image(&mut self, texture: &Texture, x: f32, y: f32, w: f32, h: f32, color: [f32; 4]) {
+        unsafe { sys::mge_ui_image(self.raw, texture.raw, x, y, w, h, color.as_ptr()) }
+    }
+    /// Turns post-processing on with these settings, or every effect off with `None`.
+    pub fn set_post(&mut self, settings: Option<&PostSettings>) -> Result<()> {
+        match settings {
+            Some(s) => {
+                let raw = s.to_raw();
+                check(unsafe { sys::mge_renderer_set_post(self.raw, &raw) })
+            }
+            None => check(unsafe { sys::mge_renderer_set_post(self.raw, std::ptr::null()) }),
+        }
+    }
+    /// Sun shadows for the recorded 3D draws.
+    pub fn set_shadows(&mut self, settings: &ShadowSettings) -> Result<()> {
+        let raw = settings.to_raw();
+        check(unsafe { sys::mge_renderer_set_shadows(self.raw, &raw) })
+    }
+    /// The lighting used this frame (the set one, or the day/night one with auto lighting).
+    pub fn lighting(&self) -> Lighting {
+        let mut raw: sys::mge_lighting = unsafe { std::mem::zeroed() };
+        unsafe { sys::mge_renderer_get_lighting(self.raw, &mut raw) };
+        Lighting {
+            sun_direction: raw.sun_dir,
+            sun_color: raw.sun_color,
+            sun_intensity: raw.sun_intensity,
+            sky_ambient: raw.sky_ambient,
+            ground_ambient: raw.ground_ambient,
+            fog_color: raw.fog_color,
+            fog_density: raw.fog_density,
+        }
+    }
+    pub fn set_sky_enabled(&mut self, enabled: bool) {
+        unsafe { sys::mge_sky_set_enabled(self.raw, enabled) }
+    }
+    pub fn time_of_day(&self) -> f32 {
+        unsafe { sys::mge_sky_get_time_of_day(self.raw) }
+    }
+    /// Seconds per 24 hours; > 0 advances the sky every frame.
+    pub fn set_day_length(&mut self, seconds: f32) {
+        unsafe { sys::mge_sky_set_day_length(self.raw, seconds) }
+    }
+    /// With auto lighting the sun, ambient and fog follow the time of day.
+    pub fn set_sky_auto_lighting(&mut self, enabled: bool) {
+        unsafe { sys::mge_sky_set_auto_lighting(self.raw, enabled) }
+    }
+    pub fn set_point_light(&mut self, entity: Entity, light: &PointLight) -> Result<()> {
+        let raw = light.to_raw();
+        check(unsafe { sys::mge_point_light_set(self.raw, entity.0, &raw) })
+    }
+    pub fn point_light(&self, entity: Entity) -> Option<PointLight> {
+        let mut raw: sys::mge_point_light = unsafe { std::mem::zeroed() };
+        let r = unsafe { sys::mge_point_light_get(self.raw, entity.0, &mut raw) };
+        (r == sys::MGE_OK).then(|| PointLight::from_raw(&raw))
+    }
+    pub fn has_point_light(&self, entity: Entity) -> bool {
+        unsafe { sys::mge_point_light_has(self.raw, entity.0) }
+    }
+    pub fn remove_point_light(&mut self, entity: Entity) {
+        unsafe { sys::mge_point_light_remove(self.raw, entity.0) }
+    }
+    pub fn set_spot_light(&mut self, entity: Entity, light: &SpotLight) -> Result<()> {
+        let raw = light.to_raw();
+        check(unsafe { sys::mge_spot_light_set(self.raw, entity.0, &raw) })
+    }
+    pub fn spot_light(&self, entity: Entity) -> Option<SpotLight> {
+        let mut raw: sys::mge_spot_light = unsafe { std::mem::zeroed() };
+        let r = unsafe { sys::mge_spot_light_get(self.raw, entity.0, &mut raw) };
+        (r == sys::MGE_OK).then(|| SpotLight::from_raw(&raw))
+    }
+    pub fn has_spot_light(&self, entity: Entity) -> bool {
+        unsafe { sys::mge_spot_light_has(self.raw, entity.0) }
+    }
+    pub fn remove_spot_light(&mut self, entity: Entity) {
+        unsafe { sys::mge_spot_light_remove(self.raw, entity.0) }
+    }
+    /// Asynchronous loads since the last [`App::reset_asset_progress`].
+    pub fn asset_progress(&self) -> AssetProgress {
+        let p = unsafe { sys::mge_assets_progress(self.raw) };
+        AssetProgress {
+            requested: p.requested,
+            completed: p.completed,
+            failed: p.failed,
+            fraction: p.fraction,
+        }
+    }
+    pub fn reset_asset_progress(&mut self) {
+        unsafe { sys::mge_assets_reset_progress(self.raw) }
+    }
+    /// Blocks until every pending load is uploaded.
+    pub fn finish_assets(&mut self) {
+        unsafe { sys::mge_assets_finish_all(self.raw) }
+    }
+
+    // --- glTF models and animation (#377) ---
+    /// The entity of a named node in the model instance rooted at `root`.
+    pub fn find_node(&self, root: Entity, name: &str) -> Option<Entity> {
+        let n = cstring(name);
+        let e = unsafe { sys::mge_model_find_node(self.raw, root.0, n.as_ptr()) };
+        (e != Entity::NULL.0).then_some(Entity(e))
+    }
+    /// Plays clip `clip` on every skinned or morphed node of an instance (its root) or on one node.
+    pub fn play_animation(
+        &mut self,
+        entity: Entity,
+        clip: i32,
+        looping: bool,
+        speed: f32,
+    ) -> Result<()> {
+        check(unsafe { sys::mge_animation_play(self.raw, entity.0, clip, looping, speed) })
+    }
+    /// Stops the clip and keeps the current pose.
+    pub fn stop_animation(&mut self, entity: Entity) {
+        unsafe { sys::mge_animation_stop(self.raw, entity.0) }
+    }
+    /// Seconds played by the entity's animation player.
+    pub fn animation_time(&self, entity: Entity) -> f32 {
+        unsafe { sys::mge_animation_time(self.raw, entity.0) }
+    }
+    /// Attaches a copy of the controller to an instance (root) or node.
+    pub fn attach_animator(
+        &mut self,
+        entity: Entity,
+        controller: &AnimatorController,
+    ) -> Result<()> {
+        check(unsafe { sys::mge_animator_attach(self.raw, entity.0, controller.raw) })
+    }
+    pub fn set_animator_float(&mut self, entity: Entity, name: &str, value: f32) {
+        let n = cstring(name);
+        unsafe { sys::mge_animator_set_float(self.raw, entity.0, n.as_ptr(), value) }
+    }
+    pub fn set_animator_bool(&mut self, entity: Entity, name: &str, value: bool) {
+        let n = cstring(name);
+        unsafe { sys::mge_animator_set_bool(self.raw, entity.0, n.as_ptr(), value) }
+    }
+    pub fn set_animator_trigger(&mut self, entity: Entity, name: &str) {
+        let n = cstring(name);
+        unsafe { sys::mge_animator_set_trigger(self.raw, entity.0, n.as_ptr()) }
+    }
+    /// Index of the animator's current state (`None` without an animator).
+    pub fn animator_state(&self, entity: Entity) -> Option<i32> {
+        let s = unsafe { sys::mge_animator_current_state(self.raw, entity.0) };
+        (s >= 0).then_some(s)
+    }
+    pub fn animator_state_name(&self, entity: Entity) -> Option<String> {
+        opt_string(unsafe { sys::mge_animator_current_state_name(self.raw, entity.0) })
+    }
+    pub fn animator_normalized_time(&self, entity: Entity) -> f32 {
+        unsafe { sys::mge_animator_normalized_time(self.raw, entity.0) }
+    }
+    /// Events crossed during the last animator step.
+    pub fn animator_events(&self, entity: Entity) -> Vec<String> {
+        let count = unsafe { sys::mge_animator_event_count(self.raw, entity.0) };
+        (0..count)
+            .filter_map(|i| {
+                opt_string(unsafe { sys::mge_animator_event_name(self.raw, entity.0, i) })
+            })
+            .collect()
+    }
+
     // --- Audio ---
     pub fn play(&mut self, sound: &Sound, gain: f32, pan: f32) {
         unsafe { sys::mge_audio_play(self.raw, sound.raw, gain, pan) };
@@ -693,5 +873,480 @@ impl Sound {
 impl Drop for Sound {
     fn drop(&mut self) {
         unsafe { sys::mge_audio_sample_destroy(self.raw) }
+    }
+}
+
+/// A glTF model (`.gltf` / `.glb`); destroyed on drop together with its instances. Headless apps get the
+/// node tree, skins and clips without GPU data.
+pub struct Model {
+    raw: *mut sys::mge_model,
+}
+
+impl Model {
+    /// Loads through the asset root and packs (absolute paths as they are).
+    pub fn load(app: &mut App, path: &str) -> Option<Model> {
+        let p = cstring(path);
+        let raw = unsafe { sys::mge_model_load(app.raw, p.as_ptr()) };
+        (!raw.is_null()).then_some(Model { raw })
+    }
+    pub fn load_memory(app: &mut App, data: &[u8]) -> Option<Model> {
+        let raw = unsafe { sys::mge_model_load_memory(app.raw, data.as_ptr().cast(), data.len()) };
+        (!raw.is_null()).then_some(Model { raw })
+    }
+    pub fn node_count(&self) -> usize {
+        unsafe { sys::mge_model_node_count(self.raw) }
+    }
+    pub fn mesh_count(&self) -> usize {
+        unsafe { sys::mge_model_mesh_count(self.raw) }
+    }
+    /// Clips = the file's animations, in file order.
+    pub fn clip_count(&self) -> i32 {
+        unsafe { sys::mge_model_clip_count(self.raw) }
+    }
+    pub fn clip_name(&self, clip: i32) -> Option<String> {
+        opt_string(unsafe { sys::mge_model_clip_name(self.raw, clip) })
+    }
+    pub fn clip_duration(&self, clip: i32) -> f32 {
+        unsafe { sys::mge_model_clip_duration(self.raw, clip) }
+    }
+    pub fn find_clip(&self, name: &str) -> Option<i32> {
+        let n = cstring(name);
+        let clip = unsafe { sys::mge_model_find_clip(self.raw, n.as_ptr()) };
+        (clip >= 0).then_some(clip)
+    }
+    /// Creates the model's entities under a new root entity (move it with [`App::set_transform`]).
+    pub fn instantiate(&mut self, app: &mut App) -> Option<Entity> {
+        let e = unsafe { sys::mge_model_instantiate(app.raw, self.raw) };
+        (e != Entity::NULL.0).then_some(Entity(e))
+    }
+}
+
+impl Drop for Model {
+    fn drop(&mut self) {
+        unsafe { sys::mge_model_destroy(self.raw) }
+    }
+}
+
+/// Type of an [`AnimatorController`] parameter.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AnimatorParameter {
+    Float,
+    Bool,
+    /// A bool that the transition using it resets
+    Trigger,
+}
+
+/// Condition of an animator transition.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AnimatorCondition {
+    /// float > threshold
+    Greater,
+    /// float < threshold
+    Less,
+    /// bool or trigger set
+    IsTrue,
+    IsFalse,
+}
+
+/// A state machine of clips (one layer), built once and attached to instances with
+/// [`App::attach_animator`]; freed on drop.
+pub struct AnimatorController {
+    raw: *mut sys::mge_animator_controller,
+}
+
+impl Default for AnimatorController {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl AnimatorController {
+    pub fn new() -> Self {
+        Self {
+            raw: unsafe { sys::mge_animator_controller_create() },
+        }
+    }
+    pub fn add_parameter(&mut self, name: &str, kind: AnimatorParameter) -> Result<()> {
+        let n = cstring(name);
+        let t = match kind {
+            AnimatorParameter::Float => sys::MGE_ANIMATOR_FLOAT,
+            AnimatorParameter::Bool => sys::MGE_ANIMATOR_BOOL,
+            AnimatorParameter::Trigger => sys::MGE_ANIMATOR_TRIGGER,
+        };
+        check(unsafe { sys::mge_animator_add_parameter(self.raw, n.as_ptr(), t) })
+    }
+    /// Returns the state index (the first state is the default). `duration` = the clip's length.
+    pub fn add_state(
+        &mut self,
+        name: &str,
+        clip: i32,
+        duration: f32,
+        speed: f32,
+        looping: bool,
+    ) -> Option<i32> {
+        let n = cstring(name);
+        let s = unsafe {
+            sys::mge_animator_add_state(self.raw, n.as_ptr(), clip, duration, speed, looping)
+        };
+        (s >= 0).then_some(s)
+    }
+    /// A named event `time` seconds into the state, reported once per crossing.
+    pub fn add_event(&mut self, state: i32, time: f32, name: &str) -> Result<()> {
+        let n = cstring(name);
+        check(unsafe { sys::mge_animator_add_event(self.raw, state, time, n.as_ptr()) })
+    }
+    pub fn set_default_state(&mut self, state: i32) -> Result<()> {
+        check(unsafe { sys::mge_animator_set_default_state(self.raw, state) })
+    }
+    /// `from = None` = any state; `duration` = crossfade seconds; `exit_time` = normalized time to wait for.
+    pub fn add_transition(
+        &mut self,
+        from: Option<i32>,
+        to: i32,
+        duration: f32,
+        exit_time: Option<f32>,
+    ) -> Option<i32> {
+        let t = unsafe {
+            sys::mge_animator_add_transition(
+                self.raw,
+                from.unwrap_or(-1),
+                to,
+                duration,
+                exit_time.unwrap_or(-1.0),
+            )
+        };
+        (t >= 0).then_some(t)
+    }
+    pub fn add_condition(
+        &mut self,
+        transition: i32,
+        parameter: &str,
+        condition: AnimatorCondition,
+        threshold: f32,
+    ) -> Result<()> {
+        let p = cstring(parameter);
+        let op = match condition {
+            AnimatorCondition::Greater => sys::MGE_ANIMATOR_GREATER,
+            AnimatorCondition::Less => sys::MGE_ANIMATOR_LESS,
+            AnimatorCondition::IsTrue => sys::MGE_ANIMATOR_IS_TRUE,
+            AnimatorCondition::IsFalse => sys::MGE_ANIMATOR_IS_FALSE,
+        };
+        check(unsafe {
+            sys::mge_animator_add_condition(self.raw, transition, p.as_ptr(), op, threshold)
+        })
+    }
+}
+
+impl Drop for AnimatorController {
+    fn drop(&mut self) {
+        unsafe { sys::mge_animator_controller_destroy(self.raw) }
+    }
+}
+
+/// Mounts an asset pack (`mge pack`); every loader reads mounted packs first. The last mounted wins.
+pub fn mount_asset_pack(path: &str) -> Result<()> {
+    let p = cstring(path);
+    check(unsafe { sys::mge_asset_pack_mount(p.as_ptr()) })
+}
+pub fn unmount_asset_packs() {
+    unsafe { sys::mge_asset_packs_unmount_all() }
+}
+/// In a mounted pack or under the asset root.
+pub fn asset_exists(path: &str) -> bool {
+    let p = cstring(path);
+    unsafe { sys::mge_asset_exists(p.as_ptr()) }
+}
+
+/// Loading state of an asynchronous asset.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AssetState {
+    Loading,
+    Ready,
+    Failed,
+}
+
+/// Progress of the asynchronous loads ([`App::asset_progress`]).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct AssetProgress {
+    pub requested: u32,
+    /// Finished, ready or failed
+    pub completed: u32,
+    pub failed: u32,
+    /// completed / requested (1 when nothing was requested)
+    pub fraction: f32,
+}
+
+/// A GPU texture; released on drop. `None` from the constructors when it can't be created.
+pub struct Texture {
+    raw: *mut sys::mge_texture,
+}
+
+impl Texture {
+    /// A PNG / JPG / … file relative to the asset root (or absolute).
+    pub fn load(app: &mut App, path: &str) -> Option<Texture> {
+        let p = cstring(path);
+        let raw = unsafe { sys::mge_texture_load(app.raw, p.as_ptr()) };
+        (!raw.is_null()).then_some(Texture { raw })
+    }
+    /// Returns at once; decoded on a worker and uploaded later ([`Texture::state`]).
+    pub fn load_async(app: &mut App, path: &str) -> Option<Texture> {
+        let p = cstring(path);
+        let raw = unsafe { sys::mge_texture_load_async(app.raw, p.as_ptr()) };
+        (!raw.is_null()).then_some(Texture { raw })
+    }
+    /// From RGBA8 pixels, rows top to bottom (`pixels.len()` must be `width * height * 4`).
+    pub fn from_rgba(app: &mut App, width: i32, height: i32, pixels: &[u8]) -> Option<Texture> {
+        if width <= 0 || height <= 0 || pixels.len() != width as usize * height as usize * 4 {
+            return None;
+        }
+        let raw = unsafe { sys::mge_texture_create_rgba(app.raw, width, height, pixels.as_ptr()) };
+        (!raw.is_null()).then_some(Texture { raw })
+    }
+    pub fn state(&self) -> AssetState {
+        match unsafe { sys::mge_texture_state(self.raw) } {
+            sys::MGE_ASSET_READY => AssetState::Ready,
+            sys::MGE_ASSET_FAILED => AssetState::Failed,
+            _ => AssetState::Loading,
+        }
+    }
+    pub fn size(&self) -> (i32, i32) {
+        let (mut w, mut h) = (0, 0);
+        unsafe { sys::mge_texture_size(self.raw, &mut w, &mut h) };
+        (w, h)
+    }
+}
+
+impl Drop for Texture {
+    fn drop(&mut self) {
+        unsafe { sys::mge_texture_destroy(self.raw) }
+    }
+}
+
+/// Tone mapping of the post-processing chain.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Tonemap {
+    None,
+    Aces,
+    AgX,
+}
+
+/// Screen-space anti-aliasing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Antialiasing {
+    None,
+    Fxaa,
+    Smaa,
+}
+
+/// Post-processing settings ([`App::set_post`]); `Default` = every effect off.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PostSettings {
+    pub bloom: bool,
+    pub bloom_threshold: f32,
+    pub bloom_intensity: f32,
+    pub tonemap: Tonemap,
+    pub exposure: f32,
+    pub antialiasing: Antialiasing,
+    /// 0 = off … 1 = black corners
+    pub vignette: f32,
+    pub saturation: f32,
+    pub contrast: f32,
+    /// < 1 renders smaller and upscales (pixelated look)
+    pub render_scale: f32,
+}
+
+impl Default for PostSettings {
+    fn default() -> Self {
+        let mut raw: sys::mge_post_settings = unsafe { std::mem::zeroed() };
+        unsafe { sys::mge_post_settings_default(&mut raw) };
+        Self::from_raw(&raw)
+    }
+}
+
+impl PostSettings {
+    /// Bloom, ACES, FXAA and a soft vignette.
+    pub fn modern() -> Self {
+        let mut raw: sys::mge_post_settings = unsafe { std::mem::zeroed() };
+        unsafe { sys::mge_post_settings_modern(&mut raw) };
+        Self::from_raw(&raw)
+    }
+    fn from_raw(raw: &sys::mge_post_settings) -> Self {
+        Self {
+            bloom: raw.bloom,
+            bloom_threshold: raw.bloom_threshold,
+            bloom_intensity: raw.bloom_intensity,
+            tonemap: match raw.tonemap {
+                sys::MGE_TONEMAP_ACES => Tonemap::Aces,
+                sys::MGE_TONEMAP_AGX => Tonemap::AgX,
+                _ => Tonemap::None,
+            },
+            exposure: raw.exposure,
+            antialiasing: match raw.antialiasing {
+                sys::MGE_AA_FXAA => Antialiasing::Fxaa,
+                sys::MGE_AA_SMAA => Antialiasing::Smaa,
+                _ => Antialiasing::None,
+            },
+            vignette: raw.vignette,
+            saturation: raw.saturation,
+            contrast: raw.contrast,
+            render_scale: raw.render_scale,
+        }
+    }
+    fn to_raw(self) -> sys::mge_post_settings {
+        sys::mge_post_settings {
+            struct_size: std::mem::size_of::<sys::mge_post_settings>(),
+            bloom: self.bloom,
+            bloom_threshold: self.bloom_threshold,
+            bloom_intensity: self.bloom_intensity,
+            tonemap: match self.tonemap {
+                Tonemap::None => sys::MGE_TONEMAP_NONE,
+                Tonemap::Aces => sys::MGE_TONEMAP_ACES,
+                Tonemap::AgX => sys::MGE_TONEMAP_AGX,
+            },
+            exposure: self.exposure,
+            antialiasing: match self.antialiasing {
+                Antialiasing::None => sys::MGE_AA_NONE,
+                Antialiasing::Fxaa => sys::MGE_AA_FXAA,
+                Antialiasing::Smaa => sys::MGE_AA_SMAA,
+            },
+            vignette: self.vignette,
+            saturation: self.saturation,
+            contrast: self.contrast,
+            render_scale: self.render_scale,
+        }
+    }
+}
+
+/// A point light component, lit at its entity's Transform.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PointLight {
+    pub color: [f32; 3],
+    pub intensity: f32,
+    /// Light reaches 0 here
+    pub range: f32,
+    pub enabled: bool,
+    pub cast_shadow: bool,
+}
+
+impl Default for PointLight {
+    fn default() -> Self {
+        let mut raw: sys::mge_point_light = unsafe { std::mem::zeroed() };
+        unsafe { sys::mge_point_light_default(&mut raw) };
+        Self::from_raw(&raw)
+    }
+}
+
+impl PointLight {
+    fn from_raw(raw: &sys::mge_point_light) -> Self {
+        Self {
+            color: raw.color,
+            intensity: raw.intensity,
+            range: raw.range,
+            enabled: raw.enabled,
+            cast_shadow: raw.cast_shadow,
+        }
+    }
+    fn to_raw(self) -> sys::mge_point_light {
+        sys::mge_point_light {
+            color: self.color,
+            intensity: self.intensity,
+            range: self.range,
+            enabled: self.enabled,
+            cast_shadow: self.cast_shadow,
+        }
+    }
+}
+
+/// A spot light component; shines along its entity's rotated -Z.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SpotLight {
+    pub color: [f32; 3],
+    pub intensity: f32,
+    pub range: f32,
+    /// Degrees from the axis: full intensity inside
+    pub inner_angle: f32,
+    /// Fades to 0 here
+    pub outer_angle: f32,
+    pub enabled: bool,
+    pub cast_shadow: bool,
+}
+
+impl Default for SpotLight {
+    fn default() -> Self {
+        let mut raw: sys::mge_spot_light = unsafe { std::mem::zeroed() };
+        unsafe { sys::mge_spot_light_default(&mut raw) };
+        Self::from_raw(&raw)
+    }
+}
+
+impl SpotLight {
+    fn from_raw(raw: &sys::mge_spot_light) -> Self {
+        Self {
+            color: raw.color,
+            intensity: raw.intensity,
+            range: raw.range,
+            inner_angle: raw.inner_angle,
+            outer_angle: raw.outer_angle,
+            enabled: raw.enabled,
+            cast_shadow: raw.cast_shadow,
+        }
+    }
+    fn to_raw(self) -> sys::mge_spot_light {
+        sys::mge_spot_light {
+            color: self.color,
+            intensity: self.intensity,
+            range: self.range,
+            inner_angle: self.inner_angle,
+            outer_angle: self.outer_angle,
+            enabled: self.enabled,
+            cast_shadow: self.cast_shadow,
+        }
+    }
+}
+
+/// Cascaded sun shadows ([`App::set_shadows`]); `Default` = enabled with the engine defaults.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ShadowSettings {
+    pub enabled: bool,
+    /// Per cascade
+    pub resolution: u32,
+    /// 1–4
+    pub cascade_count: i32,
+    pub max_distance: f32,
+    pub depth_bias: f32,
+    /// In shadow texels
+    pub normal_offset: f32,
+    /// Shadow-casting point/spot lights that get atlas tiles
+    pub local_lights: i32,
+}
+
+impl Default for ShadowSettings {
+    fn default() -> Self {
+        let mut raw: sys::mge_shadow_settings = unsafe { std::mem::zeroed() };
+        unsafe { sys::mge_shadow_settings_default(&mut raw) };
+        Self {
+            enabled: raw.enabled,
+            resolution: raw.resolution,
+            cascade_count: raw.cascade_count,
+            max_distance: raw.max_distance,
+            depth_bias: raw.depth_bias,
+            normal_offset: raw.normal_offset,
+            local_lights: raw.local_lights,
+        }
+    }
+}
+
+impl ShadowSettings {
+    fn to_raw(self) -> sys::mge_shadow_settings {
+        sys::mge_shadow_settings {
+            struct_size: std::mem::size_of::<sys::mge_shadow_settings>(),
+            enabled: self.enabled,
+            resolution: self.resolution,
+            cascade_count: self.cascade_count,
+            max_distance: self.max_distance,
+            depth_bias: self.depth_bias,
+            normal_offset: self.normal_offset,
+            local_lights: self.local_lights,
+        }
     }
 }
