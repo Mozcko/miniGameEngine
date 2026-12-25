@@ -14,6 +14,7 @@ namespace mge::python {
         initAudio(m);
         initVoxel(m);
         initDialogue(m);
+        initFx(m);
         initApp(m);
     }
 

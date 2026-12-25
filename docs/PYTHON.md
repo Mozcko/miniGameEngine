@@ -291,6 +291,20 @@ Lightweight sparse-set ECS supporting built-in and pure Python components:
   - Variables: `set_number/set_bool/set_string`, `get_number/get_bool/get_string` (`$name` without the `$`)
   - `d.set_localization(loc)` (kept alive by the dialogue; `None` turns it off), `state = d.save()`, `d.restore(state)`
 
+### Tweens, Sequences & Events
+- **Easing**: `mge.ease(mge.Ease.OUT_QUAD, t)` (`LINEAR`, `IN_/OUT_/IN_OUT_` + `QUAD`, `CUBIC`, `SINE`, `EXPO`, `BACK`,
+  `BOUNCE`; `IN_ELASTIC`, `OUT_ELASTIC`).
+- **Tweens** (app clock): `id = app.tween(from_, to, duration, on_update=None, on_complete=None, ease=Ease.LINEAR,
+  delay=0, plays=1, yoyo=False, unscaled=False)`; `on_update(value)` runs every frame and `on_complete()` once, after the
+  final value (`plays=-1` = forever, never completes). `app.cancel_tween(id)`, `app.tween_active(id)`, `app.tween_count`.
+- **`mge.Sequence(app=None)`**: chain `wait(s)`, `call(fn)`, `during(s, fn(t))`, `wait_until(cond)`, `set_loop(bool)`, then
+  `play()` / `stop()`; `finished`, `playing`. With an app it advances every frame after `on_update`; without one, call
+  `update(dt)` yourself.
+- **Events**: `sub = app.subscribe(type, fn(type, payload: bytes))`, `app.unsubscribe(sub)`, `app.emit(type, payload=b"")`
+  (queued, delivered after `on_update`), `app.publish(type, payload)` (right away). Payloads are bytes (use `struct`).
+- An exception raised in any of these callbacks stops the app, and `app.run()` raises it. Tweens, subscriptions and
+  sequence steps are dropped when the app shuts down, so bound methods of the app don't keep it alive.
+
 ---
 
 ## 5. Development & Testing

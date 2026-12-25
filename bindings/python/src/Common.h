@@ -68,5 +68,6 @@ namespace mge::python {
     void initAudio(nanobind::module_& m);
     void initVoxel(nanobind::module_& m);
     void initDialogue(nanobind::module_& m);
+    void initFx(nanobind::module_& m);
 
 } // namespace mge::python

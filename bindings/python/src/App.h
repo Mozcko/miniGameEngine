@@ -13,6 +13,7 @@
 namespace mge::python {
 
     class PyAudio;
+    class PySequence;
 
     class InputState {
     public:
@@ -147,6 +148,14 @@ namespace mge::python {
 
         static PyApplication* activeApp();
 
+        // Sequences (Fx.cpp) advanced after on_update; detached when the app goes away
+        void addSequence(PySequence* sequence) { m_sequences.push_back(sequence); }
+        void removeSequence(PySequence* sequence);
+        void updateSequences(float dt);
+        // First exception raised by a tween, sequence or event callback: stops the app, run() raises it
+        void setCallbackError(nanobind::python_error& error);
+        void raisePendingCallbackError();
+
     private:
         uint32_t m_moduleFlags = 0;
         mge::PlatformModule* m_platform = nullptr;
@@ -168,6 +177,8 @@ namespace mge::python {
         InputState m_input{this};
         std::unique_ptr<PyWorld> m_pyWorld;
         std::unique_ptr<PyAudio> m_pyAudio;
+        std::vector<PySequence*> m_sequences;
+        std::unique_ptr<nanobind::python_error> m_callbackError;
     };
 
 } // namespace mge::python

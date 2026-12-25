@@ -1,0 +1,65 @@
+#pragma once
+
+#include "Common.h"
+
+#include <mge/core/Sequence.h>
+
+#include <memory>
+
+namespace mge::python {
+
+    class PyApplication;
+
+    // A Python callable stored inside engine callbacks. The engine may copy or destroy those callbacks
+    // without the GIL (tweens and events run while Application.run() has released it), so the reference
+    // is dropped with the GIL held.
+    struct PyCallback {
+        explicit PyCallback(nanobind::object callable) : fn(std::move(callable)) {}
+        ~PyCallback() {
+            nanobind::gil_scoped_acquire gil;
+            fn.reset();
+        }
+        PyCallback(const PyCallback&) = delete;
+        PyCallback& operator=(const PyCallback&) = delete;
+        nanobind::object fn;
+    };
+    using PyCallbackPtr = std::shared_ptr<PyCallback>;
+
+    // A step list (wait / call / during / wait_until) advanced by its app every frame after on_update, or
+    // by hand with update(dt) when it has no app
+    class PySequence {
+    public:
+        explicit PySequence(PyApplication* app);
+        ~PySequence();
+        PySequence(const PySequence&) = delete;
+        PySequence& operator=(const PySequence&) = delete;
+
+        mge::Sequence& sequence() { return m_sequence; }
+        PyApplication* app() const { return m_app; }
+        void detach() { m_app = nullptr; }
+
+        void play();
+        void stop();
+        bool finished() const { return m_sequence.finished(); }
+        bool playing() const { return m_playing; }
+        bool update(float dt);
+        // Drops every step (and its Python callbacks)
+        void clear() {
+            m_sequence = mge::Sequence();
+            m_playing = false;
+        }
+
+    private:
+        PyApplication* m_app = nullptr;
+        mge::Sequence m_sequence;
+        bool m_playing = false;
+    };
+
+    // Calls a Python callback with the GIL; an exception stops the app and is raised again by run()
+    // (without an app it is reported as unraisable)
+    void reportCallbackError(PyApplication* app, nanobind::python_error& error);
+
+    // Adds tween / event methods to Application (called from initApp)
+    void addFxMethods(nanobind::class_<mge::Application, PyApplication>& cls);
+
+} // namespace mge::python

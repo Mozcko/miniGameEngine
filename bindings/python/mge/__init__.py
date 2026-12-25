@@ -44,4 +44,8 @@ __all__ = [
     "Localization",
     "Dialogue",
     "DialogueStep",
+    # Tweens, sequences & events
+    "Ease",
+    "ease",
+    "Sequence",
 ]

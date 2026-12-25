@@ -7,6 +7,7 @@ from mge._mge import (
     CharacterController,
     Dialogue,
     DialogueStep,
+    Ease,
     EngineError,
     Entity,
     Input,
@@ -23,6 +24,7 @@ from mge._mge import (
     RigidBody,
     Sample,
     SfxParams,
+    Sequence,
     SfxPreset,
     SystemPhase,
     Texture2D,
@@ -33,6 +35,7 @@ from mge._mge import (
     Vec4,
     VoxelWorld,
     World,
+    ease,
 )
 
 __all__ = [
@@ -44,6 +47,7 @@ __all__ = [
     "CharacterController",
     "Dialogue",
     "DialogueStep",
+    "Ease",
     "EngineError",
     "Entity",
     "Input",
@@ -60,6 +64,7 @@ __all__ = [
     "RigidBody",
     "Sample",
     "SfxParams",
+    "Sequence",
     "SfxPreset",
     "SystemPhase",
     "Texture2D",
@@ -70,4 +75,5 @@ __all__ = [
     "Vec4",
     "VoxelWorld",
     "World",
+    "ease",
 ]

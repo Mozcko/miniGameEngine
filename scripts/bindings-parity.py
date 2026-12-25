@@ -183,6 +183,26 @@ PYTHON_MAP = {
     "mge_dialogue_set_localization": "Dialogue.set_localization",
     "mge_dialogue_save": "Dialogue.save",
     "mge_dialogue_restore": "Dialogue.restore",
+    # Tweens, sequences and events: tweens and the event bus are Application methods.
+    "mge_ease_apply": "ease",
+    "mge_tween_play": "Application.tween",
+    "mge_tween_cancel": "Application.cancel_tween",
+    "mge_tween_is_active": "Application.tween_active",
+    "mge_tween_count": "Application.tween_count",
+    "mge_sequence_create": "Sequence.__init__",
+    "mge_sequence_destroy": "Sequence.__init__",
+    "mge_sequence_wait": "Sequence.wait",
+    "mge_sequence_call": "Sequence.call",
+    "mge_sequence_during": "Sequence.during",
+    "mge_sequence_wait_until": "Sequence.wait_until",
+    "mge_sequence_set_loop": "Sequence.set_loop",
+    "mge_sequence_play": "Sequence.play",
+    "mge_sequence_stop": "Sequence.stop",
+    "mge_sequence_finished": "Sequence.finished",
+    "mge_event_subscribe": "Application.subscribe",
+    "mge_event_unsubscribe": "Application.unsubscribe",
+    "mge_event_emit": "Application.emit",
+    "mge_event_publish": "Application.publish",
 }
 
 
@@ -216,13 +236,18 @@ def read_names(pattern: re.Pattern, paths: list[Path]) -> set[str]:
 
 
 def parse_python_methods(stub_path: Path) -> set[str]:
-    """Return ``Class.method`` names declared in the ``_mge`` stub."""
+    """Return ``Class.method`` names (and bare module-level function names) declared in the ``_mge`` stub."""
     methods: set[str] = set()
     current_class = ""
     for line in stub_path.read_text(encoding="utf-8").splitlines():
         class_match = re.match(r"class (\w+)", line)
         if class_match:
             current_class = class_match.group(1)
+            continue
+        function_match = re.match(r"def (\w+)", line)
+        if function_match:
+            current_class = ""
+            methods.add(function_match.group(1))
             continue
         def_match = re.match(r"    def (\w+)", line)
         if def_match and current_class:

@@ -1,6 +1,6 @@
 """miniGameEngine Python bindings via nanobind"""
 
-from collections.abc import Sequence
+from collections.abc import Sequence as _Sequence
 import enum
 from typing import Final, overload
 
@@ -16,7 +16,7 @@ class Vec2:
     def __init__(self, x: float, y: float) -> None: ...
 
     @overload
-    def __init__(self, arg: Sequence, /) -> None: ...
+    def __init__(self, arg: _Sequence, /) -> None: ...
 
     def __buffer__(self, flags, /):
         """
@@ -88,7 +88,7 @@ class Vec3:
     def __init__(self, x: float, y: float, z: float) -> None: ...
 
     @overload
-    def __init__(self, arg: Sequence, /) -> None: ...
+    def __init__(self, arg: _Sequence, /) -> None: ...
 
     def __buffer__(self, flags, /):
         """
@@ -168,7 +168,7 @@ class Vec4:
     def __init__(self, x: float, y: float, z: float, w: float) -> None: ...
 
     @overload
-    def __init__(self, arg: Sequence, /) -> None: ...
+    def __init__(self, arg: _Sequence, /) -> None: ...
 
     def __buffer__(self, flags, /):
         """
@@ -247,7 +247,7 @@ class Quat:
     def __init__(self, x: float = 0.0, y: float = 0.0, z: float = 0.0, w: float = 1.0) -> None: ...
 
     @overload
-    def __init__(self, arg: Sequence, /) -> None: ...
+    def __init__(self, arg: _Sequence, /) -> None: ...
 
     def __buffer__(self, flags, /):
         """
@@ -326,7 +326,7 @@ class Mat4:
     def __init__(self) -> None: ...
 
     @overload
-    def __init__(self, arg: Sequence, /) -> None: ...
+    def __init__(self, arg: _Sequence, /) -> None: ...
 
     def __buffer__(self, flags, /):
         """
@@ -624,7 +624,7 @@ class Mesh:
     def create_cylinder(radius: float = 0.5, height: float = 1.0, sectors: int = 16, app: Application | None = None) -> Mesh: ...
 
     @staticmethod
-    def upload(vertices: Sequence[float], indices: Sequence[int], app: Application | None = None) -> Mesh: ...
+    def upload(vertices: _Sequence[float], indices: _Sequence[int], app: Application | None = None) -> Mesh: ...
 
     @property
     def is_alive(self) -> bool: ...
@@ -1146,6 +1146,84 @@ class Dialogue:
         Restores save(); False (state unchanged) when it does not match the script
         """
 
+class Ease(enum.Enum):
+    LINEAR = 0
+
+    IN_QUAD = 1
+
+    OUT_QUAD = 2
+
+    IN_OUT_QUAD = 3
+
+    IN_CUBIC = 4
+
+    OUT_CUBIC = 5
+
+    IN_OUT_CUBIC = 6
+
+    IN_SINE = 7
+
+    OUT_SINE = 8
+
+    IN_OUT_SINE = 9
+
+    IN_EXPO = 10
+
+    OUT_EXPO = 11
+
+    IN_OUT_EXPO = 12
+
+    IN_BACK = 13
+
+    OUT_BACK = 14
+
+    IN_OUT_BACK = 15
+
+    IN_ELASTIC = 16
+
+    OUT_ELASTIC = 17
+
+    IN_BOUNCE = 18
+
+    OUT_BOUNCE = 19
+
+    IN_OUT_BOUNCE = 20
+
+def ease(curve: Ease, t: float) -> float:
+    """Applies an easing curve to t (clamped to [0, 1])."""
+
+class Sequence:
+    def __init__(self, app: object | None = None) -> None:
+        """
+        With an app, it advances every frame after on_update; without one, call update(dt).
+        """
+
+    def wait(self, seconds: float) -> Sequence: ...
+
+    def call(self, fn: object) -> Sequence: ...
+
+    def during(self, seconds: float, fn: object) -> Sequence:
+        """Calls fn(t) every frame for `seconds`, t going from 0 to 1."""
+
+    def wait_until(self, condition: object) -> Sequence: ...
+
+    def set_loop(self, loop: bool) -> Sequence: ...
+
+    def play(self) -> None: ...
+
+    def stop(self) -> None: ...
+
+    def update(self, dt: float) -> bool:
+        """
+        Advances by dt (only needed without an app); returns True while it is playing.
+        """
+
+    @property
+    def finished(self) -> bool: ...
+
+    @property
+    def playing(self) -> bool: ...
+
 class ModuleFlags(enum.Enum):
     NONE = 0
 
@@ -1362,6 +1440,31 @@ class Input:
 
 class Application:
     def __init__(self, title: str = 'miniGameEngine', width: int = 1280, height: int = 720, headless: bool = False, modules: int = 15, tick_rate: int = 60, max_frames: int = 0, vsync: bool = True) -> None: ...
+
+    def tween(self, from_: float, to: float, duration: float, on_update: object | None = None, on_complete: object | None = None, ease: Ease = Ease.LINEAR, delay: float = 0.0, plays: int = 1, yoyo: bool = False, unscaled: bool = False) -> int:
+        """
+        Starts a tween on the app clock and returns its id. on_update(value) runs every frame, on_complete() once after the last play (plays=-1 = forever).
+        """
+
+    def cancel_tween(self, id: int) -> bool: ...
+
+    def tween_active(self, id: int) -> bool: ...
+
+    @property
+    def tween_count(self) -> int: ...
+
+    def subscribe(self, type: int, callback: object) -> int:
+        """
+        Calls callback(type, payload: bytes) for every event of this type; returns the subscription id.
+        """
+
+    def unsubscribe(self, subscription: int) -> bool: ...
+
+    def emit(self, type: int, payload: object | None = None) -> None:
+        """Queues an event, delivered after on_update this frame."""
+
+    def publish(self, type: int, payload: object | None = None) -> None:
+        """Delivers an event to subscribers right away."""
 
     def run(self) -> int: ...
 
