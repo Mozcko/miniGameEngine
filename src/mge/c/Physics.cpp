@@ -70,8 +70,13 @@ mge_result mge_rigid_body_set_desc(mge_app* app, mge_entity entity, const mge_ri
     mge_rigid_body_desc_default(&full, MGE_BODY_BOX);
     std::memcpy(&full, desc, std::min(desc->struct_size, sizeof(full)));
 
+    // As an int: C lets any value into an enum, but C++ may not even read one that it doesn't have
+    int shape = 0;
+    static_assert(sizeof(shape) == sizeof(full.shape), "mge_body_shape is an int");
+    std::memcpy(&shape, &full.shape, sizeof(shape));
+
     mge::RigidBody body;
-    switch (full.shape) {
+    switch (shape) {
     case MGE_BODY_BOX: body.shape = mge::ShapeType::Box; break;
     case MGE_BODY_SPHERE: body.shape = mge::ShapeType::Sphere; break;
     case MGE_BODY_CAPSULE: body.shape = mge::ShapeType::Capsule; break;
