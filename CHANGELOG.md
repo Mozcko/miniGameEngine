@@ -70,6 +70,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   limits, are optional or cancel each other, and other ways to go on after a failure. `QuestLog` follows them, with events, saves
   and hot reload; dialogues drive them with `<<quest start wolves>>` and ask with `$quest_wolves`. A JSON Schema and `mge validate`,
   and C (`mge_quests_*`), Python, Rust and C#. The conversation of `examples/dialogue` has a quest (#516).
+- Tools for strategy games: `FogOfWar` (what each of 8 teams sees and has seen, with walls and heights, shared sight, saves and a
+  picture that fades), `Selection` (click, box, all of a kind, groups 0 to 9) with `ScreenView` for what is under the mouse, and
+  `GroupOrders` (groups that walk around obstacles to their places in a formation, queued orders, maps that change). Also in C
+  (`mge_fog_*`, `mge_selection_*`, `mge_group_orders_*`), Python, Rust and C#. `NavAgent` is saved with scenes. New example
+  `examples/outpost` (#517).
 - Attributes and modifiers in the new headless module `mge_gameplay`: an `Attributes` component with health, strength, speed…,
   their limits, and modifiers that add, multiply or override for a while or until their source is removed, in a documented
   order. `AttributeChanged` events, scenes and saves, and C (`mge_attributes_*`), Python, Rust and C# (#513).

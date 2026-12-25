@@ -1551,6 +1551,172 @@ MGE_C_API void mge_flow_field_direction(const mge_flow_field* field, int32_t x, 
 MGE_C_API void mge_flow_field_sample(const mge_flow_field* field, float x, float y, float* out_dx,
                                      float* out_dy);
 
+/* --- Strategy toolkit (#517): fog of war, choosing units on the screen, orders for groups ---
+ * On the ground plane, x/z, over a grid of cells. The handles don't belong to an app; destroy them when they
+ * aren't needed any more. */
+#define MGE_FOG_WALL 3.0e38f /* A height that nobody sees over */
+#define MGE_FOG_TEAMS 8
+
+/* Which cell a place is in: cell (x, y) covers origin + [x, x + 1) by [y, y + 1), times cell_size. NULL where
+ * one is asked for = cells of 1 from 0, 0. */
+typedef struct mge_grid_mapping {
+    float origin_x, origin_z;
+    float cell_size;
+} mge_grid_mapping;
+
+typedef enum mge_fog_state {
+    MGE_FOG_HIDDEN = 0,
+    MGE_FOG_EXPLORED = 1, /* Seen before, not now */
+    MGE_FOG_VISIBLE = 2
+} mge_fog_state;
+
+typedef struct mge_fog_viewer {
+    float radius;     /* In cells */
+    int32_t team;     /* 0 to 7 */
+    float eye_height; /* Sees over what is up to this much higher than its ground. MGE_FOG_WALL: over all */
+} mge_fog_viewer;
+
+typedef struct mge_fog mge_fog;
+/* All hidden and flat. NULL if the size isn't one. */
+MGE_C_API mge_fog* mge_fog_create(int32_t width, int32_t height);
+MGE_C_API void mge_fog_destroy(mge_fog* fog);
+/* A cell that is higher than a viewer's eyes can be seen, but not what is behind it. */
+MGE_C_API void mge_fog_set_height(mge_fog* fog, int32_t x, int32_t y, float height);
+/* What `team` sees also counts for `for_team`, but not the other way round. */
+MGE_C_API void mge_fog_share_sight(mge_fog* fog, int32_t team, int32_t for_team, bool on);
+MGE_C_API mge_fog_state mge_fog_get_state(const mge_fog* fog, int32_t x, int32_t y, int32_t team);
+/* A viewer of the game's own, by a number that it chooses; call it again whenever it moves. False if there is
+ * no such team. */
+MGE_C_API bool mge_fog_look(mge_fog* fog, uint32_t viewer, int32_t x, int32_t y, const mge_fog_viewer* how);
+MGE_C_API void mge_fog_forget(mge_fog* fog, uint32_t viewer);
+/* Or entities (with a transform) that see. NULL = no longer. mge_fog_update, in on_fixed_update, looks where
+ * all of them are now. */
+MGE_C_API mge_result mge_fog_viewer_set(mge_app* app, mge_entity entity, const mge_fog_viewer* viewer);
+MGE_C_API void mge_fog_update(mge_fog* fog, mge_app* app, const mge_grid_mapping* mapping);
+/* As if it had been seen: a cell, or the whole map. */
+MGE_C_API void mge_fog_explore(mge_fog* fog, int32_t x, int32_t y, int32_t team);
+MGE_C_API void mge_fog_explore_all(mge_fog* fog, int32_t team);
+/* What was explored, as JSON; good until the next call. mge_fog_load returns false, and changes nothing, if
+ * it isn't that, or of another size. */
+MGE_C_API const char* mge_fog_save(mge_fog* fog);
+MGE_C_API bool mge_fog_load(mge_fog* fog, const char* json);
+/* A team's fog as a picture to draw over the map: width * height RGBA pixels, first the row y = 0, black with
+ * an alpha that fades. Returns whether it changed. mge_fog_pixels is NULL before the first update. */
+MGE_C_API bool mge_fog_update_picture(mge_fog* fog, int32_t team, float dt);
+MGE_C_API const uint8_t* mge_fog_pixels(const mge_fog* fog, int32_t team);
+
+/* What the player can choose. */
+typedef struct mge_selectable {
+    float radius; /* Around the transform's position */
+    int32_t team;
+    int32_t kind;     /* Those that mge_selection_kind_at takes together */
+    int32_t priority; /* A box takes only the ones with the highest: units before buildings */
+    bool selected;    /* Written by the selection; mge_selectable_set ignores it */
+} mge_selectable;
+/* NULL = no longer. */
+MGE_C_API mge_result mge_selectable_set(mge_app* app, mge_entity entity, const mge_selectable* selectable);
+MGE_C_API bool mge_selectable_get(mge_app* app, mge_entity entity, mge_selectable* out_selectable);
+
+/* A camera and the size of what it is drawn to. Points are pixels, origin top left, y down. */
+typedef struct mge_screen_view {
+    float view_projection[16];
+    float width, height;
+} mge_screen_view;
+/* The camera of mge_renderer_set_camera, and the window. False without an app that runs. */
+MGE_C_API bool mge_screen_view_get(mge_app* app, mge_screen_view* out_view);
+/* Where a sphere is on the screen; false behind the camera. out_radius may be NULL. */
+MGE_C_API bool mge_screen_view_project(const mge_screen_view* view, const float position[3], float radius,
+                                       float out_point[2], float* out_radius);
+/* Where the line of sight through a point meets the height `y`; false if it doesn't. */
+MGE_C_API bool mge_screen_view_ground(const mge_screen_view* view, const float point[2], float y,
+                                      float out_position[3]);
+/* The selectable under a point, of any team, or at most `slop` pixels from it. The null entity if none is. */
+MGE_C_API mge_entity mge_screen_view_entity_at(const mge_screen_view* view, mge_app* app,
+                                               const float point[2], float slop);
+
+typedef enum mge_select_mode {
+    MGE_SELECT_REPLACE = 0,
+    MGE_SELECT_ADD = 1,
+    MGE_SELECT_TOGGLE = 2 /* Those that are in it leave */
+} mge_select_mode;
+
+/* What is chosen now, by one player and of one team (-1 = any). Each function returns how many that are. */
+typedef struct mge_selection mge_selection;
+MGE_C_API mge_selection* mge_selection_create(int32_t team);
+MGE_C_API void mge_selection_destroy(mge_selection* selection);
+MGE_C_API int32_t mge_selection_click(mge_selection* selection, mge_app* app, const mge_screen_view* view,
+                                      const float point[2], mge_select_mode mode);
+MGE_C_API int32_t mge_selection_box(mge_selection* selection, mge_app* app, const mge_screen_view* view,
+                                    const float from[2], const float to[2], mge_select_mode mode);
+/* All on the screen of the same kind as the one there (a double click). */
+MGE_C_API int32_t mge_selection_kind_at(mge_selection* selection, mge_app* app, const mge_screen_view* view,
+                                        const float point[2], mge_select_mode mode);
+MGE_C_API int32_t mge_selection_set(mge_selection* selection, mge_app* app, const mge_entity* entities,
+                                    size_t count, mge_select_mode mode); /* 0 entities, REPLACE: clears it */
+/* Writes up to `capacity` of them and returns how many there are. Those that are gone have left. */
+MGE_C_API int32_t mge_selection_entities(mge_selection* selection, mge_app* app, mge_entity* out_entities,
+                                         size_t capacity);
+/* Groups 0 to 9: keep what is chosen, and choose it again (0 if nobody is left: nothing changes). */
+MGE_C_API void mge_selection_store(mge_selection* selection, mge_app* app, int32_t group);
+MGE_C_API int32_t mge_selection_recall(mge_selection* selection, mge_app* app, int32_t group,
+                                       mge_select_mode mode);
+
+/* How a unit moves. */
+typedef struct mge_nav_agent {
+    float max_speed;   /* Default 3 */
+    float max_accel;   /* Default 20 */
+    float radius;      /* Default 0.3: they keep twice this between them */
+    float separation;  /* Default 4: how hard they push each other away */
+    float velocity[2]; /* x, z. Written by the group orders; mge_nav_agent_set ignores it */
+} mge_nav_agent;
+MGE_C_API void mge_nav_agent_default(mge_nav_agent* agent);
+MGE_C_API mge_result mge_nav_agent_set(mge_app* app, mge_entity entity, const mge_nav_agent* agent);
+MGE_C_API bool mge_nav_agent_get(mge_app* app, mge_entity entity, mge_nav_agent* out_agent);
+
+typedef enum mge_formation {
+    MGE_FORMATION_BOX = 0,
+    MGE_FORMATION_LINE = 1,   /* About four times as wide as deep */
+    MGE_FORMATION_COLUMN = 2, /* About four times as deep as wide */
+    MGE_FORMATION_WEDGE = 3,
+    MGE_FORMATION_CIRCLE = 4
+} mge_formation;
+/* The places of `count` units around 0, 0, the front ones first: x (right), y (forward) for each. */
+MGE_C_API mge_result mge_formation_offsets(mge_formation formation, size_t count, float spacing,
+                                           float* out_offsets);
+
+typedef struct mge_move_options {
+    size_t struct_size;
+    mge_formation formation;
+    float spacing;      /* Between units; 0 = 2.5 times the largest radius */
+    float facing[2];    /* x, z. 0, 0 = the way they are going */
+    bool queue;         /* After what they are doing, instead of now */
+    bool keep_together; /* All as fast as the slowest one (default true) */
+} mge_move_options;
+MGE_C_API void mge_move_options_default(mge_move_options* options);
+
+/* Walks groups of units (entities with a transform and an mge_nav_agent) around the obstacles of a grid, each
+ * one to its own place in a formation. costs: as for mge_grid_find_path; copied. NULL on invalid input. */
+typedef struct mge_group_orders mge_group_orders;
+MGE_C_API mge_group_orders* mge_group_orders_create(int32_t width, int32_t height, const float* costs,
+                                                    const mge_grid_mapping* mapping);
+MGE_C_API void mge_group_orders_destroy(mge_group_orders* orders);
+/* Something was built or torn down: units on their way go around it. */
+MGE_C_API void mge_group_orders_set_cost(mge_group_orders* orders, int32_t x, int32_t y, float cost);
+/* options may be NULL. Those that can't get there go as close as they can. Returns how many obey, or -1 on
+ * invalid arguments. */
+MGE_C_API int32_t mge_group_orders_move(mge_group_orders* orders, mge_app* app, const mge_entity* units,
+                                        size_t count, const float target[3], const mge_move_options* options);
+/* They stay where they are. Also for units that the game puts elsewhere. */
+MGE_C_API void mge_group_orders_stop(mge_group_orders* orders, mge_app* app, const mge_entity* units,
+                                     size_t count);
+/* Moves all the units. Call it in on_fixed_update. */
+MGE_C_API void mge_group_orders_step(mge_group_orders* orders, mge_app* app, float dt);
+/* How many places a unit still has to go to (more than one with `queue`), and the next one (x, z; may be
+ * NULL). */
+MGE_C_API int32_t mge_unit_moves(mge_app* app, mge_entity entity, float out_place[2]);
+/* Stands still for now, because it shoots or so, and goes on later. False if it never got an order. */
+MGE_C_API bool mge_unit_set_hold(mge_app* app, mge_entity entity, bool hold);
+
 /* --- Particles (#379) ---
  * Emitters are stepped every frame by the app (after on_update) and drawn in the 3D pass as camera-facing
  * billboards; headless apps step them too. Destroy them before mge_app_run returns or after: at shutdown they

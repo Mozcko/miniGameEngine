@@ -39,6 +39,7 @@ add_library(mge_core STATIC
     dialogue/DialogueAsset.h dialogue/DialogueAsset.cpp
     nav/FlowField.h nav/FlowField.cpp
     nav/GridPath.h nav/GridPath.cpp
+    nav/AgentStep.h
     nav/GridSearch.h
     nav/HexGrid.h nav/HexGrid.cpp
     nav/JumpPoints.h nav/JumpPoints.cpp

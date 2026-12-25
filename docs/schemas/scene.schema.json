@@ -139,6 +139,21 @@
       },
       "type": "object"
     },
+    "component.FogViewer": {
+      "additionalProperties": false,
+      "properties": {
+        "eyeHeight": {
+          "type": "number"
+        },
+        "radius": {
+          "type": "number"
+        },
+        "team": {
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
     "component.Inventory": {
       "additionalProperties": false,
       "properties": {
@@ -169,6 +184,35 @@
           "type": "number"
         },
         "screenSizes": {
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "component.NavAgent": {
+      "additionalProperties": false,
+      "properties": {
+        "active": {
+          "type": "boolean"
+        },
+        "maxAccel": {
+          "type": "number"
+        },
+        "maxSpeed": {
+          "type": "number"
+        },
+        "radius": {
+          "type": "number"
+        },
+        "separationStrength": {
+          "type": "number"
+        },
+        "velocity": {
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
           "type": "array"
         }
       },
@@ -284,6 +328,24 @@
           "maxItems": 3,
           "minItems": 3,
           "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "component.Selectable": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "type": "number"
+        },
+        "priority": {
+          "type": "number"
+        },
+        "radius": {
+          "type": "number"
+        },
+        "team": {
+          "type": "number"
         }
       },
       "type": "object"
@@ -409,6 +471,29 @@
       },
       "type": "object"
     },
+    "component.UnitOrders": {
+      "additionalProperties": false,
+      "properties": {
+        "hasPost": {
+          "type": "boolean"
+        },
+        "hold": {
+          "type": "boolean"
+        },
+        "moves": {
+          "type": "array"
+        },
+        "post": {
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
     "component.Vehicle": {
       "additionalProperties": false,
       "properties": {
@@ -490,11 +575,17 @@
             "CharacterController": {
               "$ref": "#/$defs/component.CharacterController"
             },
+            "FogViewer": {
+              "$ref": "#/$defs/component.FogViewer"
+            },
             "Inventory": {
               "$ref": "#/$defs/component.Inventory"
             },
             "LodGroup": {
               "$ref": "#/$defs/component.LodGroup"
+            },
+            "NavAgent": {
+              "$ref": "#/$defs/component.NavAgent"
             },
             "Parent": {
               "$ref": "#/$defs/component.Parent"
@@ -505,6 +596,9 @@
             "RigidBody": {
               "$ref": "#/$defs/component.RigidBody"
             },
+            "Selectable": {
+              "$ref": "#/$defs/component.Selectable"
+            },
             "SoftBody": {
               "$ref": "#/$defs/component.SoftBody"
             },
@@ -513,6 +607,9 @@
             },
             "Transform": {
               "$ref": "#/$defs/component.Transform"
+            },
+            "UnitOrders": {
+              "$ref": "#/$defs/component.UnitOrders"
             },
             "Vehicle": {
               "$ref": "#/$defs/component.Vehicle"

@@ -37,6 +37,7 @@ pub mod physics;
 pub mod physics2d;
 pub mod quests;
 pub mod soft_body;
+pub mod strategy;
 pub mod vehicle;
 pub mod worlds;
 

@@ -17,7 +17,7 @@ SDL headers. New to the engine? See [docs/FIRST_GAME.md](../../docs/FIRST_GAME.m
 | `gpu/` | `mge_gpu` | core, procgen, platform, SDL3 | `GpuModule` (device + swapchain), move‑only GPU handles, `CommandBuffer`/passes, `uploadMesh` (SDL3 GPU, Vulkan) | [gpu/README.md](gpu/README.md) |
 | `graphics/` | `mge_graphics` | gpu, procgen | `Texture2D` (file or pixels), `MeshRenderer` (texture × vertex colour, depth, opaque/transparent), embedded shaders | [graphics/README.md](graphics/README.md) |
 | `synth/` | `mge_synth` | core (headless) | `Mixer` (lock‑free commands, voices, samples, master volume), tones | [synth/README.md](synth/README.md) |
-| `gameplay/` | `mge_gameplay` | core (headless) | `Attributes` and modifiers, abilities, effects, items and quests from JSON, inventories | [gameplay/README.md](gameplay/README.md) |
+| `gameplay/` | `mge_gameplay` | core (headless) | `Attributes` and modifiers, abilities, effects, items and quests from JSON, inventories, fog of war, selection and group orders | [gameplay/README.md](gameplay/README.md) |
 | `audio/` | `mge_audio` | core, synth, SDL3 | `AudioModule`: the mixer on the audio device, WAV loading | [audio/README.md](audio/README.md) |
 | `c/` | `mge_c` | core, procgen, voxel, synth, physics, modules | Pure C99 API for plain C games and foreign language bindings | [c/README.md](c/README.md) |
 | `app/` | `mge_main` | core | `Main.cpp` (`main()`) | [app/README.md](app/README.md) |

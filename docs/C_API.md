@@ -617,6 +617,39 @@ mge_quest_complete(app, "wolves", "revenge");          /* What only the game kno
 | `mge_quests_{share_with_dialogue,run_command}` | `<<quest start wolves>>` and `$quest_wolves` in the script of an `mge_dialogue`. |
 | `mge_quests_on_event(app, fn, user_data)` | `fn(event, user_data)` after `on_update`: started, progress, done, failed, skipped. |
 
+### Strategy toolkit (#517)
+Fog of war, choosing units on the screen, and orders for groups. See [the module](../src/mge/gameplay/README.md#strategy-games).
+The handles don't belong to an app: destroy them when they aren't needed any more.
+
+```c
+mge_grid_mapping mapping = {-32.0f, -32.0f, 0.5f};     /* Origin x, z, and the size of a cell */
+mge_group_orders* orders = mge_group_orders_create(128, 128, costs, &mapping);
+mge_selection* selection = mge_selection_create(0);    /* Of team 0 */
+
+mge_screen_view view;
+mge_screen_view_get(app, &view);
+mge_selection_box(selection, app, &view, corner, mouse, MGE_SELECT_REPLACE);
+int32_t count = mge_selection_entities(selection, app, units, 64);
+float target[3];
+if (mge_screen_view_ground(&view, mouse, 0.0f, target)) {
+    mge_group_orders_move(orders, app, units, (size_t)(count < 64 ? count : 64), target, NULL);
+}
+mge_group_orders_step(orders, app, dt);                /* In on_fixed_update */
+```
+
+| Function | Description |
+| :--- | :--- |
+| `mge_fog_{create,destroy}`, `mge_fog_{set_height,share_sight}` | A map of cells. `MGE_FOG_WALL`: nobody sees over it. |
+| `mge_fog_viewer_set(app, entity, viewer)`, `mge_fog_update(fog, app, mapping)` | Entities that see. `mge_fog_{look,forget}`: viewers of the game's own. |
+| `mge_fog_get_state(fog, x, y, team)` | Hidden, explored or visible. `mge_fog_{explore,explore_all,save,load}`. |
+| `mge_fog_{update_picture,pixels}` | As RGBA pixels with an alpha that fades, to draw over the map. |
+| `mge_selectable_{set,get}` | Radius, team, kind, priority. |
+| `mge_screen_view_{get,project,ground,entity_at}` | From the world to the screen and back. |
+| `mge_selection_{create,destroy,click,box,kind_at,set,entities,store,recall}` | What a player has chosen, and groups 0 to 9. |
+| `mge_nav_agent_{default,set,get}` | How a unit moves. |
+| `mge_group_orders_{create,destroy,set_cost,move,stop,step}`, `mge_formation_offsets` | Walks units around obstacles to their places in a formation. |
+| `mge_unit_{moves,set_hold}` | Where it still has to go; makes it stand still. |
+
 ### 2D rigid bodies (#510)
 Boxes, circles, capsules and convex polygons in the xy plane, y down, that roll, stack and hang from joints. Angles are around z,
 clockwise on screen:

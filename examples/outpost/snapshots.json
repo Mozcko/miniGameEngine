@@ -1,0 +1,4 @@
+[
+  {"name": "army", "frame": 20, "tolerance": 3, "maxDifferentFraction": 0.002, "env": {"OUTPOST_DEMO": "11"}},
+  {"name": "tower", "frame": 20, "tolerance": 3, "maxDifferentFraction": 0.002, "env": {"OUTPOST_DEMO": "30"}}
+]

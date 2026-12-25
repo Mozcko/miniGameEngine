@@ -4,6 +4,7 @@
 #include <mge/core/Log.h>
 #include <mge/core/ecs/Camera.h>
 #include <mge/core/ecs/Transform.h>
+#include <mge/core/nav/NavAgent.h>
 #include <mge/core/math/Lod.h>
 
 #include <algorithm>
@@ -195,6 +196,7 @@ namespace mge {
         MGE_REFLECT(reflection, Camera, projection, fovY, nearPlane, farPlane, orthoHeight, pixelSpace,
                     aspect, autoAspect);
         MGE_REFLECT(reflection, LodGroup, screenSizes, center, radius, hysteresis, cullScreenSize);
+        MGE_REFLECT(reflection, NavAgent, maxSpeed, maxAccel, radius, separationStrength, velocity, active);
         MGE_REFLECT(reflection, PointLight, color, intensity, range, enabled, castsShadow);
         MGE_REFLECT(reflection, SpotLight, color, intensity, range, innerAngle, outerAngle, enabled,
                     castsShadow);

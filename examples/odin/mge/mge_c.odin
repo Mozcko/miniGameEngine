@@ -454,6 +454,73 @@ Quest_Event :: struct {
 
 Quest_Proc :: #type proc "c" (event: ^Quest_Event, user_data: rawptr)
 
+FOG_WALL :: 3.0e38 /* A height that nobody sees over */
+
+Fog :: struct {}
+Selection :: struct {}
+Group_Orders :: struct {}
+
+Grid_Mapping :: struct {
+	origin_x, origin_z: f32,
+	cell_size:          f32,
+}
+
+Fog_State :: enum c.int {
+	HIDDEN   = 0,
+	EXPLORED = 1,
+	VISIBLE  = 2,
+}
+
+Fog_Viewer :: struct {
+	radius:     f32,
+	team:       i32,
+	eye_height: f32,
+}
+
+Selectable :: struct {
+	radius:   f32,
+	team:     i32,
+	kind:     i32,
+	priority: i32,
+	selected: bool,
+}
+
+Screen_View :: struct {
+	view_projection: [16]f32,
+	width, height:   f32,
+}
+
+Select_Mode :: enum c.int {
+	REPLACE = 0,
+	ADD     = 1,
+	TOGGLE  = 2,
+}
+
+Nav_Agent :: struct {
+	max_speed:  f32,
+	max_accel:  f32,
+	radius:     f32,
+	separation: f32,
+	velocity:   [2]f32,
+}
+
+Formation :: enum c.int {
+	BOX    = 0,
+	LINE   = 1,
+	COLUMN = 2,
+	WEDGE  = 3,
+	CIRCLE = 4,
+}
+
+Move_Options :: struct {
+	struct_size:   c.size_t,
+	formation:     Formation,
+	spacing:       f32,
+	facing:        [2]f32,
+	queue:         bool,
+	keep_together: bool,
+}
+
 Soft_Body_State :: struct {
 	struct_size: c.size_t,
 	columns:     i32,
@@ -921,6 +988,51 @@ foreign lib {
 	quests_save :: proc(app: ^App) -> cstring ---
 	quests_restore :: proc(app: ^App, json: cstring) -> bool ---
 	quests_on_event :: proc(app: ^App, fn: Quest_Proc, user_data: rawptr) -> u64 ---
+
+	/* --- Strategy toolkit --- */
+	fog_create :: proc(width, height: i32) -> ^Fog ---
+	fog_destroy :: proc(fog: ^Fog) ---
+	fog_set_height :: proc(fog: ^Fog, x, y: i32, height: f32) ---
+	fog_share_sight :: proc(fog: ^Fog, team, for_team: i32, on: bool) ---
+	fog_get_state :: proc(fog: ^Fog, x, y, team: i32) -> Fog_State ---
+	fog_look :: proc(fog: ^Fog, viewer: u32, x, y: i32, how: ^Fog_Viewer) -> bool ---
+	fog_forget :: proc(fog: ^Fog, viewer: u32) ---
+	fog_viewer_set :: proc(app: ^App, entity: Entity, viewer: ^Fog_Viewer) -> Result ---
+	fog_update :: proc(fog: ^Fog, app: ^App, mapping: ^Grid_Mapping) ---
+	fog_explore :: proc(fog: ^Fog, x, y, team: i32) ---
+	fog_explore_all :: proc(fog: ^Fog, team: i32) ---
+	fog_save :: proc(fog: ^Fog) -> cstring ---
+	fog_load :: proc(fog: ^Fog, json: cstring) -> bool ---
+	fog_update_picture :: proc(fog: ^Fog, team: i32, dt: f32) -> bool ---
+	fog_pixels :: proc(fog: ^Fog, team: i32) -> [^]u8 ---
+	selectable_set :: proc(app: ^App, entity: Entity, selectable: ^Selectable) -> Result ---
+	selectable_get :: proc(app: ^App, entity: Entity, out_selectable: ^Selectable) -> bool ---
+	screen_view_get :: proc(app: ^App, out_view: ^Screen_View) -> bool ---
+	screen_view_project :: proc(view: ^Screen_View, position: ^[3]f32, radius: f32, out_point: ^[2]f32, out_radius: ^f32) -> bool ---
+	screen_view_ground :: proc(view: ^Screen_View, point: ^[2]f32, y: f32, out_position: ^[3]f32) -> bool ---
+	screen_view_entity_at :: proc(view: ^Screen_View, app: ^App, point: ^[2]f32, slop: f32) -> Entity ---
+	selection_create :: proc(team: i32) -> ^Selection ---
+	selection_destroy :: proc(selection: ^Selection) ---
+	selection_click :: proc(selection: ^Selection, app: ^App, view: ^Screen_View, point: ^[2]f32, mode: Select_Mode) -> i32 ---
+	selection_box :: proc(selection: ^Selection, app: ^App, view: ^Screen_View, from, to: ^[2]f32, mode: Select_Mode) -> i32 ---
+	selection_kind_at :: proc(selection: ^Selection, app: ^App, view: ^Screen_View, point: ^[2]f32, mode: Select_Mode) -> i32 ---
+	selection_set :: proc(selection: ^Selection, app: ^App, entities: [^]Entity, count: c.size_t, mode: Select_Mode) -> i32 ---
+	selection_entities :: proc(selection: ^Selection, app: ^App, out_entities: [^]Entity, capacity: c.size_t) -> i32 ---
+	selection_store :: proc(selection: ^Selection, app: ^App, group: i32) ---
+	selection_recall :: proc(selection: ^Selection, app: ^App, group: i32, mode: Select_Mode) -> i32 ---
+	nav_agent_default :: proc(agent: ^Nav_Agent) ---
+	nav_agent_set :: proc(app: ^App, entity: Entity, agent: ^Nav_Agent) -> Result ---
+	nav_agent_get :: proc(app: ^App, entity: Entity, out_agent: ^Nav_Agent) -> bool ---
+	formation_offsets :: proc(formation: Formation, count: c.size_t, spacing: f32, out_offsets: [^][2]f32) -> Result ---
+	move_options_default :: proc(options: ^Move_Options) ---
+	group_orders_create :: proc(width, height: i32, costs: [^]f32, mapping: ^Grid_Mapping) -> ^Group_Orders ---
+	group_orders_destroy :: proc(orders: ^Group_Orders) ---
+	group_orders_set_cost :: proc(orders: ^Group_Orders, x, y: i32, cost: f32) ---
+	group_orders_move :: proc(orders: ^Group_Orders, app: ^App, units: [^]Entity, count: c.size_t, target: ^[3]f32, options: ^Move_Options) -> i32 ---
+	group_orders_stop :: proc(orders: ^Group_Orders, app: ^App, units: [^]Entity, count: c.size_t) ---
+	group_orders_step :: proc(orders: ^Group_Orders, app: ^App, dt: f32) ---
+	unit_moves :: proc(app: ^App, entity: Entity, out_place: ^[2]f32) -> i32 ---
+	unit_set_hold :: proc(app: ^App, entity: Entity, hold: bool) -> bool ---
 	mesh_create_dynamic :: proc(app: ^App) -> ^Mesh ---
 
 	/* Joints (#509): b = NULL_ENTITY attaches a to the world */

@@ -584,6 +584,7 @@ namespace mge::python {
         addAbilityMethods(application);
         addItemMethods(application);
         addQuestMethods(application);
+        addStrategyMethods(application);
         addAttributeMethods(application);
         addAssetMethods(application);
         application

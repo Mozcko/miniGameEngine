@@ -53,6 +53,7 @@ int test_c_soft_body(void);
 int test_c_abilities(void);
 int test_c_items(void);
 int test_c_quests(void);
+int test_c_strategy(void);
 int test_c_attributes(void);
 int test_c_ui(void);
 int test_c_worlds(void);

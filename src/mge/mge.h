@@ -162,11 +162,14 @@
 // --- Gameplay building blocks (headless) ---
 #ifdef MGE_HAS_GAMEPLAY
 #include <mge/gameplay/Attributes.h>
+#include <mge/gameplay/FogOfWar.h>
 #include <mge/gameplay/GameplayReflection.h>
+#include <mge/gameplay/GroupOrders.h>
 #include <mge/gameplay/Inventory.h>
 #include <mge/gameplay/ItemData.h>
 #include <mge/gameplay/QuestData.h>
 #include <mge/gameplay/Quests.h>
+#include <mge/gameplay/Selection.h>
 #endif
 
 // --- Narrative toolkit (headless, opt-in, ADR 0014) ---

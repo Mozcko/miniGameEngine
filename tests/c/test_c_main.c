@@ -85,6 +85,10 @@ int main(int argc, char** argv) {
         printf("Running test: c:quests: objectives, failure and dialogues\n");
         if (test_c_quests() != 0) return 1;
     }
+    if (!filter || strcmp(filter, "strategy") == 0) {
+        printf("Running test: c:strategy: fog of war, selection and group orders\n");
+        if (test_c_strategy() != 0) return 1;
+    }
     if (!filter || strcmp(filter, "attributes") == 0) {
         printf("Running test: c:attributes: attributes, modifiers and their changes\n");
         if (test_c_attributes() != 0) return 1;
