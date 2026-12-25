@@ -219,7 +219,9 @@ pub fn run<G: Game>(config: &Config, game: G) -> i32 {
     };
     // SAFETY: config and callbacks outlive the call; the runner is boxed and outlives it too
     let code = unsafe { sys::mge_app_run(&raw_config, &callbacks) };
-    if runner.panicked {
+    // Tween and event closures die with the app
+    let callback_panicked = callbacks::reset();
+    if runner.panicked || callback_panicked {
         panic!("a game callback panicked (the app was stopped)");
     }
     code
@@ -958,6 +960,99 @@ impl App {
     }
     pub fn remove_rigid_body(&mut self, entity: Entity) {
         unsafe { sys::mge_rigid_body_remove(self.raw, entity.0) }
+    }
+
+    // --- Tweens and events (#379) ---
+    /// Starts a tween on the app clock: `on_update` gets the eased value every frame, `on_complete` runs once at
+    /// the end (never for endless tweens). None when it can't start.
+    pub fn tween(
+        &mut self,
+        tween: &Tween,
+        on_update: impl FnMut(f32) + 'static,
+        on_complete: Option<Box<dyn FnOnce()>>,
+    ) -> Option<TweenId> {
+        let update_key = callbacks::insert(callbacks::Callback::Value(Box::new(on_update)));
+        let complete_key = on_complete.map(|f| {
+            let mut f = Some(f);
+            callbacks::insert(callbacks::Callback::Unit(Box::new(move || {
+                if let Some(f) = f.take() {
+                    f()
+                }
+            })))
+        });
+        let desc = sys::mge_tween_desc {
+            struct_size: std::mem::size_of::<sys::mge_tween_desc>(),
+            from: tween.from,
+            to: tween.to,
+            duration: tween.duration,
+            delay: tween.delay,
+            ease: tween.ease as _,
+            plays: tween.plays,
+            yoyo: tween.yoyo,
+            unscaled: tween.unscaled,
+            on_update: Some(callbacks::tween_update),
+            on_complete: Some(callbacks::tween_complete),
+            user_data: callbacks::pack(update_key, complete_key),
+        };
+        let id = unsafe { sys::mge_tween_play(self.raw, &desc) };
+        if id == sys::MGE_INVALID_TWEEN {
+            callbacks::remove(update_key);
+            if let Some(k) = complete_key {
+                callbacks::remove(k);
+            }
+            return None;
+        }
+        callbacks::track_tween(id, update_key, complete_key);
+        Some(TweenId(id))
+    }
+    /// Stops a tween without completing it; false when it already ended.
+    pub fn cancel_tween(&mut self, tween: TweenId) -> bool {
+        let cancelled = unsafe { sys::mge_tween_cancel(self.raw, tween.0) };
+        callbacks::untrack_tween(tween.0);
+        cancelled
+    }
+    pub fn tween_active(&self, tween: TweenId) -> bool {
+        unsafe { sys::mge_tween_is_active(self.raw, tween.0) }
+    }
+    pub fn tween_count(&self) -> usize {
+        unsafe { sys::mge_tween_count(self.raw) }
+    }
+    /// Calls `handler(type, payload)` for events of `event_type` until [`App::unsubscribe`] or the app ends.
+    pub fn subscribe(
+        &mut self,
+        event_type: u32,
+        handler: impl FnMut(u32, &[u8]) + 'static,
+    ) -> Option<Subscription> {
+        let key = callbacks::insert(callbacks::Callback::Event(Box::new(handler)));
+        let sub = unsafe {
+            sys::mge_event_subscribe(
+                self.raw,
+                event_type,
+                Some(callbacks::event),
+                key as usize as *mut std::ffi::c_void,
+            )
+        };
+        if sub == 0 {
+            callbacks::remove(key);
+            return None;
+        }
+        callbacks::track_subscription(sub, key);
+        Some(Subscription(sub))
+    }
+    pub fn unsubscribe(&mut self, subscription: Subscription) -> bool {
+        let removed = unsafe { sys::mge_event_unsubscribe(self.raw, subscription.0) };
+        callbacks::untrack_subscription(subscription.0);
+        removed
+    }
+    /// Queues an event (payload copied); delivered after `update`.
+    pub fn emit(&mut self, event_type: u32, payload: &[u8]) {
+        unsafe { sys::mge_event_emit(self.raw, event_type, payload.as_ptr().cast(), payload.len()) }
+    }
+    /// Delivers an event at once.
+    pub fn publish(&mut self, event_type: u32, payload: &[u8]) {
+        unsafe {
+            sys::mge_event_publish(self.raw, event_type, payload.as_ptr().cast(), payload.len())
+        }
     }
 
     // --- glTF models and animation (#377) ---
@@ -2829,5 +2924,280 @@ impl FlowField {
 impl Drop for FlowField {
     fn drop(&mut self) {
         unsafe { sys::mge_flow_field_destroy(self.raw) }
+    }
+}
+
+/// A running tween ([`App::tween`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct TweenId(pub u32);
+
+/// An event subscription ([`App::subscribe`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Subscription(pub u64);
+
+/// A value animated from `from` to `to`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Tween {
+    pub from: f32,
+    pub to: f32,
+    /// Seconds of one play
+    pub duration: f32,
+    pub delay: f32,
+    pub ease: Ease,
+    /// 1 = once, -1 = forever
+    pub plays: i32,
+    /// Every other play runs backwards
+    pub yoyo: bool,
+    /// Keeps running with a time scale of 0 (menus)
+    pub unscaled: bool,
+}
+
+impl Tween {
+    pub fn new(from: f32, to: f32, duration: f32) -> Self {
+        Self {
+            from,
+            to,
+            duration,
+            delay: 0.0,
+            ease: Ease::Linear,
+            plays: 1,
+            yoyo: false,
+            unscaled: false,
+        }
+    }
+}
+
+/// Closures handed to the C API by key (tweens, events), owned on the main thread until they end or the app
+/// shuts down. A closure runs outside any borrow, so it may start tweens or emit events itself.
+mod callbacks {
+    use std::cell::{Cell, RefCell};
+    use std::collections::HashMap;
+    use std::panic::{catch_unwind, AssertUnwindSafe};
+    use std::rc::Rc;
+
+    type EventHandler = Box<dyn FnMut(u32, &[u8])>;
+
+    pub enum Callback {
+        Value(Box<dyn FnMut(f32)>),
+        Unit(Box<dyn FnMut()>),
+        Event(EventHandler),
+    }
+
+    #[derive(Default)]
+    struct Store {
+        next: u32,
+        callbacks: HashMap<u32, Rc<RefCell<Callback>>>,
+        tweens: HashMap<u32, (u32, Option<u32>)>,
+        subscriptions: HashMap<u64, u32>,
+    }
+
+    thread_local! {
+        static STORE: RefCell<Store> = RefCell::new(Store::default());
+        static PANICKED: Cell<bool> = const { Cell::new(false) };
+    }
+
+    pub fn insert(callback: Callback) -> u32 {
+        STORE.with(|s| {
+            let mut s = s.borrow_mut();
+            s.next += 1;
+            let key = s.next;
+            s.callbacks.insert(key, Rc::new(RefCell::new(callback)));
+            key
+        })
+    }
+    pub fn remove(key: u32) {
+        STORE.with(|s| s.borrow_mut().callbacks.remove(&key));
+    }
+    pub fn track_tween(id: u32, update: u32, complete: Option<u32>) {
+        STORE.with(|s| s.borrow_mut().tweens.insert(id, (update, complete)));
+    }
+    pub fn untrack_tween(id: u32) {
+        let keys = STORE.with(|s| s.borrow_mut().tweens.remove(&id));
+        if let Some((update, complete)) = keys {
+            remove(update);
+            if let Some(c) = complete {
+                remove(c);
+            }
+        }
+    }
+    pub fn track_subscription(sub: u64, key: u32) {
+        STORE.with(|s| s.borrow_mut().subscriptions.insert(sub, key));
+    }
+    pub fn untrack_subscription(sub: u64) {
+        let key = STORE.with(|s| s.borrow_mut().subscriptions.remove(&sub));
+        if let Some(k) = key {
+            remove(k);
+        }
+    }
+    /// Drops every closure; returns whether one panicked.
+    pub fn reset() -> bool {
+        STORE.with(|s| *s.borrow_mut() = Store::default());
+        PANICKED.with(|p| p.replace(false))
+    }
+
+    /// Two 32-bit keys in one user_data pointer (0 = none).
+    pub fn pack(update: u32, complete: Option<u32>) -> *mut std::ffi::c_void {
+        (((complete.unwrap_or(0) as u64) << 32) | update as u64) as usize as *mut std::ffi::c_void
+    }
+    fn unpack(user: *mut std::ffi::c_void) -> (u32, u32) {
+        let v = user as usize as u64;
+        (v as u32, (v >> 32) as u32)
+    }
+
+    fn call(key: u32, f: impl FnOnce(&mut Callback)) {
+        let callback = STORE.with(|s| s.borrow().callbacks.get(&key).cloned());
+        let Some(callback) = callback else { return };
+        // A closure that re-enters itself (publish inside its own handler) is skipped rather than aliased
+        let Ok(mut callback) = callback.try_borrow_mut() else {
+            return;
+        };
+        if catch_unwind(AssertUnwindSafe(|| f(&mut callback))).is_err() {
+            PANICKED.with(|p| p.set(true));
+        }
+    }
+
+    pub unsafe extern "C" fn tween_update(value: f32, user: *mut std::ffi::c_void) {
+        call(unpack(user).0, |c| {
+            if let Callback::Value(f) = c {
+                f(value)
+            }
+        });
+    }
+    pub unsafe extern "C" fn tween_complete(user: *mut std::ffi::c_void) {
+        let (update, complete) = unpack(user);
+        if complete != 0 {
+            call(complete, |c| {
+                if let Callback::Unit(f) = c {
+                    f()
+                }
+            });
+        }
+        // The tween is over: release its closures
+        let id = STORE.with(|s| {
+            s.borrow()
+                .tweens
+                .iter()
+                .find(|(_, keys)| keys.0 == update)
+                .map(|(id, _)| *id)
+        });
+        match id {
+            Some(id) => untrack_tween(id),
+            None => remove(update),
+        }
+    }
+    pub unsafe extern "C" fn event(
+        event_type: u32,
+        payload: *const std::ffi::c_void,
+        size: usize,
+        user: *mut std::ffi::c_void,
+    ) {
+        let bytes: &[u8] = if payload.is_null() || size == 0 {
+            &[]
+        } else {
+            // SAFETY: the C API passes a payload of `size` bytes valid during the call
+            unsafe { std::slice::from_raw_parts(payload.cast(), size) }
+        };
+        call(user as usize as u32, |c| {
+            if let Callback::Event(f) = c {
+                f(event_type, bytes)
+            }
+        });
+    }
+
+    // Sequence steps are owned by their Sequence (see below); their user_data points into it.
+    pub unsafe extern "C" fn sequence_call(user: *mut std::ffi::c_void) {
+        // SAFETY: points to a Box<dyn FnMut()> owned by the live Sequence
+        let f = unsafe { &mut *(user as *mut Box<dyn FnMut()>) };
+        if catch_unwind(AssertUnwindSafe(f)).is_err() {
+            PANICKED.with(|p| p.set(true));
+        }
+    }
+    pub unsafe extern "C" fn sequence_during(t: f32, user: *mut std::ffi::c_void) {
+        // SAFETY: as above
+        let f = unsafe { &mut *(user as *mut Box<dyn FnMut(f32)>) };
+        if catch_unwind(AssertUnwindSafe(|| f(t))).is_err() {
+            PANICKED.with(|p| p.set(true));
+        }
+    }
+    pub unsafe extern "C" fn sequence_until(user: *mut std::ffi::c_void) -> bool {
+        // SAFETY: as above
+        let f = unsafe { &mut *(user as *mut Box<dyn FnMut() -> bool>) };
+        catch_unwind(AssertUnwindSafe(f)).unwrap_or_else(|_| {
+            PANICKED.with(|p| p.set(true));
+            true
+        })
+    }
+}
+
+#[allow(dead_code)] // Held only to keep the closures alive
+enum SequenceStep {
+    Call(Box<Box<dyn FnMut()>>),
+    During(Box<Box<dyn FnMut(f32)>>),
+    Until(Box<Box<dyn FnMut() -> bool>>),
+}
+
+/// Steps run one after another on the app clock once played; owns its closures. Inert after the app shuts down.
+pub struct Sequence {
+    raw: *mut sys::mge_sequence,
+    /// Keeps the closures (and the addresses handed to C) alive
+    _steps: Vec<SequenceStep>,
+}
+
+impl Sequence {
+    pub fn new(app: &mut App) -> Self {
+        Self {
+            raw: unsafe { sys::mge_sequence_create(app.raw) },
+            _steps: Vec::new(),
+        }
+    }
+    pub fn wait(&mut self, seconds: f32) -> &mut Self {
+        unsafe { sys::mge_sequence_wait(self.raw, seconds) };
+        self
+    }
+    pub fn call(&mut self, f: impl FnMut() + 'static) -> &mut Self {
+        let mut boxed: Box<Box<dyn FnMut()>> = Box::new(Box::new(f));
+        let user = &mut *boxed as *mut Box<dyn FnMut()> as *mut std::ffi::c_void;
+        unsafe { sys::mge_sequence_call(self.raw, Some(callbacks::sequence_call), user) };
+        self._steps.push(SequenceStep::Call(boxed));
+        self
+    }
+    /// `f(t)` every frame for `seconds`, t from 0 to 1 (exactly 1 on the last call).
+    pub fn during(&mut self, seconds: f32, f: impl FnMut(f32) + 'static) -> &mut Self {
+        let mut boxed: Box<Box<dyn FnMut(f32)>> = Box::new(Box::new(f));
+        let user = &mut *boxed as *mut Box<dyn FnMut(f32)> as *mut std::ffi::c_void;
+        unsafe {
+            sys::mge_sequence_during(self.raw, seconds, Some(callbacks::sequence_during), user)
+        };
+        self._steps.push(SequenceStep::During(boxed));
+        self
+    }
+    /// Waits until `condition()` returns true.
+    pub fn wait_until(&mut self, condition: impl FnMut() -> bool + 'static) -> &mut Self {
+        let mut boxed: Box<Box<dyn FnMut() -> bool>> = Box::new(Box::new(condition));
+        let user = &mut *boxed as *mut Box<dyn FnMut() -> bool> as *mut std::ffi::c_void;
+        unsafe { sys::mge_sequence_wait_until(self.raw, Some(callbacks::sequence_until), user) };
+        self._steps.push(SequenceStep::Until(boxed));
+        self
+    }
+    pub fn set_loop(&mut self, looping: bool) -> &mut Self {
+        unsafe { sys::mge_sequence_set_loop(self.raw, looping) };
+        self
+    }
+    /// Starts (or restarts) from the first step.
+    pub fn play(&mut self) {
+        unsafe { sys::mge_sequence_play(self.raw) }
+    }
+    pub fn stop(&mut self) {
+        unsafe { sys::mge_sequence_stop(self.raw) }
+    }
+    pub fn finished(&self) -> bool {
+        unsafe { sys::mge_sequence_finished(self.raw) }
+    }
+}
+
+impl Drop for Sequence {
+    fn drop(&mut self) {
+        // Destroy first: the C sequence must stop calling the closures before they are freed
+        unsafe { sys::mge_sequence_destroy(self.raw) }
     }
 }
