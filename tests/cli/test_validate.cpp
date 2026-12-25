@@ -8,6 +8,7 @@
 #include <mge/core/ecs/Transform.h>
 #include <mge/core/serial/Reflection.h>
 #include <mge/core/serial/Scene.h>
+#include <mge/narrative/ShotDirector.h>
 #include <mge/physics/PhysicsReflection.h>
 #include <mge/physics/RigidBody.h>
 
@@ -197,4 +198,38 @@ TEST_CASE("validate: asset packs open and every entry reads (#359)") {
     CHECK(d[0].code == "pack.invalid");
     std::error_code error;
     fs::remove_all(dir, error);
+}
+
+TEST_CASE("validate: shot manifests – schema file, detection and reference errors (#413)") {
+    const fs::path schemaFile = fs::path(MGE_SOURCE_DIR) / "docs" / "schemas" / "shots.schema.json";
+    const std::string generated = mge::json::write(mge::narrative::shotManifestSchema(), 2) + "\n";
+    if (updateGolden()) {
+        std::ofstream(schemaFile, std::ios::binary) << generated;
+    } else {
+        CHECK_MESSAGE(generated == readFile(schemaFile),
+                      "regenerate with MGE_UPDATE_GOLDEN=1 or `mge validate --print-schema shots`");
+    }
+    CHECK(detectFileKind("office.shots.json", "{}") == FileKind::Shots);
+    CHECK(detectFileKind("x.json", R"({"format": "mge-shots"})") == FileKind::Shots);
+
+    const std::string good = R"({"format": "mge-shots", "grades": {"noir": {"saturation": 0}},
+        "shots": {"desk": {"position": [0, 1, 2], "fov": 40, "ease": "inOutSine", "grade": "noir"}},
+        "timelines": {"intro": [["cut", "desk"], ["wait", 1.5], ["sfx", "rain"]]}})";
+    std::vector<Diagnostic> d = validateShotsText(good, "office.shots.json");
+    for (const Diagnostic& diagnostic : d) MESSAGE(diagnosticText(diagnostic));
+    CHECK(d.empty());
+
+    d = validateShotsText(R"({"format": "mge-shots", "shots": {"desk": {"fov": "wide", "zoom": 2}}})",
+                          "a.shots.json");
+    REQUIRE(d.size() == 2);
+    CHECK(d[0].path == "/shots/desk/fov");
+    CHECK(d[1].code == "schema.additionalProperties");
+
+    d = validateShotsText(R"({"format": "mge-shots", "shots": {"desk": {"grade": "noir"}},
+        "timelines": {"intro": [["shot", "window"]]}})",
+                          "b.shots.json");
+    REQUIRE(d.size() == 2);
+    CHECK(d[0].code == "shots.reference");
+    CHECK(d[0].path == "/shots/desk/grade");
+    CHECK(d[1].path == "/timelines/intro/0");
 }

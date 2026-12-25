@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - `mge_narrative`: `ClueJournal` (clues, protagonist filters, deductions, JSON progress), `AcousticStealth` (noise vs masking at sensors, suspicion events) and `ActionPrompt` (press/hold/mash QTEs with retries) (#412).
+- `mge_narrative`: `ShotDirector` – JSON shot manifests (camera, FOV, easing, letterbox, grade presets, light cues, timelines) with live reload, a Yarn command bridge (`<<shot>>`, `<<cut>>`, `<<grade>>`, `<<wait>>`, `<<sfx>>`, `<<voice>>`) and `mge validate` support (`docs/schemas/shots.schema.json`, `--print-schema shots`) (#413).
 - `mge_narrative` (#406, ADR 0014): an opt-in headless module for 3D narrative games (links core, physics and glTF
   only; `MODULES narrative` in `mge_add_game`, `MGE_HAS_NARRATIVE` in `<mge/mge.h>`), exempt from M14 binding parity.
   Scaffold only; the systems arrive with #411–#416.
