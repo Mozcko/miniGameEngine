@@ -42,6 +42,8 @@ nanobind_add_module(_mge NB_STATIC STABLE_ABI NB_SUPPRESS_WARNINGS
     src/App.cpp
     src/Audio.cpp
     src/Dialogue.cpp
+    src/Cameras.cpp
+    src/Fx.cpp
     src/Ecs.cpp
     src/Math.cpp
     src/Module.cpp

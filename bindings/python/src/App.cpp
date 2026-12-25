@@ -1,4 +1,5 @@
 #include "App.h"
+#include "Fx.h"
 #include "Audio.h"
 
 #include <mge/core/Clock.h>
@@ -365,6 +366,32 @@ namespace mge::python {
         if (sActiveApp == this) {
             sActiveApp = nullptr;
         }
+        for (PySequence* sequence : m_sequences) sequence->detach();
+        m_sequences.clear();
+    }
+
+    void PyApplication::removeSequence(PySequence* sequence) {
+        m_sequences.erase(std::remove(m_sequences.begin(), m_sequences.end(), sequence), m_sequences.end());
+    }
+
+    void PyApplication::updateSequences(float dt) {
+        // Copy: a step may create or destroy sequences
+        const std::vector<PySequence*> sequences = m_sequences;
+        for (PySequence* sequence : sequences)
+            if (std::find(m_sequences.begin(), m_sequences.end(), sequence) != m_sequences.end())
+                sequence->update(dt);
+    }
+
+    void PyApplication::setCallbackError(nanobind::python_error& error) {
+        if (!m_callbackError) m_callbackError = std::make_unique<nanobind::python_error>(std::move(error));
+        requestStop();
+    }
+
+    void PyApplication::raisePendingCallbackError() {
+        if (!m_callbackError) return;
+        nanobind::python_error error = std::move(*m_callbackError);
+        m_callbackError.reset();
+        throw error;
     }
 
     bool PyApplication::onInit() {
@@ -420,17 +447,13 @@ namespace mge::python {
         namespace nb = nanobind;
         nb::gil_scoped_acquire gil;
         nb::handle self = nb::detail::trampoline(this).base();
-        if (self.is_valid()) {
-            if (nb::hasattr(self, "on_update")) {
-                self.attr("on_update")(dt);
-                return;
-            }
-            if (nb::hasattr(self, "onUpdate")) {
-                self.attr("onUpdate")(dt);
-                return;
-            }
-        }
-        Application::onUpdate(dt);
+        if (self.is_valid() && nb::hasattr(self, "on_update"))
+            self.attr("on_update")(dt);
+        else if (self.is_valid() && nb::hasattr(self, "onUpdate"))
+            self.attr("onUpdate")(dt);
+        else
+            Application::onUpdate(dt);
+        updateSequences(dt);
     }
 
     void PyApplication::onRender() {
@@ -495,6 +518,11 @@ namespace mge::python {
                 Application::onShutdown();
             }
             m_pyWorld->clear();
+            // Callbacks are often bound methods of the app: drop them so the app and its sequences can be
+            // collected (the GC can't see references held in C++)
+            tweens().clear();
+            events().clear();
+            for (PySequence* sequence : m_sequences) sequence->clear();
         }
 
         if (m_gpu) {
@@ -650,12 +678,23 @@ namespace mge::python {
                  nb::arg("value"));
 
         // --- Application ---
-        nb::class_<mge::Application, PyApplication>(m, "Application")
+        auto application = nb::class_<mge::Application, PyApplication>(m, "Application");
+        addFxMethods(application);
+        application
             .def(nb::init<const std::string&, int, int, bool, int, int, int, bool>(),
                  nb::arg("title") = "miniGameEngine", nb::arg("width") = 1280, nb::arg("height") = 720,
                  nb::arg("headless") = false, nb::arg("modules") = 15, nb::arg("tick_rate") = 60,
                  nb::arg("max_frames") = 0, nb::arg("vsync") = true)
-            .def("run", &PyApplication::run, nb::call_guard<nb::gil_scoped_release>())
+            .def("run",
+                 [](mge::Application& app) {
+                     int code = 0;
+                     {
+                         nb::gil_scoped_release release;
+                         code = app.run();
+                     }
+                     static_cast<PyApplication&>(app).raisePendingCallbackError();
+                     return code;
+                 })
             .def("request_stop", &PyApplication::requestStop)
             .def(
                 "set_manual_clock",

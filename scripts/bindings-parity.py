@@ -183,6 +183,50 @@ PYTHON_MAP = {
     "mge_dialogue_set_localization": "Dialogue.set_localization",
     "mge_dialogue_save": "Dialogue.save",
     "mge_dialogue_restore": "Dialogue.restore",
+    # Tweens, sequences and events: tweens and the event bus are Application methods.
+    "mge_ease_apply": "ease",
+    "mge_tween_play": "Application.tween",
+    "mge_tween_cancel": "Application.cancel_tween",
+    "mge_tween_is_active": "Application.tween_active",
+    "mge_tween_count": "Application.tween_count",
+    "mge_sequence_create": "Sequence.__init__",
+    "mge_sequence_destroy": "Sequence.__init__",
+    "mge_sequence_wait": "Sequence.wait",
+    "mge_sequence_call": "Sequence.call",
+    "mge_sequence_during": "Sequence.during",
+    "mge_sequence_wait_until": "Sequence.wait_until",
+    "mge_sequence_set_loop": "Sequence.set_loop",
+    "mge_sequence_play": "Sequence.play",
+    "mge_sequence_stop": "Sequence.stop",
+    "mge_sequence_finished": "Sequence.finished",
+    "mge_event_subscribe": "Application.subscribe",
+    "mge_event_unsubscribe": "Application.unsubscribe",
+    "mge_event_emit": "Application.emit",
+    "mge_event_publish": "Application.publish",
+    # Camera rigs: config structs are ThirdPersonConfig objects, lifetime is the object's.
+    "mge_third_person_config_default": "ThirdPersonConfig.__init__",
+    "mge_third_person_camera_create": "ThirdPersonCamera.__init__",
+    "mge_third_person_camera_destroy": "ThirdPersonCamera.__init__",
+    "mge_third_person_camera_update": "ThirdPersonCamera.update",
+    "mge_third_person_camera_snap": "ThirdPersonCamera.snap",
+    "mge_third_person_camera_position": "ThirdPersonCamera.position",
+    "mge_third_person_camera_flat_forward": "ThirdPersonCamera.flat_forward",
+    "mge_third_person_camera_right": "ThirdPersonCamera.right",
+    "mge_third_person_camera_view": "ThirdPersonCamera.view",
+    "mge_third_person_camera_apply": "ThirdPersonCamera.apply",
+    "mge_camera2d_create": "Camera2D.__init__",
+    "mge_camera2d_destroy": "Camera2D.__init__",
+    "mge_camera2d_set_viewport": "Camera2D.set_viewport",
+    "mge_camera2d_set_position": "Camera2D.position",
+    "mge_camera2d_get_position": "Camera2D.position",
+    "mge_camera2d_set_zoom": "Camera2D.zoom",
+    "mge_camera2d_set_follow": "Camera2D.set_follow",
+    "mge_camera2d_set_bounds": "Camera2D.set_bounds",
+    "mge_camera2d_follow": "Camera2D.follow",
+    "mge_camera2d_shake": "Camera2D.shake",
+    "mge_camera2d_update": "Camera2D.update",
+    "mge_camera2d_world_to_screen": "Camera2D.world_to_screen",
+    "mge_camera2d_screen_to_world": "Camera2D.screen_to_world",
 }
 
 
@@ -216,13 +260,18 @@ def read_names(pattern: re.Pattern, paths: list[Path]) -> set[str]:
 
 
 def parse_python_methods(stub_path: Path) -> set[str]:
-    """Return ``Class.method`` names declared in the ``_mge`` stub."""
+    """Return ``Class.method`` names (and bare module-level function names) declared in the ``_mge`` stub."""
     methods: set[str] = set()
     current_class = ""
     for line in stub_path.read_text(encoding="utf-8").splitlines():
         class_match = re.match(r"class (\w+)", line)
         if class_match:
             current_class = class_match.group(1)
+            continue
+        function_match = re.match(r"def (\w+)", line)
+        if function_match:
+            current_class = ""
+            methods.add(function_match.group(1))
             continue
         def_match = re.match(r"    def (\w+)", line)
         if def_match and current_class:

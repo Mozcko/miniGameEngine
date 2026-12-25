@@ -291,6 +291,34 @@ Lightweight sparse-set ECS supporting built-in and pure Python components:
   - Variables: `set_number/set_bool/set_string`, `get_number/get_bool/get_string` (`$name` without the `$`)
   - `d.set_localization(loc)` (kept alive by the dialogue; `None` turns it off), `state = d.save()`, `d.restore(state)`
 
+### Tweens, Sequences & Events
+- **Easing**: `mge.ease(mge.Ease.OUT_QUAD, t)` (`LINEAR`, `IN_/OUT_/IN_OUT_` + `QUAD`, `CUBIC`, `SINE`, `EXPO`, `BACK`,
+  `BOUNCE`; `IN_ELASTIC`, `OUT_ELASTIC`).
+- **Tweens** (app clock): `id = app.tween(from_, to, duration, on_update=None, on_complete=None, ease=Ease.LINEAR,
+  delay=0, plays=1, yoyo=False, unscaled=False)`; `on_update(value)` runs every frame and `on_complete()` once, after the
+  final value (`plays=-1` = forever, never completes). `app.cancel_tween(id)`, `app.tween_active(id)`, `app.tween_count`.
+- **`mge.Sequence(app=None)`**: chain `wait(s)`, `call(fn)`, `during(s, fn(t))`, `wait_until(cond)`, `set_loop(bool)`, then
+  `play()` / `stop()`; `finished`, `playing`. With an app it advances every frame after `on_update`; without one, call
+  `update(dt)` yourself.
+- **Events**: `sub = app.subscribe(type, fn(type, payload: bytes))`, `app.unsubscribe(sub)`, `app.emit(type, payload=b"")`
+  (queued, delivered after `on_update`), `app.publish(type, payload)` (right away). Payloads are bytes (use `struct`).
+- An exception raised in any of these callbacks stops the app, and `app.run()` raises it. Tweens, subscriptions and
+  sequence steps are dropped when the app shuts down, so bound methods of the app don't keep it alive.
+
+### Camera Rigs
+- **`mge.ThirdPersonCamera(config=ThirdPersonConfig(), yaw_degrees=-90, pitch_degrees=-15)`**: orbit camera (yaw -90 looks
+  towards -Z). `ThirdPersonConfig` fields: `pivot_offset`, `shoulder_offset`, `distance`, `min_/max_distance`,
+  `min_/max_pitch`, `sensitivity`, `zoom_speed`, `invert_y`, `follow_/rotation_/zoom_smoothing` (<= 0 snaps).
+  - `cam.update(dt, target, look_x=0, look_y=0, zoom=0)` (mouse deltas; `zoom` + = in), `cam.snap(target)`
+  - `cam.position`, `cam.look_direction`, `cam.yaw`, `cam.pitch`, `cam.flat_forward()`, `cam.right()` (XZ, for moving the
+    character relative to the view), `cam.view()`, `cam.set_angles(yaw, pitch)`, `cam.set_distance(d)`, `cam.config`
+  - `cam.apply(app, entity=None)`: sets the app's view (and a 60° projection if none was set); optionally writes the
+    entity's `Transform`.
+- **`mge.Camera2D(viewport_width=1280, viewport_height=720)`**: world units, `position` = view centre, `zoom` = screen
+  pixels per unit, y down. Fields `position`, `zoom`, `rotation`, `viewport`, `pixel_perfect`;
+  `set_follow(dead_w, dead_h, half_life)` + `follow(target, dt)`, `set_bounds(enabled, min_x, min_y, max_x, max_y)`,
+  `shake(intensity, duration, seed=1)` + `update(dt)`, `shaking`, `world_to_screen(p)`, `screen_to_world(p)`.
+
 ---
 
 ## 5. Development & Testing

@@ -1,6 +1,6 @@
 """miniGameEngine Python bindings via nanobind"""
 
-from collections.abc import Sequence
+from collections.abc import Sequence as _Sequence
 import enum
 from typing import Final, overload
 
@@ -16,7 +16,7 @@ class Vec2:
     def __init__(self, x: float, y: float) -> None: ...
 
     @overload
-    def __init__(self, arg: Sequence, /) -> None: ...
+    def __init__(self, arg: _Sequence, /) -> None: ...
 
     def __buffer__(self, flags, /):
         """
@@ -88,7 +88,7 @@ class Vec3:
     def __init__(self, x: float, y: float, z: float) -> None: ...
 
     @overload
-    def __init__(self, arg: Sequence, /) -> None: ...
+    def __init__(self, arg: _Sequence, /) -> None: ...
 
     def __buffer__(self, flags, /):
         """
@@ -168,7 +168,7 @@ class Vec4:
     def __init__(self, x: float, y: float, z: float, w: float) -> None: ...
 
     @overload
-    def __init__(self, arg: Sequence, /) -> None: ...
+    def __init__(self, arg: _Sequence, /) -> None: ...
 
     def __buffer__(self, flags, /):
         """
@@ -247,7 +247,7 @@ class Quat:
     def __init__(self, x: float = 0.0, y: float = 0.0, z: float = 0.0, w: float = 1.0) -> None: ...
 
     @overload
-    def __init__(self, arg: Sequence, /) -> None: ...
+    def __init__(self, arg: _Sequence, /) -> None: ...
 
     def __buffer__(self, flags, /):
         """
@@ -326,7 +326,7 @@ class Mat4:
     def __init__(self) -> None: ...
 
     @overload
-    def __init__(self, arg: Sequence, /) -> None: ...
+    def __init__(self, arg: _Sequence, /) -> None: ...
 
     def __buffer__(self, flags, /):
         """
@@ -624,7 +624,7 @@ class Mesh:
     def create_cylinder(radius: float = 0.5, height: float = 1.0, sectors: int = 16, app: Application | None = None) -> Mesh: ...
 
     @staticmethod
-    def upload(vertices: Sequence[float], indices: Sequence[int], app: Application | None = None) -> Mesh: ...
+    def upload(vertices: _Sequence[float], indices: _Sequence[int], app: Application | None = None) -> Mesh: ...
 
     @property
     def is_alive(self) -> bool: ...
@@ -1146,6 +1146,282 @@ class Dialogue:
         Restores save(); False (state unchanged) when it does not match the script
         """
 
+class Ease(enum.Enum):
+    LINEAR = 0
+
+    IN_QUAD = 1
+
+    OUT_QUAD = 2
+
+    IN_OUT_QUAD = 3
+
+    IN_CUBIC = 4
+
+    OUT_CUBIC = 5
+
+    IN_OUT_CUBIC = 6
+
+    IN_SINE = 7
+
+    OUT_SINE = 8
+
+    IN_OUT_SINE = 9
+
+    IN_EXPO = 10
+
+    OUT_EXPO = 11
+
+    IN_OUT_EXPO = 12
+
+    IN_BACK = 13
+
+    OUT_BACK = 14
+
+    IN_OUT_BACK = 15
+
+    IN_ELASTIC = 16
+
+    OUT_ELASTIC = 17
+
+    IN_BOUNCE = 18
+
+    OUT_BOUNCE = 19
+
+    IN_OUT_BOUNCE = 20
+
+def ease(curve: Ease, t: float) -> float:
+    """Applies an easing curve to t (clamped to [0, 1])."""
+
+class Sequence:
+    def __init__(self, app: object | None = None) -> None:
+        """
+        With an app, it advances every frame after on_update; without one, call update(dt).
+        """
+
+    def wait(self, seconds: float) -> Sequence: ...
+
+    def call(self, fn: object) -> Sequence: ...
+
+    def during(self, seconds: float, fn: object) -> Sequence:
+        """Calls fn(t) every frame for `seconds`, t going from 0 to 1."""
+
+    def wait_until(self, condition: object) -> Sequence: ...
+
+    def set_loop(self, loop: bool) -> Sequence: ...
+
+    def play(self) -> None: ...
+
+    def stop(self) -> None: ...
+
+    def update(self, dt: float) -> bool:
+        """
+        Advances by dt (only needed without an app); returns True while it is playing.
+        """
+
+    @property
+    def finished(self) -> bool: ...
+
+    @property
+    def playing(self) -> bool: ...
+
+class ThirdPersonConfig:
+    def __init__(self) -> None: ...
+
+    @property
+    def pivot_offset(self) -> Vec3: ...
+
+    @pivot_offset.setter
+    def pivot_offset(self, arg: Vec3, /) -> None: ...
+
+    @property
+    def shoulder_offset(self) -> Vec3: ...
+
+    @shoulder_offset.setter
+    def shoulder_offset(self, arg: Vec3, /) -> None: ...
+
+    @property
+    def distance(self) -> float: ...
+
+    @distance.setter
+    def distance(self, arg: float, /) -> None: ...
+
+    @property
+    def min_distance(self) -> float: ...
+
+    @min_distance.setter
+    def min_distance(self, arg: float, /) -> None: ...
+
+    @property
+    def max_distance(self) -> float: ...
+
+    @max_distance.setter
+    def max_distance(self, arg: float, /) -> None: ...
+
+    @property
+    def min_pitch(self) -> float: ...
+
+    @min_pitch.setter
+    def min_pitch(self, arg: float, /) -> None: ...
+
+    @property
+    def max_pitch(self) -> float: ...
+
+    @max_pitch.setter
+    def max_pitch(self, arg: float, /) -> None: ...
+
+    @property
+    def sensitivity(self) -> float: ...
+
+    @sensitivity.setter
+    def sensitivity(self, arg: float, /) -> None: ...
+
+    @property
+    def zoom_speed(self) -> float: ...
+
+    @zoom_speed.setter
+    def zoom_speed(self, arg: float, /) -> None: ...
+
+    @property
+    def invert_y(self) -> bool: ...
+
+    @invert_y.setter
+    def invert_y(self, arg: bool, /) -> None: ...
+
+    @property
+    def follow_smoothing(self) -> float: ...
+
+    @follow_smoothing.setter
+    def follow_smoothing(self, arg: float, /) -> None: ...
+
+    @property
+    def rotation_smoothing(self) -> float: ...
+
+    @rotation_smoothing.setter
+    def rotation_smoothing(self, arg: float, /) -> None: ...
+
+    @property
+    def zoom_smoothing(self) -> float: ...
+
+    @zoom_smoothing.setter
+    def zoom_smoothing(self, arg: float, /) -> None: ...
+
+class ThirdPersonCamera:
+    def __init__(self, config: ThirdPersonConfig = ..., yaw_degrees: float = -90.0, pitch_degrees: float = -15.0) -> None:
+        """Orbit camera following a target; yaw -90 looks towards -Z."""
+
+    def update(self, dt: float, target: Vec3, look_x: float = 0.0, look_y: float = 0.0, zoom: float = 0.0) -> None:
+        """
+        Follows target with look deltas (e.g. mouse pixels) and zoom (+ in); dt <= 0 freezes it.
+        """
+
+    def snap(self, target: Vec3) -> None: ...
+
+    @property
+    def position(self) -> Vec3: ...
+
+    @property
+    def look_direction(self) -> Vec3: ...
+
+    @property
+    def yaw(self) -> float: ...
+
+    @property
+    def pitch(self) -> float: ...
+
+    def flat_forward(self) -> Vec3:
+        """Horizontal forward on XZ (move the character relative to the view)."""
+
+    def right(self) -> Vec3: ...
+
+    def view(self) -> Mat4:
+        """The view matrix."""
+
+    def apply(self, app: Application, entity: Entity | None = None) -> None:
+        """
+        Sets the app's view matrix (and a 60° projection if none was set); optionally writes an entity's Transform.
+        """
+
+    def set_angles(self, yaw_degrees: float, pitch_degrees: float) -> None: ...
+
+    def set_distance(self, distance: float) -> None: ...
+
+    @property
+    def config(self) -> ThirdPersonConfig: ...
+
+    @config.setter
+    def config(self, arg: ThirdPersonConfig, /) -> None: ...
+
+class Camera2D:
+    def __init__(self, viewport_width: float = 1280.0, viewport_height: float = 720.0) -> None:
+        """
+        2D camera in world units: position = view centre, zoom = screen pixels per unit, y down.
+        """
+
+    @property
+    def position(self) -> Vec2: ...
+
+    @position.setter
+    def position(self, arg: Vec2, /) -> None: ...
+
+    @property
+    def zoom(self) -> float: ...
+
+    @zoom.setter
+    def zoom(self, arg: float, /) -> None: ...
+
+    @property
+    def rotation(self) -> float: ...
+
+    @rotation.setter
+    def rotation(self, arg: float, /) -> None: ...
+
+    @property
+    def viewport(self) -> Vec2: ...
+
+    @viewport.setter
+    def viewport(self, arg: Vec2, /) -> None: ...
+
+    @property
+    def deadzone_half_size(self) -> Vec2: ...
+
+    @deadzone_half_size.setter
+    def deadzone_half_size(self, arg: Vec2, /) -> None: ...
+
+    @property
+    def follow_half_life(self) -> float: ...
+
+    @follow_half_life.setter
+    def follow_half_life(self, arg: float, /) -> None: ...
+
+    @property
+    def pixel_perfect(self) -> bool: ...
+
+    @pixel_perfect.setter
+    def pixel_perfect(self, arg: bool, /) -> None: ...
+
+    def set_viewport(self, width: float, height: float) -> None: ...
+
+    def set_follow(self, deadzone_half_width: float, deadzone_half_height: float, half_life: float) -> None:
+        """
+        follow() moves only when the target leaves the deadzone, then catches up (0 = snap).
+        """
+
+    def set_bounds(self, enabled: bool, min_x: float = 0.0, min_y: float = 0.0, max_x: float = 0.0, max_y: float = 0.0) -> None: ...
+
+    def follow(self, target: Vec2, dt: float) -> None: ...
+
+    def shake(self, intensity: float, duration: float, seed: int = 1) -> None: ...
+
+    def update(self, dt: float) -> None:
+        """Advances the shake."""
+
+    @property
+    def shaking(self) -> bool: ...
+
+    def world_to_screen(self, point: Vec2) -> Vec2: ...
+
+    def screen_to_world(self, point: Vec2) -> Vec2: ...
+
 class ModuleFlags(enum.Enum):
     NONE = 0
 
@@ -1362,6 +1638,31 @@ class Input:
 
 class Application:
     def __init__(self, title: str = 'miniGameEngine', width: int = 1280, height: int = 720, headless: bool = False, modules: int = 15, tick_rate: int = 60, max_frames: int = 0, vsync: bool = True) -> None: ...
+
+    def tween(self, from_: float, to: float, duration: float, on_update: object | None = None, on_complete: object | None = None, ease: Ease = Ease.LINEAR, delay: float = 0.0, plays: int = 1, yoyo: bool = False, unscaled: bool = False) -> int:
+        """
+        Starts a tween on the app clock and returns its id. on_update(value) runs every frame, on_complete() once after the last play (plays=-1 = forever).
+        """
+
+    def cancel_tween(self, id: int) -> bool: ...
+
+    def tween_active(self, id: int) -> bool: ...
+
+    @property
+    def tween_count(self) -> int: ...
+
+    def subscribe(self, type: int, callback: object) -> int:
+        """
+        Calls callback(type, payload: bytes) for every event of this type; returns the subscription id.
+        """
+
+    def unsubscribe(self, subscription: int) -> bool: ...
+
+    def emit(self, type: int, payload: object | None = None) -> None:
+        """Queues an event, delivered after on_update this frame."""
+
+    def publish(self, type: int, payload: object | None = None) -> None:
+        """Delivers an event to subscribers right away."""
 
     def run(self) -> int: ...
 
