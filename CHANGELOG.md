@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Python bindings: `Localization` (CSV tables, plurals) and `Dialogue` (Yarn subset runner with options, commands,
+  variables, localization, save/restore), with pytest tests; parity 96 → 131 of 367 (#383).
 - Rust and C# bindings: rendering setup – textures (sync/async/RGBA), textured draws and UI images, post-processing,
   point/spot lights, shadows, sky and day/night, asset packs and load progress, with headless tests; parity 94 → 128 (Rust)
   and 93 → 127 (C#) of 367 (#383).
