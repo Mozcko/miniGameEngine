@@ -153,6 +153,8 @@ namespace mge {
         Gamepad
     };
 
+    struct InputBinding;
+
     // Keyboard, mouse, gamepad, and text input state for the current frame, with per-frame edges.
     class InputState {
     public:
@@ -172,6 +174,9 @@ namespace mge {
         void setGamepadConnected(std::size_t gamepad, bool connected, const std::string& name = {});
         void setGamepadButton(std::size_t gamepad, GamepadButton button, bool down);
         void setGamepadAxis(std::size_t gamepad, GamepadAxis axis, float value);
+
+        // The key or button of a binding (injected input)
+        void setDown(const InputBinding& binding, bool down);
 
         // Text input (UTF-8)
         void addTextInput(const std::string& utf8);
@@ -204,6 +209,10 @@ namespace mge {
         float gamepadAxisRaw(GamepadAxis axis, std::size_t gamepad = 0) const;
         float gamepadAxis(GamepadAxis axis, std::size_t gamepad = 0) const;
         Vec2f gamepadStick(bool left, std::size_t gamepad = 0) const;
+
+        bool isDown(const InputBinding& binding) const;
+        bool wasPressed(const InputBinding& binding) const;
+        bool wasReleased(const InputBinding& binding) const;
 
         void setGamepadDeadzones(const GamepadDeadzones& deadzones) { m_deadzones = deadzones; }
         const GamepadDeadzones& gamepadDeadzones() const { return m_deadzones; }
@@ -291,7 +300,9 @@ namespace mge {
         bool operator!=(const AxisBinding& other) const { return !(*this == other); }
     };
 
-    // Human-readable names and parsing for rebinding UI and serialization.
+    // Human-readable names and parsing for rebinding UI and serialization. Parsing ignores case and
+    // underscores ("LeftShift", "left_shift"); keys also have the names 0-9, Esc, Return, Shift, Ctrl and Alt
+    // (the left ones).
     const char* keyName(Key key);
     Key keyFromName(const std::string& name);
     const char* mouseButtonName(MouseButton button);
@@ -300,6 +311,9 @@ namespace mge {
     GamepadButton gamepadButtonFromName(const std::string& name);
     const char* gamepadAxisName(GamepadAxis axis);
     GamepadAxis gamepadAxisFromName(const std::string& name);
+
+    // A key name, or "Mouse" and a button name ("MouseLeft"): how the language bindings name inputs
+    std::optional<InputBinding> keyOrMouseFromName(const std::string& name);
 
     std::string bindingToString(const InputBinding& binding);
     std::optional<InputBinding> bindingFromString(const std::string& text);

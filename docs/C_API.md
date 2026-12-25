@@ -221,15 +221,15 @@ mge_add_c_game(my_c_game
 ### Input
 | Function | Description |
 | :--- | :--- |
-| `mge_input_bind_action(app, action, key)` | Binds an action string to a physical key name (e.g. `"Space"`). |
+| `mge_input_bind_action(app, action, key)` | Binds an action string to a key or mouse button name: `"Space"`, `"F5"`, `"Left"`, `"MouseLeft"`… (list in the header; any case). Unknown names return `MGE_ERROR_INVALID_ARGUMENT`. |
 | `mge_input_bind_axis(app, axis, neg, pos)` | Binds an axis string to two keys in `[-1.0, 1.0]`. |
 | `mge_input_is_action_pressed(app, action)` | True if action transitioned down during the current frame. |
 | `mge_input_is_action_down(app, action)` | True while the action key is currently held down. |
 | `mge_input_is_action_released(app, action)` | True if action transitioned up during the current frame. |
 | `mge_input_get_axis(app, axis)` | Returns current value of an axis in `[-1.0, 1.0]`. |
-| `mge_input_mouse_delta(app, &dx, &dy)` | Reads mouse motion delta accumulated in the current frame. |
+| `mge_input_mouse_delta(app, &dx, &dy)` | Mouse motion of the current frame, also while the cursor is locked. |
 | `mge_input_set_cursor_lock(app, locked)` | Captures and hides the OS cursor for FPS-style controls. |
-| `mge_test_inject_key(app, key, down)` | Injects synthetic key events for automated tests. |
+| `mge_test_inject_key(app, key, down)` | Presses or releases a key or mouse button in automated tests (also headless; reaches the UI). Edges last one frame. |
 | `mge_input_gamepad_{count,connected,name}` | Connected gamepads (slots `0..MGE_MAX_GAMEPADS-1`, the player index). |
 | `mge_input_gamepad_button_{down,pressed,released}(app, pad, "South")` | Gamepad buttons by name (South/East/West/North, Back, Guide, Start, LeftStick, RightStick, LeftShoulder, RightShoulder, Dpad*). |
 | `mge_input_gamepad_axis(app, pad, "LeftX")` / `mge_input_gamepad_stick(app, pad, left, &x, &y)` | Sticks (-1..1, radial deadzone) and triggers (0..1). |

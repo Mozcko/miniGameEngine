@@ -152,7 +152,11 @@ MGE_C_API double mge_time_elapsed(mge_app* app);
 MGE_C_API uint64_t mge_time_frame_count(mge_app* app);
 MGE_C_API void mge_time_set_scale(mge_app* app, float scale);
 
-/* --- Input --- */
+/* --- Input ---
+ * Key names (case and underscores don't matter): A-Z, 0-9, F1-F12, Space, Enter, Escape, Tab, Backspace, Up,
+ * Down, Left, Right, LeftShift, RightShift, LeftCtrl, RightCtrl, LeftAlt, RightAlt (also Esc, Return, Shift,
+ * Ctrl, Alt) and MouseLeft, MouseMiddle, MouseRight, MouseX1, MouseX2. Binding an unknown name returns
+ * MGE_ERROR_INVALID_ARGUMENT. */
 MGE_C_API mge_result mge_input_bind_action(mge_app* app, const char* action, const char* key_name);
 MGE_C_API mge_result mge_input_bind_axis(mge_app* app, const char* axis, const char* negative_key,
                                          const char* positive_key);
@@ -199,9 +203,8 @@ MGE_C_API mge_result mge_input_bind_action_gamepad(mge_app* app, const char* act
 MGE_C_API mge_result mge_input_bind_axis_gamepad(mge_app* app, const char* axis, int gamepad,
                                                  const char* gamepad_axis, float scale);
 
-/**
- * Injects a key press or release for testing purposes (headless test injection).
- */
+/* Presses or releases a key or mouse button for tests: works headless too, and reaches the UI. Edges
+ * (pressed/released) last one frame. */
 MGE_C_API void mge_test_inject_key(mge_app* app, const char* key_name, bool down);
 /* Gamepad injection for tests: works headless too. Edges (pressed/released) last one frame. */
 MGE_C_API void mge_test_inject_gamepad(mge_app* app, int gamepad, bool connected, const char* name);

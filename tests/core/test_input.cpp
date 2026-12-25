@@ -273,6 +273,56 @@ TEST_CASE("capturePressedInput detects key, mouse, and gamepad presses") {
     CHECK(*captured == InputBinding::fromGamepad(GamepadButton::Start, 1));
 }
 
+TEST_CASE("Input: key and mouse button names parse in any case, with aliases") {
+    for (int i = 1; i < static_cast<int>(Key::Count); ++i) {
+        const Key key = static_cast<Key>(i);
+        CHECK(keyOrMouseFromName(keyName(key)) == InputBinding::fromKey(key));
+    }
+    for (int i = 0; i < static_cast<int>(MouseButton::Count); ++i) {
+        const MouseButton button = static_cast<MouseButton>(i);
+        CHECK(keyOrMouseFromName(std::string("Mouse") + mouseButtonName(button)) ==
+              InputBinding::fromMouse(button));
+    }
+    CHECK(keyFromName("left_shift") == Key::LeftShift);
+    CHECK(keyFromName("LEFT_SHIFT") == Key::LeftShift);
+    CHECK(keyFromName("w") == Key::W);
+    CHECK(keyFromName("7") == Key::Num7);
+    CHECK(keyFromName("f12") == Key::F12);
+    CHECK(keyFromName("Esc") == Key::Escape);
+    CHECK(keyFromName("return") == Key::Enter);
+    CHECK(keyFromName("Ctrl") == Key::LeftCtrl);
+    CHECK(keyFromName("Left") == Key::Left); // The arrow, not the mouse button
+    CHECK(keyOrMouseFromName("mouse_left") == InputBinding::fromMouse(MouseButton::Left));
+
+    for (const char* unknown : {"", "_", "Unknown", "Shif", "Shifts", "F13", "10", "Mouse", "MouseFoo"}) {
+        CAPTURE(unknown);
+        CHECK(keyFromName(unknown) == Key::Unknown);
+        CHECK_FALSE(keyOrMouseFromName(unknown).has_value());
+    }
+}
+
+TEST_CASE("InputState: a binding is set and queried like its key or button") {
+    InputState input;
+    const InputBinding all[] = {InputBinding::fromKey(Key::F5), InputBinding::fromMouse(MouseButton::X2),
+                                InputBinding::fromGamepad(GamepadButton::Start, 2)};
+    for (const InputBinding& binding : all) {
+        CHECK_FALSE(input.isDown(binding));
+        input.setDown(binding, true);
+        CHECK(input.isDown(binding));
+        CHECK(input.wasPressed(binding));
+    }
+    CHECK(input.isDown(Key::F5));
+    CHECK(input.isDown(MouseButton::X2));
+    CHECK(input.isDown(GamepadButton::Start, 2));
+    input.beginFrame();
+    for (const InputBinding& binding : all) {
+        CHECK_FALSE(input.wasPressed(binding));
+        input.setDown(binding, false);
+        CHECK(input.wasReleased(binding));
+        CHECK_FALSE(input.isDown(binding));
+    }
+}
+
 TEST_CASE("ActionMap: binding string conversion and serialization round-trip") {
     CHECK(keyFromName(keyName(Key::LeftShift)) == Key::LeftShift);
     CHECK(mouseButtonFromName(mouseButtonName(MouseButton::Right)) == MouseButton::Right);
