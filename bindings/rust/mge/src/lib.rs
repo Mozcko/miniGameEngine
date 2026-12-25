@@ -335,6 +335,25 @@ impl App {
     pub fn delta(&self) -> f32 {
         unsafe { sys::mge_time_delta(self.raw) }
     }
+    /// The fixed step (1 / tick rate).
+    pub fn fixed_delta(&self) -> f32 {
+        unsafe { sys::mge_time_fixed_delta(self.raw) }
+    }
+    /// Interpolation factor between the last two fixed steps (for rendering).
+    pub fn alpha(&self) -> f32 {
+        unsafe { sys::mge_time_alpha(self.raw) }
+    }
+    /// Scaled seconds since the start.
+    pub fn elapsed(&self) -> f64 {
+        unsafe { sys::mge_time_elapsed(self.raw) }
+    }
+    pub fn frame_count(&self) -> u64 {
+        unsafe { sys::mge_time_frame_count(self.raw) }
+    }
+    /// 0 pauses, 1 = normal speed.
+    pub fn set_time_scale(&mut self, scale: f32) {
+        unsafe { sys::mge_time_set_scale(self.raw, scale) }
+    }
 
     // --- Input ---
     pub fn bind_action(&mut self, action: &str, key: &str) -> Result<()> {
@@ -352,6 +371,15 @@ impl App {
     pub fn action_down(&self, action: &str) -> bool {
         let a = cstring(action);
         unsafe { sys::mge_input_is_action_down(self.raw, a.as_ptr()) }
+    }
+    pub fn action_released(&self, action: &str) -> bool {
+        let a = cstring(action);
+        unsafe { sys::mge_input_is_action_released(self.raw, a.as_ptr()) }
+    }
+    /// Test helper: presses or releases a key by name (headless tests, replays).
+    pub fn inject_key(&mut self, key: &str, down: bool) {
+        let k = cstring(key);
+        unsafe { sys::mge_test_inject_key(self.raw, k.as_ptr(), down) }
     }
     pub fn axis(&self, axis: &str) -> f32 {
         let a = cstring(axis);
@@ -860,6 +888,78 @@ impl App {
         unsafe { sys::mge_camera_remove(self.raw, entity.0) }
     }
 
+    // --- More components (#383) ---
+    pub fn has_transform(&self, entity: Entity) -> bool {
+        unsafe { sys::mge_transform_has(self.raw, entity.0) }
+    }
+    pub fn remove_transform(&mut self, entity: Entity) {
+        unsafe { sys::mge_transform_remove(self.raw, entity.0) }
+    }
+    pub fn set_character_controller(
+        &mut self,
+        entity: Entity,
+        controller: &CharacterController,
+    ) -> Result<()> {
+        let raw = sys::mge_character_controller {
+            mode: controller.mode as i32,
+            speed: controller.speed,
+            jump_speed: controller.jump_speed,
+            gravity: controller.gravity,
+            is_grounded: controller.grounded,
+        };
+        check(unsafe { sys::mge_character_controller_set(self.raw, entity.0, &raw) })
+    }
+    pub fn character_controller(&self, entity: Entity) -> Option<CharacterController> {
+        let mut raw: sys::mge_character_controller = unsafe { std::mem::zeroed() };
+        let r = unsafe { sys::mge_character_controller_get(self.raw, entity.0, &mut raw) };
+        (r == sys::MGE_OK).then_some(CharacterController {
+            mode: if raw.mode == 1 {
+                MoveMode::Fly
+            } else {
+                MoveMode::Walk
+            },
+            speed: raw.speed,
+            jump_speed: raw.jump_speed,
+            gravity: raw.gravity,
+            grounded: raw.is_grounded,
+        })
+    }
+    pub fn has_character_controller(&self, entity: Entity) -> bool {
+        unsafe { sys::mge_character_controller_has(self.raw, entity.0) }
+    }
+    pub fn remove_character_controller(&mut self, entity: Entity) {
+        unsafe { sys::mge_character_controller_remove(self.raw, entity.0) }
+    }
+    pub fn set_rigid_body(&mut self, entity: Entity, body: &RigidBody) -> Result<()> {
+        let raw = sys::mge_rigid_body {
+            velocity: body.velocity,
+            mass: body.mass,
+            restitution: body.restitution,
+            gravity_scale: body.gravity_scale,
+            use_gravity: body.use_gravity,
+            is_kinematic: body.kinematic,
+        };
+        check(unsafe { sys::mge_rigid_body_set(self.raw, entity.0, &raw) })
+    }
+    pub fn rigid_body(&self, entity: Entity) -> Option<RigidBody> {
+        let mut raw: sys::mge_rigid_body = unsafe { std::mem::zeroed() };
+        let r = unsafe { sys::mge_rigid_body_get(self.raw, entity.0, &mut raw) };
+        (r == sys::MGE_OK).then_some(RigidBody {
+            velocity: raw.velocity,
+            mass: raw.mass,
+            restitution: raw.restitution,
+            gravity_scale: raw.gravity_scale,
+            use_gravity: raw.use_gravity,
+            kinematic: raw.is_kinematic,
+        })
+    }
+    pub fn has_rigid_body(&self, entity: Entity) -> bool {
+        unsafe { sys::mge_rigid_body_has(self.raw, entity.0) }
+    }
+    pub fn remove_rigid_body(&mut self, entity: Entity) {
+        unsafe { sys::mge_rigid_body_remove(self.raw, entity.0) }
+    }
+
     // --- glTF models and animation (#377) ---
     /// The entity of a named node in the model instance rooted at `root`.
     pub fn find_node(&self, root: Entity, name: &str) -> Option<Entity> {
@@ -959,6 +1059,19 @@ pub struct Mesh {
 }
 
 impl Mesh {
+    /// A mesh from positions (xyz per vertex) and triangle indices.
+    pub fn upload(app: &mut App, positions: &[[f32; 3]], indices: &[u32]) -> Option<Mesh> {
+        let raw = unsafe {
+            sys::mge_mesh_upload(
+                app.raw,
+                positions.as_ptr().cast(),
+                positions.len(),
+                indices.as_ptr(),
+                indices.len(),
+            )
+        };
+        (!raw.is_null()).then_some(Mesh { raw })
+    }
     pub fn cube(app: &mut App, size: f32) -> Option<Mesh> {
         let raw = unsafe { sys::mge_mesh_create_cube(app.raw, size) };
         (!raw.is_null()).then_some(Mesh { raw })
@@ -2096,5 +2209,301 @@ impl Camera2D {
 impl Drop for Camera2D {
     fn drop(&mut self) {
         unsafe { sys::mge_camera2d_destroy(self.raw) }
+    }
+}
+
+/// Walk or fly for a [`CharacterController`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MoveMode {
+    Walk = 0,
+    Fly = 1,
+}
+
+/// A character controller component (movement settings; `grounded` is read back).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CharacterController {
+    pub mode: MoveMode,
+    pub speed: f32,
+    pub jump_speed: f32,
+    pub gravity: f32,
+    pub grounded: bool,
+}
+
+impl Default for CharacterController {
+    fn default() -> Self {
+        Self {
+            mode: MoveMode::Walk,
+            speed: 4.3,
+            jump_speed: 8.0,
+            gravity: 28.0,
+            grounded: false,
+        }
+    }
+}
+
+/// A rigid body component.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RigidBody {
+    pub velocity: [f32; 3],
+    /// 0 = static
+    pub mass: f32,
+    pub restitution: f32,
+    pub gravity_scale: f32,
+    pub use_gravity: bool,
+    pub kinematic: bool,
+}
+
+impl Default for RigidBody {
+    fn default() -> Self {
+        Self {
+            velocity: [0.0; 3],
+            mass: 1.0,
+            restitution: 0.2,
+            gravity_scale: 1.0,
+            use_gravity: true,
+            kinematic: false,
+        }
+    }
+}
+
+/// Easing curves (as the engine's tweens use them).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(u32)]
+pub enum Ease {
+    Linear = 0,
+    InQuad,
+    OutQuad,
+    InOutQuad,
+    InCubic,
+    OutCubic,
+    InOutCubic,
+    InSine,
+    OutSine,
+    InOutSine,
+    InExpo,
+    OutExpo,
+    InOutExpo,
+    InBack,
+    OutBack,
+    InOutBack,
+    InElastic,
+    OutElastic,
+    InBounce,
+    OutBounce,
+    InOutBounce,
+}
+
+impl Ease {
+    /// The curve at `t` (clamped to [0, 1]).
+    pub fn apply(self, t: f32) -> f32 {
+        unsafe { sys::mge_ease_apply(self as _, t) }
+    }
+}
+
+/// sfxr-style synthesis parameters for [`Sound::custom`].
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct SfxParams {
+    /// 0 square, 1 saw, 2 sine, 3 noise, 4 triangle
+    pub wave_type: i32,
+    pub attack_time: f32,
+    pub sustain_time: f32,
+    pub sustain_punch: f32,
+    pub decay_time: f32,
+    pub start_frequency: f32,
+    pub min_frequency: f32,
+    pub slide: f32,
+    pub delta_slide: f32,
+    pub square_duty: f32,
+    pub duty_sweep: f32,
+    pub vibrato_depth: f32,
+    pub vibrato_speed: f32,
+    pub change_amount: f32,
+    pub change_speed: f32,
+    pub lp_filter_cutoff: f32,
+    pub lp_filter_sweep: f32,
+    pub lp_filter_resonance: f32,
+    pub hp_filter_cutoff: f32,
+    pub hp_filter_sweep: f32,
+    pub phaser_offset: f32,
+    pub phaser_sweep: f32,
+    pub repeat_speed: f32,
+}
+
+impl Sound {
+    /// Synthesizes a sound from sfxr-style parameters.
+    pub fn custom(app: &mut App, p: &SfxParams) -> Option<Sound> {
+        let raw_params = sys::mge_sfx_params {
+            wave_type: p.wave_type,
+            attack_time: p.attack_time,
+            sustain_time: p.sustain_time,
+            sustain_punch: p.sustain_punch,
+            decay_time: p.decay_time,
+            start_frequency: p.start_frequency,
+            min_frequency: p.min_frequency,
+            slide: p.slide,
+            delta_slide: p.delta_slide,
+            square_duty: p.square_duty,
+            duty_sweep: p.duty_sweep,
+            vibrato_depth: p.vibrato_depth,
+            vibrato_speed: p.vibrato_speed,
+            change_amount: p.change_amount,
+            change_speed: p.change_speed,
+            lp_filter_cutoff: p.lp_filter_cutoff,
+            lp_filter_sweep: p.lp_filter_sweep,
+            lp_filter_resonance: p.lp_filter_resonance,
+            hp_filter_cutoff: p.hp_filter_cutoff,
+            hp_filter_sweep: p.hp_filter_sweep,
+            phaser_offset: p.phaser_offset,
+            phaser_sweep: p.phaser_sweep,
+            repeat_speed: p.repeat_speed,
+        };
+        let raw = unsafe { sys::mge_audio_sfx_create_custom(app.raw, &raw_params) };
+        (!raw.is_null()).then_some(Sound { raw })
+    }
+    /// A WAV file relative to the asset root (or absolute).
+    pub fn load_wav(app: &mut App, path: &str) -> Option<Sound> {
+        let p = cstring(path);
+        let raw = unsafe { sys::mge_audio_sample_load_wav(app.raw, p.as_ptr()) };
+        (!raw.is_null()).then_some(Sound { raw })
+    }
+    /// Root mean square level of the samples (0 = silence).
+    pub fn rms(&self) -> f32 {
+        unsafe { sys::mge_audio_sample_rms(self.raw) }
+    }
+}
+
+/// Voxel block id (0 = air).
+pub type BlockId = u16;
+
+/// A voxel block type.
+#[derive(Debug, Clone, PartialEq)]
+pub struct BlockDesc {
+    pub name: String,
+    pub solid: bool,
+    pub opaque: bool,
+    pub color: [f32; 4],
+}
+
+/// Block types for a [`VoxelWorld`]; headless.
+pub struct BlockRegistry {
+    raw: *mut sys::mge_block_registry,
+}
+
+impl Default for BlockRegistry {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl BlockRegistry {
+    pub fn new() -> Self {
+        Self {
+            raw: unsafe { sys::mge_block_registry_create(std::ptr::null_mut()) },
+        }
+    }
+    /// Returns the new block's id (1, 2, …).
+    pub fn register(&mut self, desc: &BlockDesc) -> BlockId {
+        let name = cstring(&desc.name);
+        let raw = sys::mge_block_desc {
+            name: name.as_ptr(),
+            is_solid: desc.solid,
+            is_opaque: desc.opaque,
+            color: desc.color,
+        };
+        unsafe { sys::mge_block_register(self.raw, &raw) }
+    }
+}
+
+impl Drop for BlockRegistry {
+    fn drop(&mut self) {
+        unsafe { sys::mge_block_registry_destroy(self.raw) }
+    }
+}
+
+/// What [`VoxelWorld::raycast`] hit.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct VoxelHit {
+    pub block: [i32; 3],
+    /// Face normal (e.g. [0, 1, 0] for the top)
+    pub normal: [i32; 3],
+    pub distance: f32,
+    pub block_id: BlockId,
+    pub point: [f32; 3],
+}
+
+type VoxelGenerator = Box<dyn Fn(i32, i32, i32) -> BlockId>;
+
+/// A chunked voxel world generated on demand; borrows its [`BlockRegistry`] for `'r`.
+pub struct VoxelWorld<'r> {
+    raw: *mut sys::mge_voxel_world,
+    _generator: Option<Box<VoxelGenerator>>,
+    _registry: PhantomData<&'r BlockRegistry>,
+}
+
+unsafe extern "C" fn voxel_generator_trampoline(
+    x: i32,
+    y: i32,
+    z: i32,
+    user_data: *mut std::os::raw::c_void,
+) -> sys::mge_block_id {
+    // SAFETY: user_data is the Box<VoxelGenerator> the world owns for its whole life
+    let generator = unsafe { &*(user_data as *const VoxelGenerator) };
+    catch_unwind(AssertUnwindSafe(|| generator(x, y, z))).unwrap_or(0)
+}
+
+impl<'r> VoxelWorld<'r> {
+    /// `generator(x, y, z)` returns the block at each position (stateless; called when chunks load). `None` = empty.
+    pub fn new(
+        registry: &'r BlockRegistry,
+        generator: Option<impl Fn(i32, i32, i32) -> BlockId + 'static>,
+    ) -> Self {
+        let boxed: Option<Box<VoxelGenerator>> =
+            generator.map(|g| Box::new(Box::new(g) as VoxelGenerator));
+        let (callback, user_data) = match &boxed {
+            Some(b) => (
+                Some(voxel_generator_trampoline as unsafe extern "C" fn(_, _, _, _) -> _),
+                &**b as *const VoxelGenerator as *mut std::os::raw::c_void,
+            ),
+            None => (None, std::ptr::null_mut()),
+        };
+        let raw = unsafe {
+            sys::mge_voxel_world_create(std::ptr::null_mut(), registry.raw, callback, user_data)
+        };
+        Self {
+            raw,
+            _generator: boxed,
+            _registry: PhantomData,
+        }
+    }
+    pub fn block(&mut self, x: i32, y: i32, z: i32) -> BlockId {
+        unsafe { sys::mge_voxel_world_get_block(self.raw, x, y, z) }
+    }
+    pub fn set_block(&mut self, x: i32, y: i32, z: i32, block: BlockId) -> bool {
+        unsafe { sys::mge_voxel_world_set_block(self.raw, x, y, z, block) }
+    }
+    pub fn raycast(&mut self, origin: [f32; 3], dir: [f32; 3], max_dist: f32) -> Option<VoxelHit> {
+        let mut hit: sys::mge_voxel_raycast_hit = unsafe { std::mem::zeroed() };
+        let found = unsafe {
+            sys::mge_voxel_world_raycast(
+                self.raw,
+                origin.as_ptr(),
+                dir.as_ptr(),
+                max_dist,
+                &mut hit,
+            )
+        };
+        found.then_some(VoxelHit {
+            block: hit.block,
+            normal: hit.normal,
+            distance: hit.distance,
+            block_id: hit.block_id,
+            point: hit.point,
+        })
+    }
+}
+
+impl Drop for VoxelWorld<'_> {
+    fn drop(&mut self) {
+        unsafe { sys::mge_voxel_world_destroy(self.raw) }
     }
 }
