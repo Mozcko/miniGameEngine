@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Rust and C# wrappers for more C API functions (#354): gamepads (queries, bindings, rumble, last device, test injection), mouse delta and cursor lock, lighting, sky time of day, UI outlines and lines, songs and audio volumes/mute, plane (C#) and cylinder meshes.
 - `mge_narrative`: `ClueJournal` (clues, protagonist filters, deductions, JSON progress), `AcousticStealth` (noise vs masking at sensors, suspicion events) and `ActionPrompt` (press/hold/mash QTEs with retries) (#412).
 - `mge_narrative` (#406, ADR 0014): an opt-in headless module for 3D narrative games (links core, physics and glTF
   only; `MODULES narrative` in `mge_add_game`, `MGE_HAS_NARRATIVE` in `<mge/mge.h>`), exempt from M14 binding parity.
