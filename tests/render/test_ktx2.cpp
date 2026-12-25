@@ -119,6 +119,25 @@ TEST_CASE("Texture2D: BC7 KTX2 keeps its blocks and mip chain on the GPU, right 
     checkQuadrants(device, texture);
 }
 
+TEST_CASE("Texture2D: fromDecoded uploads pixels and KTX2 files (asynchronous loads)") {
+    GpuTestContext gpu;
+    if (!gpu.available()) return;
+    GpuDevice& device = gpu.device();
+    DecodedImage image;
+    image.width = image.height = 16;
+    image.ktx2 = writeKtx2(encode(cli::TextureEncoding::Bc7)); // As decodeImageFile leaves it: no rgba
+    const Texture2D compressed = Texture2D::fromDecoded(device, image, {});
+    REQUIRE(compressed);
+    CHECK(compressed.levels() == 5);
+    checkQuadrants(device, compressed);
+
+    image.ktx2.clear();
+    image.rgba = quadrants().pixels();
+    const Texture2D plain = Texture2D::fromDecoded(device, image, {});
+    REQUIRE(plain);
+    checkQuadrants(device, plain);
+}
+
 TEST_CASE("Texture2D: top-down BC7 and RGBA8 KTX2 are decoded / flipped to the same picture") {
     GpuTestContext gpu;
     if (!gpu.available()) return;

@@ -54,8 +54,7 @@ namespace {
         std::optional<mge::DecodedImage> image = pending.image.get();
         mge_texture* tex = pending.texture;
         if (image && app.gpu)
-            tex->texture = mge::Texture2D::fromPixels(app.gpu->device(), image->width, image->height,
-                                                      image->rgba.data());
+            tex->texture = mge::Texture2D::fromDecoded(app.gpu->device(), *image, mge::TextureOptions{});
         tex->alive = static_cast<bool>(tex->texture);
         tex->state = tex->alive ? MGE_ASSET_READY : MGE_ASSET_FAILED;
         if (tex->alive) track(&app, tex);
