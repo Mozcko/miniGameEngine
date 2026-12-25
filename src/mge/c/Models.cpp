@@ -111,15 +111,33 @@ namespace {
         return any;
     }
 
+    void destroyInstance(mge::Registry& registry, const CModelInstance& instance) {
+        for (const mge::Entity e : instance.nodes.entities)
+            if (registry.valid(e)) registry.destroy(e);
+        if (registry.valid(instance.root)) registry.destroy(instance.root);
+    }
+
     void destroyInstances(mge_model& model) {
         if (!model.app || !model.app->world) return;
-        mge::Registry& registry = model.app->world->registry();
-        for (const CModelInstance& instance : model.instances) {
-            for (const mge::Entity e : instance.nodes.entities)
-                if (registry.valid(e)) registry.destroy(e);
-            if (registry.valid(instance.root)) registry.destroy(instance.root);
-        }
+        for (const CModelInstance& instance : model.instances)
+            destroyInstance(model.app->world->registry(), instance);
         model.instances.clear();
+    }
+
+    // Instances whose root the game destroyed lose their nodes too (they would stay drawn at the origin)
+    void pruneInstances(mge_app& app) {
+        mge::Registry& registry = app.world->registry();
+        for (mge_model* model : app.models) {
+            auto& instances = model->instances;
+            for (std::size_t i = 0; i < instances.size();) {
+                if (registry.valid(instances[i].root)) {
+                    ++i;
+                    continue;
+                }
+                destroyInstance(registry, instances[i]);
+                instances.erase(instances.begin() + std::ptrdiff_t(i));
+            }
+        }
     }
 
     bool anyModelEntity(mge::Registry& registry) {
@@ -137,6 +155,7 @@ namespace mge::c_impl {
     void prepareModels(mge_app& app, float dt) {
         if (app.models.empty() || !app.world) return;
         Registry& registry = app.world->registry();
+        pruneInstances(app);
         // Animators step here, after the game set their parameters in on_update; their events stay readable
         // until the next frame
         registry.each<Animator>([&](Entity, Animator& animator) { animator.update(dt); });
