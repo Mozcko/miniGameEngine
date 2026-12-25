@@ -409,7 +409,6 @@ namespace {
             settings.unloadMargin = 2;
             settings.minChunkY = 0;
             settings.maxChunkY = 0;
-            settings.maxJobsInFlight = 32;
             settings.maxResultsPerUpdate = 512;
             JobSystem jobs;
             ChunkStreamer streamer(streamWorld, settings, &jobs);

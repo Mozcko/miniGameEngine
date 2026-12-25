@@ -90,8 +90,8 @@ Generation and meshing can run on a `JobSystem` without touching `VoxelWorld` fr
 - **Generate:** `world.generator()->generate(coord, data)` on a worker. Generators must be `const`
   and stateless, which is documented as a requirement. Then `world.insertChunk(coord, data)` on the
   main thread; it dirties neighbours just like `loadChunk`.
-- **Mesh:** `ChunkSnapshot::capture(world, coord)` on the main thread (27 chunk lookups, ~11 KB),
-  then `buildChunkMesh(snapshot, registry, options)` on a worker. The registry must not change in
+- **Mesh:** `ChunkSnapshot::capture(world, coord)` on the main thread (27 chunk lookups, ~11 KB; a third
+  argument is an old snapshot whose memory it can use), then `buildChunkMesh(snapshot, registry, options)` on a worker. The registry must not change in
   the meantime.
 - `buildChunkMesh(world, coord)` is now exactly snapshot + build. Tests check that the parallel
   results are identical to the sequential ones (`tests/voxel/test_parallel.cpp`).
@@ -106,23 +106,31 @@ settings.meshOptions = …;                                                     
 mge::ChunkStreamer streamer(world, settings, &app.jobs());   // nullptr = same logic on the main thread
 
 mge::StreamUpdate u = streamer.update(cameraChunk);          // every frame
-for (auto& [coord, mesh] : u.meshes) uploadToGpu(coord, mesh);
+for (auto& [coord, mesh, lod] : u.meshes) uploadToGpu(coord, mesh);
 for (const auto& coord : u.unloaded) freeGpu(coord);
 ```
 
 | Behaviour | Details |
 |-----------|---------|
-| Load | Missing chunks within `loadRadius` (all of `minChunkY..maxChunkY`), **nearest first**; generated on workers (`generator()->generate`), inserted on the main thread |
+| Load | Missing chunks within `loadRadius` (all of `minChunkY..maxChunkY`); generated on workers (`generator()->generate`), inserted on the main thread |
 | Mesh | Dirty chunks within `meshRadius` (< `loadRadius`) whose 4 horizontal neighbours, plus the vertical ones inside the range, have data; snapshot on the main thread, `buildChunkMesh` on a worker |
+| Order (#503) | **Nearest first**, meshes included: a thread takes the most urgent chunk when it is about to start. When the centre moves, chunks that no thread has started are dropped if they are no longer needed, and sorted again if they are |
+| Other jobs (#503) | At most one job per thread, which goes back to the end of the `JobSystem`'s queue after each chunk: the jobs of other systems wait for one chunk at most |
 | Unload | Columns beyond `loadRadius + unloadMargin` (**hysteresis**: crossing a border back and forth doesn't reload). Their storage goes to `VoxelWorld`'s pool (`pooledCount`, `reusedCount`) |
-| Budgets | `maxJobsInFlight`; `maxResultsPerUpdate` (generated chunks applied and meshes handed out per update); `maxLoadedChunks` (0 = no limit; evicts the farthest outside `meshRadius` and stops generating when full) |
+| Budgets | `maxResultsPerUpdate` (generated chunks applied and meshes handed out per update); `maxJobsInFlight` (chunks on their way; 0 = twice `maxResultsPerUpdate`, so that the threads have something to do until the next update); `maxLoadedChunks` (0 = no limit; evicts the farthest outside `meshRadius` and stops generating when full) |
 | Stale results | A generated chunk whose column is now too far, or a mesh for a chunk that was unloaded or edited after the request (the dirty flag is cleared when the job is queued), is **discarded** (`stats().discarded`) |
 | Without jobs | The same algorithm on the main thread, with `maxResultsPerUpdate` as the per‑update work limit (tests, headless) |
+| Exceptions | `update()` rethrows what the generator throws. The next call goes on: that chunk is asked for again, and nothing else is lost |
 | `idle()` | Nothing in flight and nothing left to do for the current centre |
 
-The world and its registry must outlive the streamer; its destructor waits for its jobs, and
-`Application::run` waits for all jobs before `onShutdown`. Memory stays bounded by
+The world and its registry must outlive the streamer; its destructor waits for the chunks being generated or
+meshed, and `Application::run` waits for all jobs before `onShutdown`. Memory stays bounded by
 `(2 × (loadRadius + unloadMargin) + 1)² × height` chunks.
+
+An `update()` with nothing to do costs next to nothing and allocates nothing: which chunks are missing or too far is
+only looked up when the centre, the settings or the set of loaded chunks (`VoxelWorld::revision()`) change, and the
+world keeps a list of its dirty chunks (`eachDirty(fn)`). Tasks go back and forth between the main thread and the
+jobs with their memory, so a snapshot (about 4 µs) is all that a mesh costs the main thread.
 
 ## Meshing – `<mge/voxel/ChunkMesher.h>`
 

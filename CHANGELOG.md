@@ -142,6 +142,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   cell costs 1, about 50 times faster around large obstacles; `uniform_cost` in the C API and the bindings (#498).
 - `buildChunkMesh` is about ten times as fast, with the same meshes: it finds the visible faces of 16 blocks at a time,
   as bits, instead of looking at every block. New `BlockRegistry::traits` and `ChunkSnapshot::blocks` (#499).
+- `ChunkStreamer` costs the main thread about a third of what it did per frame, and keeps the threads busy: each one takes
+  the nearest chunk when it is about to start, meshes included, and lets the jobs of other systems through between two
+  chunks. Moving away drops what is still waiting. `maxJobsInFlight` is now 0 by default: twice `maxResultsPerUpdate`. New
+  `VoxelWorld::revision` and `eachDirty`; `ChunkSnapshot::capture` is four times as fast and can reuse memory (#503).
 
 ### Fixed
 - `-DMGE_TRACY=ON` didn't compile: the names of World systems aren't literals. CI builds it now (#500).

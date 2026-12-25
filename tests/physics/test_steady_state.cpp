@@ -5,6 +5,7 @@
 #include <mge/core/Allocations.h>
 #include <mge/core/Application.h>
 #include <mge/core/Clock.h>
+#include <mge/core/Jobs.h>
 #include <mge/core/LocalLights.h>
 #include <mge/core/Particles.h>
 #include <mge/core/anim/Animator.h>
@@ -16,6 +17,7 @@
 #include <mge/physics/KinematicController2D.h>
 #include <mge/physics/PhysicsWorld.h>
 #include <mge/physics/PhysicsWorld2D.h>
+#include <mge/voxel/ChunkStreamer.h>
 
 #include <cmath>
 #include <memory>
@@ -207,4 +209,23 @@ TEST_CASE("Steady state: 2D bodies, triggers and characters allocate nothing (#4
         player.step(input, scene, kDt);
     }
     CHECK(threadAllocations().count - before == 0);
+}
+
+TEST_CASE("Steady state: a ChunkStreamer with nothing to load allocates nothing (#503)" *
+          doctest::skip(!countsAllocations())) {
+    BlockRegistry blocks;
+    VoxelWorld world(blocks);
+    JobSystem jobs(1);
+    for (JobSystem* threads : {static_cast<JobSystem*>(nullptr), &jobs}) {
+        ChunkStreamer streamer(world, {}, threads);
+        while (!streamer.idle()) {
+            streamer.update({});
+            jobs.waitIdle();
+        }
+        const std::uint64_t before = threadAllocations().count;
+        for (int i = 0; i < 100; ++i) streamer.update({});
+        CHECK(threadAllocations().count - before == 0);
+        CHECK(world.chunkCount() > 0);
+        streamer.remeshAll();
+    }
 }

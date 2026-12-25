@@ -137,7 +137,8 @@ No globbing: every target lists its sources explicitly – add new files to that
 all jobs **before** `onShutdown`. Workers must not touch main-thread state: voxel generation runs `generator()->generate` (const,
 stateless) then `VoxelWorld::insertChunk` on the main thread; meshing runs on a `ChunkSnapshot::capture(world, coord)` copy
 (chunk + 1-block border) via `buildChunkMesh(snapshot, registry, options)`. `ChunkStreamer(world, StreamingSettings, &jobs())` does
-all of that: `update(center)` → `{meshes to upload, unloaded coords}`; stale results (unloaded / edited since) are discarded.
+all of that: `update(center)` → `{meshes to upload, unloaded coords}`; stale results (unloaded / edited since) are discarded. Its
+own queue is sorted by distance (#503): one job per thread takes the nearest chunk, then queues itself again behind other jobs.
 
 ## Procedural textures (#34)
 `mge::Image` (RGBA8, `writePng` without deps) + `mge::texgen::` generators (noise, bricks, planks, ore, stripes, rings, plant, leaves…).

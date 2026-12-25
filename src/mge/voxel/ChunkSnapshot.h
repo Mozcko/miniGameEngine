@@ -15,8 +15,9 @@ namespace mge {
     public:
         static constexpr int kPaddedSize = kChunkSize + 2;
 
-        // Invalid (valid() == false) if the chunk is not loaded
-        static ChunkSnapshot capture(const VoxelWorld& world, const ChunkCoord& coord);
+        // Invalid (valid() == false) if the chunk is not loaded. `reuse`: an old snapshot, for its memory.
+        static ChunkSnapshot capture(const VoxelWorld& world, const ChunkCoord& coord,
+                                     ChunkSnapshot reuse = {});
 
         bool valid() const { return !m_blocks.empty(); }
         const ChunkCoord& coord() const { return m_coord; }
