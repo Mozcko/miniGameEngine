@@ -365,8 +365,12 @@ MGE_C_API mge_mesh* mge_mesh_create_cube(mge_app* app, float size);
 MGE_C_API mge_mesh* mge_mesh_create_sphere(mge_app* app, float radius, int rings, int sectors);
 MGE_C_API mge_mesh* mge_mesh_create_plane(mge_app* app, float width, float depth);
 MGE_C_API mge_mesh* mge_mesh_create_cylinder(mge_app* app, float radius, float height, int sectors);
+/* x y z positions and 3 indices per triangle: white, with smooth normals. It draws nothing if an index is out
+ * of range. */
 MGE_C_API mge_mesh* mge_mesh_upload(mge_app* app, const float* vertices, size_t vertex_count,
                                     const uint32_t* indices, size_t index_count);
+/* An empty mesh whose shape changes every frame: see mge_soft_body_update_mesh. */
+MGE_C_API mge_mesh* mge_mesh_create_dynamic(mge_app* app);
 MGE_C_API void mge_mesh_destroy(mge_mesh* mesh);
 
 /* --- glTF models and animation (#377) ---
@@ -812,6 +816,11 @@ MGE_C_API mge_result mge_physics_world_set_substeps(mge_physics_world* world, in
 MGE_C_API mge_result mge_physics_world_set_sleep(mge_physics_world* world, float velocity, float delay);
 /* How many sleep, after the last step. */
 MGE_C_API int32_t mge_physics_world_sleeping_count(const mge_physics_world* world);
+/* Speed of the air in m/s, which moves soft bodies (#512). 0, 0, 0 by default. Change it a bit all the time
+ * to have gusts. */
+MGE_C_API mge_result mge_physics_world_set_wind(mge_physics_world* world, const float wind[3]);
+/* Small steps per step for soft bodies (8 by default): more for longer ropes and larger cloths. */
+MGE_C_API mge_result mge_physics_world_set_soft_substeps(mge_physics_world* world, int32_t substeps);
 /* Moves every body of the app (call it from on_fixed_update). voxels, which may be NULL, is solid ground. */
 MGE_C_API mge_result mge_physics_world_step(mge_physics_world* world, mge_app* app, mge_voxel_world* voxels,
                                             float dt);
@@ -915,6 +924,75 @@ MGE_C_API mge_result mge_vehicle_set_grip(mge_app* app, mge_entity entity, int32
 MGE_C_API mge_result mge_vehicle_get_state(mge_app* app, mge_entity entity, mge_vehicle_state* out_state);
 MGE_C_API mge_result mge_vehicle_get_wheel(mge_app* app, mge_entity entity, int32_t wheel,
                                            mge_vehicle_wheel_state* out_state);
+
+/* --- Ropes and cloths (#512) ---
+ * A grid of particles in world space, one row for a rope, that mge_physics_world_step moves. They collide
+ * with voxels, rigid bodies and characters but don't push them. Particle (column, row) is row * columns +
+ * column. */
+typedef struct mge_soft_body_desc {
+    size_t struct_size;
+    float radius;   /* Half the thickness (default 0.02) */
+    float mass;     /* kg, of the whole */
+    float friction; /* Default 0.5 */
+    float gravity_scale;
+    float damping;   /* Speed that it loses, 1/s */
+    float drag;      /* How much air slows it down and wind pushes it (default 1) */
+    float stretch;   /* Rope: share that it gets longer per N. Cloth: per N on each metre. 0 by default */
+    float shear;     /* Cloth: how much its squares give into rhombs, m/N. More = softer folds */
+    float stiffness; /* Against bending. Rope: N·m2 (1 = a hose), cloth: N·m (0.01 = canvas) */
+    bool can_sleep;
+} mge_soft_body_desc;
+
+typedef struct mge_soft_body_state {
+    size_t struct_size;
+    int32_t columns;
+    int32_t rows; /* 1 = a rope */
+    int32_t pins;
+    bool sleeping;
+} mge_soft_body_state;
+
+typedef struct mge_soft_mesh_options {
+    size_t struct_size;
+    int32_t sides;     /* Of a rope (default 8) */
+    int32_t smoothing; /* Of a rope: pieces drawn between two particles (default 2) */
+    float color[4];
+    float uv_scale[2]; /* Cloth: the whole of it is 0..uv_scale. Rope: around, and per metre */
+} mge_soft_mesh_options;
+
+MGE_C_API void mge_soft_body_desc_default(mge_soft_body_desc* desc);
+/* Adds or replaces the entity's soft body with a rope of 2 particles or more. length 0 = the distance between
+ * the ends; if longer it hangs down. It needs pins to stay up. The entity needs no Transform. desc NULL =
+ * defaults, in both. */
+MGE_C_API mge_result mge_soft_body_set_rope(mge_app* app, mge_entity entity, const float from[3],
+                                            const float to[3], int32_t particles, float length,
+                                            const mge_soft_body_desc* desc);
+/* A rectangle from its corner (0, 0) along `right`, with `columns` particles, and along `down`. */
+MGE_C_API mge_result mge_soft_body_set_cloth(mge_app* app, mge_entity entity, const float corner[3],
+                                             const float right[3], const float down[3], int32_t columns,
+                                             int32_t rows, const mge_soft_body_desc* desc);
+/* Changes the settings of the one that it has, and wakes it. */
+MGE_C_API mge_result mge_soft_body_set_desc(mge_app* app, mge_entity entity, const mge_soft_body_desc* desc);
+MGE_C_API bool mge_soft_body_has(mge_app* app, mge_entity entity);
+MGE_C_API void mge_soft_body_remove(mge_app* app, mge_entity entity);
+/* Holds a particle where it is now: to an entity with a Transform, that it follows, or to the world with
+ * MGE_NULL_ENTITY. */
+MGE_C_API mge_result mge_soft_body_pin(mge_app* app, mge_entity entity, uint32_t particle, mge_entity to);
+MGE_C_API mge_result mge_soft_body_unpin(mge_app* app, mge_entity entity, uint32_t particle);
+MGE_C_API mge_result mge_soft_body_wake(mge_app* app, mge_entity entity);
+/* All of it at once, with its pins to the world: teleports. */
+MGE_C_API mge_result mge_soft_body_shift(mge_app* app, mge_entity entity, const float offset[3]);
+/* Set out_state->struct_size first. */
+MGE_C_API mge_result mge_soft_body_get_state(mge_app* app, mge_entity entity, mge_soft_body_state* out_state);
+/* Up to max_particles positions, x y z. Returns how many particles it has; out_positions may be NULL. */
+MGE_C_API int32_t mge_soft_body_positions(mge_app* app, mge_entity entity, float* out_positions,
+                                          int32_t max_particles);
+
+MGE_C_API void mge_soft_mesh_options_default(mge_soft_mesh_options* options);
+/* Makes of a mesh from mge_mesh_create_dynamic the shape of the soft body, in world space (draw it with an
+ * identity matrix), between its last two steps: alpha = mge_time_alpha. Once per frame. options may be NULL.
+ */
+MGE_C_API mge_result mge_soft_body_update_mesh(mge_app* app, mge_entity entity, mge_mesh* mesh, float alpha,
+                                               const mge_soft_mesh_options* options);
 
 /* --- Joints (#509) ---
  * They hold two bodies together where they are when the joint is made, or one to the world. Angles, positions

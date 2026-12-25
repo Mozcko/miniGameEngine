@@ -268,6 +268,37 @@ Chase_Config :: struct {
 	speed_smoothing:  f32,
 }
 
+/* Ropes and cloths (#512) */
+Soft_Body_Desc :: struct {
+	struct_size:   c.size_t,
+	radius:        f32,
+	mass:          f32,
+	friction:      f32,
+	gravity_scale: f32,
+	damping:       f32,
+	drag:          f32,
+	stretch:       f32,
+	shear:         f32,
+	stiffness:     f32,
+	can_sleep:     bool,
+}
+
+Soft_Body_State :: struct {
+	struct_size: c.size_t,
+	columns:     i32,
+	rows:        i32,
+	pins:        i32,
+	sleeping:    bool,
+}
+
+Soft_Mesh_Options :: struct {
+	struct_size: c.size_t,
+	sides:       i32,
+	smoothing:   i32,
+	color:       [4]f32,
+	uv_scale:    [2]f32,
+}
+
 Joint_Desc :: struct {
 	struct_size:       c.size_t,
 	type:              Joint_Type,
@@ -611,6 +642,25 @@ foreign lib {
 	chase_camera_view :: proc(camera: ^Chase_Camera, out_view: ^[16]f32) ---
 	chase_camera_fov :: proc(camera: ^Chase_Camera) -> f32 ---
 	chase_camera_apply :: proc(camera: ^Chase_Camera, app: ^App, entity: Entity) ---
+
+	/* Ropes and cloths (#512): to = NULL_ENTITY pins to the world; nil descs and options = defaults */
+	physics_world_set_wind :: proc(world: ^Physics_World, wind: ^[3]f32) -> Result ---
+	physics_world_set_soft_substeps :: proc(world: ^Physics_World, substeps: i32) -> Result ---
+	soft_body_desc_default :: proc(desc: ^Soft_Body_Desc) ---
+	soft_body_set_rope :: proc(app: ^App, entity: Entity, from, to: ^[3]f32, particles: i32, length: f32, desc: ^Soft_Body_Desc) -> Result ---
+	soft_body_set_cloth :: proc(app: ^App, entity: Entity, corner, right, down: ^[3]f32, columns, rows: i32, desc: ^Soft_Body_Desc) -> Result ---
+	soft_body_set_desc :: proc(app: ^App, entity: Entity, desc: ^Soft_Body_Desc) -> Result ---
+	soft_body_has :: proc(app: ^App, entity: Entity) -> bool ---
+	soft_body_remove :: proc(app: ^App, entity: Entity) ---
+	soft_body_pin :: proc(app: ^App, entity: Entity, particle: u32, to: Entity) -> Result ---
+	soft_body_unpin :: proc(app: ^App, entity: Entity, particle: u32) -> Result ---
+	soft_body_wake :: proc(app: ^App, entity: Entity) -> Result ---
+	soft_body_shift :: proc(app: ^App, entity: Entity, offset: ^[3]f32) -> Result ---
+	soft_body_get_state :: proc(app: ^App, entity: Entity, out_state: ^Soft_Body_State) -> Result ---
+	soft_body_positions :: proc(app: ^App, entity: Entity, out_positions: [^]f32, max_particles: i32) -> i32 ---
+	soft_mesh_options_default :: proc(options: ^Soft_Mesh_Options) ---
+	soft_body_update_mesh :: proc(app: ^App, entity: Entity, mesh: ^Mesh, alpha: f32, options: ^Soft_Mesh_Options) -> Result ---
+	mesh_create_dynamic :: proc(app: ^App) -> ^Mesh ---
 
 	/* Joints (#509): b = NULL_ENTITY attaches a to the world */
 	joint_desc_default :: proc(desc: ^Joint_Desc, type: Joint_Type) ---

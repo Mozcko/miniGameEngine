@@ -33,6 +33,10 @@ namespace mge {
     };
     void recomputeNormals(MeshData& mesh, NormalMode mode);
 
+    // From positions and triangles alone: white, with smooth normals and no UVs (all 0). Empty if an index is
+    // out of range.
+    MeshData meshFromTriangles(std::vector<glm::vec3> positions, std::vector<std::uint32_t> indices);
+
     // Per-vertex tangents for normal mapping: xyz = unit tangent (along +U), w = handedness (+1 or -1;
     // bitangent = w * cross(normal, tangent)). Per-triangle UV derivatives (Lengyel) are accumulated per
     // vertex and Gram-Schmidt orthogonalized against the normal. Vertices with degenerate or missing UVs

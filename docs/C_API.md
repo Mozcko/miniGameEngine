@@ -283,7 +283,8 @@ mge_add_c_game(my_c_game
 | Function | Description |
 | :--- | :--- |
 | `mge_mesh_create_{cube,sphere,plane,cylinder}` | Generates procedural 3D primitives. |
-| `mge_mesh_upload(app, vertices, v_count, indices, i_count)` | Uploads raw vertex positions and index buffers to GPU. |
+| `mge_mesh_upload(app, vertices, v_count, indices, i_count)` | A mesh from x y z positions and triangles, white and with smooth normals. |
+| `mge_mesh_create_dynamic(app)` | An empty mesh whose shape changes every frame: `mge_soft_body_update_mesh`. |
 | `mge_mesh_destroy(mesh)` | Frees GPU and CPU resources for a mesh. |
 | `mge_renderer_draw_mesh(app, mesh, model, color)` | Records a mesh draw for this frame's 3D pass (drawn at the end of `on_render`, after the shadow pass; keep the mesh alive until then). `color` is currently unused. |
 | `mge_renderer_set_lighting(app, &lighting)` | Configures directional sun, ambient sky/ground, and fog. |
@@ -475,6 +476,33 @@ mge_vehicle_set_input(app, car, throttle, brake, steer, handbrake); /* In on_fix
 | `mge_chase_camera_{create,destroy,update,snap,set_look_back,position,view,fov,apply}` | A camera that follows it from behind (`mge_chase_config`). It doesn't look for walls. |
 | `mge_rigid_body_add_force(app, entity, force, point)` | For the next step only; any rigid body. |
 | `mge_physics_world_raycast(world, app, voxels, origin, direction, max, ignore, &hit)` | The first body or block. |
+
+### Ropes and cloths (#512)
+A soft body is a grid of particles in world space, one row for a rope, on an entity that needs nothing else.
+`mge_physics_world_step` moves it:
+
+```c
+mge_soft_body_set_cloth(app, flag, corner, right, down, 25, 17, NULL); /* Columns, rows; NULL = defaults */
+for (uint32_t row = 0; row < 17; ++row) mge_soft_body_pin(app, flag, row * 25, MGE_NULL_ENTITY); /* To the world */
+mge_physics_world_set_wind(world, wind);
+
+mge_mesh* sheet = mge_mesh_create_dynamic(app);
+mge_soft_body_update_mesh(app, flag, sheet, mge_time_alpha(app), NULL); /* Each frame, then */
+mge_renderer_draw_mesh(app, sheet, identity, color);
+```
+
+| Function | Description |
+| :--- | :--- |
+| `mge_soft_body_set_rope(app, entity, from, to, particles, length, desc)` | `length` 0 = straight between its ends; longer hangs down. |
+| `mge_soft_body_set_cloth(app, entity, corner, right, down, columns, rows, desc)` | A rectangle. |
+| `mge_soft_body_{desc_default,set_desc,has,remove}` | Radius, mass, friction, damping, drag, stretch, shear, stiffness. |
+| `mge_soft_body_{pin,unpin}` | Particle `row * columns + column`, to the world or to an entity with a Transform. |
+| `mge_soft_body_{shift,wake}` | Teleports it; wakes it after a change that it can't see. |
+| `mge_soft_body_{get_state,positions}` | Its size, pins and sleep; where its particles are. |
+| `mge_soft_body_update_mesh`, `mge_soft_mesh_options_default` | Its shape as a mesh; sides and smoothing of a rope, color, UVs. |
+| `mge_physics_world_set_wind`, `mge_physics_world_set_soft_substeps` | Air speed in m/s; more small steps for large ones. |
+
+They collide with voxels, bodies and characters but don't push them.
 
 ### 2D rigid bodies (#510)
 Boxes, circles, capsules and convex polygons in the xy plane, y down, that roll, stack and hang from joints. Angles are around z,

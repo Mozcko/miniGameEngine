@@ -7,7 +7,7 @@ and `<mge/mge.h>` exposes it automatically.
 
 | File | Contents |
 |------|----------|
-| `PhysicsReflection.h/.cpp` | `registerPhysicsComponents(reflection)`: `RigidBody`, `Vehicle` and `CharacterController` for scenes and saves (#208) |
+| `PhysicsReflection.h/.cpp` | `registerPhysicsComponents(reflection)`: `RigidBody`, `Vehicle`, `SoftBody` and `CharacterController` for scenes and saves (#208) |
 | `GridQuery.h` | `SolidQuery = function<bool(ivec3)>`, `solidQuery(world)` |
 | `VoxelNav.h` | `voxelWalkableCost(isSolid, origin, clearance)`: one floor level of a voxel world as a `GridCost` for `findGridPath` / `FlowField` (#209) |
 | `VoxelRaycast.h` | Forwarding header for voxel raycasting (`mge::raycastVoxels`) |
@@ -27,6 +27,8 @@ and `<mge/mge.h>` exposes it automatically.
 | `Vehicle.h/.cpp` | `VehicleWheel`, `Vehicle` component, `wheelPose` (#511) |
 | `Vehicles.h/.cpp` | Internal: springs, tires, engine and brakes of the vehicles, within `PhysicsWorld::step` (#511) |
 | `ShapeRaycast.h/.cpp` | Internal: ray against the shape of a body, for `PhysicsWorld::raycast` (#511) |
+| `SoftBody.h/.cpp` | `SoftBody` component (ropes, cloths), `SoftPin`, `buildSoftBodyMesh` (#512) |
+| `SoftBodies.h/.cpp` | Internal: the solver of the soft bodies, at the end of `PhysicsWorld::step` (#512) |
 | `TileCollision2D.h/.cpp` | 2D tiles (y down): `TileShape` (solid, one-way, slopes, ladders), `TileCollisionMap`, `tileCollisionFromTilemap`, `moveBox2D`, `raycastTiles` (#217) |
 | `KinematicController2D.h/.cpp` | Platformer controller: variable jump, coyote time, jump buffer, wall slide/jump, dash, ladders (#217) |
 | `Collision2D.h/.cpp` | `Shape2D` (box, circle, capsule, convex polygon), `overlaps`, `raycastShape`, `Collider2D`, `CollisionWorld2D` (layers/masks, triggers, queries, platform displacement), `moveBox2D(scene)` (#217, #510) |
@@ -199,6 +201,37 @@ const WheelPose pose = wheelPose(vehicle, 0, transform.position, transform.rotat
 - A wheel is a fan of rays, so it climbs curbs lower than its radius, but it isn't solid from the side: the chassis is what hits walls.
 
 `mge::ChaseCamera` (`mge_core`) follows it. `examples/racing` is a race with three rivals.
+
+### Ropes and cloths – `<mge/physics/SoftBody.h>` (#512)
+
+```cpp
+SoftBody rope = SoftBody::rope(hook, lantern, 25, 3.0f);          // 25 particles, 3 m long: it hangs down
+rope.pin(0);                                                       // To the world, where it is now
+rope.pin(24, registry, lanternEntity);                             // Follows an entity with a Transform
+registry.add<SoftBody>(e, rope);                                   // The entity needs no Transform
+
+SoftBody flag = SoftBody::cloth(top, right, down, 25, 17);         // From a corner; columns, rows
+for (int row = 0; row < flag.rows; ++row) flag.pin(flag.particle(0, row));
+physics.settings().wind = {9.0f, 0.0f, 2.0f};                      // m/s. Vary it to have gusts
+
+buildSoftBodyMesh(registry.get<SoftBody>(e), app.time().alpha(), meshData); // World space
+sheet.update(device, meshData);                                    // A DynamicMesh (mge_graphics), then draw it
+```
+
+- **What they collide with**: voxels, every shape of rigid body and both character controllers. Chains slide around edges and corners.
+- **They don't push anything**: to hang or tow a rigid body use a `DistanceJointDesc` with `minDistance = 0`, and a rope pinned to both
+  bodies to show it. Nor do they collide with themselves or with other soft bodies.
+- **They keep their length**: rows and columns are solved whole, so a rope of 200 particles doesn't stretch like rubber. `stretch` makes
+  them elastic, `stiffness` resists bending (1 N·m² is a hose, 0.01 N·m canvas), `shear` says how easily a cloth folds on the bias.
+- **`mass` matters only against wind**, `stretch` and `stiffness`. `drag` is how much the air holds them, also without wind.
+- **They sleep** at rest and wake up when a pin or something near them moves; every 16 steps they look at blocks, wind and gravity.
+- **Moving them**: `pin` again, `shift` for teleports. `rebasePhysics` moves them with a `FloatingOrigin`. Scenes save them whole.
+- **Sizes**: up to some 300 particles in a rope and 40 × 40 in a cloth. More `PhysicsSettings::softSubsteps` (8) for more, or for very
+  fast things: something thinner than what a particle moves in a step can go through between two particles.
+- **Cost** (Release, one core): a cloth of 21 × 21 takes about 0.2 ms per step and a rope of 41 particles 6 µs. Asleep, almost nothing.
+  `addPhysicsSystem` spreads them over the threads.
+
+`examples/windy_yard` has a flag, curtains, laundry, a lantern and a tablecloth.
 
 ## 2D rigid bodies – `<mge/physics/PhysicsWorld2D.h>` (#217, #510)
 

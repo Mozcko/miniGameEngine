@@ -4,6 +4,7 @@
 #include <mge/physics/Joints.h>
 #include <mge/physics/RotatingBodies.h>
 #include <mge/physics/ShapeRaycast.h>
+#include <mge/physics/SoftBodies.h>
 #include <mge/physics/Vehicles.h>
 #include <mge/physics/VoxelCollision.h>
 #include <mge/physics/VoxelRaycast.h>
@@ -393,7 +394,16 @@ namespace mge {
         if (dt <= 0.0f) {
             return;
         }
+        stepBodies(registry, dt, jobs);
+        if (registry.count<SoftBody>() > 0) {
+            if (!m_softBodies) {
+                m_softBodies = std::make_unique<SoftBodies>();
+            }
+            m_softBodies->step(registry, m_bodies, m_settings, m_voxels, dt, jobs);
+        }
+    }
 
+    void PhysicsWorld::stepBodies(Registry& registry, float dt, JobSystem* jobs) {
         // 1) Collect bodies into a vector sorted by entity ID (determinism)
         m_bodies.clear();
         registry.view<RigidBody, Transform>().each(
@@ -721,7 +731,9 @@ namespace mge {
     void addPhysicsSystem(World& world, PhysicsWorld& physics) {
         world.addSystem(SystemPhase::Fixed, "PhysicsSystem", [&physics](World& w, float dt) {
             constexpr std::size_t kWorthSharing = 256;
-            JobSystem* const jobs = w.registry().count<RigidBody>() >= kWorthSharing ? w.jobs() : nullptr;
+            const bool share =
+                w.registry().count<RigidBody>() >= kWorthSharing || w.registry().count<SoftBody>() > 1;
+            JobSystem* const jobs = share ? w.jobs() : nullptr;
             physics.step(w.registry(), dt, jobs);
         });
     }

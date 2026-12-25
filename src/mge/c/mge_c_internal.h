@@ -17,6 +17,7 @@
 #include <mge/gpu/GpuMesh.h>
 #include <mge/gpu/GpuModule.h>
 #include <mge/graphics/DayNight.h>
+#include <mge/graphics/DynamicMesh.h>
 #include <mge/graphics/JointPalette.h>
 #include <mge/graphics/MeshRenderer.h>
 #include <mge/graphics/ParticleDraw.h>
@@ -97,6 +98,10 @@ struct mge_mesh {
     bool alive = false;
     mge::MeshData cpuMesh;
     mge::GpuMesh gpuMesh;
+    bool dynamic = false; // Then it is dynamicMesh that is drawn (#512)
+    mge::DynamicMesh dynamicMesh;
+
+    const mge::GpuMesh& gpu() const { return dynamic ? dynamicMesh.mesh() : gpuMesh; }
 };
 
 struct mge_texture {

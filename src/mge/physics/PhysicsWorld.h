@@ -29,6 +29,8 @@ namespace mge {
         float sleepVelocity = 0.05f;
         float sleepDelay = 0.5f;
         float cellSize = 2.0f; // For SpatialHash
+        glm::vec3 wind{0.0f};  // m/s, for ropes and cloths. Change it over time for gusts.
+        int softSubsteps = 8;  // Ropes and cloths: more for a heavy cloth that hangs from few pins
     };
 
     struct BodyRaycastHit {
@@ -40,6 +42,7 @@ namespace mge {
 
     class Joints;
     class RotatingBodies;
+    class SoftBodies;
     class Vehicles;
 
     class PhysicsWorld {
@@ -55,7 +58,8 @@ namespace mge {
         // One fixed step over all <RigidBody, Transform> entities in the registry. `jobs` shares out part of
         // the work, with the same result (#497). Bodies that rotate, and what touches them, go through
         // RotatingBodies first. A world without them does exactly what it did before they existed (#507).
-        // Bodies with a Vehicle component drive (#511).
+        // Bodies with a Vehicle component drive (#511). SoftBody components, ropes and cloths, move last
+        // (#512).
         void step(Registry& registry, float dt, JobSystem* jobs = nullptr);
 
         PhysicsSettings& settings() { return m_settings; }
@@ -102,6 +106,7 @@ namespace mge {
         friend class Joints;
         friend class RotatingBodies;
         friend class SleepingBodies;
+        friend class SoftBodies;
         friend class Vehicles;
 
         struct BodyEntry {
@@ -129,6 +134,7 @@ namespace mge {
             glm::vec3 tangentImpulse{0.0f};
         };
 
+        void stepBodies(Registry& registry, float dt, JobSystem* jobs);
         Joints& joints();
 
         PhysicsSettings m_settings;
@@ -143,6 +149,7 @@ namespace mge {
         std::unique_ptr<RotatingBodies> m_rotating; // Made when the first one appears
         std::unique_ptr<Joints> m_joints;           // As well
         std::unique_ptr<Vehicles> m_vehicles;       // As well
+        std::unique_ptr<SoftBodies> m_softBodies;   // As well
     };
 
     // Registers the system in SystemPhase::Fixed; physics must outlive the World

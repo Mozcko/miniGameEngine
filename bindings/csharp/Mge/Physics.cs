@@ -175,6 +175,17 @@ public sealed unsafe class PhysicsWorld : SafeHandle
     /// <summary>How many sleep, after the last step.</summary>
     public int SleepingCount => Native.PhysicsWorldSleepingCount(handle);
 
+    /// <summary>Speed of the air in m/s, which moves soft bodies. Change it a bit all the time to have
+    /// gusts.</summary>
+    public void SetWind((float X, float Y, float Z) wind)
+    {
+        float* w = stackalloc float[] { wind.X, wind.Y, wind.Z };
+        App.Check(Native.PhysicsWorldSetWind(handle, w));
+    }
+    /// <summary>Small steps per Step for soft bodies (8 by default, at least 1): more for longer ropes and larger
+    /// cloths.</summary>
+    public void SetSoftSubsteps(int substeps) => App.Check(Native.PhysicsWorldSetSoftSubsteps(handle, substeps));
+
     /// <summary>Call it from FixedUpdate. Bodies also collide with the solid blocks of voxels.</summary>
     public void Step(App app, float dt, VoxelWorld? voxels = null)
     {

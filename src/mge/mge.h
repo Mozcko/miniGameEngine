@@ -132,6 +132,7 @@
 #include <mge/physics/Rebase.h>
 #include <mge/physics/RigidBody.h>
 #include <mge/physics/RootMotionSystem.h>
+#include <mge/physics/SoftBody.h>
 #include <mge/physics/SpatialHash.h>
 #include <mge/physics/Vehicle.h>
 #include <mge/physics/VoxelCollision.h>
@@ -213,6 +214,7 @@
 #include <mge/graphics/DayNight.h>
 #include <mge/graphics/DebugDraw.h>
 #include <mge/graphics/DebugOverlay.h>
+#include <mge/graphics/DynamicMesh.h>
 #include <mge/graphics/Environment.h>
 #include <mge/graphics/GpuModel.h>
 #include <mge/graphics/InstanceBuffer.h>

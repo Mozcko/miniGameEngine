@@ -162,6 +162,7 @@ add_executable(mge_physics_tests
     physics/test_kinematic2d.cpp
     physics/test_collision2d.cpp
     physics/test_rigid_body2d.cpp
+    physics/test_soft_body.cpp
     physics/test_steady_state.cpp
 )
 target_link_libraries(mge_physics_tests PRIVATE mge_physics doctest_header)
@@ -286,6 +287,7 @@ if(MGE_BUILD_MODULES)
         render/test_asset_loaders.cpp
         render/test_postfx.cpp
         render/test_ktx2.cpp
+        render/test_dynamic_mesh.cpp
     )
     target_link_libraries(render_tests PRIVATE mge_graphics sandbox_world platformer2d_view doctest_header)
     if(MGE_BUILD_CLI) # KTX2 render tests encode with the CLI's mge texture compress (#385)
@@ -466,6 +468,7 @@ if(MGE_BUILD_MODULES)
         c/test_c_physics.c
         c/test_c_physics2d.c
         c/test_c_vehicle.c
+        c/test_c_soft_body.c
         c/test_c_worlds.c
     )
     set_target_properties(mge_c_tests PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON)
@@ -489,5 +492,6 @@ if(MGE_BUILD_MODULES)
     add_test(NAME "c:physics: rigid bodies that rotate" COMMAND mge_c_tests physics)
     add_test(NAME "c:physics2d: 2d rigid bodies, tiles and joints" COMMAND mge_c_tests physics2d)
     add_test(NAME "c:vehicle: forces, raycasts, a car and its camera" COMMAND mge_c_tests vehicle)
+    add_test(NAME "c:soft_body: ropes, cloths and their meshes" COMMAND mge_c_tests soft_body)
     add_test(NAME "c:worlds: networking, replication, large worlds and jolt" COMMAND mge_c_tests worlds)
 endif()

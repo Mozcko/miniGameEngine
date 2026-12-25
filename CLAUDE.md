@@ -306,6 +306,9 @@ Joints (#509): `physics.addHingeJoint(registry, a, b | kNullEntity, HingeJointDe
 Vehicles (#511): `Vehicle::car(track, wheelbase, height, radius)` next to a rotating `RigidBody` (points to -z), driven by `PhysicsWorld::step`
 (internal `Vehicles`: ray wheels, springs, slip tires); game writes `throttle/brake/steer/handbrake` and `wheel.grip`; `wheelPose` to draw;
 `ChaseCamera` (core). `RigidBody::addForce` (next step only), `physics.raycast(registry, ray, max, ignore)`. Example `examples/racing`.
+Ropes and cloths (#512): `SoftBody::rope/cloth` component (world-space particles, no Transform; `pin(particle[, registry, entity])`), moved by
+`PhysicsWorld::step` (internal `SoftBodies`, XPBD; `settings.wind/softSubsteps`), one-way (don't push bodies). Per frame `buildSoftBodyMesh(soft,
+alpha, meshData)` → `DynamicMesh::update(device, meshData)` (mge_graphics, before `begin`) → draw `mesh()`. Example `examples/windy_yard`.
 `SpatialHash` (broadphase, sorted pairs), `RigidBody` (box/sphere, mass 0 = static, restitution, friction) + `PhysicsWorld::step`
 (sorted by entity id → deterministic; corrections go through `moveAabb` so bodies never enter voxels) + `addPhysicsSystem`.
 Sandbox controls: WASD, **Space** jump (fly: up/Shift down), **F** walk/fly, Ctrl sprint, **G** throw a box, **LMB** break / **RMB**

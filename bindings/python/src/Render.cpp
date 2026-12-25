@@ -1,6 +1,8 @@
 #include "Render.h"
 #include "App.h"
 
+#include <mge/procgen/MeshOps.h>
+
 namespace mge::python {
 
     PyMesh::~PyMesh() {
@@ -12,8 +14,36 @@ namespace mge::python {
             m_app->gpu()->device().tracker().unregisterResource(m_trackerId);
         }
         m_gpuMesh = mge::GpuMesh{};
+        m_dynamicMesh = mge::DynamicMesh{};
         m_alive = false;
         m_app = nullptr;
+    }
+
+    void PyMesh::track() {
+        m_alive = true;
+        m_trackerId = m_app->gpu()->device().tracker().registerResource("GpuMesh", [this]() {
+            m_gpuMesh = mge::GpuMesh{};
+            m_dynamicMesh = mge::DynamicMesh{};
+            m_alive = false;
+            m_app = nullptr;
+        });
+    }
+
+    std::shared_ptr<PyMesh> PyMesh::createDynamic(mge::Application* app) {
+        auto mesh = std::make_shared<PyMesh>();
+        mesh->m_app = app ? static_cast<PyApplication*>(app) : PyApplication::activeApp();
+        mesh->m_dynamic = true;
+        if (mesh->m_app && mesh->m_app->gpu()) mesh->track();
+        return mesh;
+    }
+
+    void PyMesh::updateSoftBody(const mge::SoftBody& soft, float alpha, const mge::SoftMeshOptions& options) {
+        if (!m_dynamic)
+            throw nanobind::value_error("Mesh.update_soft_body: it isn't from Mesh.create_dynamic");
+        mge::buildSoftBodyMesh(soft, glm::clamp(alpha, 0.0f, 1.0f), m_cpuMesh, options);
+        if (m_alive && !m_dynamicMesh.update(m_app->gpu()->device(), m_cpuMesh)) {
+            throw EngineError("Mesh.update_soft_body: the upload failed");
+        }
     }
 
     std::shared_ptr<PyMesh> PyMesh::createAndRegister(mge::MeshData data, mge::Application* app) {
@@ -25,15 +55,7 @@ namespace mge::python {
 
         if (pyApp && pyApp->gpu()) {
             mesh->m_gpuMesh = pyApp->gpu()->device().uploadMesh(mesh->m_cpuMesh);
-            mesh->m_alive = !mesh->m_gpuMesh.empty();
-            if (mesh->m_alive) {
-                PyMesh* rawPtr = mesh.get();
-                mesh->m_trackerId = pyApp->gpu()->device().tracker().registerResource("GpuMesh", [rawPtr]() {
-                    rawPtr->m_gpuMesh = mge::GpuMesh{};
-                    rawPtr->m_alive = false;
-                    rawPtr->m_app = nullptr;
-                });
-            }
+            if (!mesh->m_gpuMesh.empty()) mesh->track();
         }
         return mesh;
     }
@@ -60,14 +82,13 @@ namespace mge::python {
 
     std::shared_ptr<PyMesh> PyMesh::upload(const std::vector<float>& vertices,
                                            const std::vector<uint32_t>& indices, mge::Application* app) {
-        mge::MeshData data;
+        std::vector<glm::vec3> positions;
         const size_t vertexCount = vertices.size() / 3;
-        data.positions.reserve(vertexCount);
+        positions.reserve(vertexCount);
         for (size_t i = 0; i < vertexCount; ++i) {
-            data.positions.emplace_back(vertices[i * 3], vertices[i * 3 + 1], vertices[i * 3 + 2]);
+            positions.emplace_back(vertices[i * 3], vertices[i * 3 + 1], vertices[i * 3 + 2]);
         }
-        data.indices = indices;
-        return createAndRegister(std::move(data), app);
+        return createAndRegister(mge::meshFromTriangles(std::move(positions), indices), app);
     }
 
     // --- Texture2D ---
@@ -259,6 +280,21 @@ namespace mge::python {
                         nb::arg("height") = 1.0f, nb::arg("sectors") = 16, nb::arg("app") = nullptr)
             .def_static("upload", &PyMesh::upload, nb::arg("vertices"), nb::arg("indices"),
                         nb::arg("app") = nullptr)
+            .def_static("create_dynamic", &PyMesh::createDynamic, nb::arg("app") = nullptr,
+                        "An empty mesh whose shape changes every frame: see update_soft_body.")
+            .def(
+                "update_soft_body",
+                [](PyMesh& mesh, const mge::SoftBody& soft, float alpha, int sides, int smoothing,
+                   const glm::vec4& color, const glm::vec2& uvScale) {
+                    mesh.updateSoftBody(soft, alpha, {sides, smoothing, color, uvScale});
+                },
+                nb::arg("soft"), nb::arg("alpha") = 1.0f, nb::arg("sides") = 8, nb::arg("smoothing") = 2,
+                nb::arg("color") = glm::vec4(1.0f), nb::arg("uv_scale") = glm::vec2(1.0f),
+                "Makes of a mesh from create_dynamic the shape of a SoftBody, in world space (draw it with "
+                "an "
+                "identity transform), between its last two steps. Once per frame. sides and smoothing "
+                "(pieces "
+                "drawn between two particles) are for ropes.")
             .def_prop_ro("is_alive", &PyMesh::isAlive)
             .def("destroy", &PyMesh::destroy);
 

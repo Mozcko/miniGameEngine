@@ -9,6 +9,7 @@ add_library(mge_graphics STATIC
     JointPalette.h JointPalette.cpp
     MorphTargets.h MorphTargets.cpp
     InstanceBuffer.h InstanceBuffer.cpp
+    DynamicMesh.h DynamicMesh.cpp
     ShadowMap.h ShadowMap.cpp
     PostProcess.h PostProcess.cpp
     RenderQueue.h RenderQueue.cpp
@@ -81,6 +82,7 @@ mge_install_headers(graphics
     TextureCache.h
     TtfFont.h
     ParticleDraw.h
+    DynamicMesh.h
     InstanceBuffer.h
     ShadowMap.h
     PostProcess.h

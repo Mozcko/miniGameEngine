@@ -236,7 +236,8 @@ Lightweight sparse-set ECS supporting built-in and pure Python components:
   - `Mesh.create_sphere(radius=0.5, rings=16, sectors=16)`
   - `Mesh.create_plane(width=1.0, depth=1.0)`
   - `Mesh.create_cylinder(radius=0.5, height=1.0, sectors=16)`
-  - `Mesh.upload(vertices_list, indices_list)`
+  - `Mesh.upload(vertices_list, indices_list)`: flat lists of x, y, z and of 3 indices per triangle; white, with smooth normals
+  - `Mesh.create_dynamic()`: changes every frame, see ropes and cloths
   - `.destroy()`, `.is_alive`
 - **`mge.Texture2D`**:
   - `Texture2D.create_rgba(width, height, bytes)`
@@ -431,6 +432,24 @@ pose = vehicle.wheel_pose(0, world.get(car, mge.Transform))  # A Transform, to d
 - `body.add_force(force, point=None, transform=None)` pushes any body during the next step.
 - `physics.raycast(world, origin, direction, max_distance, ignore=None, voxels=None)` → `BodyRaycastHit` (`entity`, None = voxels;
   `point`, `normal`, `distance`) or None.
+
+### Ropes and cloths
+A `mge.SoftBody` on an entity of its own, which needs no Transform, that `PhysicsWorld.step` moves:
+```python
+flag = mge.SoftBody.cloth(Vec3(0, 3, 0), right=Vec3(1.5, 0, 0), down=Vec3(0, -1, 0), columns=25, rows=17)
+for row in range(flag.rows):
+    flag.pin(flag.particle(0, row))  # To the world, or pin(particle, world, entity)
+entity = world.create()
+world.add(entity, flag)
+physics.wind = Vec3(9, 0, 2)
+
+sheet = mge.Mesh.create_dynamic()  # Then in each on_render
+sheet.update_soft_body(world.get(entity, mge.SoftBody), alpha, color=Vec4(0.8, 0.1, 0.1, 1))
+self.renderer.draw_mesh(sheet, mge.Mat4())
+```
+- `SoftBody.rope(start, end, particles, length=0, radius=0.03, mass=1)` hangs down if it's longer than the distance.
+- `stretch`, `stiffness`, `shear`, `drag`, `damping` and `friction` say what it's made of. `positions` is a list of copies.
+- They collide with voxels, bodies and characters but don't push them.
 
 ### 2D rigid bodies
 Boxes, circles, capsules and convex polygons in the xy plane, y down. Bodies are the entities with a `Transform`, a `Collider2D` and a

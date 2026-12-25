@@ -26,6 +26,7 @@
 #include <mge/physics/PhysicsWorld.h>
 #include <mge/physics/PhysicsWorld2D.h>
 #include <mge/physics/RigidBody.h>
+#include <mge/physics/SoftBody.h>
 #include <mge/physics/SpatialHash.h>
 #include <mge/physics/Vehicle.h>
 #include <mge/physics/VoxelCollision.h>
@@ -810,6 +811,35 @@ namespace {
                            roads->step(*cars, 1.0f / 60.0f);
                        }
                        doNotOptimize(*cars);
+                   });
+
+        // Cloths that wave in the wind and ropes that swing (#512), so none of them sleeps
+        const int softCount = runner.isQuick() ? 2 : 8;
+        PhysicsSettings windy;
+        windy.wind = {9.0f, 0.0f, 3.0f};
+        auto air = std::make_shared<PhysicsWorld>(windy);
+        auto softs = std::make_shared<Registry>();
+        for (int i = 0; i < softCount; ++i) {
+            const glm::vec3 corner(3.0f * static_cast<float>(i), 4.0f, 0.0f);
+            SoftBody flag =
+                SoftBody::cloth(corner, glm::vec3(1.5f, 0.0f, 0.0f), glm::vec3(0.0f, -1.5f, 0.0f), 21, 21);
+            for (int row = 0; row < flag.rows; ++row) {
+                flag.pin(flag.particle(0, row));
+            }
+            softs->add<SoftBody>(softs->create(), flag);
+            SoftBody rope = SoftBody::rope(corner, corner + glm::vec3(2.0f, 0.0f, 0.0f), 41, 3.0f);
+            rope.pin(0);
+            softs->add<SoftBody>(softs->create(), rope);
+        }
+        for (int s = 0; s < 120; ++s) {
+            air->step(*softs, 1.0f / 60.0f);
+        }
+        runner.add("physics: PhysicsWorld::step " + std::to_string(softCount) + " cloths (21x21) and ropes",
+                   "ns/particle", static_cast<std::uint64_t>(softCount) * (21 * 21 + 41) * 10, [air, softs] {
+                       for (int s = 0; s < 10; ++s) {
+                           air->step(*softs, 1.0f / 60.0f);
+                       }
+                       doNotOptimize(*softs);
                    });
 
         // d) SpatialHash computePairs with boxes

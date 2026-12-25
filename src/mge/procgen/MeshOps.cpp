@@ -149,6 +149,23 @@ namespace mge {
         }
     }
 
+    MeshData meshFromTriangles(std::vector<glm::vec3> positions, std::vector<std::uint32_t> indices) {
+        MeshData mesh;
+        const std::size_t count = positions.size();
+        for (const std::uint32_t index : indices) {
+            if (index >= count) {
+                return mesh;
+            }
+        }
+        mesh.positions = std::move(positions);
+        mesh.indices = std::move(indices);
+        mesh.normals.assign(count, glm::vec3(0.0f, 1.0f, 0.0f));
+        mesh.colors.assign(count, glm::vec4(1.0f));
+        mesh.uvs.assign(count, glm::vec2(0.0f));
+        recomputeNormals(mesh, NormalMode::Smooth);
+        return mesh;
+    }
+
     // --- 2D profiles ---
 
     std::vector<std::uint32_t> triangulatePolygon(const std::vector<glm::vec2>& input) {

@@ -17,6 +17,7 @@
 #include <mge/physics/KinematicController2D.h>
 #include <mge/physics/PhysicsWorld.h>
 #include <mge/physics/PhysicsWorld2D.h>
+#include <mge/physics/SoftBody.h>
 #include <mge/physics/Vehicle.h>
 #include <mge/voxel/ChunkStreamer.h>
 
@@ -255,6 +256,50 @@ TEST_CASE("Steady state: vehicles allocate nothing (#511)" * doctest::skip(!coun
     }
     CHECK(threadAllocations().count - before == 0);
     CHECK(registry.get<Vehicle>(cars[0]).speed > 5.0f);
+}
+
+TEST_CASE("Steady state: ropes, cloths and their meshes allocate nothing (#512)" *
+          doctest::skip(!countsAllocations())) {
+    Registry registry;
+    PhysicsWorld physics({}, [](const glm::ivec3& block) { return block.y < 0; });
+    std::vector<Entity> softs;
+    const auto put = [&](const SoftBody& soft) {
+        softs.push_back(registry.create());
+        registry.add<SoftBody>(softs.back(), soft);
+    };
+    SoftBody flag = SoftBody::cloth({0.0f, 3.0f, 0.0f}, {1.5f, 0.0f, 0.0f}, {0.0f, -1.0f, 0.0f}, 16, 11);
+    for (int row = 0; row < 11; ++row) {
+        flag.pin(flag.particle(0, row));
+    }
+    put(flag);
+    SoftBody curtain = SoftBody::cloth({0.0f, 2.0f, 2.0f}, {2.0f, 0.0f, 0.0f}, {0.0f, -2.5f, 0.0f}, 17, 21);
+    curtain.stiffness = 0.01f;
+    for (int column = 0; column < 17; column += 2) {
+        curtain.pin(curtain.particle(column));
+    }
+    put(curtain);
+    SoftBody rope = SoftBody::rope({0.0f, 2.0f, 4.0f}, {2.0f, 2.0f, 4.0f}, 31, 5.0f);
+    rope.pin(0);
+    rope.pin(30);
+    put(rope);
+    const Entity ball = registry.create(); // It rolls to and fro through all of them
+    registry.add<Transform>(ball);
+    registry.add<RigidBody>(ball, RigidBody::sphere(0.4f, 0.0f));
+
+    MeshData mesh;
+    std::uint64_t before = 0;
+    for (std::uint64_t frame = 0; frame < kFrames; ++frame) {
+        if (frame == kWarmUpFrames) before = threadAllocations().count;
+        const float time = float(frame) / 60.0f;
+        registry.get<Transform>(ball).position = {1.0f, 1.0f, 2.0f + 2.5f * std::sin(2.0f * time)};
+        physics.settings().wind = {10.0f + 5.0f * std::sin(3.0f * time), 0.0f, 3.0f};
+        physics.step(registry, 1.0f / 60.0f);
+        for (const Entity soft : softs) {
+            buildSoftBodyMesh(registry.get<SoftBody>(soft), 0.5f, mesh);
+        }
+    }
+    CHECK(threadAllocations().count - before == 0);
+    CHECK(registry.get<SoftBody>(softs[0]).positions[15].x > 0.7f);
 }
 
 TEST_CASE("Steady state: 2D bodies, triggers and characters allocate nothing (#494)" *

@@ -347,6 +347,15 @@ impl PhysicsWorld {
     pub fn set_sleep(&mut self, velocity: f32, delay: f32) -> Result<()> {
         check(unsafe { sys::mge_physics_world_set_sleep(self.raw, velocity, delay) })
     }
+    /// Speed of the air in m/s, which moves [soft bodies](crate::soft_body). Change it a bit all the time to have
+    /// gusts.
+    pub fn set_wind(&mut self, wind: [f32; 3]) -> Result<()> {
+        check(unsafe { sys::mge_physics_world_set_wind(self.raw, wind.as_ptr()) })
+    }
+    /// Small steps per step for soft bodies (8 by default, at least 1): more for longer ropes and larger cloths.
+    pub fn set_soft_substeps(&mut self, substeps: i32) -> Result<()> {
+        check(unsafe { sys::mge_physics_world_set_soft_substeps(self.raw, substeps) })
+    }
     /// The first body, or solid block of `voxels`, that the ray meets. `direction` doesn't need to be a unit
     /// vector, and it goes through `ignore`, such as the body it comes from.
     pub fn raycast(
