@@ -10,6 +10,11 @@ Link it with `mge_add_game(<name> ... MODULES ... narrative)` or `target_link_li
 | File | Contents |
 |---|---|
 | `Narrative.h/.cpp` | `kDataFormatVersion` (version of the module's JSON formats), `moduleName()` |
+Planned (epic #405): framed room camera zones (#411), `ClueJournal` / `AcousticStealth` / `ActionPrompt` (#412),
+hotspots and inspection (#414), `ChapterManifest`, `StorySave` and
+Planned (epic #405): `ClueJournal` / `AcousticStealth` / `ActionPrompt` (#412),
+`ShotDirector` and the Yarn command bridge (#413), hotspots and inspection (#414), `ChapterManifest`, `StorySave` and
+`NarrativeTrace` (#415), glTF node conventions (#416); vertical slice `examples/noir_room` (#417).
 | `Hotspot.h/.cpp` | `Hotspot` component, `selectHotspot` (dual gate: player proximity + facing cone, then the framed camera's line of sight; per-candidate rejection reasons), `projectToScreen` (#414) |
 | `PropInspect.h/.cpp` | Close-up inspection: clamped orbit/zoom, pages, sub-hotspots picked on the rotated prop's `MeshCollider` (#414). Drawn with `mge::InspectRenderer` (mge_graphics) |
 | `SceneConvention.h/.cpp` | glTF node conventions (#416): `CAM_<shot>`, `ZONE_CAM_<shot>`, `ZONE_REVERB_<preset>`, `HS_<id>`, `LIGHT_<name>`, `SPAWN_<name>` + `__option` suffixes → `parseSceneConvention`, `instantiateSceneConvention`, `addConventionShots` |

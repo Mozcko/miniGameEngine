@@ -74,6 +74,17 @@ namespace mge {
 
     using SongId = std::uint32_t;
     constexpr SongId kInvalidSong = 0xFFFFFFFFu;
+    // Mixer::setDucking (#409)
+    struct DuckingSettings {
+        bool enabled = false;
+        AudioBus source = AudioBus::Voice;
+        AudioBus target = AudioBus::Music;
+        float gain = 0.35f;          // Target bus multiplier while the source is active
+        float threshold = 0.01f;     // Source RMS above which it counts as active
+        float attackSeconds = 0.08f; // Time constant to duck (63 % of the way)
+        float releaseSeconds = 0.6f; // Time constant to recover after the source goes quiet
+    };
+
     using StreamId = std::uint32_t;
     constexpr StreamId kInvalidStream = 0xFFFFFFFFu;
 
@@ -145,6 +156,34 @@ namespace mge {
         // songs, so playStream/playSong crossfade with each other. A non-looping stream stops at its end.
         StreamId addStream(AudioStream* stream);
         bool playStream(StreamId stream, float fadeSeconds = 0.0f);
+        // Voice-over (#409): one replaceable stream on the Voice bus (or `bus`), independent of the music
+        // players and of the sample/stream slots. Playing another replaces the current one at once. The
+        // stream is not owned: keep it alive (and pumped) until voiceStreamInUse() no longer returns it.
+        bool playVoiceStream(AudioStream* stream, float gain = 1.0f, AudioBus bus = AudioBus::Voice);
+        bool stopVoiceStream();
+        // The stream the audio thread is reading (nullptr when none): an older one may be destroyed once this
+        // has moved past it
+        const AudioStream* voiceStreamInUse() const {
+            return m_voiceStreamInUse.load(std::memory_order_acquire);
+        }
+        // playVoiceStream / stopVoiceStream calls the audio thread has applied so far (with voiceStreamInUse,
+        // tells the owner when a replaced stream is no longer read)
+        std::uint64_t voiceStreamCommandsApplied() const {
+            return m_voiceCommandsApplied.load(std::memory_order_acquire);
+        }
+        // RMS of the voice-over stream's last block (mono, after its gain), for lip sync (jaw bones, morph
+        // weights)
+        float voiceStreamLevel() const { return m_voiceStreamLevel.load(std::memory_order_relaxed); }
+        // RMS of a bus's mix (its voices, streams and child buses, before its effect and volume) in the last
+        // block
+        float busLevel(AudioBus bus) const;
+        // Ducking: while `source` is louder than `threshold` (RMS), `target` is turned down to `gain`,
+        // ramping over attack/release. On top of setBusVolume (the user's volume is never changed). Off by
+        // default.
+        bool setDucking(const DuckingSettings& settings);
+        // Current ducking multiplier on the target bus (1 = not ducked)
+        float duckingGain() const { return m_duckGainOut.load(std::memory_order_relaxed); }
+
         // Current step of the playing song (-1 = none, or a stream). For tests and tools
         int musicStep() const { return m_musicStep.load(std::memory_order_relaxed); }
 
@@ -190,7 +229,10 @@ namespace mge {
             StopMusic,
             SetVoice,
             PlayStream,
-            SetBusEffect
+            SetBusEffect,
+            PlayVoiceStream,
+            StopVoiceStream,
+            SetDucking
         };
         struct Command {
             CommandType type = CommandType::StopAll;
@@ -210,7 +252,9 @@ namespace mge {
             int priority = 0;
             float lowpassHz = 0.0f;
             float pitch = 1.0f;
-            BusEffect effect; // SetBusEffect
+            BusEffect effect;              // SetBusEffect
+            AudioStream* stream = nullptr; // PlayVoiceStream
+            DuckingSettings ducking;       // SetDucking
         };
 
         // Song ready for the audio thread: notes sorted in time order
@@ -342,6 +386,18 @@ namespace mge {
         };
         std::array<BusState, kMaxBuses> m_busState{};
         std::unique_ptr<std::array<std::array<float, kBlockFrames * 2>, kMaxBuses>> m_busBuffers;
+
+        // Voice-over stream and ducking (#409): audio thread state, published through atomics
+        AudioStream* m_voiceStream = nullptr;
+        float m_voiceStreamGain = 1.0f;
+        AudioBus m_voiceStreamBus = AudioBus::Voice;
+        std::atomic<const AudioStream*> m_voiceStreamInUse{nullptr};
+        std::atomic<std::uint64_t> m_voiceCommandsApplied{0};
+        std::atomic<float> m_voiceStreamLevel{0.0f};
+        std::array<std::atomic<float>, kMaxBuses> m_busLevel{};
+        DuckingSettings m_ducking;
+        float m_duckGain = 1.0f;
+        std::atomic<float> m_duckGainOut{1.0f};
     };
 
     // Constant-power left/right gains for pan in [-1, 1]

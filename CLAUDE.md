@@ -195,6 +195,9 @@ Streaming (#218): `AudioStream(decoder, capacityFrames, loop)` = SPSC ring fille
 `mixer.addStream(&stream)` + `playStream(id, fade)` share the two music players with songs (crossfades both ways). `AudioModule::
 loadMusicStream("music/x.ogg")` (`VorbisStreamDecoder`: stb_vorbis block decode + linear resample; module-owned worker thread),
 `playStream`, `restartStream`.
+Voice-over (#409): `AudioModule::playVoiceStream("vo/line.ogg", gain)` / `stopVoiceStream` / `voiceStreamPlaying` / `voiceLevel()` (lip
+sync) – one replaceable stream on the Voice bus (`Mixer::playVoiceStream(stream*)`), no sample/stream slots; `setDucking(DuckingSettings)`
+ducks Music under Voice (`duckingGain()`, on top of bus volumes); `Mixer::busLevel(bus)`; `analysis::amplitudeEnvelope`.
 
 ## UI toolkit (#207, `mge_ui`, headless, ADR 0008)
 `<mge/ui/Ui.h>`: `ui::Context ui;` per frame `ui.begin(screen, ui::uiInputFrom(platform->input()), safeArea)` → widgets →
@@ -233,6 +236,7 @@ synth core) and adds `run-<name>` and a smoke test (runs from `<build>/smoke-cwd
 New project: `mge new` (wizard) or `mge new <name> --template 3d|2d|headless [--dir …] [--no-audio] [--license mit|apache|none]
 [--no-git] [--no-vscode] [-y]` → standalone project from `templates/<t>/` (`*.in`; placeholders `@GAME_NAME@ @GAME_CLASS@ @GAME_TITLE@
 @MGE_VERSION@`; `mge.project` marks it). Then `mge build|run|test|check|clean|pack|texture|inspect|capture|snapshot|validate|doctor` (`docs/CLI.md`). `scripts/new-game.sh` wraps
+@MGE_VERSION@`; `mge.project` marks it). Then `mge build|run|test|check|clean|pack|inspect|capture|snapshot|validate|mesh|doctor` (`docs/CLI.md`). `scripts/new-game.sh` wraps
 `mge new`. CI jobs `templates` and `cli` generate and build every template outside the repo.
 
 ## Procgen
@@ -353,10 +357,13 @@ lights like meshes and writes `gl_FragDepth`, so SDFs intersect rasterized geome
 ## C API (M10)
 `mge_c` (`<mge/c/mge_c.h>`, pure C99) is the stable ABI for plain C games and foreign language bindings (ADR 0006, #161).
 - **Target**: `mge::c` (STATIC always; SHARED when `-DMGE_BUILD_C_SHARED=ON`). Exported and installable.
+- **Jolt / net / large worlds (#382)**: `Jolt.cpp` must not include `mge_c_internal.h` (mge_physics' `mge::ShapeType` clashes with Jolt's); it links `mge_jolt` only in-tree (`MGE_C_HAS_JOLT`). App-owned handles register `c_impl::addShutdownHook` so they go inert when the app shuts down.
 - **`main()`**: C games own `main()` and call `mge_app_run(&config, &callbacks)`. Build helper: `mge_add_c_game(name SOURCES ... [SMOKE_FRAMES n])`.
 - **Runtime ECS**: `mge_component_register(app, name, size, align)` allocates type-erased aligned pools in `Registry`; built-in components (Transform, Camera, CharacterController, RigidBody) are exposed directly.
   Scenes (#208): `mge_component_add_field(app, id, name, MGE_FIELD_*, offsetof(...))` → `mge_scene_save/load(app, path)`
   (core: `Reflection::reflectRuntime(name).field(...)`, matched by name per registry).
+- **Rendering setup (#381)**: 3D draws are recorded during `on_render` and drawn when the pass opens at its end (lights, shadow pass,
+  then the list; post-processing renders into `PostProcess::kSceneFormat` – `sceneFormat(app)` for renderers); `RenderSetup.cpp`.
 - **GPU Resource Tracking**: `GpuResourceTracker` tracks all mesh and texture handles; `GpuModule::onShutdown` invalidates them before destroying `GpuDevice`, making handles inert and preventing GPU shutdown hangs.
 - **Tests & Samples**: Pure C99 test suite in `tests/c/` (`mge_c_tests`), zero-asset example `examples/c_hello`, and package verification in `samples/c_consumer`. Full guide in `docs/C_API.md`.
 
@@ -411,7 +418,7 @@ Sandbox: **F6/F9** quick save/load (`game/SandboxSave`), `SANDBOX_SAVE_SMOKE=1` 
 `Speaker: text #line:id`, `->` options (indented bodies, `<<if cond>>`), `<<if/elseif/else/endif>>`, `<<set $v to e>>`, `<<declare>>`,
 `<<jump N>>`, `<<stop>>`, other `<<cmd args>>` → game, `{expr}`), `stringTable()`. `DialogueRunner r(program)`: `start(node)`, `advance()` →
 `Step::Line/Options/Command/End`, `line()/options()/command()`, `choose(i)`, `set/get` variables, `visited()`, `setLocalization(&loc)`
-(`#line:id` keys), `save()/load(json)`. UI: `ui::DialogueBox` (typewriter, options). Built-in font has Latin-1 letters. Example `examples/dialogue`.
+(`#line:id` keys), `save()/load(json)`, `stepCount()`. UI: `ui::DialogueBox` (rich-text typewriter with `{p=s}` pauses, options, timed choices, portrait, transcript; #410). Built-in font has Latin-1 letters. Example `examples/dialogue`.
 
 ## Networking (#223, ADR 0011)
 `mge_net` (headless): `Transport` (`UdpTransport::open(port)`, or `NetSimulator::createEndpoint(port)` for deterministic tests with

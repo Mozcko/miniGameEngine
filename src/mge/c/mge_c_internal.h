@@ -5,6 +5,7 @@
 #include <mge/audio/AudioModule.h>
 #include <mge/core/Application.h>
 #include <mge/core/Clock.h>
+#include <mge/core/LocalLights.h>
 #include <mge/core/Log.h>
 #include <mge/core/Time.h>
 #include <mge/core/ecs/Camera.h>
@@ -16,8 +17,11 @@
 #include <mge/gpu/GpuMesh.h>
 #include <mge/gpu/GpuModule.h>
 #include <mge/graphics/DayNight.h>
+#include <mge/graphics/JointPalette.h>
 #include <mge/graphics/MeshRenderer.h>
 #include <mge/graphics/ParticleDraw.h>
+#include <mge/graphics/PostProcess.h>
+#include <mge/graphics/ShadowMap.h>
 #include <mge/graphics/Renderer2D.h>
 #include <mge/graphics/Sky.h>
 #include <mge/graphics/Texture2D.h>
@@ -41,6 +45,9 @@
 #include <glm/gtc/type_ptr.hpp>
 
 #include <cstdint>
+#include <functional>
+#include <future>
+#include <optional>
 #include <memory>
 #include <string>
 #include <unordered_map>
@@ -49,6 +56,14 @@
 namespace mge::c_impl {
 
     void setLastError(std::string message);
+    // Ecs.cpp: the app's reflection (core + physics + runtime components), created on first use
+    mge::Reflection& appReflection(mge_app& app);
+    mge::Entity toEngineEntity(mge_entity e);
+    mge_entity fromEngineEntity(mge::Entity e);
+    mge::Registry* appRegistry(mge_app* app);
+    // Handles tied to an app (#382) register a hook that makes them inert when the app shuts down
+    void addShutdownHook(mge_app& app, const void* handle, std::function<void()> hook);
+    void removeShutdownHook(mge_app* app, const void* handle);
 
     // Render.cpp: opens the 3D pass of this frame (clear, camera, lighting, sky) if it is not open yet
     bool beginScenePass(mge_app& app);
@@ -57,6 +72,20 @@ namespace mge::c_impl {
     void updateEffects(mge_app& app, float dt);
     void drawEffects(mge_app& app);
     void shutdownEffects(mge_app& app);
+    // Models.cpp (#377): animators and poses step and joints upload before on_render; models draw at its end
+    void prepareModels(mge_app& app, float dt);
+    void drawModels(mge_app& app);
+    void shutdownModels(mge_app& app);
+    // RenderSetup.cpp (#381): asset uploads, day/night and lighting before on_update; the 3D pass's end
+    // (post- processing) after on_render; renderer format for the 3D pass (HDR when post-processing is on)
+    void updateRenderSetup(mge_app& app, float dt);
+    void endScenePass(mge_app& app);
+    void shutdownRenderSetup(mge_app& app);
+    SDL_GPUTextureFormat sceneFormat(const mge_app& app);
+    // The lighting of this frame: the game's, or the day/night cycle's with auto lighting
+    mge::Lighting frameLighting(const mge_app& app);
+    // Before the 3D pass opens: gathers lights and renders the shadow map from the recorded draws
+    void prepareScenePass(mge_app& app);
 
     class CApplication;
 
@@ -75,6 +104,7 @@ struct mge_texture {
     mge::GpuResourceId trackerId = 0;
     bool alive = false;
     mge::Texture2D texture;
+    mge_asset_state state = MGE_ASSET_READY; // mge_texture_load_async: Loading until uploaded (#381)
 };
 
 struct mge_audio_sample {
@@ -116,6 +146,29 @@ struct mge_app {
     std::unique_ptr<mge::ui::Context> ui;
     bool uiOpen = false;
 
+    // Handles tied to the app (#382): run (then cleared) when it shuts down
+    std::unordered_map<const void*, std::function<void()>> shutdownHooks;
+    // Rendering setup (#381): 3D draws recorded during on_render, drawn when the pass opens (after shadows)
+    struct DrawItem {
+        mge_mesh* mesh = nullptr;
+        glm::mat4 model{1.0f};
+        mge_texture* texture = nullptr;
+    };
+    std::vector<DrawItem> drawList;
+    std::unique_ptr<mge::PostProcess> post; // Created by the first mge_renderer_set_post
+    std::unique_ptr<mge::ShadowMap> shadowMap;
+    mge::ShadowSettings shadowSettings;
+    std::vector<mge::LocalLight> localLights;
+    bool skyEnabled = true;
+    bool autoLighting = false;
+    float dayLengthSeconds = 0.0f; // 0 = the time of day only changes when the game sets it
+    struct PendingTexture {
+        mge_texture* texture = nullptr;
+        std::future<std::optional<mge::DecodedImage>> image;
+    };
+    std::vector<PendingTexture> pendingTextures;
+    mge_asset_progress assetProgress{0, 0, 0, 1.0f};
+
     // Camera view and projection
     glm::mat4 viewMatrix{1.0f};
     glm::mat4 projMatrix{1.0f};
@@ -148,6 +201,10 @@ struct mge_app {
     glm::vec2 mouseDelta{0.0f};
     glm::vec2 lastMousePos{0.0f};
     bool firstMouse = true;
+
+    // glTF models (#377): loaded models (detached, app = nullptr, at shutdown) and the skinning joints
+    std::vector<mge_model*> models;
+    std::unique_ptr<mge::JointPalette> palette;
 };
 
 namespace mge::c_impl {
@@ -192,6 +249,7 @@ namespace mge::c_impl {
         }
 
         void onUpdate(float dt) override {
+            updateRenderSetup(m_cApp, dt);
             if (m_cApp.platform) {
                 const auto mousePos = m_cApp.platform->input().mousePosition();
                 const glm::vec2 curPos{mousePos.x, mousePos.y};
@@ -211,6 +269,7 @@ namespace mge::c_impl {
 
         void onRender() override {
             m_cApp.inRenderPass = false;
+            prepareModels(m_cApp, time().delta());
 
             if (m_cApp.gpu) {
                 const auto* frame = m_cApp.gpu->frame();
@@ -227,11 +286,14 @@ namespace mge::c_impl {
             // exactly one frame
             if (!m_cApp.platform) m_cApp.headlessInput.beginFrame();
 
+            drawModels(m_cApp); // Opaque models first, then the blended particles
             drawEffects(m_cApp);
+
             if (m_cApp.inRenderPass && m_cApp.meshRenderer) {
                 m_cApp.meshRenderer->end();
                 m_cApp.inRenderPass = false;
             }
+            endScenePass(m_cApp);
 
             if (m_cApp.gpu) {
                 const auto* frame = m_cApp.gpu->frame();
@@ -248,6 +310,13 @@ namespace mge::c_impl {
                 m_callbacks.on_shutdown(&m_cApp, m_callbacks.user_data);
             }
             shutdownEffects(m_cApp);
+            {
+                const auto hooks = std::move(m_cApp.shutdownHooks);
+                m_cApp.shutdownHooks.clear();
+                for (const auto& hook : hooks) hook.second();
+            }
+            shutdownModels(m_cApp);
+            shutdownRenderSetup(m_cApp);
             // Destroy renderers before GpuModule destroys the device
             m_cApp.meshRenderer.reset();
             m_cApp.skyRenderer.reset();

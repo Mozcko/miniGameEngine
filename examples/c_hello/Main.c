@@ -31,9 +31,9 @@ static bool on_init(mge_app* app, void* user_data) {
     /* View matrix looking at the origin from (0, 2, 4) */
     float view[16] = {
         1.0f,  0.0f,          0.0f,          0.0f,
-        0.0f,  0.89442719f,  -0.44721360f,   0.0f,
-        0.0f,  0.44721360f,   0.89442719f,   0.0f,
-        0.0f, -0.89442719f,  -4.47213595f,   1.0f
+        0.0f,  0.89442719f,   0.44721360f,   0.0f,
+        0.0f, -0.44721360f,   0.89442719f,   0.0f,
+        0.0f,  0.0f,         -4.47213595f,   1.0f
     };
     /* Perspective projection with Z in [0, 1] */
     const float fovRad = 1.04719755f;

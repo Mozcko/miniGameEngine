@@ -812,3 +812,152 @@ TEST_CASE("UI labels, toggles and sliders truncate text that doesn't fit and rep
     });
     CHECK(ui.textOverflows().empty());
 }
+
+TEST_CASE(
+    "UI typewriter: rich tags are never cut, {p=} pauses, UTF-8 and Spanish punctuation stay whole (#410)") {
+    // 10 characters per second: one per 0.1 s
+    TypewriterReveal r = typewriterReveal("{#ff0000}Hola{/} mundo", 0.25f, 10.0f);
+    CHECK(r.text == "{#ff0000}Ho");
+    CHECK(r.shown == 2);
+    CHECK(r.total == 10);
+    CHECK_FALSE(r.complete);
+    r = typewriterReveal("{#ff0000}Hola{/} mundo", 0.4f, 10.0f);
+    CHECK(r.text == "{#ff0000}Hola{/}"); // The closing tag comes with the last character before it
+    r = typewriterReveal("{b}Sí{/b}", 10.0f, 10.0f);
+    CHECK(r.text == "{b}Sí{/b}");
+    CHECK(r.complete);
+
+    // A pause holds the next character back; the marker never reaches the text
+    r = typewriterReveal("Ah{p=0.5}...", 0.3f, 10.0f);
+    CHECK(r.text == "Ah");
+    r = typewriterReveal("Ah{p=0.5}...", 0.85f, 10.0f); // A 0.1, h 0.2, pause to 0.7, "." at 0.8
+    CHECK(r.text == "Ah.");
+    r = typewriterReveal("Ah{p=0.5}...", 2.0f, 10.0f);
+    CHECK(r.text == "Ah...");
+    CHECK(r.duration == doctest::Approx(1.0f));
+    CHECK(r.complete);
+
+    // {{ is one visible brace; unknown {tags} are literal characters
+    r = typewriterReveal("a{{b", 0.2f, 10.0f);
+    CHECK(r.text == "a{{");
+    CHECK(typewriterReveal("{x}", 0.0f, 0.0f).total == 3);
+
+    // Multi-byte characters: em dash (3 bytes) and guillemets (2 bytes) appear whole
+    const std::string spanish = "\xC2\xAB"
+                                "Ven"
+                                "\xE2\x80\x94"
+                                "dijo"
+                                "\xC2\xBB"; // «Ven—dijo»
+    r = typewriterReveal(spanish, 0.55f, 10.0f);
+    CHECK(r.text == "\xC2\xAB"
+                    "Ven"
+                    "\xE2\x80\x94");
+    CHECK(typewriterReveal(spanish, 0.0f, 0.0f).total == 10);
+
+    // Plain mode: braces are text and there are no pauses
+    r = typewriterReveal("{b}x", 0.0f, 0.0f, false);
+    CHECK(r.text == "{b}x");
+    CHECK(r.total == 4);
+}
+
+TEST_CASE(
+    "UI dialogue box: identical lines restart the typewriter, commands keep the line, transcript (#410)") {
+    DialogueProgram program;
+    REQUIRE(program.parse("title: A\n---\nGuard: Halt.\n<<shot close_up>>\nGuard: Halt.\n===\n"));
+    DialogueRunner runner(program);
+    runner.start("A");
+    runner.advance();
+    Context ui;
+    DialogueBox box;
+    box.charactersPerSecond = 10.0f;
+    auto texts = [&] {
+        std::vector<std::string> out;
+        for (const DrawCommand& cmd : ui.drawList())
+            if (cmd.kind == DrawCommand::Kind::Text) out.push_back(cmd.text);
+        return out;
+    };
+    auto run = [&](const UiInput& input) {
+        ui.begin(kScreen, input);
+        box.draw(ui, runner);
+        ui.end();
+    };
+    UiInput none, confirm;
+    confirm.confirm = true;
+    run(none);
+    box.skipTypewriter();
+    run(none);
+    CHECK(box.lineComplete());
+    run(confirm); // Advances to the command
+    REQUIRE(runner.step() == DialogueRunner::Step::Command);
+    run(none); // While the game handles the command, the line stays on screen
+    std::vector<std::string> shown = texts();
+    CHECK(std::find(shown.begin(), shown.end(), "Halt.") != shown.end());
+    runner.advance(); // Command handled: the same text again
+    REQUIRE(runner.step() == DialogueRunner::Step::Line);
+    run(none);
+    CHECK_FALSE(box.lineComplete()); // Restarted although node, speaker and text are identical
+    shown = texts();
+    CHECK(std::find(shown.begin(), shown.end(), "Halt.") == shown.end());
+
+    REQUIRE(box.transcript().size() == 2);
+    CHECK(box.transcript()[0].speaker == "Guard");
+    CHECK(box.transcript()[1].text == "Halt.");
+    box.transcriptCapacity = 1;
+    box.skipTypewriter();
+    run(none);
+    run(confirm);
+    CHECK_FALSE(runner.running());
+}
+
+TEST_CASE("UI dialogue box: timed choices pick the fallback deterministically when time runs out (#410)") {
+    DialogueProgram program;
+    REQUIRE(program.parse(
+        "title: A\n---\n-> Talk\n    Guard: Speak.\n-> Stay silent #timeout\n    Guard: Nothing?\n===\n"));
+    Context ui;
+    UiInput none;
+    auto runFor = [&](DialogueBox& box, DialogueRunner& runner, float seconds) {
+        for (float t = 0.0f; t < seconds; t += 0.25f) {
+            ui.begin(kScreen, none);
+            box.draw(ui, runner);
+            ui.end();
+            box.update(0.25f);
+        }
+    };
+    {
+        DialogueRunner runner(program);
+        runner.start("A");
+        runner.advance();
+        DialogueBox box;
+        box.choiceTimeoutSeconds = 2.0f;
+        runFor(box, runner, 1.0f);
+        CHECK(runner.step() == DialogueRunner::Step::Options);
+        CHECK(box.choiceTimeRemaining() == doctest::Approx(1.25f));
+        runFor(box, runner, 1.5f);
+        REQUIRE(runner.step() == DialogueRunner::Step::Line);
+        CHECK(runner.line().text == "Nothing?"); // The #timeout option
+        const auto choice = std::find_if(box.transcript().begin(), box.transcript().end(),
+                                         [](const TranscriptEntry& e) { return e.choice; });
+        REQUIRE(choice != box.transcript().end());
+        CHECK(choice->text == "Stay silent");
+    }
+    {
+        DialogueRunner runner(program);
+        runner.start("A");
+        runner.advance();
+        DialogueBox box;
+        box.choiceTimeoutSeconds = 0.5f;
+        box.onChoiceTimeout = [](const std::vector<DialogueOption>&) { return std::size_t(0); };
+        runFor(box, runner, 1.0f);
+        REQUIRE(runner.step() == DialogueRunner::Step::Line);
+        CHECK(runner.line().text == "Speak.");
+    }
+    {
+        DialogueRunner runner(program);
+        runner.start("A");
+        runner.advance();
+        DialogueBox box; // No timeout: waits forever
+        runFor(box, runner, 10.0f);
+        CHECK(runner.step() == DialogueRunner::Step::Options);
+        CHECK(box.choiceTimeRemaining() == 0.0f);
+    }
+}

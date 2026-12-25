@@ -398,8 +398,9 @@ if(MGE_BUILD_CLI)
         cli/test_validate.cpp
         cli/test_snapshot.cpp
         cli/test_texture.cpp
+        cli/test_mesh.cpp
     )
-    target_link_libraries(mge_cli_tests PRIVATE mge_cli_core doctest_header)
+    target_link_libraries(mge_cli_tests PRIVATE mge_cli_core mge_gltf doctest_header)
     target_compile_definitions(mge_cli_tests PRIVATE
         MGE_CLI_GOLDEN_DIR="${miniGameEngine_SOURCE_DIR}/tools/mge/tests/golden"
         MGE_CLI_VALIDATE_DIR="${miniGameEngine_SOURCE_DIR}/tools/mge/tests/validate"
@@ -431,8 +432,11 @@ if(MGE_BUILD_MODULES)
         c/test_c_fx.c
         c/test_c_ui.c
         c/test_c_voxel.c
+        c/test_c_model.c
+        c/test_c_render.c
         c/test_c_safety.c
         c/test_c_nav.c
+        c/test_c_worlds.c
     )
     set_target_properties(mge_c_tests PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON)
     target_include_directories(mge_c_tests PRIVATE ${miniGameEngine_SOURCE_DIR}/src)
@@ -448,6 +452,9 @@ if(MGE_BUILD_MODULES)
     add_test(NAME "c:fx: particles, tweens, sequences, events and camera rigs" COMMAND mge_c_tests fx)
     add_test(NAME "c:ui: ui toolkit, dialogue and localization" COMMAND mge_c_tests ui)
     add_test(NAME "c:voxel: world, c generator and raycast" COMMAND mge_c_tests voxel)
+    add_test(NAME "c:model: gltf models, animation and the animator" COMMAND mge_c_tests model)
+    add_test(NAME "c:render: post-processing, lights, shadows, sky and assets" COMMAND mge_c_tests render)
     add_test(NAME "c:safety: safe gpu resource release on shutdown" COMMAND mge_c_tests safety)
     add_test(NAME "c:nav: navmesh, grid paths and flow fields" COMMAND mge_c_tests nav)
+    add_test(NAME "c:worlds: networking, replication, large worlds and jolt" COMMAND mge_c_tests worlds)
 endif()

@@ -156,5 +156,27 @@ namespace mge {
                 if (std::abs(mono[i]) > threshold) return i;
             return 0;
         }
+
+        std::vector<float> amplitudeEnvelope(const std::vector<float>& samples, int channels, int sampleRate,
+                                             float windowSeconds) {
+            std::vector<float> out;
+            if (channels <= 0 || sampleRate <= 0 || windowSeconds <= 0.0f) return out;
+            const std::size_t frames = samples.size() / std::size_t(channels);
+            const std::size_t window =
+                std::max<std::size_t>(1, std::size_t(std::lround(windowSeconds * float(sampleRate))));
+            for (std::size_t start = 0; start < frames; start += window) {
+                const std::size_t end = std::min(frames, start + window);
+                double sum = 0.0;
+                for (std::size_t f = start; f < end; f++) {
+                    float mono = 0.0f;
+                    for (int c = 0; c < channels; c++)
+                        mono += samples[f * std::size_t(channels) + std::size_t(c)];
+                    mono /= float(channels);
+                    sum += double(mono) * mono;
+                }
+                out.push_back(float(std::sqrt(sum / double(end - start))));
+            }
+            return out;
+        }
     }
 }
