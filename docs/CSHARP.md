@@ -4,7 +4,7 @@
 
 | Project | What |
 |---|---|
-| `Mge` | Two layers in one library:<br>• `Interop.Native`: source-generated `[LibraryImport]` declarations.<br>• The safe API, which needs no `unsafe` in user code:<br>&nbsp;&nbsp;– `App.Run(Config, Game)` with overridable callbacks `Init`, `FixedUpdate`, `Update`, `Render` and `Shutdown`.<br>&nbsp;&nbsp;– `App` methods for input, entities, `Transform`, typed runtime components, scenes, rendering, text and audio.<br>&nbsp;&nbsp;– `Mesh` / `Sound` resource handles, released by `Dispose` or the finalizer.<br>&nbsp;&nbsp;– `MgeException` for C API errors, and `MathF4` matrix helpers. |
+| `Mge` | Two layers in one library:<br>• `Interop.Native`: source-generated `[LibraryImport]` declarations.<br>• The safe API, which needs no `unsafe` in user code:<br>&nbsp;&nbsp;– `App.Run(Config, Game)` with overridable callbacks `Init`, `FixedUpdate`, `Update`, `Render` and `Shutdown`.<br>&nbsp;&nbsp;– `App` methods for input (actions, axes, mouse delta, cursor lock, gamepads: buttons, axes, sticks, rumble, gamepad bindings, last device, test injection), entities, `Transform`, typed runtime components, scenes, rendering (`SetLighting`, sky time of day), 2D text, rects, outlines and lines, and audio (sounds, songs, master/SFX/music volume, mute).<br>&nbsp;&nbsp;– `Mesh.Cube/Sphere/Plane/Cylinder`.<br>&nbsp;&nbsp;– `Mesh` / `Sound` resource handles, released by `Dispose` or the finalizer.<br>&nbsp;&nbsp;– `MgeException` for C API errors, and `MathF4` matrix helpers. |
 | `Mge.Tests` | Headless xunit tests. |
 | `Hello` | A window with a spinning cube, text and a sound. |
 

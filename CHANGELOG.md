@@ -8,7 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Rust and C# wrappers for more C API functions (#354): gamepads (queries, bindings, rumble, last device, test injection), mouse delta and cursor lock, lighting, sky time of day, UI outlines and lines, songs and audio volumes/mute, plane (C#) and cylinder meshes.
 - `mge_narrative`: `ClueJournal` (clues, protagonist filters, deductions, JSON progress), `AcousticStealth` (noise vs masking at sensors, suspicion events) and `ActionPrompt` (press/hold/mash QTEs with retries) (#412).
+- `mge_narrative`: `ShotDirector` – JSON shot manifests (camera, FOV, easing, letterbox, grade presets, light cues, timelines) with live reload, a Yarn command bridge (`<<shot>>`, `<<cut>>`, `<<grade>>`, `<<wait>>`, `<<sfx>>`, `<<voice>>`) and `mge validate` support (`docs/schemas/shots.schema.json`, `--print-schema shots`) (#413).
+- Room hotspots and close-up prop inspection (#414): `narrative::selectHotspot` (player proximity + facing cone, then the framed camera's line of sight via `CollisionWorld::raycast`; rejection reasons per candidate), `projectToScreen` for prompt anchors, `PropInspect` (clamped orbit/zoom, pages, sub-hotspots picked on the rotated prop's exact `MeshCollider` surface), `InspectRenderer` + `MeshRenderer::beginOverlay` (prop drawn over the frame with cleared depth and a key/fill/rim light rig).
 - `mge_narrative` (#406, ADR 0014): an opt-in headless module for 3D narrative games (links core, physics and glTF
   only; `MODULES narrative` in `mge_add_game`, `MGE_HAS_NARRATIVE` in `<mge/mge.h>`), exempt from M14 binding parity.
   Scaffold only; the systems arrive with #411–#416.
@@ -36,6 +39,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the vertex cache, overdraw and vertex fetch (optional `--quantize`: `KHR_mesh_quantization`) and reports
   vertices, triangles, ACMR/ATVR and overdraw before and after (`--json`); `lod` adds simplified levels as `MSFT_lod`
   with `MSFT_screencoverage` hints, which the loader turns into `LodGroup`s.
+- C API physics, networking and large worlds (#382): optional Jolt worlds (`mge_jolt_*`: bodies, five joint types with
+  break forces, raycasts, ECS bodies; `MGE_ERROR_UNSUPPORTED` without `-DMGE_WITH_JOLT=ON`), UDP and simulated
+  transports with server/client sessions (`mge_net_*`), replication with client prediction (`mge_replication_*`), the
+  floating origin and cell streaming through a C scene loader (`mge_floating_origin_*`, `mge_cell_streamer_*`).
 - C API glTF models and animation (#377): `mge_model_load` / `_load_memory`, `mge_model_instantiate` (a root entity
   parenting the model's nodes, drawn by the built-in renderer), clips by name, `mge_animation_play`, and an
   Animator controller (parameters, states, transitions, events) attached to instances. Headless apps load the

@@ -269,6 +269,7 @@ if(MGE_BUILD_MODULES)
         render/test_pbr.cpp
         render/test_environment.cpp
         render/test_ssao.cpp
+        render/test_inspect.cpp
         render/test_instancing.cpp
         render/test_particles3d.cpp
         render/test_shadows.cpp
@@ -315,7 +316,12 @@ mge_set_warnings(mge_net_tests)
 doctest_discover_tests(mge_net_tests TEST_PREFIX "net: ")
 
 # Narrative toolkit (#406, ADR 0014): headless, also built by the core-only job
-add_executable(mge_narrative_tests test_main.cpp narrative/test_narrative.cpp narrative/test_gameplay_systems.cpp)
+add_executable(mge_narrative_tests test_main.cpp
+    narrative/test_narrative.cpp
+    narrative/test_gameplay_systems.cpp
+    narrative/test_shot_director.cpp
+    narrative/test_hotspots.cpp
+)
 target_link_libraries(mge_narrative_tests PRIVATE mge_narrative doctest_header)
 mge_set_warnings(mge_narrative_tests)
 doctest_discover_tests(mge_narrative_tests TEST_PREFIX "narrative: ")
@@ -427,6 +433,7 @@ if(MGE_BUILD_MODULES)
         c/test_c_model.c
         c/test_c_safety.c
         c/test_c_nav.c
+        c/test_c_worlds.c
     )
     set_target_properties(mge_c_tests PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON)
     target_include_directories(mge_c_tests PRIVATE ${miniGameEngine_SOURCE_DIR}/src)
@@ -445,4 +452,5 @@ if(MGE_BUILD_MODULES)
     add_test(NAME "c:model: gltf models, animation and the animator" COMMAND mge_c_tests model)
     add_test(NAME "c:safety: safe gpu resource release on shutdown" COMMAND mge_c_tests safety)
     add_test(NAME "c:nav: navmesh, grid paths and flow fields" COMMAND mge_c_tests nav)
+    add_test(NAME "c:worlds: networking, replication, large worlds and jolt" COMMAND mge_c_tests worlds)
 endif()

@@ -57,7 +57,8 @@ namespace mge::cli {
         Scene,
         Dialogue,
         Localization,
-        Pack
+        Pack,
+        Shots // Shot manifest for narrative::ShotDirector (*.shots.json / "mge-shots", #413)
     };
     FileKind detectFileKind(const std::filesystem::path& file, std::string_view text);
 
@@ -66,6 +67,7 @@ namespace mge::cli {
     std::vector<Diagnostic> validateDialogueText(std::string_view text, const std::string& file);
     std::vector<Diagnostic> validateLocalizationText(std::string_view text, const std::string& file);
     std::vector<Diagnostic> validatePackFile(const std::filesystem::path& file);
+    std::vector<Diagnostic> validateShotsText(std::string_view text, const std::string& file);
     // Reads the file and dispatches by kind
     std::vector<Diagnostic> validateFile(const std::filesystem::path& file,
                                          const ValidateOptions& options = {});

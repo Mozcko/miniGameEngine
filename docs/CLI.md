@@ -293,6 +293,7 @@ mge validate levels/*.scene.json dialogue/*.yarn text/strings.csv build/assets.p
 mge validate --human level.scene.json            # file:line:column: error: message [code] (at /json/pointer)
 mge validate --component Health --component Inventory level.scene.json
 mge validate --print-schema scene > docs/schemas/scene.schema.json
+mge validate --print-schema shots > docs/schemas/shots.schema.json
 ```
 
 ```json
@@ -300,13 +301,14 @@ mge validate --print-schema scene > docs/schemas/scene.schema.json
 ```
 
 Exit code 1 if there is any error, 0 with warnings only, 2 for bad arguments. The type comes from the name
-(`.scene.json`, `.prefab.json`, `.yarn`, `.csv`, `.pak`) or, for other `.json` files, `"format": "mge-scene"`.
+(`.scene.json`, `.prefab.json`, `.shots.json`, `.yarn`, `.csv`, `.pak`) or, for other `.json` files, `"format": "mge-scene"` / `"mge-shots"`.
 
 | Kind | Checks (codes) |
 |------|----------------|
 | Scene / prefab | JSON syntax (`json.syntax`); the JSON Schema `docs/schemas/scene.schema.json` (`schema.*`: shapes of core and physics components, unknown fields); component names against the engine's reflection (`scene.unknown-component`: an error when it looks like a typo of a known or `--component` name, otherwise a warning, or an error with `--strict`); field types (`scene.field-type`); duplicate ids (`scene.duplicate-id`); entity references to ids not in the file (`scene.dangling-reference`) |
 | Yarn dialogue | `DialogueProgram::parse` errors with their line (`dialogue.syntax`), no nodes (`dialogue.empty`) |
 | Localization CSV | header `key,<lang>,…` (`localization.header`), duplicate keys, empty keys, missing translations (warning), more cells than languages, unbalanced `{ }`, placeholders that differ between languages (`localization.placeholder-mismatch`) |
+| Shot manifest | JSON syntax; the JSON Schema `docs/schemas/shots.schema.json` (`schema.*`); references between sections – grades of shots, shots and grades of timeline steps, nested timelines (`shots.reference`) (#413) |
 | Asset pack | opens with `AssetPack` (`pack.invalid`) and reads every entry (`pack.entry`) |
 
 The scene schema is generated from the reflection (`--print-schema scene`); a test fails when the checked-in file is
