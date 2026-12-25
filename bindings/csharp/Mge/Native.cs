@@ -100,6 +100,8 @@ public static unsafe partial class Native
     public const ulong NullEntity = ulong.MaxValue;
     public const uint InvalidComponentId = uint.MaxValue;
 
+    static Native() => NativeLoader.Init();
+
     [LibraryImport(Library, EntryPoint = "mge_last_error")] public static partial nint LastError();
     [LibraryImport(Library, EntryPoint = "mge_app_run")] public static partial int AppRun(AppConfig* config, AppCallbacks* callbacks);
     [LibraryImport(Library, EntryPoint = "mge_app_request_stop")] public static partial void RequestStop(nint app);

@@ -81,13 +81,11 @@ public struct Lighting
 }
 
 /// <summary>The running application (valid inside the game callbacks only).</summary>
-public sealed unsafe class App
+/// <summary>Registers the native library resolver; Native's static constructor calls it before any P/Invoke, so
+/// standalone handles (Localization, Dialogue) find the library as well as App.</summary>
+internal static class NativeLoader
 {
-    private nint _raw;
-    private App(nint raw) => _raw = raw;
-    public nint Raw => _raw;
-
-    static App()
+    internal static void Init()
     {
         // MGE_C_LIB_DIR=<dir with libmge_c> lets the example and the tests run without installing the library
         NativeLibrary.SetDllImportResolver(typeof(Native).Assembly, (name, assembly, path) =>
@@ -105,6 +103,13 @@ public sealed unsafe class App
             return NativeLibrary.TryLoad(name, assembly, path, out var handle) ? handle : 0;
         });
     }
+}
+
+public sealed unsafe class App
+{
+    private nint _raw;
+    private App(nint raw) => _raw = raw;
+    public nint Raw => _raw;
 
     // ---- Running ----
 
