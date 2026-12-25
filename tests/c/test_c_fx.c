@@ -11,6 +11,7 @@ typedef struct FxState {
     mge_subscription sub;
     mge_subscription other;
     float lastTweenValue;
+    float valueAtComplete;
     int tweenUpdates;
     int tweenCompletes;
     int sequenceCalls;
@@ -43,7 +44,9 @@ static void on_tween_update(float value, void* user_data) {
 }
 
 static void on_tween_complete(void* user_data) {
-    ((FxState*)user_data)->tweenCompletes++;
+    FxState* s = (FxState*)user_data;
+    s->valueAtComplete = s->lastTweenValue; /* on_complete comes after the final on_update */
+    s->tweenCompletes++;
 }
 
 static void on_sequence_call(void* user_data) {
@@ -270,6 +273,7 @@ int test_c_fx(void) {
     TEST_ASSERT(state.tweenUpdates >= 2);
     TEST_ASSERT_EQ(state.tweenCompletes, 1);
     TEST_ASSERT(fabsf(state.lastTweenValue - 4.0f) < 1e-5f);
+    TEST_ASSERT(fabsf(state.valueAtComplete - 4.0f) < 1e-5f);
 
     /* Sequence: call, wait, during (ends at t = 1), wait-until, call */
     TEST_ASSERT_EQ(state.sequenceCalls, 2);
