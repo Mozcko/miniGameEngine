@@ -133,6 +133,8 @@ namespace mge {
         const std::vector<DialogueOption>& options() const { return m_options; }
         const DialogueCommand& command() const { return m_command; }
         const std::string& currentNode() const { return m_node; }
+        // Grows by one every time a line, option set or command is presented: tells two identical lines apart
+        std::uint64_t stepCount() const { return m_stepCount; }
 
         // Variables shared with the game ($name without the '$')
         void set(const std::string& variable, DialogueValue value) {
@@ -164,6 +166,7 @@ namespace mge {
         std::size_t m_pc = 0;      // Next instruction
         std::size_t m_current = 0; // Instruction that produced the current step (for save/load)
         Step m_step = Step::End;
+        std::uint64_t m_stepCount = 0;
         bool m_started = false;
         DialogueLine m_line;
         std::vector<DialogueOption> m_options;

@@ -162,6 +162,7 @@
 #include <mge/narrative/Hotspot.h>
 #include <mge/narrative/Narrative.h>
 #include <mge/narrative/PropInspect.h>
+#include <mge/narrative/ShotDirector.h>
 #endif
 
 // --- Networking (headless): transports, connections, sessions ---

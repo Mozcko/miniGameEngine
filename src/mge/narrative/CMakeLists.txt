@@ -5,6 +5,7 @@ add_library(mge_narrative STATIC
     ClueJournal.h ClueJournal.cpp
     AcousticStealth.h AcousticStealth.cpp
     ActionPrompt.h ActionPrompt.cpp
+    ShotDirector.h ShotDirector.cpp
     Hotspot.h Hotspot.cpp
     PropInspect.h PropInspect.cpp
 )
@@ -25,6 +26,7 @@ mge_install_headers(narrative
     ClueJournal.h
     AcousticStealth.h
     ActionPrompt.h
+    ShotDirector.h
     Hotspot.h
     PropInspect.h
 )
