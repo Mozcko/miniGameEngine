@@ -293,6 +293,7 @@ mge validate levels/*.scene.json dialogue/*.yarn text/strings.csv build/assets.p
 mge validate --human level.scene.json            # file:line:column: error: message [code] (at /json/pointer)
 mge validate --component Health --component Inventory level.scene.json
 mge validate --print-schema scene > docs/schemas/scene.schema.json
+mge validate --print-schema shots > docs/schemas/shots.schema.json
 ```
 
 ```json
@@ -300,6 +301,7 @@ mge validate --print-schema scene > docs/schemas/scene.schema.json
 ```
 
 Exit code 1 if there is any error, 0 with warnings only, 2 for bad arguments. The type comes from the name
+(`.scene.json`, `.prefab.json`, `.shots.json`, `.yarn`, `.csv`, `.pak`) or, for other `.json` files, `"format": "mge-scene"` / `"mge-shots"`.
 (`.scene.json`, `.prefab.json`, `.chapter.json`, `.vo.json`, `.yarn`, `.csv`, `.pak`) or, for other `.json` files, `"format": "mge-scene"` / `"mge-chapter"` / `"mge-vo"`.
 
 | Kind | Checks (codes) |
@@ -307,6 +309,7 @@ Exit code 1 if there is any error, 0 with warnings only, 2 for bad arguments. Th
 | Scene / prefab | JSON syntax (`json.syntax`); the JSON Schema `docs/schemas/scene.schema.json` (`schema.*`: shapes of core and physics components, unknown fields); component names against the engine's reflection (`scene.unknown-component`: an error when it looks like a typo of a known or `--component` name, otherwise a warning, or an error with `--strict`); field types (`scene.field-type`); duplicate ids (`scene.duplicate-id`); entity references to ids not in the file (`scene.dangling-reference`) |
 | Yarn dialogue | `DialogueProgram::parse` errors with their line (`dialogue.syntax`), no nodes (`dialogue.empty`) |
 | Localization CSV | header `key,<lang>,…` (`localization.header`), duplicate keys, empty keys, missing translations (warning), more cells than languages, unbalanced `{ }`, placeholders that differ between languages (`localization.placeholder-mismatch`) |
+| Shot manifest | JSON syntax; the JSON Schema `docs/schemas/shots.schema.json` (`schema.*`); references between sections – grades of shots, shots and grades of timeline steps, nested timelines (`shots.reference`) (#413) |
 | Chapter manifest | `narrative::parseChapterManifest` errors (`chapter.invalid`); across the chapters given: every `entryRequires` flag provided by an earlier chapter's `exitProvides`, unique ids and orders (`chapter.continuity`) (#415) |
 | Voice-over manifest | `{"lines": {"line:id": "path"}}` shape (`vo.invalid`) |
 | Across files | every Yarn `#line:id` is a key of each localization CSV and voice-over manifest given (`lines.missing-key`, with the Yarn line) (#415) |
@@ -316,6 +319,35 @@ The scene schema is generated from the reflection (`--print-schema scene`); a te
 out of date (regenerate with `MGE_UPDATE_GOLDEN=1`). The validator implements the subset of draft 2020-12 it uses
 (type, const, enum, properties, required, additionalProperties, items, prefixItems, min/maxItems, minimum, maximum,
 minLength, anyOf, `$ref` to `$defs`), with no extra dependency.
+
+### `mge mesh`
+
+glTF mesh processing with [meshoptimizer](https://github.com/zeux/meshoptimizer) (MIT, linked into the CLI only, never
+into the runtime libraries; #384). It edits the glTF JSON and binary data directly, so materials, images, skins,
+animations and extensions it doesn't touch are kept as authored.
+
+```bash
+mge mesh optimize models/rock.glb -o build/rock.glb            # vertex cache, overdraw, vertex fetch
+mge mesh optimize models/rock.glb -o build/rock.glb --quantize # + KHR_mesh_quantization
+mge mesh lod build/rock.glb -o build/rock_lod.glb --ratios 0.5,0.25,0.1 --json
+```
+
+- **`optimize`**: reorders every triangle primitive for the GPU vertex cache (`meshopt_optimizeVertexCache`), overdraw
+  (`meshopt_optimizeOverdraw`) and vertex fetch (`meshopt_optimizeVertexFetchRemap`, applied to every attribute and morph
+  target). Primitives whose vertex accessors other primitives share only get their indices reordered. `--quantize` stores
+  normals and tangents as normalized bytes and UVs in [0, 1] as normalized 16-bit (`KHR_mesh_quantization`, marked
+  required), and colours as bytes; positions stay float.
+- **`lod`**: simplifies every mesh with a node (`meshopt_simplify`, `--ratios` = index-count ratios, `--error` = the largest
+  relative error, default 0.02, which may stop a level above its ratio on curved surfaces) and attaches the levels to the node
+  as `MSFT_lod` with `MSFT_screencoverage` in its extras (`--coverage`, one value per level including LOD 0; default 0.4,
+  halving; the last one culls). The engine's loader turns them into a `LodGroup` (#367). Levels share the original
+  vertices: only index buffers are added.
+- The output is a `.glb`, or a `.gltf` with the buffer embedded as a data URI for any other extension. Unused accessors and
+  buffer views are dropped (kept when the file uses extensions the tool doesn't know). External image URIs are rewritten
+  relative to the output.
+- The summary goes to stdout; `--json` prints the report instead: vertices, triangles, ACMR, ATVR and overdraw before and
+  after per primitive (`optimize`), or triangles and error per level (`lod`). Exit code 0 on success, 1 on a read/write
+  error, 2 for bad arguments.
 
 ### `mge doctor`
 
