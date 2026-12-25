@@ -8,6 +8,7 @@ add_library(mge_c STATIC
     Models.cpp
     Input.cpp
     Items.cpp
+    Quests.cpp
     Jolt.cpp
     Nav.cpp
     Net.cpp
@@ -82,6 +83,7 @@ if(MGE_BUILD_C_SHARED)
         Models.cpp
         Input.cpp
         Items.cpp
+        Quests.cpp
         Jolt.cpp
         Nav.cpp
         Net.cpp

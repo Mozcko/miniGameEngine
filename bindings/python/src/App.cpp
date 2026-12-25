@@ -340,6 +340,7 @@ namespace mge::python {
 
     void PyApplication::onFixedUpdate(float fixedDt) {
         if (m_items) m_items->update();
+        if (m_quests) m_quests->update(fixedDt);
         if (m_abilities) m_abilities->update(fixedDt);
         updateAttributes(world().registry(), &events(), fixedDt);
         namespace nb = nanobind;
@@ -582,6 +583,7 @@ namespace mge::python {
         addFxMethods(application);
         addAbilityMethods(application);
         addItemMethods(application);
+        addQuestMethods(application);
         addAttributeMethods(application);
         addAssetMethods(application);
         application

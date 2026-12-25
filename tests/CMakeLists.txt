@@ -331,6 +331,7 @@ add_executable(mge_gameplay_tests test_main.cpp
     gameplay/test_abilities.cpp
     gameplay/test_attributes.cpp
     gameplay/test_inventory.cpp
+    gameplay/test_quests.cpp
 )
 target_link_libraries(mge_gameplay_tests PRIVATE mge_gameplay mge_ui doctest_header)
 mge_set_warnings(mge_gameplay_tests)
@@ -493,6 +494,7 @@ if(MGE_BUILD_MODULES)
         c/test_c_soft_body.c
         c/test_c_abilities.c
         c/test_c_items.c
+        c/test_c_quests.c
         c/test_c_attributes.c
         c/test_c_worlds.c
     )
@@ -520,6 +522,7 @@ if(MGE_BUILD_MODULES)
     add_test(NAME "c:soft_body: ropes, cloths and their meshes" COMMAND mge_c_tests soft_body)
     add_test(NAME "c:abilities: abilities, effects and tags from data" COMMAND mge_c_tests abilities)
     add_test(NAME "c:items: inventories, equipment and items from data" COMMAND mge_c_tests items)
+    add_test(NAME "c:quests: objectives, failure and dialogues" COMMAND mge_c_tests quests)
     add_test(NAME "c:attributes: attributes, modifiers and their changes" COMMAND mge_c_tests attributes)
     add_test(NAME "c:worlds: networking, replication, large worlds and jolt" COMMAND mge_c_tests worlds)
 endif()

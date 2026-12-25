@@ -6,6 +6,10 @@
 
 #include <memory>
 
+namespace mge {
+    class DialogueRunner;
+}
+
 namespace mge::python {
 
     class PyApplication;
@@ -65,6 +69,10 @@ namespace mge::python {
     void addAbilityMethods(nanobind::class_<mge::Application, PyApplication>& cls);
     // Items.cpp (#515): items, on_item_event
     void addItemMethods(nanobind::class_<mge::Application, PyApplication>& cls);
+    // Quests.cpp (#516): quests, on_quest_event
+    void addQuestMethods(nanobind::class_<mge::Application, PyApplication>& cls);
+    // Of a Dialogue (Dialogue.cpp); a TypeError if it's something else
+    mge::DialogueRunner& dialogueRunner(nanobind::handle dialogue);
     // Attributes.cpp (#513): on_attribute_change
     void addAttributeMethods(nanobind::class_<mge::Application, PyApplication>& cls);
 

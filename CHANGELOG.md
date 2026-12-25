@@ -66,6 +66,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   sorts without losing anything. Hot reload, a JSON Schema and `mge validate`, events, scenes and saves,
   `ui::InventoryUi` with drag & drop, and C (`mge_items_*`, `mge_inventory_*`), Python, Rust and C#. `examples/spell_arena` has loot
   and a bag (#515).
+- Quests as data: `*.quests.json` files with objectives that count what happens or look at variables, come after others, have time
+  limits, are optional or cancel each other, and other ways to go on after a failure. `QuestLog` follows them, with events, saves
+  and hot reload; dialogues drive them with `<<quest start wolves>>` and ask with `$quest_wolves`. A JSON Schema and `mge validate`,
+  and C (`mge_quests_*`), Python, Rust and C#. The conversation of `examples/dialogue` has a quest (#516).
 - Attributes and modifiers in the new headless module `mge_gameplay`: an `Attributes` component with health, strength, speed…,
   their limits, and modifiers that add, multiply or override for a while or until their source is removed, in a documented
   order. `AttributeChanged` events, scenes and saves, and C (`mge_attributes_*`), Python, Rust and C# (#513).

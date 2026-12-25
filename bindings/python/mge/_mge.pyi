@@ -2104,6 +2104,182 @@ class ItemSystem:
     def update(self) -> None:
         """New data, and inventories from a scene, without a running application."""
 
+class QuestState(enum.Enum):
+    INACTIVE = 0
+    """Not started, or there is no such quest."""
+
+    ACTIVE = 1
+
+    DONE = 2
+
+    FAILED = 3
+
+    SKIPPED = 4
+    """Objectives only: another way was taken, or the quest ended without it."""
+
+class QuestEventKind(enum.Enum):
+    STARTED = 0
+
+    PROGRESS = 1
+    """It counted. Objectives only."""
+
+    DONE = 2
+
+    FAILED = 3
+
+    SKIPPED = 4
+    """Objectives only."""
+
+class QuestEvent:
+    """See Application.on_quest_event."""
+
+    @property
+    def kind(self) -> QuestEventKind: ...
+
+    @property
+    def quest(self) -> str: ...
+
+    @property
+    def objective(self) -> str:
+        """"" = the quest itself."""
+
+    @property
+    def count(self) -> int:
+        """Of times, with a count."""
+
+    @property
+    def times(self) -> int: ...
+
+class QuestObjective:
+    """See Quest.objectives."""
+
+    @property
+    def name(self) -> str: ...
+
+    @property
+    def title(self) -> str:
+        """For the player."""
+
+    @property
+    def description(self) -> str: ...
+
+    @property
+    def optional(self) -> bool: ...
+
+    @property
+    def data(self) -> object:
+        """What the game wrote in "data" in the file. None if nothing."""
+
+    @property
+    def state(self) -> QuestState: ...
+
+    @property
+    def count(self) -> int:
+        """Of times."""
+
+    @property
+    def times(self) -> int:
+        """0 if it doesn't count."""
+
+    @property
+    def left(self) -> float | None:
+        """Seconds until it fails, or None."""
+
+class Quest:
+    """See QuestLog.quest: how it is now."""
+
+    @property
+    def name(self) -> str: ...
+
+    @property
+    def title(self) -> str:
+        """For the player."""
+
+    @property
+    def description(self) -> str: ...
+
+    @property
+    def data(self) -> object:
+        """What the game wrote in "data" in the file: rewards… None if nothing."""
+
+    @property
+    def state(self) -> QuestState: ...
+
+    @property
+    def objectives(self) -> list[QuestObjective]:
+        """As in the file."""
+
+class QuestLog:
+    """
+    See Application.quests. What quests there are is data: JSON with "format": "mge-quests" (docs/schemas/quests.schema.json, checked by `mge validate`). The game says what happens (report), how things are (set), or that an objective is done (complete); the log finds out what that means and tells it in events.
+    """
+
+    def load(self, path: str) -> None:
+        """
+        The file takes the place of the one before. Quests that are active go on with the new data.
+        """
+
+    def add(self, json: str) -> None:
+        """
+        The same from a string, on top of the file: quests of the same name replace those.
+        """
+
+    def can_start(self, quest: str) -> bool:
+        """Not started yet, and what it needs is there."""
+
+    def start(self, quest: str) -> bool:
+        """False if it can't."""
+
+    def complete(self, quest: str, objective: str = '') -> bool:
+        """
+        An active one, or False. Without an objective: the whole quest, whatever is left of it.
+        """
+
+    def fail(self, quest: str, objective: str = '') -> bool:
+        """The same."""
+
+    def reset(self, quest: str) -> bool:
+        """As if it had never started."""
+
+    def report(self, event: str, subject: str = '', times: int = 1) -> int:
+        """
+        Something happened: ("killed", "wolf"). Returns how many objectives counted it.
+        """
+
+    def set(self, variable: str, value: bool | float | str) -> None:
+        """What the "when" and "failWhen" of the data look at."""
+
+    def get(self, variable: str) -> bool | float | str | None:
+        """None if nobody has set it."""
+
+    def state(self, quest: str, objective: str = '') -> QuestState: ...
+
+    @property
+    def started(self) -> list[str]:
+        """The names of the quests that have started, in that order."""
+
+    def quest(self, name: str) -> Quest | None:
+        """What the data says about it and how far it is, or None."""
+
+    def save(self) -> str:
+        """How far the player is, and the variables, as JSON."""
+
+    def restore(self, state: str) -> bool:
+        """False, and nothing changes, if it isn't something that save returned."""
+
+    def share_with_dialogue(self, dialogue: Dialogue) -> None:
+        """
+        Before a dialogue goes on: the quests get its variables, and it gets "active", "done"… in $quest_wolves and $quest_wolves_hunt, for its <<if>>s.
+        """
+
+    def run_command(self, dialogue: Dialogue) -> bool:
+        """
+        <<quest start wolves>>, <<quest complete wolves [reward]>>, <<quest fail wolves [hunt]>>, <<quest reset wolves>>, <<quest report talked shepherd [3]>>. Call it at DialogueStep.Command: False if it's another command. It shares before and after that.
+        """
+
+    def update(self, dt: float) -> None:
+        """Time limits, without a running application."""
+
 class SystemPhase(enum.Enum):
     FIXED = 0
 
@@ -5026,6 +5202,15 @@ class Application:
     def on_item_event(self, callback: object) -> int:
         """
         Calls callback(ItemEvent) after on_update for each event; returns the subscription id, for unsubscribe.
+        """
+
+    @property
+    def quests(self) -> QuestLog:
+        """The quests, and how far the player is."""
+
+    def on_quest_event(self, callback: object) -> int:
+        """
+        Calls callback(QuestEvent) after on_update for each event; returns the subscription id, for unsubscribe.
         """
 
     def on_attribute_change(self, callback: object) -> int:

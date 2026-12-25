@@ -81,6 +81,10 @@ int main(int argc, char** argv) {
         printf("Running test: c:items: inventories, equipment and items from data\n");
         if (test_c_items() != 0) return 1;
     }
+    if (!filter || strcmp(filter, "quests") == 0) {
+        printf("Running test: c:quests: objectives, failure and dialogues\n");
+        if (test_c_quests() != 0) return 1;
+    }
     if (!filter || strcmp(filter, "attributes") == 0) {
         printf("Running test: c:attributes: attributes, modifiers and their changes\n");
         if (test_c_attributes() != 0) return 1;

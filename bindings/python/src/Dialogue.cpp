@@ -1,6 +1,7 @@
 // Localization tables and the Yarn-subset dialogue runner (#383; C API counterparts in
 // src/mge/c/Dialogue.cpp). Both are headless: they work without an Application.
 #include "Common.h"
+#include "Fx.h"
 
 #include <mge/core/Assets.h>
 #include <mge/core/Json.h>
@@ -136,6 +137,8 @@ namespace mge::python {
                 return parsed && m_runner->load(*parsed.value);
             }
 
+            DialogueRunner& runner() { return *m_runner; }
+
         private:
             PyDialogue() = default;
 
@@ -156,6 +159,11 @@ namespace mge::python {
             nb::object m_localization;
         };
     } // namespace
+
+    DialogueRunner& dialogueRunner(nb::handle dialogue) {
+        if (!nb::isinstance<PyDialogue>(dialogue)) throw nb::type_error("Expected a Dialogue");
+        return nb::cast<PyDialogue&>(dialogue).runner();
+    }
 
     void initDialogue(nanobind::module_& m) {
         nb::class_<PyLocalization>(m, "Localization",

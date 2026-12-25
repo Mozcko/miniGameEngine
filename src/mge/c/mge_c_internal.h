@@ -15,6 +15,7 @@
 #include <mge/core/serial/Reflection.h>
 #include <mge/gameplay/Abilities.h>
 #include <mge/gameplay/Inventory.h>
+#include <mge/gameplay/Quests.h>
 #include <mge/gpu/GpuDevice.h>
 #include <mge/gpu/GpuMesh.h>
 #include <mge/gpu/GpuModule.h>
@@ -79,6 +80,9 @@ namespace mge::c_impl {
     mge::AbilitySystem* abilitySystem(mge_app* app);
     // Items.cpp (#515): equipment of inventories that were loaded
     void stepItems(mge_app& app);
+    // Quests.cpp (#516): time limits
+    void stepQuests(mge_app& app, float dt);
+    mge::DialogueRunner& dialogueRunner(mge_dialogue& dialogue); // Dialogue.cpp
     // Attributes.cpp (#513): time off the modifiers, changes to the event bus
     void stepAttributes(mge_app& app, float dt);
     void drawEffects(mge_app& app);
@@ -167,6 +171,9 @@ struct mge_app {
     // Items (#515), created on first use
     std::unique_ptr<mge::ItemSystem> items;
     std::string itemData; // Of the last mge_item_get_info
+    // Quests (#516), created on first use
+    std::unique_ptr<mge::QuestLog> quests;
+    std::string questText; // The last string returned by value
 
     // Handles tied to the app (#382): run (then cleared) when it shuts down
     std::unordered_map<const void*, std::function<void()>> shutdownHooks;
@@ -265,6 +272,7 @@ namespace mge::c_impl {
 
         void onFixedUpdate(float fixedDt) override {
             stepItems(m_cApp);
+            stepQuests(m_cApp, fixedDt);
             stepAbilities(m_cApp, fixedDt);
             stepAttributes(m_cApp, fixedDt);
             if (m_callbacks.on_fixed_update) {

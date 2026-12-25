@@ -372,7 +372,10 @@ formats of the module: read with internal `DataReader.h`, add a line to `kGamepl
 Items (#515): `*.items.json` (`"mge-items"`) → `ItemLibrary` (`registerItemLoader`, `parseItemText`); `ItemSystem items(&events)`: `give/take/move/split/equip/
 unequip/useItem/sort` on slots of the `Inventory` component (`addSlots`, `addEquipment(name, tag)`; places are indices); `addItemSystem` before
 `addAttributeSystem`; `ItemEvent`; screen: `ui::InventoryUi` (`InventoryUi.h`, header only, needs mge_ui). The bag of `examples/spell_arena`.
-C: `mge_attributes_*`, `mge_ability_*`, `mge_effect_*`, `mge_tag_*`, `mge_item(s)_*`, `mge_inventory_*`. Reflection of components with private state: `reflect<T>(name).property<M>(field, get, set)`.
+Quests (#516): `*.quests.json` (`"mge-quests"`) → `QuestLibrary` (`registerQuestLoader`, `parseQuestText`); `QuestLog log(&events)`: `start`, `report(event, subject)`,
+`set(variable, value)`, `complete/fail(quest, objective)`, `state`, `save/load`; `addQuestSystem` (time limits); `QuestEvent`; dialogues: `shareWithDialogue(log, runner)`
+(`$quest_<name>[_<objective>]`), `runQuestCommand(log, runner)` (`<<quest start x>>`). Every change ends in `QuestLog::settle()`. Example `examples/dialogue`.
+C: `mge_attributes_*`, `mge_ability_*`, `mge_effect_*`, `mge_tag_*`, `mge_item(s)_*`, `mge_inventory_*`, `mge_quest(s)_*`. Reflection of components with private state: `reflect<T>(name).property<M>(field, get, set)`.
 
 ## Jolt (#222, ADR 0010, optional)
 `-DMGE_WITH_JOLT=ON` builds `mge_jolt` (Jolt Physics v5.7.0 via FetchContent; local: `-DFETCHCONTENT_SOURCE_DIR_JOLTPHYSICS=…`).

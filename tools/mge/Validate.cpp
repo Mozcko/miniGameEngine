@@ -8,6 +8,7 @@
 #include <mge/core/serial/Reflection.h>
 #include <mge/gameplay/AbilityData.h>
 #include <mge/gameplay/ItemData.h>
+#include <mge/gameplay/QuestData.h>
 #include <mge/gameplay/GameplayReflection.h>
 #include <mge/physics/PhysicsReflection.h>
 
@@ -438,6 +439,8 @@ namespace mge::cli {
              }},
             {FileKind::Items, "items", itemSchema,
              [](const json::Value& value, std::vector<std::string>& errors) { parseItems(value, &errors); }},
+            {FileKind::Quests, "quests", questSchema,
+             [](const json::Value& value, std::vector<std::string>& errors) { parseQuests(value, &errors); }},
         };
     } // namespace
 
@@ -1019,6 +1022,7 @@ namespace mge::cli {
         case FileKind::VoManifest: return validateVoManifestText(text, name);
         case FileKind::Abilities: return validateGameplayText(text, name, FileKind::Abilities);
         case FileKind::Items: return validateGameplayText(text, name, FileKind::Items);
+        case FileKind::Quests: return validateGameplayText(text, name, FileKind::Quests);
         case FileKind::Unknown: break;
         }
         return {make(
@@ -1042,7 +1046,7 @@ namespace mge::cli {
                        "\"mge-scene\"),\n"
                     << "Yarn dialogue (.yarn), localization tables (.csv), abilities (.abilities.json), "
                        "items\n"
-                    << "(.items.json) and asset packs (.pak).\n"
+                    << "(.items.json), quests (.quests.json) and asset packs (.pak).\n"
                     << "Prints one JSON object per problem: {file, line, column, path, code, message, "
                        "severity}.\n"
                     << "Exit code 1 when there is any error (warnings alone exit 0).\n\n"
@@ -1056,6 +1060,7 @@ namespace mge::cli {
                        "(docs/schemas/shots.schema.json)\n"
                     << "  --print-schema abilities  The same for abilities and effects\n"
                     << "  --print-schema items      The same for items\n"
+                    << "  --print-schema quests     The same for quests\n"
                     << "  -h, --help           Show this help message\n";
                 return 0;
             } else if (arg == "--human") {

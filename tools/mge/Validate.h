@@ -62,7 +62,8 @@ namespace mge::cli {
         Chapter,    // narrative::ChapterManifest (*.chapter.json / "mge-chapter", #415)
         VoManifest, // Voice-over lines (*.vo.json / "mge-vo": {"lines": {"line:id": "vo/file.ogg"}}, #415)
         Abilities,  // For mge::AbilitySystem (*.abilities.json / "mge-abilities", #514)
-        Items       // For mge::ItemSystem (*.items.json / "mge-items", #515)
+        Items,      // For mge::ItemSystem (*.items.json / "mge-items", #515)
+        Quests      // For mge::QuestLog (*.quests.json / "mge-quests", #516)
     };
     FileKind detectFileKind(const std::filesystem::path& file, std::string_view text);
 
@@ -74,7 +75,7 @@ namespace mge::cli {
     std::vector<Diagnostic> validateShotsText(std::string_view text, const std::string& file);
     std::vector<Diagnostic> validateChapterText(std::string_view text, const std::string& file);
     std::vector<Diagnostic> validateVoManifestText(std::string_view text, const std::string& file);
-    // The data files of mge_gameplay: abilities, items
+    // The data files of mge_gameplay: abilities, items, quests
     std::vector<Diagnostic> validateGameplayText(std::string_view text, const std::string& file,
                                                  FileKind kind);
     // Checks between the files of one run (#415): chapter continuity (every entryRequires flag provided by an

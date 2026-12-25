@@ -2,14 +2,17 @@
 // mge::DialogueRunner (Yarn-style script) and drawn with ui::DialogueBox (typewriter, options with mouse,
 // keyboard or gamepad). L switches the language mid-conversation, F6 / F9 save and restore the conversation,
 // Enter restarts it at the end. DIALOGUE_LANG=es starts in Spanish. Zero assets: script and strings are
-// below.
+// below. The quest of the conversation (#516, mge::QuestLog) is started, counted and ended by the script's
+// <<quest …>> commands; being turned away twice fails it, which opens another way.
 #include <mge/mge.h>
 
+#include <cstddef>
 #include <cstdint>
 #include <cstdlib>
 #include <memory>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace {
 
@@ -18,6 +21,11 @@ title: Gate
 ---
 <<declare $gold = 12>>
 <<declare $friendly = false>>
+<<if $quest_brother_tavern == "active">>
+    <<jump Tavern>>
+<<elseif $quest_brother_wall == "active">>
+    <<jump Wall>>
+<<endif>>
 Guard: Halt! Who goes there? #line:gate_halt
 -> A traveller from the south. #line:gate_traveller
     <<set $friendly to true>>
@@ -30,6 +38,7 @@ Guard: Halt! Who goes there? #line:gate_halt
 -> None of your business. #line:gate_rude
     <<mood angry>>
     Guard: Then turn around. #line:gate_leave
+    <<quest report turned_away brother>>
     <<stop>>
 Guard: What brings you to the city? #line:gate_why
 -> Trade. #line:gate_trade
@@ -46,8 +55,34 @@ title: Inside
     Guard: Move along. #line:inside_move
 <<endif>>
 You walk through the gate with {$gold} gold in your purse. #line:inside_gold
+<<quest report entered city>>
+===
+title: Tavern
+---
+Innkeeper: Your brother? He took the road to the mountains this morning. #line:tavern_news
+<<quest complete brother tavern>>
+===
+title: Wall
+---
+You climb the wall at night, where nobody looks. There he is, on the other side. #line:wall_climb
+<<quest complete brother wall>>
 ===
 )";
+
+    const char* kQuests = R"({
+        "format": "mge-quests", "version": 1,
+        "quests": {
+            "brother": {
+                "automatic": true,
+                "objectives": [
+                    {"name": "gate", "count": {"event": "entered", "of": "city"},
+                     "failCount": {"event": "turned_away", "times": 2}},
+                    {"name": "tavern", "after": ["gate"]},
+                    {"name": "wall", "afterFailed": ["gate"]}
+                ]
+            }
+        }
+    })";
 
     const char* kStrings = R"(key,en,es
 gate_halt,Halt! Who goes there?,¡Alto! ¿Quién va?
@@ -65,6 +100,12 @@ gate_tavern,Ask at the tavern. Everyone ends up there.,Pregunta en la taberna. T
 inside_safe,"Stay safe, and mind the dogs.","Cuídate, y ojo con los perros."
 inside_move,Move along.,Circula.
 inside_gold,You walk through the gate with {$gold} gold in your purse.,Cruzas la puerta con {$gold} de oro en la bolsa.
+tavern_news,Your brother? He took the road to the mountains this morning.,¿Tu hermano? Esta mañana tomó el camino de las montañas.
+wall_climb,"You climb the wall at night, where nobody looks. There he is, on the other side.","Trepas la muralla de noche, donde nadie mira. Ahí está, al otro lado."
+quest_brother,Find my brother,Encontrar a mi hermano
+quest_brother_gate,Get into the city,Entrar en la ciudad
+quest_brother_tavern,Ask at the tavern,Preguntar en la taberna
+quest_brother_wall,Find another way in,Buscar otra entrada
 hud_language,Language: English (L),Idioma: español (L)
 hud_gold,Gold: {gold},Oro: {gold}
 hud_end,"The end. Enter: again, Esc: quit","Fin. Intro: otra vez, Esc: salir"
@@ -107,6 +148,16 @@ hud_end,"The end. Enter: again, Esc: quit","Fin. Intro: otra vez, Esc: salir"
                 m_seen = m_file.version();
                 assets().setHotReload(true);
             }
+            std::vector<std::string> mistakes;
+            const auto quests = mge::parseQuestText(kQuests, &mistakes);
+            if (!quests) {
+                MGE_LOG_ERROR("Dialogue", mistakes.front());
+                return false;
+            }
+            m_quests.use(*quests);
+            // DIALOGUE_DEMO=01: plays by itself, and takes these options (for tests)
+            const char* demo = std::getenv("DIALOGUE_DEMO");
+            m_demo = demo ? demo : "";
             m_strings.setFallbackLanguage("en");
             const char* lang = std::getenv("DIALOGUE_LANG");
             m_strings.setLanguage(lang && std::string_view(lang) == "es" ? "es" : "en");
@@ -126,23 +177,27 @@ hud_end,"The end. Enter: again, Esc: quit","Fin. Intro: otra vez, Esc: salir"
             if (m_platform->wasActionPressed("Language"))
                 m_strings.setLanguage(m_strings.language() == "en" ? "es" : "en");
             if (m_platform->wasActionPressed("Save")) {
-                m_saved = m_runner->save();
+                m_saved =
+                    mge::json::Value::Object{{"dialogue", m_runner->save()}, {"quests", m_quests.save()}};
                 MGE_LOG_INFO("Dialogue", "Conversation saved");
             }
             if (m_platform->wasActionPressed("Load") && m_saved.isObject()) {
-                if (m_runner->load(m_saved)) MGE_LOG_INFO("Dialogue", "Conversation restored");
+                if (m_runner->load(m_saved["dialogue"]) && m_quests.load(m_saved["quests"]))
+                    MGE_LOG_INFO("Dialogue", "Conversation restored");
             }
             if (!m_runner->running()) {
                 if (m_platform->wasActionPressed("Restart")) restart();
                 if (m_platform->wasActionPressed("Quit")) requestStop();
             }
             m_box.update(dt);
+            if (!m_demo.empty() && time().frameCount() % 60 == 59) playDemo();
             // Commands are the game's
             while (m_runner->step() == mge::DialogueRunner::Step::Command) {
                 const mge::DialogueCommand& cmd = m_runner->command();
                 if (cmd.name == "give_gold" && !cmd.args.empty())
                     m_runner->set("gold", m_runner->get("gold").asNumber() + std::atof(cmd.args[0].c_str()));
                 if (cmd.name == "mood" && !cmd.args.empty()) m_mood = cmd.args[0];
+                mge::runQuestCommand(m_quests, *m_runner); // <<quest …>>
                 m_runner->advance();
             }
         }
@@ -165,10 +220,25 @@ hud_end,"The end. Enter: again, Esc: quit","Fin. Intro: otra vez, Esc: salir"
             muted.muted = true;
             m_ui.label("F6 / F9: save / load", muted);
             m_ui.endPanel();
+            m_ui.beginPanel("quests", mge::ui::Rect{{screen.x - 436, 16}, {420, 0}});
+            for (const mge::QuestProgress& quest : m_quests.quests()) {
+                m_ui.label(m_strings.tr("quest_" + quest.name));
+                for (const mge::ObjectiveProgress& objective : quest.objectives) {
+                    if (objective.state == mge::QuestState::Inactive ||
+                        objective.state == mge::QuestState::Skipped)
+                        continue;
+                    const char* mark = objective.state == mge::QuestState::Done     ? "[x] "
+                                       : objective.state == mge::QuestState::Failed ? "[-] "
+                                                                                    : "[ ] ";
+                    m_ui.label(mark + m_strings.tr("quest_" + quest.name + "_" + objective.name),
+                               objective.state == mge::QuestState::Active ? mge::ui::TextOptions{} : muted);
+                }
+            }
+            m_ui.endPanel();
             if (!m_box.draw(m_ui, *m_runner)) {
                 mge::ui::TextOptions centre;
                 centre.align = mge::ui::Align::Center;
-                m_ui.beginPanel("end", mge::ui::Anchor::Bottom, {520, 0}, mge::ui::Axis::Column, {0, -24});
+                m_ui.beginPanel("end", mge::ui::Anchor::Bottom, {580, 0}, mge::ui::Axis::Column, {0, -24});
                 m_ui.label(m_strings.tr("hud_end"), centre);
                 m_ui.endPanel();
             }
@@ -195,9 +265,23 @@ hud_end,"The end. Enter: again, Esc: quit","Fin. Intro: otra vez, Esc: salir"
         void onShutdown() override { m_ui2d.reset(); }
 
     private:
+        void playDemo() {
+            if (!m_runner->running()) {
+                restart();
+            } else if (m_runner->step() == mge::DialogueRunner::Step::Options) {
+                m_runner->choose(static_cast<std::size_t>(m_demo[m_taken++ % m_demo.size()] - '0'));
+                m_runner->advance();
+            } else {
+                m_runner->advance();
+            }
+        }
+
         void restart() {
+            // The story is over: from the start again
+            if (m_quests.state("brother") != mge::QuestState::Active) m_quests.reset("brother");
             m_runner = std::make_unique<mge::DialogueRunner>(m_file.ready() ? m_file->program : m_program);
             m_runner->setLocalization(&m_strings);
+            mge::shareWithDialogue(m_quests, *m_runner); // For the <<if $quest_…>> of the script
             const mge::DialogueProgram& program = m_file.ready() ? m_file->program : m_program;
             if (!m_runner->start("Gate") && !program.nodeNames().empty())
                 m_runner->start(program.nodeNames().front()); // A DIALOGUE_FILE without a Gate node
@@ -223,6 +307,9 @@ hud_end,"The end. Enter: again, Esc: quit","Fin. Intro: otra vez, Esc: salir"
         std::uint32_t m_seen = 0;
         mge::Localization m_strings;
         std::unique_ptr<mge::DialogueRunner> m_runner;
+        mge::QuestLog m_quests;
+        std::string m_demo; // DIALOGUE_DEMO
+        std::size_t m_taken = 0;
         mge::json::Value m_saved;
         std::string m_mood;
     };
