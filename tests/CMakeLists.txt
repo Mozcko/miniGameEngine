@@ -246,7 +246,7 @@ if(MGE_BUILD_MODULES)
 
     # Visual snapshots (#358): `mge snapshot` per example with a snapshots.json (goldens in examples/<x>/snapshots/;
     # diffs in <build>/snapshots/<x>/). MGE_UPDATE_GOLDEN=1 rewrites the goldens
-    foreach(example sdf_scene action2d action3d catapult noir_room)
+    foreach(example sdf_scene action2d action3d catapult noir_room spell_arena)
         if(TARGET mge AND TARGET ${example} AND EXISTS ${PROJECT_SOURCE_DIR}/examples/${example}/snapshots.json)
             add_test(NAME "snapshot: ${example}"
                      COMMAND $<TARGET_FILE:mge> snapshot --binary $<TARGET_FILE:${example}>
@@ -328,6 +328,7 @@ doctest_discover_tests(mge_net_tests TEST_PREFIX "net: ")
 
 # Gameplay building blocks (#513): headless, also built by the core-only job
 add_executable(mge_gameplay_tests test_main.cpp
+    gameplay/test_abilities.cpp
     gameplay/test_attributes.cpp
 )
 target_link_libraries(mge_gameplay_tests PRIVATE mge_gameplay doctest_header)
@@ -407,6 +408,16 @@ if(MGE_BUILD_MODULES)
     mge_set_warnings(golden_drop_tests)
     doctest_discover_tests(golden_drop_tests TEST_PREFIX "golden_drop: ")
 
+    # Spell arena (#514): spells from JSON, headless
+    add_executable(spell_arena_tests test_main.cpp examples/test_spell_arena.cpp)
+    target_link_libraries(spell_arena_tests PRIVATE spell_arena_logic doctest_header)
+    mge_set_warnings(spell_arena_tests)
+    doctest_discover_tests(spell_arena_tests TEST_PREFIX "spell_arena: ")
+    if(TARGET mge)
+        add_test(NAME "validate: spells.abilities.json"
+                 COMMAND mge validate ${PROJECT_SOURCE_DIR}/examples/spell_arena/spells.abilities.json)
+    endif()
+
     # Racing (#511): the track, the drivers and the laps, headless
     add_executable(racing_tests test_main.cpp examples/test_racing.cpp)
     target_link_libraries(racing_tests PRIVATE racing_logic doctest_header)
@@ -477,6 +488,7 @@ if(MGE_BUILD_MODULES)
         c/test_c_physics2d.c
         c/test_c_vehicle.c
         c/test_c_soft_body.c
+        c/test_c_abilities.c
         c/test_c_attributes.c
         c/test_c_worlds.c
     )
@@ -502,6 +514,7 @@ if(MGE_BUILD_MODULES)
     add_test(NAME "c:physics2d: 2d rigid bodies, tiles and joints" COMMAND mge_c_tests physics2d)
     add_test(NAME "c:vehicle: forces, raycasts, a car and its camera" COMMAND mge_c_tests vehicle)
     add_test(NAME "c:soft_body: ropes, cloths and their meshes" COMMAND mge_c_tests soft_body)
+    add_test(NAME "c:abilities: abilities, effects and tags from data" COMMAND mge_c_tests abilities)
     add_test(NAME "c:attributes: attributes, modifiers and their changes" COMMAND mge_c_tests attributes)
     add_test(NAME "c:worlds: networking, replication, large worlds and jolt" COMMAND mge_c_tests worlds)
 endif()

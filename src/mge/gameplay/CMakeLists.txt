@@ -1,6 +1,9 @@
-# Gameplay building blocks (#505), headless: attributes and what changes them. No SDL or GPU.
+# Gameplay building blocks (#505), headless: attributes, abilities and effects. No SDL or GPU.
 add_library(mge_gameplay STATIC
+    Abilities.h Abilities.cpp
+    AbilityData.h AbilityData.cpp
     Attributes.h Attributes.cpp
+    DataReader.h
     GameplayReflection.h GameplayReflection.cpp
 )
 add_library(mge::gameplay ALIAS mge_gameplay)
@@ -16,6 +19,8 @@ mge_set_warnings(mge_gameplay)
 target_compile_definitions(mge_gameplay INTERFACE MGE_HAS_GAMEPLAY=1)
 
 mge_install_headers(gameplay
+    Abilities.h
+    AbilityData.h
     Attributes.h
     GameplayReflection.h
 )

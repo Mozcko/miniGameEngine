@@ -73,6 +73,10 @@ int main(int argc, char** argv) {
         if (test_c_soft_body() != 0) return 1;
     }
 
+    if (!filter || strcmp(filter, "abilities") == 0) {
+        printf("Running test: c:abilities: abilities, effects and tags from data\n");
+        if (test_c_abilities() != 0) return 1;
+    }
     if (!filter || strcmp(filter, "attributes") == 0) {
         printf("Running test: c:attributes: attributes, modifiers and their changes\n");
         if (test_c_attributes() != 0) return 1;

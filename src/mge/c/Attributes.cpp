@@ -1,6 +1,7 @@
 // NOLINTBEGIN(readability-identifier-naming)
 // C API: attributes and modifiers (#513)
 #include <mge/c/mge_c_internal.h>
+#include <mge/c/mge_c_structs.h>
 
 #include <mge/gameplay/Attributes.h>
 
@@ -20,38 +21,10 @@ namespace mge::c_impl {
 
 namespace {
 
-    // C lets any value into an enum, but C++ may not even read one that it doesn't have
-    template <typename Enum> int enumValue(const Enum& value) {
-        int number = 0;
-        static_assert(sizeof(number) == sizeof(value), "C enums are ints");
-        std::memcpy(&number, &value, sizeof(number));
-        return number;
-    }
-
-    // What the caller's struct has, over the defaults that `out` comes with
-    template <typename T> bool readStruct(const T& in, T& out, const char* name) {
-        if (in.struct_size < sizeof(size_t)) {
-            mge::c_impl::setLastError(std::string("Invalid ") + name + ".struct_size: set it to sizeof(" +
-                                      name + ")");
-            return false;
-        }
-        std::memcpy(&out, &in, std::min(in.struct_size, sizeof(T)));
-        return true;
-    }
-
-    template <typename T> mge_result writeStruct(T& full, T* out, const char* name) {
-        if (out->struct_size < sizeof(size_t)) {
-            mge::c_impl::setLastError(std::string("Set ") + name + ".struct_size first");
-            return MGE_ERROR_INVALID_ARGUMENT;
-        }
-        full.struct_size = std::min(out->struct_size, sizeof(T));
-        std::memcpy(out, &full, full.struct_size);
-        return MGE_OK;
-    }
-
-    std::string text(const char* string) {
-        return string ? string : "";
-    }
+    using mge::c_impl::enumValue;
+    using mge::c_impl::readStruct;
+    using mge::c_impl::text;
+    using mge::c_impl::writeStruct;
 
     mge::Attributes* attributesOf(mge_app* app, mge_entity entity) {
         return app && app->world

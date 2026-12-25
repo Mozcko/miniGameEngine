@@ -8,6 +8,8 @@
 #include "RenderSetup.h"
 #include "Ui.h"
 
+#include <mge/gameplay/Abilities.h>
+
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -100,6 +102,16 @@ namespace mge::python {
         bool gamepadAction(const std::string& action, int checkType) const;
     };
 
+    // Application.abilities (#514, Abilities.cpp)
+    struct PyAbilities {
+        PyApplication* app;
+        std::unique_ptr<mge::AbilitySystem> system;
+
+        explicit PyAbilities(PyApplication* owner);
+        ~PyAbilities();
+        void update(float dt);
+    };
+
     class PyApplication : public mge::Application {
     public:
         NB_TRAMPOLINE(mge::Application, 5);
@@ -132,6 +144,10 @@ namespace mge::python {
         PyModels& models() { return m_models; }
         PyParticles& particles() { return m_particles; }
         PyUi& ui() { return m_ui; }
+        PyAbilities& abilities() { // Created on first use
+            if (!m_abilities) m_abilities = std::make_unique<PyAbilities>(this);
+            return *m_abilities;
+        }
 
         static PyApplication* activeApp();
 
@@ -154,6 +170,7 @@ namespace mge::python {
         PyModels m_models{this};
         PyParticles m_particles{this};
         PyUi m_ui{this};
+        std::unique_ptr<PyAbilities> m_abilities;
 
         PyRenderer m_renderer{this};
         InputState m_input{this};

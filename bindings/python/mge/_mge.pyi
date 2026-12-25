@@ -1733,6 +1733,200 @@ class Attributes:
     def modifiers(self) -> list[AttributeModifier]:
         """As added."""
 
+class AbilityCheck(enum.Enum):
+    """Whether an ability can be used, or why not."""
+
+    OK = 0
+
+    UNKNOWN = 1
+    """There is no such ability in the data."""
+
+    NOT_KNOWN = 2
+    """The entity doesn't have it: Abilities.grant."""
+
+    CASTING = 3
+    """Something else, or the same."""
+
+    COOLDOWN = 4
+    """No charge left."""
+
+    TAGS = 5
+    """One that it needs isn't there, or one that blocks it is."""
+
+    COST = 6
+    """Not enough of an attribute."""
+
+    NO_TARGET = 7
+    """It has effects for a target, and there is none."""
+
+class AbilityEventKind(enum.Enum):
+    CAST_STARTED = 0
+    """With a cast time."""
+
+    USED = 1
+    """Paid for, and its effects are on."""
+
+    CAST_CANCELLED = 2
+    """reason: OK = by AbilitySystem.cancel."""
+
+    EFFECT_STARTED = 3
+    """Also instant ones."""
+
+    EFFECT_AGAIN = 4
+    """It came again to somebody who had it."""
+
+    EFFECT_ENDED = 5
+
+class AbilityEvent:
+    """See Application.on_ability_event."""
+
+    @property
+    def kind(self) -> AbilityEventKind: ...
+
+    @property
+    def entity(self) -> Entity:
+        """Who uses the ability, or has the effect."""
+
+    @property
+    def other(self) -> Entity | None:
+        """The target of the ability, or who caused the effect."""
+
+    @property
+    def name(self) -> str: ...
+
+    @property
+    def stacks(self) -> int:
+        """Of the effect."""
+
+    @property
+    def reason(self) -> AbilityCheck:
+        """Why the cast was cancelled."""
+
+class AbilityStatus:
+    """For the buttons of a HUD."""
+
+    @property
+    def check(self) -> AbilityCheck:
+        """As if there was a target."""
+
+    @property
+    def charges(self) -> int: ...
+
+    @property
+    def max_charges(self) -> int: ...
+
+    @property
+    def recharge(self) -> float:
+        """Seconds until the next charge is back, 0 if none is missing."""
+
+    @property
+    def cooldown(self) -> float:
+        """How long that takes in all."""
+
+class ActiveEffect:
+    """See Abilities.effects."""
+
+    @property
+    def id(self) -> int: ...
+
+    @property
+    def effect(self) -> str: ...
+
+    @property
+    def source(self) -> Entity | None:
+        """Who caused it."""
+
+    @property
+    def stacks(self) -> int: ...
+
+    @property
+    def duration(self) -> float:
+        """Seconds. 0 = until it is removed."""
+
+    @property
+    def remaining(self) -> float: ...
+
+class Abilities:
+    """
+    Component: what an entity can use, what it is casting, its tags and the effects that are on it. Application.abilities adds it to whatever gets an effect that lasts.
+    """
+
+    def __init__(self) -> None: ...
+
+    def grant(self, ability: str) -> None: ...
+
+    def revoke(self, ability: str) -> bool: ...
+
+    @property
+    def known(self) -> list[str]:
+        """Names, as they were granted."""
+
+    @property
+    def casting(self) -> str | None:
+        """The ability, or None."""
+
+    @property
+    def cast_time(self) -> float:
+        """Seconds in all."""
+
+    @property
+    def cast_left(self) -> float: ...
+
+    @property
+    def effects(self) -> list[ActiveEffect]:
+        """The oldest one first."""
+
+    def add_tag(self, tag: str) -> None:
+        """An own one, words with dots: "immune.fire"."""
+
+    def remove_tag(self, tag: str) -> bool: ...
+
+    def has_tag(self, tag: str) -> bool:
+        """
+        That one or a kind of it, its own or of an effect: "status" with "status.burning".
+        """
+
+class AbilitySystem:
+    """
+    See Application.abilities. What abilities and effects do is data: JSON with "format": "mge-abilities" (docs/schemas/abilities.schema.json, checked by `mge validate`). The application makes time go by for them in each fixed step, before on_fixed_update.
+    """
+
+    def load(self, path: str) -> None:
+        """
+        The file takes the place of the one before. Loading it again while the game runs changes the effects that are on, too.
+        """
+
+    def add(self, json: str) -> None:
+        """
+        The same from a string, on top of the file: abilities and effects of the same name replace those.
+        """
+
+    def cast(self, entity: Entity, ability: str, target: Entity | None = None) -> AbilityCheck:
+        """Uses it, or starts casting it."""
+
+    def can_cast(self, entity: Entity, ability: str, target: Entity | None = None) -> AbilityCheck: ...
+
+    def cancel(self, entity: Entity) -> bool:
+        """Stops what it is casting, which costs nothing then."""
+
+    def status(self, entity: Entity, ability: str) -> AbilityStatus: ...
+
+    def apply(self, target: Entity, effect: str, source: Entity | None = None) -> bool:
+        """
+        An effect without an ability: a trap, a projectile. False if a tag is missing or blocks it, or it is there and doesn't stack.
+        """
+
+    def remove(self, entity: Entity, effect: str) -> int:
+        """Returns how many of that name ended."""
+
+    def remove_tagged(self, entity: Entity, tag: str) -> int:
+        """Those that give that tag or a kind of it."""
+
+    def remove_id(self, entity: Entity, id: int) -> bool: ...
+
+    def update(self, dt: float) -> None:
+        """Time goes by, without a running application."""
+
 class SystemPhase(enum.Enum):
     FIXED = 0
 
@@ -4638,6 +4832,15 @@ class Application:
 
     def publish(self, type: int, payload: object | None = None) -> None:
         """Delivers an event to subscribers right away."""
+
+    @property
+    def abilities(self) -> AbilitySystem:
+        """What abilities and effects do, and how to use them."""
+
+    def on_ability_event(self, callback: object) -> int:
+        """
+        Calls callback(AbilityEvent) after on_update for each event; returns the subscription id, for unsubscribe.
+        """
 
     def on_attribute_change(self, callback: object) -> int:
         """

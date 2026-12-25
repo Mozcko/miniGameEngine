@@ -6,6 +6,7 @@
 #include <mge/core/dialogue/Dialogue.h>
 #include <mge/core/ecs/Registry.h>
 #include <mge/core/serial/Reflection.h>
+#include <mge/gameplay/AbilityData.h>
 #include <mge/gameplay/GameplayReflection.h>
 #include <mge/physics/PhysicsReflection.h>
 
@@ -421,6 +422,20 @@ namespace mge::cli {
             return text.size() >= suffix.size() &&
                    text.compare(text.size() - suffix.size(), suffix.size(), suffix) == 0;
         }
+
+        // The data files of mge_gameplay: `<file>.<name>.json`, "format": "mge-<name>"
+        struct GameplayFormat {
+            FileKind kind;
+            const char* name;
+            json::Value (*schema)();
+            void (*check)(const json::Value&, std::vector<std::string>&); // Adds "path: message" lines
+        };
+        const GameplayFormat kGameplayFormats[] = {
+            {FileKind::Abilities, "abilities", abilitySchema,
+             [](const json::Value& value, std::vector<std::string>& errors) {
+                 parseAbilities(value, &errors);
+             }},
+        };
     } // namespace
 
     std::string jsonPointerEscape(std::string_view key) {
@@ -573,6 +588,12 @@ namespace mge::cli {
         if (endsWith(name, ".vo.json") ||
             (endsWith(name, ".json") && text.find("\"mge-vo\"") != std::string_view::npos))
             return FileKind::VoManifest;
+        for (const GameplayFormat& format : kGameplayFormats) {
+            const std::string id = format.name;
+            if (endsWith(name, "." + id + ".json") ||
+                (endsWith(name, ".json") && text.find("\"mge-" + id + "\"") != std::string_view::npos))
+                return format.kind;
+        }
         if (endsWith(name, ".json") && text.find("\"mge-scene\"") != std::string_view::npos)
             return FileKind::Scene;
         if (text.find("title:") != std::string_view::npos && text.find("\n---") != std::string_view::npos)
@@ -857,6 +878,27 @@ namespace mge::cli {
         return out;
     }
 
+    std::vector<Diagnostic> validateGameplayText(std::string_view text, const std::string& file,
+                                                 FileKind kind) {
+        std::vector<Diagnostic> out;
+        json::ParseResult parsed = json::parse(text);
+        if (!parsed) {
+            out.push_back(make(file, "json.syntax", parsed.error));
+            return out;
+        }
+        for (const GameplayFormat& format : kGameplayFormats) {
+            if (format.kind != kind) continue;
+            validateSchema(format.schema(), *parsed.value, out);
+            if (out.empty()) { // What a schema can't say
+                std::vector<std::string> errors;
+                format.check(*parsed.value, errors);
+                addPathErrors(errors, file, std::string(format.name) + ".invalid", out);
+            }
+        }
+        locate(out, 0, file, locateJson(text));
+        return out;
+    }
+
     std::vector<Diagnostic> validateDialogueText(std::string_view text, const std::string& file) {
         std::vector<Diagnostic> out;
         DialogueProgram program;
@@ -972,6 +1014,7 @@ namespace mge::cli {
         case FileKind::Shots: return validateShotsText(text, name);
         case FileKind::Chapter: return validateChapterText(text, name);
         case FileKind::VoManifest: return validateVoManifestText(text, name);
+        case FileKind::Abilities: return validateGameplayText(text, name, FileKind::Abilities);
         case FileKind::Unknown: break;
         }
         return {make(
@@ -993,7 +1036,9 @@ namespace mge::cli {
                     << "Usage: mge validate [options] <files...>\n\n"
                     << "Checks scenes and prefabs (.scene.json, .prefab.json or JSON with \"format\": "
                        "\"mge-scene\"),\n"
-                    << "Yarn dialogue (.yarn), localization tables (.csv) and asset packs (.pak).\n"
+                    << "Yarn dialogue (.yarn), localization tables (.csv), abilities (.abilities.json) and "
+                       "asset "
+                       "packs (.pak).\n"
                     << "Prints one JSON object per problem: {file, line, column, path, code, message, "
                        "severity}.\n"
                     << "Exit code 1 when there is any error (warnings alone exit 0).\n\n"
@@ -1005,6 +1050,7 @@ namespace mge::cli {
                     << "  --print-schema scene Print the scene JSON Schema (docs/schemas/scene.schema.json)\n"
                     << "  --print-schema shots Print the shot manifest JSON Schema "
                        "(docs/schemas/shots.schema.json)\n"
+                    << "  --print-schema abilities  The same for abilities and effects\n"
                     << "  -h, --help           Show this help message\n";
                 return 0;
             } else if (arg == "--human") {
@@ -1020,14 +1066,19 @@ namespace mge::cli {
             } else if (arg == "--print-schema") {
                 const std::string_view kind =
                     i + 1 < argc ? std::string_view(argv[i + 1]) : std::string_view();
-                if (kind != "scene" && kind != "shots") {
-                    std::cerr << "Error: --print-schema supports: scene, shots\n";
+                json::Value schema;
+                if (kind == "scene") schema = sceneSchema(validationReflection());
+                if (kind == "shots") schema = narrative::shotManifestSchema();
+                std::string kinds = "scene, shots";
+                for (const GameplayFormat& format : kGameplayFormats) {
+                    if (kind == format.name) schema = format.schema();
+                    kinds += std::string(", ") + format.name;
+                }
+                if (schema.isNull()) {
+                    std::cerr << "Error: --print-schema supports: " << kinds << "\n";
                     return 2;
                 }
-                std::cout << json::write(kind == "scene" ? sceneSchema(validationReflection())
-                                                         : narrative::shotManifestSchema(),
-                                         2)
-                          << '\n';
+                std::cout << json::write(schema, 2) << '\n';
                 return 0;
             } else if (!arg.empty() && arg[0] == '-') {
                 std::cerr << "Error: unknown option '" << arg << "'.\n";

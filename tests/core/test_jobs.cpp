@@ -90,6 +90,9 @@ TEST_CASE("JobSystem: waitIdle waits for all jobs to finish") {
 TEST_CASE("JobSystem: exceptions propagate through the future") {
     JobSystem jobs(1);
     auto failing = jobs.submit([]() -> int { throw std::runtime_error("failure"); });
+    // The worker lets go of the exception before it is read here. Its count of owners is in libstdc++, where
+    // ThreadSanitizer can't see it: without this, it sometimes reports a race that there isn't
+    jobs.waitIdle();
     CHECK_THROWS_AS(failing.get(), std::runtime_error);
     CHECK(jobs.submit([] { return 7; }).get() == 7); // Thread stays alive
 }

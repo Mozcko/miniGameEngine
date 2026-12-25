@@ -27,6 +27,7 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 
 pub use mge_sys as sys;
 
+pub mod abilities;
 pub mod attributes;
 pub mod jolt;
 pub mod math;
@@ -3106,6 +3107,7 @@ pub(crate) mod callbacks {
     use std::rc::Rc;
 
     type EventHandler = Box<dyn FnMut(u32, &[u8])>;
+    type AbilityHandler = Box<dyn FnMut(&super::abilities::AbilityEvent)>;
     type AttributeHandler = Box<dyn FnMut(super::Entity, &str, f32, f32)>;
 
     type SystemFn = Box<dyn FnMut(&mut super::App, f32)>;
@@ -3115,6 +3117,7 @@ pub(crate) mod callbacks {
         Value(Box<dyn FnMut(f32)>),
         Unit(Box<dyn FnMut()>),
         Event(EventHandler),
+        Ability(AbilityHandler),
         Attribute(AttributeHandler),
     }
 
@@ -3253,6 +3256,19 @@ pub(crate) mod callbacks {
         call(user as usize as u32, |c| {
             if let Callback::Event(f) = c {
                 f(event_type, bytes)
+            }
+        });
+    }
+
+    pub unsafe extern "C" fn ability(
+        event: *const super::sys::mge_ability_event,
+        user: *mut std::ffi::c_void,
+    ) {
+        // SAFETY: the C API passes an event valid during the call
+        let event = super::abilities::event_from(unsafe { &*event });
+        call(user as usize as u32, |c| {
+            if let Callback::Ability(f) = c {
+                f(&event)
             }
         });
     }

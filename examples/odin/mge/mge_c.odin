@@ -316,6 +316,56 @@ Modifier :: struct {
 
 Attribute_Proc :: #type proc "c" (entity: Entity, attribute: cstring, before, after: f32, user_data: rawptr)
 
+Ability_Check :: enum c.int {
+	OK        = 0,
+	UNKNOWN   = 1,
+	NOT_KNOWN = 2,
+	CASTING   = 3,
+	COOLDOWN  = 4,
+	TAGS      = 5,
+	COST      = 6,
+	NO_TARGET = 7,
+}
+
+Ability_Status :: struct {
+	struct_size: c.size_t,
+	check:       Ability_Check,
+	charges:     i32,
+	max_charges: i32,
+	recharge:    f32,
+	cooldown:    f32,
+}
+
+Active_Effect :: struct {
+	struct_size: c.size_t,
+	id:          u32,
+	effect:      cstring,
+	source:      Entity,
+	stacks:      i32,
+	duration:    f32,
+	remaining:   f32,
+}
+
+Ability_Event_Kind :: enum c.int {
+	CAST_STARTED   = 0,
+	USED           = 1,
+	CAST_CANCELLED = 2,
+	EFFECT_STARTED = 3,
+	EFFECT_AGAIN   = 4,
+	EFFECT_ENDED   = 5,
+}
+
+Ability_Event :: struct {
+	kind:   Ability_Event_Kind,
+	entity: Entity,
+	other:  Entity,
+	name:   cstring,
+	stacks: i32,
+	reason: Ability_Check,
+}
+
+Ability_Proc :: #type proc "c" (event: ^Ability_Event, user_data: rawptr)
+
 Soft_Body_State :: struct {
 	struct_size: c.size_t,
 	columns:     i32,
@@ -712,6 +762,29 @@ foreign lib {
 	attributes_modifier_count :: proc(app: ^App, entity: Entity) -> i32 ---
 	attributes_get_modifier :: proc(app: ^App, entity: Entity, index: i32, out_modifier: ^Modifier) -> Result ---
 	attributes_on_change :: proc(app: ^App, fn: Attribute_Proc, user_data: rawptr) -> u64 ---
+
+	/* --- Abilities and effects --- */
+	abilities_load :: proc(app: ^App, path: cstring) -> Result ---
+	abilities_add :: proc(app: ^App, json: cstring) -> Result ---
+	ability_grant :: proc(app: ^App, entity: Entity, ability: cstring) -> Result ---
+	ability_revoke :: proc(app: ^App, entity: Entity, ability: cstring) -> Result ---
+	ability_count :: proc(app: ^App, entity: Entity) -> i32 ---
+	ability_name :: proc(app: ^App, entity: Entity, index: i32) -> cstring ---
+	ability_cast :: proc(app: ^App, entity: Entity, ability: cstring, target: Entity) -> Ability_Check ---
+	ability_can_cast :: proc(app: ^App, entity: Entity, ability: cstring, target: Entity) -> Ability_Check ---
+	ability_cancel :: proc(app: ^App, entity: Entity) -> bool ---
+	ability_casting :: proc(app: ^App, entity: Entity, out_time: ^f32, out_left: ^f32) -> cstring ---
+	ability_get_status :: proc(app: ^App, entity: Entity, ability: cstring, out_status: ^Ability_Status) -> Result ---
+	effect_apply :: proc(app: ^App, target: Entity, effect: cstring, source: Entity) -> bool ---
+	effect_remove :: proc(app: ^App, entity: Entity, effect: cstring) -> i32 ---
+	effect_remove_tagged :: proc(app: ^App, entity: Entity, tag: cstring) -> i32 ---
+	effect_remove_id :: proc(app: ^App, entity: Entity, id: u32) -> bool ---
+	effect_count :: proc(app: ^App, entity: Entity) -> i32 ---
+	effect_get :: proc(app: ^App, entity: Entity, index: i32, out_effect: ^Active_Effect) -> Result ---
+	tag_add :: proc(app: ^App, entity: Entity, tag: cstring) -> Result ---
+	tag_remove :: proc(app: ^App, entity: Entity, tag: cstring) -> bool ---
+	tag_has :: proc(app: ^App, entity: Entity, tag: cstring) -> bool ---
+	abilities_on_event :: proc(app: ^App, fn: Ability_Proc, user_data: rawptr) -> u64 ---
 	mesh_create_dynamic :: proc(app: ^App) -> ^Mesh ---
 
 	/* Joints (#509): b = NULL_ENTITY attaches a to the world */

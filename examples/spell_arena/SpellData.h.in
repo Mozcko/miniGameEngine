@@ -1,0 +1,6 @@
+// Generated from the JSON files of examples/spell_arena: the game needs no files next to it
+#pragma once
+
+namespace spell_arena {
+    inline constexpr const char* kSpellData = R"json(@SPELL_DATA@)json";
+} // namespace spell_arena

@@ -58,9 +58,10 @@ namespace mge::cli {
         Dialogue,
         Localization,
         Pack,
-        Shots,     // Shot manifest for narrative::ShotDirector (*.shots.json / "mge-shots", #413)
-        Chapter,   // narrative::ChapterManifest (*.chapter.json / "mge-chapter", #415)
-        VoManifest // Voice-over lines (*.vo.json / "mge-vo": {"lines": {"line:id": "vo/file.ogg"}}, #415)
+        Shots,      // Shot manifest for narrative::ShotDirector (*.shots.json / "mge-shots", #413)
+        Chapter,    // narrative::ChapterManifest (*.chapter.json / "mge-chapter", #415)
+        VoManifest, // Voice-over lines (*.vo.json / "mge-vo": {"lines": {"line:id": "vo/file.ogg"}}, #415)
+        Abilities   // For mge::AbilitySystem (*.abilities.json / "mge-abilities", #514)
     };
     FileKind detectFileKind(const std::filesystem::path& file, std::string_view text);
 
@@ -72,6 +73,9 @@ namespace mge::cli {
     std::vector<Diagnostic> validateShotsText(std::string_view text, const std::string& file);
     std::vector<Diagnostic> validateChapterText(std::string_view text, const std::string& file);
     std::vector<Diagnostic> validateVoManifestText(std::string_view text, const std::string& file);
+    // The data files of mge_gameplay: abilities
+    std::vector<Diagnostic> validateGameplayText(std::string_view text, const std::string& file,
+                                                 FileKind kind);
     // Checks between the files of one run (#415): chapter continuity (every entryRequires flag provided by an
     // earlier chapter's exitProvides) and #line:id parity – each Yarn line id must be a key of every
     // localization CSV and voice-over manifest given.
@@ -80,7 +84,7 @@ namespace mge::cli {
     std::vector<Diagnostic> validateFile(const std::filesystem::path& file,
                                          const ValidateOptions& options = {});
 
-    // mge validate [--human] [--strict] [--component Name]... [--print-schema scene] <files…>
+    // mge validate [--human] [--strict] [--component Name]... [--print-schema <kind>] <files…>
     int cmdValidate(int argc, char* argv[]);
 
 } // namespace mge::cli

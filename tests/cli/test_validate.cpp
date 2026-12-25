@@ -8,6 +8,7 @@
 #include <mge/core/ecs/Transform.h>
 #include <mge/core/serial/Reflection.h>
 #include <mge/core/serial/Scene.h>
+#include <mge/gameplay/AbilityData.h>
 #include <mge/narrative/ShotDirector.h>
 #include <mge/physics/PhysicsReflection.h>
 #include <mge/physics/RigidBody.h>
@@ -278,4 +279,47 @@ TEST_CASE("validate: shot manifests – schema file, detection and reference err
     CHECK(d[0].code == "shots.reference");
     CHECK(d[0].path == "/shots/desk/grade");
     CHECK(d[1].path == "/timelines/intro/0");
+}
+
+TEST_CASE("validate: abilities – schema file, detection and errors (#514)") {
+    const fs::path schemaFile = fs::path(MGE_SOURCE_DIR) / "docs" / "schemas" / "abilities.schema.json";
+    const std::string generated = mge::json::write(mge::abilitySchema(), 2) + "\n";
+    if (updateGolden()) {
+        std::ofstream(schemaFile, std::ios::binary) << generated;
+    } else {
+        CHECK_MESSAGE(generated == readFile(schemaFile),
+                      "regenerate with MGE_UPDATE_GOLDEN=1 or `mge validate --print-schema abilities`");
+    }
+    CHECK(detectFileKind("spells.abilities.json", "{}") == FileKind::Abilities);
+    CHECK(detectFileKind("x.json", R"({"format": "mge-abilities"})") == FileKind::Abilities);
+    const auto check = [](const std::string& text) {
+        return validateGameplayText(text, "a.abilities.json", FileKind::Abilities);
+    };
+
+    CHECK(check(R"({"$schema": "abilities.schema.json", "format": "mge-abilities", "version": 1,
+        "effects": {"burning": {"duration": 4, "period": 1, "tags": ["hot"], "stacking": "stack",
+                                "maxStacks": 3, "changes": [{"attribute": "health", "by": -5}],
+                                "modifiers": [{"attribute": "speed", "op": "percent", "value": -0.5}]}},
+        "abilities": {"fireball": {"costs": {"mana": 20}, "cooldown": 3, "charges": 2, "castTime": 0.5,
+                                   "blockedBy": ["stunned"], "effects": ["burning"]}}})")
+              .empty());
+
+    // The schema, with the place in the file
+    std::vector<Diagnostic> d = check("{\"format\": \"mge-abilities\",\n"
+                                      " \"effects\": {\"burning\": {\"duration\": \"long\",\n"
+                                      "                         \"perod\": 1}}}");
+    REQUIRE(d.size() == 2);
+    CHECK(d[0].path == "/effects/burning/duration");
+    CHECK(d[0].line == 2);
+    CHECK(d[1].code == "schema.additionalProperties");
+    CHECK(d[1].line == 3);
+
+    // What only the engine knows
+    d = check("{\"format\": \"mge-abilities\",\n \"abilities\": {\"fireball\": {\n"
+              "  \"effects\": [\"burning\"]}}}");
+    REQUIRE(d.size() == 1);
+    CHECK(d[0].code == "abilities.invalid");
+    CHECK(d[0].path == "/abilities/fireball/effects/0");
+    CHECK(d[0].line == 3);
+    CHECK(check("{").at(0).code == "json.syntax");
 }

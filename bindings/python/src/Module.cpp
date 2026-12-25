@@ -14,6 +14,7 @@ namespace mge::python {
         initVehicles(m);
         initSoftBodies(m);
         initAttributes(m);
+        initAbilities(m);
         initEcs(m);
         initRenderSetup(m);
         initRender(m);

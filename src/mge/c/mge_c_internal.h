@@ -13,6 +13,7 @@
 #include <mge/core/ecs/Transform.h>
 #include <mge/core/ecs/World.h>
 #include <mge/core/serial/Reflection.h>
+#include <mge/gameplay/Abilities.h>
 #include <mge/gpu/GpuDevice.h>
 #include <mge/gpu/GpuMesh.h>
 #include <mge/gpu/GpuModule.h>
@@ -71,6 +72,8 @@ namespace mge::c_impl {
     glm::vec3 cameraPosition(const mge_app& app);
     // Fx.cpp (#379): particle emitters and sequences owned by the game but stepped and drawn by the app
     void updateEffects(mge_app& app, float dt);
+    // Abilities.cpp (#514): cooldowns, casts and effects
+    void stepAbilities(mge_app& app, float dt);
     // Attributes.cpp (#513): time off the modifiers, changes to the event bus
     void stepAttributes(mge_app& app, float dt);
     void drawEffects(mge_app& app);
@@ -153,6 +156,9 @@ struct mge_app {
     std::unique_ptr<mge::ui::Context> ui;
     bool uiOpen = false;
     bool uiDrawn = false; // mge_ui_end ran this frame
+
+    // Abilities and effects (#514), created on first use
+    std::unique_ptr<mge::AbilitySystem> abilities;
 
     // Handles tied to the app (#382): run (then cleared) when it shuts down
     std::unordered_map<const void*, std::function<void()>> shutdownHooks;
@@ -250,6 +256,7 @@ namespace mge::c_impl {
         }
 
         void onFixedUpdate(float fixedDt) override {
+            stepAbilities(m_cApp, fixedDt);
             stepAttributes(m_cApp, fixedDt);
             if (m_callbacks.on_fixed_update) {
                 m_callbacks.on_fixed_update(&m_cApp, fixedDt, m_callbacks.user_data);

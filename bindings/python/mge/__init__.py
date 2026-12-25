@@ -140,4 +140,12 @@ __all__ = [
     "AttributeModifier",
     "Attributes",
     "ModifierOp",
+    # Abilities, effects and tags (#514)
+    "Abilities",
+    "AbilityCheck",
+    "AbilityEvent",
+    "AbilityEventKind",
+    "AbilityStatus",
+    "AbilitySystem",
+    "ActiveEffect",
 ]

@@ -1751,6 +1751,101 @@ typedef void (*mge_attribute_fn)(mge_entity entity, const char* attribute, float
                                  void* user_data);
 MGE_C_API mge_subscription mge_attributes_on_change(mge_app* app, mge_attribute_fn fn, void* user_data);
 
+/* --- Abilities and effects (#514) ---
+ * What they do is data: JSON with "format": "mge-abilities" (docs/schemas/abilities.schema.json, checked by
+ * `mge validate`). Costs and changes go to the entity's attributes. The app makes time go by for cooldowns,
+ * casts and effects in each fixed step, before on_fixed_update. */
+typedef enum mge_ability_check {
+    MGE_ABILITY_OK = 0,
+    MGE_ABILITY_UNKNOWN = 1,   /* There is no such ability in the data */
+    MGE_ABILITY_NOT_KNOWN = 2, /* The entity doesn't have it: mge_ability_grant */
+    MGE_ABILITY_CASTING = 3,   /* Something else, or the same */
+    MGE_ABILITY_COOLDOWN = 4,  /* No charge left */
+    MGE_ABILITY_TAGS = 5,      /* One that it needs isn't there, or one that blocks it is */
+    MGE_ABILITY_COST = 6,      /* Not enough of an attribute */
+    MGE_ABILITY_NO_TARGET = 7  /* It has effects for a target, and there is none */
+} mge_ability_check;
+
+typedef struct mge_ability_status {
+    size_t struct_size;
+    mge_ability_check check; /* As if there was a target */
+    int32_t charges, max_charges;
+    float recharge; /* Seconds until the next charge is back, 0 if none is missing */
+    float cooldown; /* How long that takes in all */
+} mge_ability_status;
+
+typedef struct mge_active_effect {
+    size_t struct_size;
+    uint32_t id;
+    const char* effect; /* Good until the effects of any entity change */
+    mge_entity source;  /* Who caused it, or MGE_NULL_ENTITY */
+    int32_t stacks;
+    float duration; /* Seconds. 0 = until it is removed */
+    float remaining;
+} mge_active_effect;
+
+typedef enum mge_ability_event_kind {
+    MGE_ABILITY_CAST_STARTED = 0,   /* With a cast time */
+    MGE_ABILITY_USED = 1,           /* Paid for, and its effects are on */
+    MGE_ABILITY_CAST_CANCELLED = 2, /* reason: MGE_ABILITY_OK = by mge_ability_cancel */
+    MGE_EFFECT_STARTED = 3,         /* Also instant ones */
+    MGE_EFFECT_AGAIN = 4,           /* It came again to somebody who had it */
+    MGE_EFFECT_ENDED = 5
+} mge_ability_event_kind;
+
+typedef struct mge_ability_event {
+    mge_ability_event_kind kind;
+    mge_entity entity; /* Who uses the ability, or has the effect */
+    mge_entity other;  /* The target of the ability, or who caused the effect. May be MGE_NULL_ENTITY */
+    const char* name;  /* Good during the call */
+    int32_t stacks;    /* Of the effect */
+    mge_ability_check reason;
+} mge_ability_event;
+
+/* The file takes the place of the one before; the path is as for the other assets. Loading it again while the
+ * game runs changes the effects that are on, too. With mistakes in it nothing changes: mge_last_error. */
+MGE_C_API mge_result mge_abilities_load(mge_app* app, const char* path);
+/* The same from a string, on top of the file: abilities and effects of the same name replace those. */
+MGE_C_API mge_result mge_abilities_add(mge_app* app, const char* json);
+/* What an entity can use. */
+MGE_C_API mge_result mge_ability_grant(mge_app* app, mge_entity entity, const char* ability);
+MGE_C_API mge_result mge_ability_revoke(mge_app* app, mge_entity entity, const char* ability);
+MGE_C_API int32_t mge_ability_count(mge_app* app, mge_entity entity);
+/* In the order in which they were granted; NULL if there is no such index. Good until that changes. */
+MGE_C_API const char* mge_ability_name(mge_app* app, mge_entity entity, int32_t index);
+/* Uses it, or starts casting it. target may be MGE_NULL_ENTITY. */
+MGE_C_API mge_ability_check mge_ability_cast(mge_app* app, mge_entity entity, const char* ability,
+                                             mge_entity target);
+/* Whether it could be used now. */
+MGE_C_API mge_ability_check mge_ability_can_cast(mge_app* app, mge_entity entity, const char* ability,
+                                                 mge_entity target);
+/* Stops what it is casting, which costs nothing then. False if it was nothing. */
+MGE_C_API bool mge_ability_cancel(mge_app* app, mge_entity entity);
+/* What it is casting, or NULL. The pointers may be NULL: seconds in all, seconds left. */
+MGE_C_API const char* mge_ability_casting(mge_app* app, mge_entity entity, float* out_time, float* out_left);
+/* For the buttons of a HUD. Set out_status->struct_size first. */
+MGE_C_API mge_result mge_ability_get_status(mge_app* app, mge_entity entity, const char* ability,
+                                            mge_ability_status* out_status);
+/* An effect without an ability: a trap, a projectile. False if a tag is missing or blocks it, or it is there
+ * and doesn't stack. source (may be MGE_NULL_ENTITY) = who caused it. */
+MGE_C_API bool mge_effect_apply(mge_app* app, mge_entity target, const char* effect, mge_entity source);
+/* They return how many ended: those of that name, or that give that tag or a kind of it. */
+MGE_C_API int32_t mge_effect_remove(mge_app* app, mge_entity entity, const char* effect);
+MGE_C_API int32_t mge_effect_remove_tagged(mge_app* app, mge_entity entity, const char* tag);
+MGE_C_API bool mge_effect_remove_id(mge_app* app, mge_entity entity, uint32_t id);
+MGE_C_API int32_t mge_effect_count(mge_app* app, mge_entity entity);
+/* The oldest one first. Set out_effect->struct_size first. */
+MGE_C_API mge_result mge_effect_get(mge_app* app, mge_entity entity, int32_t index,
+                                    mge_active_effect* out_effect);
+/* Tags are words with dots, "immune.fire". These are the entity's own ones, besides those of its effects. */
+MGE_C_API mge_result mge_tag_add(mge_app* app, mge_entity entity, const char* tag);
+MGE_C_API bool mge_tag_remove(mge_app* app, mge_entity entity, const char* tag);
+/* That one or a kind of it, its own or of an effect: "status" with "status.burning". */
+MGE_C_API bool mge_tag_has(mge_app* app, mge_entity entity, const char* tag);
+/* fn is called after on_update for each event. Stop it with mge_event_unsubscribe. */
+typedef void (*mge_ability_fn)(const mge_ability_event* event, void* user_data);
+MGE_C_API mge_subscription mge_abilities_on_event(mge_app* app, mge_ability_fn fn, void* user_data);
+
 /* --- Camera rigs (#379) --- */
 typedef struct mge_third_person_camera mge_third_person_camera;
 typedef struct mge_camera2d mge_camera2d;

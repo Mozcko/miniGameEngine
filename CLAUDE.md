@@ -364,7 +364,12 @@ with `lastKnownPosition`; `sightConeOutline` for DebugDraw); `chooseUtility`/`ut
 `Attributes` component (#513): `define({name, base, min, max, maxFrom})`, `value(name)`, `change(name, by)` (damage: moves the base),
 `addModifier({attribute, ModifierOp, value, duration, source})` → id, `removeModifiers(source)`; (base + ΣAdd) × (1 + ΣPercent) × ΠMultiply,
 then Override, then limits. `addAttributeSystem(world, &events)` (Fixed) → `AttributeChanged` on the `EventBus`; `registerGameplayComponents`.
-C: `mge_attributes_*`. Reflection of components with private state: `reflect<T>(name).property<M>(field, get, set)`.
+Abilities (#514): `*.abilities.json` (`"mge-abilities"`: `effects` with modifiers/changes/tags/stacking, `abilities` with costs/cooldown/charges/
+castTime) → `AbilityLibrary` (`registerAbilityLoader(assets)`, `parseAbilityText`); `AbilitySystem magic(&events)`: `use(handle | library)`,
+`cast(registry, user, name, target)` → `AbilityCheck`, `apply(registry, target, effect, source)`, `status` (HUD); `Abilities` component
+(`grant`, `hasTag`); `addAbilitySystem(world, magic)` before `addAttributeSystem`; `AbilityEvent` (areas/projectiles start at `Used`). New data
+formats of the module: read with internal `DataReader.h`, add a line to `kGameplayFormats` in `tools/mge/Validate.cpp`. Example `examples/spell_arena`.
+C: `mge_attributes_*`, `mge_ability_*`, `mge_effect_*`, `mge_tag_*`. Reflection of components with private state: `reflect<T>(name).property<M>(field, get, set)`.
 
 ## Jolt (#222, ADR 0010, optional)
 `-DMGE_WITH_JOLT=ON` builds `mge_jolt` (Jolt Physics v5.7.0 via FetchContent; local: `-DFETCHCONTENT_SOURCE_DIR_JOLTPHYSICS=…`).

@@ -561,6 +561,23 @@ app.on_attribute_change(lambda entity, name, before, after: ...)
 - The application makes time go by in each fixed step. Without one, call `stats.update(dt)`.
 - `world.save_scene` keeps all of it. `stats.attributes` and `stats.modifiers` list what there is.
 
+### Abilities & Effects (headless)
+What they cost and do is JSON (see [the module](../src/mge/gameplay/README.md) and `mge validate`):
+```python
+magic = app.abilities
+magic.load("spells.abilities.json")      # Or magic.add(json_text), on top of the file
+abilities = mge.Abilities()
+abilities.grant("fireball")
+world.add(hero, abilities)               # Next to its mge.Attributes, which costs and effects change
+
+if magic.cast(hero, "fireball", enemy) == mge.AbilityCheck.COOLDOWN: ...
+magic.apply(enemy, "burning", source=hero)   # Without an ability: a trap, a projectile
+world.get(enemy, mge.Abilities).has_tag("status.burning")
+app.on_ability_event(lambda event: print(event.kind, event.name, event.entity))
+```
+- `magic.can_cast`, `cancel`, `status` (charges and cooldown for a HUD), `remove`, `remove_tagged`, `remove_id`.
+- `Abilities` has `known`, `casting`, `cast_time`, `cast_left`, `effects` (name, source, stacks, time left) and its own tags.
+
 ### Camera Rigs
 - **`mge.ThirdPersonCamera(config=ThirdPersonConfig(), yaw_degrees=-90, pitch_degrees=-15)`**: orbit camera (yaw -90 looks
   towards -Z). `ThirdPersonConfig` fields: `pivot_offset`, `shoulder_offset`, `distance`, `min_/max_distance`,

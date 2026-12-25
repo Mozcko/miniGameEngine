@@ -1,6 +1,7 @@
 #include <mge/gameplay/GameplayReflection.h>
 
 #include <mge/core/serial/Reflection.h>
+#include <mge/gameplay/Abilities.h>
 #include <mge/gameplay/Attributes.h>
 
 #include <array>
@@ -39,6 +40,30 @@ namespace mge {
             visit("source", modifier.source, plain.source);
             visit("priority", modifier.priority, plain.priority);
             visit("id", modifier.id, plain.id);
+        }
+        template <typename T, typename Visit>
+        std::enable_if_t<std::is_same_v<std::remove_const_t<T>, AbilityState>> eachField(T& state,
+                                                                                         Visit&& visit) {
+            const AbilityState plain;
+            visit("name", state.name, plain.name);
+            visit("used", state.used, plain.used);
+            visit("recharge", state.recharge, plain.recharge);
+        }
+        template <typename T, typename Visit>
+        std::enable_if_t<std::is_same_v<std::remove_const_t<T>, ActiveEffect>> eachField(T& effect,
+                                                                                         Visit&& visit) {
+            const ActiveEffect plain;
+            visit("effect", effect.effect, plain.effect);
+            visit("source", effect.source, plain.source);
+            visit("stacks", effect.stacks, plain.stacks);
+            visit("duration", effect.duration, plain.duration);
+            visit("remaining", effect.remaining, plain.remaining);
+            visit("period", effect.period, plain.period);
+            visit("untilNext", effect.untilNext, plain.untilNext);
+            visit("tags", effect.tags, plain.tags);
+            visit("modifiers", effect.modifiers, plain.modifiers);
+            visit("changes", effect.changes, plain.changes);
+            visit("id", effect.id, plain.id);
         }
 
         // An object with the fields that don't have their default value
@@ -86,6 +111,8 @@ namespace mge {
     };
     template <> struct FieldCodec<Attribute> : SparseCodec<Attribute> {};
     template <> struct FieldCodec<AttributeModifier> : SparseCodec<AttributeModifier> {};
+    template <> struct FieldCodec<AbilityState> : SparseCodec<AbilityState> {};
+    template <> struct FieldCodec<ActiveEffect> : SparseCodec<ActiveEffect> {};
 
     void registerGameplayComponents(Reflection& reflection) {
         reflection.reflect<Attributes>("Attributes")
@@ -99,6 +126,8 @@ namespace mge {
             .property<ModifierId>(
                 "lastModifier", [](const Attributes& a) { return a.lastModifier(); },
                 [](Attributes& a, ModifierId id) { a.setLastModifier(id); });
+        MGE_REFLECT(reflection, Abilities, known, effects, tags, casting, castTarget, castTime, castLeft,
+                    lastEffect);
     }
 
 } // namespace mge
