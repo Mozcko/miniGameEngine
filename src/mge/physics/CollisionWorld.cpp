@@ -2,6 +2,7 @@
 
 #include <mge/core/ScratchVector.h>
 #include <mge/physics/GridQuery.h>
+#include <mge/physics/ShapeRaycast.h>
 #include <mge/physics/VoxelCollision.h>
 #include <mge/physics/VoxelRaycast.h>
 
@@ -165,88 +166,6 @@ namespace mge {
             const float sumR = a.radius + b.radius;
             return segmentSegmentDistSq(a.bottomCenter(), a.topCenter(), b.bottomCenter(), b.topCenter()) <=
                    sumR * sumR;
-        }
-
-        // Ray vs oriented box (transform ray into OBB local space, intersect local AABB, compute face
-        // normal).
-        std::optional<std::pair<float, glm::vec3>> raycastObb(const Ray& ray, const glm::vec3& center,
-                                                              const glm::quat& rot,
-                                                              const glm::vec3& halfExtents,
-                                                              float maxDistance) {
-            const glm::quat invRot = glm::conjugate(rot);
-            const glm::vec3 localOrigin = invRot * (ray.origin - center);
-            const glm::vec3 localDir = invRot * ray.direction;
-            const Ray localRay(localOrigin, localDir);
-            const Aabb localBox(-halfExtents, halfExtents);
-            const auto t = intersectRayAabb(localRay, localBox);
-            if (!t || *t < 0.0f || *t > maxDistance) return std::nullopt;
-
-            const glm::vec3 localHit = localRay.at(*t);
-            glm::vec3 localNormal(0.0f, 1.0f, 0.0f);
-            float minGap = std::numeric_limits<float>::max();
-            for (int axis = 0; axis < 3; ++axis) {
-                const float gap = std::abs(halfExtents[axis] - std::abs(localHit[axis]));
-                if (gap < minGap) {
-                    minGap = gap;
-                    localNormal = glm::vec3(0.0f);
-                    localNormal[axis] = (localHit[axis] >= 0.0f) ? 1.0f : -1.0f;
-                }
-            }
-            return std::make_pair(*t, glm::normalize(rot * localNormal));
-        }
-
-        // Ray vs upright capsule (cylinder body + two hemisphere caps).
-        std::optional<std::pair<float, glm::vec3>> raycastCapsule(const Ray& ray, const Capsule& cap,
-                                                                  float maxDistance) {
-            const glm::vec3 a = cap.bottomCenter();
-            const glm::vec3 b = cap.topCenter();
-            const float r = cap.radius;
-
-            float bestT = maxDistance + 1.0f;
-            glm::vec3 bestNormal(0.0f, 1.0f, 0.0f);
-            bool hit = false;
-
-            // Endcap spheres
-            for (const glm::vec3& c : {a, b}) {
-                const auto t = intersectRaySphere(ray, Sphere{c, r});
-                if (t && *t >= 0.0f && *t <= maxDistance && *t < bestT) {
-                    bestT = *t;
-                    const glm::vec3 p = ray.at(*t);
-                    const glm::vec3 d = p - c;
-                    bestNormal = (glm::dot(d, d) > 1e-12f) ? glm::normalize(d) : -ray.direction;
-                    hit = true;
-                }
-            }
-
-            // Infinite vertical cylinder around (a.x, a.z) clamped to [a.y, b.y]
-            const float dx = ray.direction.x;
-            const float dz = ray.direction.z;
-            const float ox = ray.origin.x - a.x;
-            const float oz = ray.origin.z - a.z;
-            const float qa = dx * dx + dz * dz;
-            if (qa > 1e-12f) {
-                const float qb = 2.0f * (ox * dx + oz * dz);
-                const float qc = ox * ox + oz * oz - r * r;
-                const float disc = qb * qb - 4.0f * qa * qc;
-                if (disc >= 0.0f) {
-                    const float sqrtDisc = std::sqrt(disc);
-                    for (const float tCand :
-                         {(-qb - sqrtDisc) / (2.0f * qa), (-qb + sqrtDisc) / (2.0f * qa)}) {
-                        if (tCand < 0.0f || tCand > maxDistance || tCand >= bestT) continue;
-                        const glm::vec3 p = ray.at(tCand);
-                        if (p.y >= a.y && p.y <= b.y) {
-                            bestT = tCand;
-                            const glm::vec3 radial(p.x - a.x, 0.0f, p.z - a.z);
-                            bestNormal =
-                                (glm::dot(radial, radial) > 1e-12f) ? glm::normalize(radial) : -ray.direction;
-                            hit = true;
-                        }
-                    }
-                }
-            }
-
-            if (!hit) return std::nullopt;
-            return std::make_pair(bestT, bestNormal);
         }
 
         // Generic continuous sweep helper against a single analytical shape predicate.
@@ -625,9 +544,10 @@ namespace mge {
             case ColliderShapeType::Box: {
                 const auto hit = raycastObb(ray, worldCenterOf(e.collider, e.position, e.rotation),
                                             e.rotation, e.collider.halfExtents, closestT);
-                if (hit && hit->first <= closestT) {
-                    closestT = hit->first;
-                    best = CollisionRaycastHit{e.entity, hit->first, ray.at(hit->first), hit->second, false};
+                if (hit && hit->distance <= closestT) {
+                    closestT = hit->distance;
+                    best = CollisionRaycastHit{e.entity, hit->distance, ray.at(hit->distance), hit->normal,
+                                               false};
                 }
                 break;
             }
@@ -646,9 +566,10 @@ namespace mge {
             case ColliderShapeType::Capsule: {
                 const auto hit =
                     raycastCapsule(ray, worldCapsuleOf(e.collider, e.position, e.rotation), closestT);
-                if (hit && hit->first <= closestT) {
-                    closestT = hit->first;
-                    best = CollisionRaycastHit{e.entity, hit->first, ray.at(hit->first), hit->second, false};
+                if (hit && hit->distance <= closestT) {
+                    closestT = hit->distance;
+                    best = CollisionRaycastHit{e.entity, hit->distance, ray.at(hit->distance), hit->normal,
+                                               false};
                 }
                 break;
             }

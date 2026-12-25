@@ -27,9 +27,11 @@
 #include <mge/physics/PhysicsWorld2D.h>
 #include <mge/physics/RigidBody.h>
 #include <mge/physics/SpatialHash.h>
+#include <mge/physics/Vehicle.h>
 #include <mge/physics/VoxelCollision.h>
 #include <mge/physics/VoxelRaycast.h>
 #include <mge/procgen/Noise.h>
+#include <mge/procgen/Primitives.h>
 #include <mge/voxel/Block.h>
 #include <mge/voxel/Chunk.h>
 #include <mge/voxel/ChunkMesher.h>
@@ -44,7 +46,6 @@
 #include <mge/graphics/JointPalette.h>
 #include <mge/graphics/MeshRenderer.h>
 #include <mge/graphics/TilemapDraw.h>
-#include <mge/procgen/Primitives.h>
 #include <glm/gtc/matrix_transform.hpp>
 #include <SDL3/SDL.h>
 #endif
@@ -779,6 +780,37 @@ namespace {
                            doNotOptimize(*boxes2D);
                        });
         }
+
+        // c5) Cars that drive in circles over a mesh (#511)
+        const int carCount = runner.isQuick() ? 10 : 100;
+        auto roads = std::make_shared<PhysicsWorld>();
+        auto cars = std::make_shared<Registry>();
+        const Entity plain = cars->create();
+        cars->add<Transform>(plain);
+        cars->add<RigidBody>(plain, RigidBody::staticMesh(std::make_shared<MeshCollider>(
+                                        MeshCollider::fromMesh(primitives::plane(600.0f, 600.0f, 60, 60)))));
+        for (int i = 0; i < carCount; ++i) {
+            const Entity e = cars->create();
+            cars->add<Transform>(e).position =
+                glm::vec3(static_cast<float>(i % 10) - 4.5f, 0.0f, static_cast<float>(i / 10) - 4.5f) *
+                    50.0f +
+                glm::vec3(0.0f, 0.8f, 0.0f);
+            cars->add<RigidBody>(e, RigidBody::box(glm::vec3(0.9f, 0.35f, 2.0f), 1200.0f));
+            Vehicle car = Vehicle::car(1.6f, 2.6f, -0.1f, 0.35f);
+            car.throttle = 0.5f;
+            car.steer = 1.0f;
+            cars->add<Vehicle>(e, car);
+        }
+        for (int s = 0; s < 240; ++s) {
+            roads->step(*cars, 1.0f / 60.0f);
+        }
+        runner.add("physics: PhysicsWorld::step " + std::to_string(carCount) + " cars", "ns/car",
+                   static_cast<std::uint64_t>(carCount) * 10, [roads, cars] {
+                       for (int s = 0; s < 10; ++s) {
+                           roads->step(*cars, 1.0f / 60.0f);
+                       }
+                       doNotOptimize(*cars);
+                   });
 
         // d) SpatialHash computePairs with boxes
         const int boxCount = runner.isQuick() ? 200 : 2000;

@@ -19,6 +19,7 @@ namespace mge {
         constexpr float kDeeper = 0.002f;      // (m)
         constexpr float kGrazing = 0.005f;
         constexpr float kSlow = 0.01f;
+        constexpr float kFast = 1.0f; // (m/s)
         constexpr float kFaceBias = 0.005f;
         // The faces of B have to beat those of A by this much, so that the choice doesn't alternate
         constexpr float kSecondFaceBias = 0.0005f;
@@ -42,6 +43,16 @@ namespace mge {
             const float approach = -glm::dot(velocity, normal);
             return std::abs(separation) < kGrazing && approach > kSlow &&
                    -glm::dot(velocity, other) < 0.5f * approach;
+        }
+
+        // Whether shapes that are still apart both along `normal`, by `gap`, and along `other`, by
+        // `separation`, come together along `other` last or never. Then they touch along it, if they do:
+        // something fast that flies low over the ground doesn't hit the next bump as if it was a wall.
+        bool touchesLater(const glm::vec3& velocity, const glm::vec3& normal, float gap,
+                          const glm::vec3& other, float separation) {
+            const float approach = -glm::dot(velocity, normal);
+            return gap > 0.0f && separation > 0.0f && approach > kFast &&
+                   separation * approach > gap * -glm::dot(velocity, other);
         }
 
         struct OrientedBox {
@@ -350,6 +361,21 @@ namespace mge {
                     return;
                 }
             }
+            glm::vec3 last = normal;
+            float lastGap = byEdges ? edgeSeparation : faceSeparation;
+            int lastFace = -1;
+            for (int k = 0; k < 6; ++k) {
+                const FaceAxis& face = faceAxes[static_cast<std::size_t>(k)];
+                if (touchesLater(velocity, last, lastGap, face.normal, face.separation)) {
+                    last = face.normal;
+                    lastGap = face.separation;
+                    lastFace = k;
+                }
+            }
+            if (lastFace >= 0) {
+                addBoxFaceContacts(a, b, lastFace < 3, lastFace % 3, last, margin, out);
+                return;
+            }
 
             if (byEdges) {
                 glm::vec3 a0, a1, b0, b1;
@@ -546,9 +572,11 @@ namespace mge {
             std::array<glm::vec3, 3> corners;
             std::array<glm::vec3, 3> outwards; // In the plane, away from the edge from corner i to i + 1
             std::array<bool, 3> sharp{};       // Whether the shape can rest on that edge
+            std::array<glm::vec3, 3> beyond{}; // Normal of the triangle past it; zero on a border
             glm::vec3 normal{0.0f, 1.0f, 0.0f};
 
-            // Edges between triangles that go on flat, or up, don't push: the face next to them does
+            // Edges between triangles that go on flat, or up, don't push: the face next to them does. A
+            // ridge pushes between the normals of its two sides, not sideways as the end of a wall.
             bool pushes(const glm::vec3& direction) const {
                 if (glm::dot(direction, normal) > MeshCollider::kFlatEdgeCosine) {
                     return true;
@@ -562,7 +590,11 @@ namespace mge {
                         nearest = i;
                     }
                 }
-                return sharp[nearest];
+                if (!sharp[nearest] || beyond[nearest] == glm::vec3(0.0f)) {
+                    return sharp[nearest];
+                }
+                const float over = glm::dot(direction, normal);
+                return over > (glm::dot(normal, beyond[nearest]) - kSlightTilt) * std::hypot(over, most);
             }
         };
 
@@ -578,6 +610,10 @@ namespace mge {
                 const glm::vec3 edge = triangle.corners[(i + 1) % 3] - triangle.corners[i];
                 triangle.outwards[i] = glm::normalize(glm::cross(edge, triangle.normal));
                 triangle.sharp[i] = mesh.isSharpEdge(index, static_cast<int>(i), front);
+                const std::uint32_t next = mesh.neighbor(index, static_cast<int>(i));
+                if (next != MeshCollider::kNoTriangle) {
+                    triangle.beyond[i] = rotation * mesh.triangle(next).normal * (front ? 1.0f : -1.0f);
+                }
             }
             if (!front) {
                 triangle.normal = -triangle.normal;
@@ -759,8 +795,11 @@ namespace mge {
 
             const bool byEdges = edgeSeparation > std::max(overFace, boxSeparation) + kFaceBias;
             const bool byBox = !byEdges && boxAxis >= 0 && boxSeparation > overFace + kFaceBias;
-            const bool grazes = (byEdges || byBox) && onlyGrazes(velocity, byEdges ? edgeNormal : boxNormal,
-                                                                 triangle.normal, overFace);
+            const glm::vec3& normal = byEdges ? edgeNormal : boxNormal;
+            const bool grazes = (byEdges || byBox) &&
+                                (onlyGrazes(velocity, normal, triangle.normal, overFace) ||
+                                 touchesLater(velocity, normal, byEdges ? edgeSeparation : boxSeparation,
+                                              triangle.normal, overFace));
             if (byEdges && !grazes) {
                 glm::vec3 b0, b1;
                 edgeTowards(box, edgeBox, -edgeNormal, b0, b1);

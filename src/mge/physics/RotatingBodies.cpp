@@ -455,7 +455,8 @@ namespace mge {
             }
             moving.onGround = moving.inverseMass > 0.0f && !body.oriented() && body.grounded;
             if (moving.inverseMass > 0.0f) {
-                moving.acceleration = settings.gravity * body.gravityScale;
+                moving.acceleration = settings.gravity * body.gravityScale + body.force * moving.inverseMass;
+                moving.torque = body.torque;
             }
         }
     }
@@ -706,6 +707,9 @@ namespace mge {
             if (!body.turns) {
                 continue;
             }
+            if (body.torque != glm::vec3(0.0f)) {
+                body.angularVelocity += body.inverseInertia * body.torque * h;
+            }
             if (body.gyroscopic) {
                 // A long body changes its axis as it tumbles. One Newton step of the implicit equation, which
                 // never adds energy (Catto, GDC 2015).
@@ -893,7 +897,8 @@ namespace mge {
                     body.velocity = moving.velocity;
                     entry.motion = moving.moved;
                     if (moving.onGround) {
-                        const glm::vec3 fall = settings.gravity * body.gravityScale * dt;
+                        const glm::vec3 fall =
+                            (settings.gravity * body.gravityScale + body.force * moving.inverseMass) * dt;
                         body.velocity += fall;
                         entry.motion += fall * dt;
                     }

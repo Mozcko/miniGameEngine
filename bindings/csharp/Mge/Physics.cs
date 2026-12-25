@@ -145,6 +145,10 @@ public record struct JointDesc
     }
 }
 
+/// <summary>What a ray meets first. Entity: null = the voxels. Distance: 0 if the ray starts inside.</summary>
+public readonly record struct BodyRaycastHit(Entity? Entity, (float X, float Y, float Z) Point, (float X, float Y, float Z) Normal,
+    float Distance);
+
 /// <summary>Moves the entities of an app that have a rigid body and a Transform (the center of the body).</summary>
 public sealed unsafe class PhysicsWorld : SafeHandle
 {
@@ -176,6 +180,22 @@ public sealed unsafe class PhysicsWorld : SafeHandle
     {
         App.Check(Native.PhysicsWorldStep(handle, app.Raw, voxels?.DangerousGetHandle() ?? 0, dt));
         GC.KeepAlive(voxels);
+    }
+
+    /// <summary>The first body, or solid block of voxels, that the ray meets. direction doesn't need to be a unit
+    /// vector. ignore: a body it goes through, such as the one it comes from.</summary>
+    public BodyRaycastHit? Raycast(App app, (float X, float Y, float Z) origin, (float X, float Y, float Z) direction,
+        float maxDistance, Entity? ignore = null, VoxelWorld? voxels = null)
+    {
+        float* o = stackalloc float[] { origin.X, origin.Y, origin.Z };
+        float* d = stackalloc float[] { direction.X, direction.Y, direction.Z };
+        NativeBodyRaycastHit h;
+        bool found = Native.PhysicsWorldRaycast(handle, app.Raw, voxels?.DangerousGetHandle() ?? 0, o, d, maxDistance,
+            (ignore ?? Entity.Null).Value, &h);
+        GC.KeepAlive(voxels);
+        if (!found) return null;
+        return new BodyRaycastHit(h.Entity == Native.NullEntity ? null : new Entity(h.Entity), (h.Point[0], h.Point[1], h.Point[2]),
+            (h.Normal[0], h.Normal[1], h.Normal[2]), h.Distance);
     }
 
     /// <summary>Holds a and b together where they are now, or a to the world if b is null. Null if one of them isn't a
@@ -241,5 +261,14 @@ public sealed unsafe class PhysicsWorld : SafeHandle
         float* pi = stackalloc float[] { impulse.X, impulse.Y, impulse.Z };
         float* pp = stackalloc float[] { at.X, at.Y, at.Z };
         App.Check(Native.RigidBodyApplyImpulse(app.Raw, e.Value, pi, point is null ? null : pp));
+    }
+    /// <summary>A push, in N, over the next step only: call it before each one. At a point in world space (null: at the
+    /// center, without spin).</summary>
+    public static void AddForce(App app, Entity e, (float X, float Y, float Z) force, (float X, float Y, float Z)? point = null)
+    {
+        var at = point.GetValueOrDefault();
+        float* pf = stackalloc float[] { force.X, force.Y, force.Z };
+        float* pp = stackalloc float[] { at.X, at.Y, at.Z };
+        App.Check(Native.RigidBodyAddForce(app.Raw, e.Value, pf, point is null ? null : pp));
     }
 }

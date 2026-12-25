@@ -181,6 +181,93 @@ Joint_Type :: enum c.int {
 	CONE     = 5, // A ball that leans up to cone_angle from axis; the limits are of its twist
 }
 
+Body_Raycast_Hit :: struct {
+	entity:   Entity, /* NULL_ENTITY = the voxels */
+	distance: f32,
+	point:    [3]f32,
+	normal:   [3]f32,
+}
+
+/* Vehicles (#511) */
+Vehicle_Drive :: enum c.int {
+	REAR  = 0,
+	FRONT = 1,
+	ALL   = 2,
+}
+
+Vehicle_Wheel :: struct {
+	struct_size:       c.size_t,
+	attach:            [3]f32,
+	radius:            f32,
+	suspension_length: f32,
+	steering:          f32,
+	driven:            bool,
+	handbrake:         bool,
+	grip:              f32,
+}
+
+Vehicle_Desc :: struct {
+	struct_size:          c.size_t,
+	acceleration:         f32,
+	top_speed:            f32,
+	reverse_speed:        f32,
+	braking:              f32,
+	coasting:             f32,
+	traction_control:     bool,
+	anti_lock:            bool,
+	auto_hold:            bool,
+	max_steer:            f32,
+	steer_speed:          f32,
+	steer_assist:         bool,
+	suspension_frequency: f32,
+	suspension_damping:   f32,
+	peak_slip:            f32,
+	slide_grip:           f32,
+	stability:            f32,
+	downforce:            f32,
+}
+
+Vehicle_State :: struct {
+	struct_size:     c.size_t,
+	speed:           f32,
+	wheel_count:     i32,
+	grounded_wheels: i32,
+}
+
+Vehicle_Wheel_State :: struct {
+	struct_size:    c.size_t,
+	position:       [3]f32,
+	rotation:       [4]f32,
+	grounded:       bool,
+	ground:         Entity, /* NULL_ENTITY = voxels, or nothing */
+	contact_point:  [3]f32,
+	contact_normal: [3]f32,
+	length:         f32,
+	steer_angle:    f32,
+	spin:           f32,
+	load:           f32,
+	skid:           f32,
+}
+
+Chase_Camera :: struct {}
+
+Chase_Config :: struct {
+	struct_size:      c.size_t,
+	distance:         f32,
+	height:           f32,
+	look_height:      f32,
+	look_ahead:       f32,
+	turn_smoothing:   f32,
+	height_smoothing: f32,
+	follow_velocity:  f32,
+	slope:            f32,
+	fov:              f32,
+	fast_fov:         f32,
+	fast_distance:    f32,
+	fast_speed:       f32,
+	speed_smoothing:  f32,
+}
+
 Joint_Desc :: struct {
 	struct_size:       c.size_t,
 	type:              Joint_Type,
@@ -492,6 +579,7 @@ foreign lib {
 	rigid_body_set_velocity :: proc(app: ^App, entity: Entity, linear, angular: ^[3]f32) -> Result ---
 	rigid_body_apply_impulse :: proc(app: ^App, entity: Entity, impulse, point: ^[3]f32) -> Result ---
 	rigid_body_wake :: proc(app: ^App, entity: Entity) -> Result ---
+	rigid_body_add_force :: proc(app: ^App, entity: Entity, force, point: ^[3]f32) -> Result ---
 	collision_mesh_create :: proc(positions: [^]f32, vertex_count: c.size_t, indices: [^]u32, index_count: c.size_t) -> ^Collision_Mesh ---
 	collision_mesh_destroy :: proc(mesh: ^Collision_Mesh) ---
 	physics_world_create :: proc(gravity: ^[3]f32) -> ^Physics_World ---
@@ -500,6 +588,29 @@ foreign lib {
 	physics_world_set_sleep :: proc(world: ^Physics_World, velocity, delay: f32) -> Result ---
 	physics_world_sleeping_count :: proc(world: ^Physics_World) -> i32 ---
 	physics_world_step :: proc(world: ^Physics_World, app: ^App, voxels: ^Voxel_World, dt: f32) -> Result ---
+	physics_world_raycast :: proc(world: ^Physics_World, app: ^App, voxels: ^Voxel_World, origin, direction: ^[3]f32, max_distance: f32, ignore: Entity, out_hit: ^Body_Raycast_Hit) -> bool ---
+
+	/* Vehicles (#511): nil wheels = the ones it has; wheel -1 = all */
+	vehicle_desc_default :: proc(desc: ^Vehicle_Desc) ---
+	vehicle_wheel_default :: proc(wheel: ^Vehicle_Wheel) ---
+	vehicle_car_wheels :: proc(track, wheelbase, height, wheel_radius: f32, drive: Vehicle_Drive, out_wheels: ^[4]Vehicle_Wheel) ---
+	vehicle_set :: proc(app: ^App, entity: Entity, desc: ^Vehicle_Desc, wheels: [^]Vehicle_Wheel, wheel_count: c.size_t) -> Result ---
+	vehicle_has :: proc(app: ^App, entity: Entity) -> bool ---
+	vehicle_remove :: proc(app: ^App, entity: Entity) ---
+	vehicle_set_input :: proc(app: ^App, entity: Entity, throttle, brake, steer, handbrake: f32) -> Result ---
+	vehicle_set_grip :: proc(app: ^App, entity: Entity, wheel: i32, grip: f32) -> Result ---
+	vehicle_get_state :: proc(app: ^App, entity: Entity, out_state: ^Vehicle_State) -> Result ---
+	vehicle_get_wheel :: proc(app: ^App, entity: Entity, wheel: i32, out_state: ^Vehicle_Wheel_State) -> Result ---
+	chase_config_default :: proc(config: ^Chase_Config) ---
+	chase_camera_create :: proc(config: ^Chase_Config) -> ^Chase_Camera ---
+	chase_camera_destroy :: proc(camera: ^Chase_Camera) ---
+	chase_camera_update :: proc(camera: ^Chase_Camera, dt: f32, position: ^[3]f32, rotation: ^[4]f32, velocity: ^[3]f32) ---
+	chase_camera_snap :: proc(camera: ^Chase_Camera, position: ^[3]f32, rotation: ^[4]f32) ---
+	chase_camera_set_look_back :: proc(camera: ^Chase_Camera, look_back: bool) ---
+	chase_camera_position :: proc(camera: ^Chase_Camera, out_position: ^[3]f32) ---
+	chase_camera_view :: proc(camera: ^Chase_Camera, out_view: ^[16]f32) ---
+	chase_camera_fov :: proc(camera: ^Chase_Camera) -> f32 ---
+	chase_camera_apply :: proc(camera: ^Chase_Camera, app: ^App, entity: Entity) ---
 
 	/* Joints (#509): b = NULL_ENTITY attaches a to the world */
 	joint_desc_default :: proc(desc: ^Joint_Desc, type: Joint_Type) ---

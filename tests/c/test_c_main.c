@@ -63,6 +63,11 @@ int main(int argc, char** argv) {
         if (test_c_physics2d() != 0) return 1;
     }
 
+    if (!filter || strcmp(filter, "vehicle") == 0) {
+        printf("Running test: c:vehicle: forces, raycasts, a car and its camera\n");
+        if (test_c_vehicle() != 0) return 1;
+    }
+
     if (!filter || strcmp(filter, "worlds") == 0) {
         printf("Running test: c:worlds: networking, replication, large worlds and Jolt\n");
         if (test_c_worlds() != 0) return 1;

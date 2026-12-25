@@ -303,6 +303,9 @@ old axis-aligned bodies, unchanged bit by bit); `applyImpulse(impulse, offset, r
 islands (#508, `SleepingBodies`; `PhysicsSettings::sleepVelocity/sleepDelay`, `body.sleeping/canSleep/wake()`, `sleepingCount()`).
 Joints (#509): `physics.addHingeJoint(registry, a, b | kNullEntity, HingeJointDesc)` (+ Fixed/Slider/Ball/Cone/Distance; descriptors in core
 `physics/JointDesc.h`, shared with Jolt), `setMotor`, `hingeAngle`, `brokenJoints()`, `shiftOrigin`; not saved in scenes. Example `examples/joints`.
+Vehicles (#511): `Vehicle::car(track, wheelbase, height, radius)` next to a rotating `RigidBody` (points to -z), driven by `PhysicsWorld::step`
+(internal `Vehicles`: ray wheels, springs, slip tires); game writes `throttle/brake/steer/handbrake` and `wheel.grip`; `wheelPose` to draw;
+`ChaseCamera` (core). `RigidBody::addForce` (next step only), `physics.raycast(registry, ray, max, ignore)`. Example `examples/racing`.
 `SpatialHash` (broadphase, sorted pairs), `RigidBody` (box/sphere, mass 0 = static, restitution, friction) + `PhysicsWorld::step`
 (sorted by entity id → deterministic; corrections go through `moveAabb` so bodies never enter voxels) + `addPhysicsSystem`.
 Sandbox controls: WASD, **Space** jump (fly: up/Shift down), **F** walk/fly, Ctrl sprint, **G** throw a box, **LMB** break / **RMB**

@@ -78,6 +78,7 @@ namespace mge {
             bool collideConnected = false;
             bool motor = false;
             bool limited = false;
+            bool leansOnOther = false; // A hinge of a pair with another point held on its axis
             Entity a;
             Entity b; // kNullEntity: the world
             glm::vec3 anchorA{
@@ -133,6 +134,10 @@ namespace mge {
         JointId place(Registry& registry, Joint& joint, const glm::vec3& anchorA, const glm::vec3& anchorB,
                       const glm::vec3& axis);
 
+        // Two hinges of a door hold its turn twice, at their points and with their axes. Such redundant
+        // pushes fight each other and grow, so then the points do it alone.
+        void findRedundant();
+
         Placed placed(const Joint& joint, const SolverBody& a, const SolverBody& b, std::size_t link) const;
         static Row slideRow(const Placed& at, const glm::vec3& axis);
         static Row turnRow(const glm::vec3& axis) { return {glm::vec3(0.0f), axis, axis}; }
@@ -175,6 +180,7 @@ namespace mge {
 
         std::vector<Joint> m_joints; // By id
         std::uint32_t m_lastId = 0;
+        bool m_changed = false; // Joints came or went since findRedundant
         std::vector<Entity> m_disturbed;
         std::vector<JointId> m_broken;
 

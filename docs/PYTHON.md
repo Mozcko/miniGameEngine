@@ -416,6 +416,22 @@ body.apply_impulse(mge.Vec3(50, 0, 0), point=hit, transform=world.get(crate, mge
   ```
   See also `joint_position`, `broken_joints` (with `break_force`), `remove_joint` and `shift_origin` (floating origin).
 
+### Vehicles
+A rigid body with a `mge.Vehicle` next to it, that `PhysicsWorld.step` drives:
+```python
+world.add(car, mge.RigidBody.box(Vec3(0.9, 0.35, 2.1), 1200))  # Points to -z
+world.add(car, mge.Vehicle.car(track=1.6, wheelbase=2.6, height=-0.1, wheel_radius=0.35))
+vehicle = world.get(car, mge.Vehicle)
+vehicle.throttle, vehicle.steer = 1, 0.2  # Also brake and handbrake; each fixed step
+physics.step(world, dt, voxels)
+pose = vehicle.wheel_pose(0, world.get(car, mge.Transform))  # A Transform, to draw it
+```
+- `vehicle.wheels` is a list of copies of its `VehicleWheel`s: to change them, assign it again. `set_grip(grip, wheel=None)` changes
+  the grip while it drives. `speed`, `grounded_wheels` and each wheel's `skid`, `spin`, `load` and `ground` are its state.
+- `body.add_force(force, point=None, transform=None)` pushes any body during the next step.
+- `physics.raycast(world, origin, direction, max_distance, ignore=None, voxels=None)` → `BodyRaycastHit` (`entity`, None = voxels;
+  `point`, `normal`, `distance`) or None.
+
 ### 2D rigid bodies
 Boxes, circles, capsules and convex polygons in the xy plane, y down. Bodies are the entities with a `Transform`, a `Collider2D` and a
 `RigidBody2D`; a solid collider without a body is a static obstacle:
@@ -516,6 +532,9 @@ hit = physics.raycast(mge.Vec3(0, 10, 0), mge.Vec3(0, -1, 0))  # JoltRayHit (bod
     character relative to the view), `cam.view()`, `cam.set_angles(yaw, pitch)`, `cam.set_distance(d)`, `cam.config`
   - `cam.apply(app, entity=None)`: sets the app's view (and a 60° projection if none was set); optionally writes the
     entity's `Transform`.
+- **`mge.ChaseCamera(config=ChaseConfig())`**: follows a vehicle from behind. `cam.update(dt, position, rotation, velocity)`,
+  `cam.snap(position, rotation)`, `cam.look_back`, `cam.position`, `cam.fov`, `cam.view()`, and `cam.apply(app, entity=None)`, which also
+  sets the projection.
 - **`mge.Camera2D(viewport_width=1280, viewport_height=720)`**: world units, `position` = view centre, `zoom` = screen
   pixels per unit, y down. Fields `position`, `zoom`, `rotation`, `viewport`, `pixel_perfect`;
   `set_follow(dead_w, dead_h, half_life)` + `follow(target, dt)`, `set_bounds(enabled, min_x, min_y, max_x, max_y)`,

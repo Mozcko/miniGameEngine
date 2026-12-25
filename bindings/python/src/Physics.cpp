@@ -202,6 +202,29 @@ namespace mge::python {
             physics.step(registryOf(world), dt);
             physics.setVoxels({}); // Nothing keeps `voxels` after the call
         }
+
+        struct BodyRaycastHit {
+            std::optional<PyEntity> entity;
+            glm::vec3 point{0.0f};
+            glm::vec3 normal{0.0f};
+            float distance = 0.0f;
+        };
+
+        std::optional<BodyRaycastHit> raycast(mge::PhysicsWorld& physics, nb::handle world,
+                                              const glm::vec3& origin, const glm::vec3& direction,
+                                              float maxDistance, std::optional<PyEntity> ignore,
+                                              nb::handle voxels) {
+            const float length = glm::length(direction);
+            if (!(length > 0.0f)) throw nb::value_error("PhysicsWorld.raycast: direction can't be zero");
+            physics.setVoxels(voxels.is_none() ? mge::SolidQuery{} : solidQueryOf(voxels));
+            const auto hit = physics.raycast(registryOf(world), mge::Ray{origin, direction / length},
+                                             maxDistance, ignore ? ignore->toEngine() : mge::kNullEntity);
+            physics.setVoxels({});
+            if (!hit) return std::nullopt;
+            BodyRaycastHit result{std::nullopt, hit->point, hit->normal, hit->distance};
+            if (!hit->entity.isNull()) result.entity = PyEntity(hit->entity);
+            return result;
+        }
     } // namespace
 
     void initPhysics(nb::module_& m) {
@@ -310,6 +333,20 @@ namespace mge::python {
                 },
                 nb::arg("impulse"), nb::arg("point") = nb::none(), nb::arg("transform") = nb::none(),
                 "In kg·m/s, through the center or, with the body's transform, at a point of the world.")
+            .def(
+                "add_force",
+                [](mge::RigidBody& rb, const glm::vec3& force, std::optional<glm::vec3> point,
+                   const mge::Transform* transform) {
+                    if (!point) {
+                        rb.addForce(force);
+                        return;
+                    }
+                    if (!transform) throw nb::value_error("add_force: a point needs the body's transform");
+                    rb.addForce(force, *point - transform->position);
+                },
+                nb::arg("force"), nb::arg("point") = nb::none(), nb::arg("transform") = nb::none(),
+                "In N, over the next step only: call it before each one. Through the center or, with the "
+                "body's transform, at a point of the world.")
             .def("__repr__", [](const mge::RigidBody& rb) {
                 char buf[96];
                 std::snprintf(buf, sizeof(buf), "RigidBody(mass=%.1f, vel=[%.1f, %.1f, %.1f])",
@@ -319,6 +356,11 @@ namespace mge::python {
             });
 
         initJoints(m);
+        nb::class_<BodyRaycastHit>(m, "BodyRaycastHit")
+            .def_ro("entity", &BodyRaycastHit::entity, "None = the voxels.")
+            .def_ro("point", &BodyRaycastHit::point)
+            .def_ro("normal", &BodyRaycastHit::normal)
+            .def_ro("distance", &BodyRaycastHit::distance, "0 if the ray starts inside.");
         nb::class_<mge::PhysicsWorld>(m, "PhysicsWorld",
                                       "Moves the entities with a RigidBody and a Transform. Step it from the "
                                       "Fixed phase; headless and deterministic.")
@@ -386,6 +428,10 @@ namespace mge::python {
                 "Those that broke in the last step.")
             .def("shift_origin", &mge::PhysicsWorld::shiftOrigin, nb::arg("shift"),
                  "After a rebase of a floating origin: moves what holds bodies to the world.")
+            .def("raycast", &raycast, nb::arg("world"), nb::arg("origin"), nb::arg("direction"),
+                 nb::arg("max_distance"), nb::arg("ignore") = nb::none(), nb::arg("voxels") = nb::none(),
+                 "The first body, or solid block of `voxels`, that the ray meets. It goes through the entity "
+                 "`ignore`, such as the one it comes from.")
             .def("step", &stepPhysics, nb::arg("world"), nb::arg("dt"), nb::arg("voxels") = nb::none(),
                  "Bodies also collide with the solid blocks of `voxels` (a VoxelWorld).");
     }

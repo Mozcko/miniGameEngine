@@ -554,6 +554,11 @@ class RigidBody:
         In kg·m/s, through the center or, with the body's transform, at a point of the world.
         """
 
+    def add_force(self, force: Vec3, point: Vec3 | None = None, transform: Transform | None = None) -> None:
+        """
+        In N, over the next step only: call it before each one. Through the center or, with the body's transform, at a point of the world.
+        """
+
     def __repr__(self) -> str: ...
 
 class JointType(enum.Enum):
@@ -677,6 +682,21 @@ class JointDesc:
     @collide_connected.setter
     def collide_connected(self, arg: bool, /) -> None: ...
 
+class BodyRaycastHit:
+    @property
+    def entity(self) -> Entity | None:
+        """None = the voxels."""
+
+    @property
+    def point(self) -> Vec3: ...
+
+    @property
+    def normal(self) -> Vec3: ...
+
+    @property
+    def distance(self) -> float:
+        """0 if the ray starts inside."""
+
 class PhysicsWorld:
     """
     Moves the entities with a RigidBody and a Transform. Step it from the Fixed phase; headless and deterministic.
@@ -743,6 +763,11 @@ class PhysicsWorld:
     def shift_origin(self, shift: Vec3) -> None:
         """
         After a rebase of a floating origin: moves what holds bodies to the world.
+        """
+
+    def raycast(self, world: object, origin: Vec3, direction: Vec3, max_distance: float, ignore: Entity | None = None, voxels: object | None = None) -> BodyRaycastHit | None:
+        """
+        The first body, or solid block of `voxels`, that the ray meets. It goes through the entity `ignore`, such as the one it comes from.
         """
 
     def step(self, world: object, dt: float, voxels: object | None = None) -> None:
@@ -1166,6 +1191,283 @@ class PhysicsWorld2D:
     @property
     def broken_joints(self) -> list[int]:
         """Those that broke in the last step."""
+
+class VehicleWheel:
+    def __init__(self) -> None: ...
+
+    @property
+    def attach(self) -> Vec3:
+        """
+        Where its center is with the spring fully compressed, in the space of the body (-z is forward).
+        """
+
+    @attach.setter
+    def attach(self, arg: Vec3, /) -> None: ...
+
+    @property
+    def radius(self) -> float: ...
+
+    @radius.setter
+    def radius(self, arg: float, /) -> None: ...
+
+    @property
+    def suspension_length(self) -> float:
+        """Travel of the center below attach."""
+
+    @suspension_length.setter
+    def suspension_length(self, arg: float, /) -> None: ...
+
+    @property
+    def steering(self) -> float:
+        """Share of the steering angle: 1 = front wheels, -0.3 = rear."""
+
+    @steering.setter
+    def steering(self, arg: float, /) -> None: ...
+
+    @property
+    def driven(self) -> bool:
+        """The engine moves it."""
+
+    @driven.setter
+    def driven(self, arg: bool, /) -> None: ...
+
+    @property
+    def handbrake(self) -> bool:
+        """The handbrake locks it."""
+
+    @handbrake.setter
+    def handbrake(self, arg: bool, /) -> None: ...
+
+    @property
+    def grip(self) -> float:
+        """Force that it stands, in times its load."""
+
+    @grip.setter
+    def grip(self, arg: float, /) -> None: ...
+
+    @property
+    def grounded(self) -> bool: ...
+
+    @property
+    def ground(self) -> Entity | None:
+        """The body under it; None = voxels, or nothing."""
+
+    @property
+    def contact_point(self) -> Vec3: ...
+
+    @property
+    def contact_normal(self) -> Vec3: ...
+
+    @property
+    def length(self) -> float:
+        """Of the spring."""
+
+    @property
+    def steer_angle(self) -> float:
+        """Radians, right is positive."""
+
+    @property
+    def spin(self) -> float:
+        """rad/s, forward is positive."""
+
+    @property
+    def load(self) -> float:
+        """N."""
+
+    @property
+    def skid(self) -> float:
+        """m/s at which the tire slides: marks, smoke, sound."""
+
+class VehicleDrive(enum.Enum):
+    REAR = 0
+
+    FRONT = 1
+
+    ALL = 2
+
+class Vehicle:
+    """
+    Component next to a Transform and a RigidBody that rotates: PhysicsWorld.step drives it.
+    """
+
+    def __init__(self) -> None: ...
+
+    @staticmethod
+    def car(track: float, wheelbase: float, height: float, wheel_radius: float, drive: VehicleDrive = VehicleDrive.REAR) -> Vehicle:
+        """
+        Four wheels: track between left and right, wheelbase between front and rear, attached at height over the center of the body. Front left, front right, rear left, rear right; the front ones steer.
+        """
+
+    @property
+    def wheels(self) -> list[VehicleWheel]:
+        """
+        Copies of them: to change one, assign the list again. While it drives, see set_grip.
+        """
+
+    @wheels.setter
+    def wheels(self, arg: _Sequence[VehicleWheel], /) -> None: ...
+
+    def set_grip(self, grip: float, wheel: int | None = None) -> None:
+        """What a wheel (None = all) drives on: 1.2 asphalt, 0.6 grass, 0.15 ice."""
+
+    def wheel_pose(self, wheel: int, transform: Transform) -> Transform:
+        """
+        Where a wheel is in the world for a body at transform: it turns around its local x axis.
+        """
+
+    @property
+    def throttle(self) -> float:
+        """-1..1; against the movement it brakes first."""
+
+    @throttle.setter
+    def throttle(self, arg: float, /) -> None: ...
+
+    @property
+    def brake(self) -> float:
+        """0..1."""
+
+    @brake.setter
+    def brake(self, arg: float, /) -> None: ...
+
+    @property
+    def steer(self) -> float:
+        """-1..1, right is positive."""
+
+    @steer.setter
+    def steer(self, arg: float, /) -> None: ...
+
+    @property
+    def handbrake(self) -> float:
+        """0..1."""
+
+    @handbrake.setter
+    def handbrake(self, arg: float, /) -> None: ...
+
+    @property
+    def acceleration(self) -> float:
+        """m/s² from standstill; less and less up to top_speed."""
+
+    @acceleration.setter
+    def acceleration(self, arg: float, /) -> None: ...
+
+    @property
+    def top_speed(self) -> float:
+        """m/s."""
+
+    @top_speed.setter
+    def top_speed(self, arg: float, /) -> None: ...
+
+    @property
+    def reverse_speed(self) -> float:
+        """m/s."""
+
+    @reverse_speed.setter
+    def reverse_speed(self, arg: float, /) -> None: ...
+
+    @property
+    def braking(self) -> float:
+        """m/s²."""
+
+    @braking.setter
+    def braking(self, arg: float, /) -> None: ...
+
+    @property
+    def coasting(self) -> float:
+        """m/s² that it loses without throttle."""
+
+    @coasting.setter
+    def coasting(self, arg: float, /) -> None: ...
+
+    @property
+    def traction_control(self) -> bool:
+        """The engine doesn't make the wheels slide."""
+
+    @traction_control.setter
+    def traction_control(self, arg: bool, /) -> None: ...
+
+    @property
+    def anti_lock(self) -> bool:
+        """Neither do the brakes."""
+
+    @anti_lock.setter
+    def anti_lock(self, arg: bool, /) -> None: ...
+
+    @property
+    def auto_hold(self) -> bool:
+        """Without throttle, it brakes when it's almost stopped."""
+
+    @auto_hold.setter
+    def auto_hold(self, arg: bool, /) -> None: ...
+
+    @property
+    def max_steer(self) -> float:
+        """Radians."""
+
+    @max_steer.setter
+    def max_steer(self, arg: float, /) -> None: ...
+
+    @property
+    def steer_speed(self) -> float:
+        """Radians per second."""
+
+    @steer_speed.setter
+    def steer_speed(self, arg: float, /) -> None: ...
+
+    @property
+    def steer_assist(self) -> bool:
+        """At speed, turns the wheels no more than the grip can use."""
+
+    @steer_assist.setter
+    def steer_assist(self, arg: bool, /) -> None: ...
+
+    @property
+    def suspension_frequency(self) -> float:
+        """Hz: 1.5 is soft, 4 hard."""
+
+    @suspension_frequency.setter
+    def suspension_frequency(self, arg: float, /) -> None: ...
+
+    @property
+    def suspension_damping(self) -> float:
+        """1 = doesn't bounce."""
+
+    @suspension_damping.setter
+    def suspension_damping(self, arg: float, /) -> None: ...
+
+    @property
+    def peak_slip(self) -> float:
+        """More = lazier tires."""
+
+    @peak_slip.setter
+    def peak_slip(self, arg: float, /) -> None: ...
+
+    @property
+    def slide_grip(self) -> float:
+        """Share of the grip left when a tire slides: less = drifts more."""
+
+    @slide_grip.setter
+    def slide_grip(self, arg: float, /) -> None: ...
+
+    @property
+    def stability(self) -> float:
+        """0 = may tip over, 1 = never."""
+
+    @stability.setter
+    def stability(self, arg: float, /) -> None: ...
+
+    @property
+    def downforce(self) -> float:
+        """Extra weight at top speed, in times its own."""
+
+    @downforce.setter
+    def downforce(self, arg: float, /) -> None: ...
+
+    @property
+    def speed(self) -> float:
+        """m/s forward."""
+
+    @property
+    def grounded_wheels(self) -> int: ...
 
 class SystemPhase(enum.Enum):
     FIXED = 0
@@ -2437,6 +2739,142 @@ class ThirdPersonCamera:
 
     @config.setter
     def config(self, arg: ThirdPersonConfig, /) -> None: ...
+
+class ChaseConfig:
+    def __init__(self) -> None: ...
+
+    @property
+    def distance(self) -> float:
+        """Behind the target."""
+
+    @distance.setter
+    def distance(self, arg: float, /) -> None: ...
+
+    @property
+    def height(self) -> float:
+        """Over it."""
+
+    @height.setter
+    def height(self, arg: float, /) -> None: ...
+
+    @property
+    def look_height(self) -> float:
+        """Of the point it looks at, over the target."""
+
+    @look_height.setter
+    def look_height(self, arg: float, /) -> None: ...
+
+    @property
+    def look_ahead(self) -> float:
+        """And how far in front of it."""
+
+    @look_ahead.setter
+    def look_ahead(self, arg: float, /) -> None: ...
+
+    @property
+    def turn_smoothing(self) -> float:
+        """1/s; <= 0 snaps."""
+
+    @turn_smoothing.setter
+    def turn_smoothing(self, arg: float, /) -> None: ...
+
+    @property
+    def height_smoothing(self) -> float:
+        """1/s: less = bumps are seen less."""
+
+    @height_smoothing.setter
+    def height_smoothing(self, arg: float, /) -> None: ...
+
+    @property
+    def follow_velocity(self) -> float:
+        """0 = looks where the target points, 1 = where it goes."""
+
+    @follow_velocity.setter
+    def follow_velocity(self, arg: float, /) -> None: ...
+
+    @property
+    def slope(self) -> float:
+        """How much it goes along with hills, 0..1."""
+
+    @slope.setter
+    def slope(self, arg: float, /) -> None: ...
+
+    @property
+    def fov(self) -> float:
+        """Degrees, vertical."""
+
+    @fov.setter
+    def fov(self, arg: float, /) -> None: ...
+
+    @property
+    def fast_fov(self) -> float:
+        """At fast_speed."""
+
+    @fast_fov.setter
+    def fast_fov(self, arg: float, /) -> None: ...
+
+    @property
+    def fast_distance(self) -> float:
+        """Farther at fast_speed."""
+
+    @fast_distance.setter
+    def fast_distance(self, arg: float, /) -> None: ...
+
+    @property
+    def fast_speed(self) -> float:
+        """m/s."""
+
+    @fast_speed.setter
+    def fast_speed(self, arg: float, /) -> None: ...
+
+    @property
+    def speed_smoothing(self) -> float: ...
+
+    @speed_smoothing.setter
+    def speed_smoothing(self, arg: float, /) -> None: ...
+
+class ChaseCamera:
+    def __init__(self, config: ChaseConfig = ...) -> None:
+        """
+        Follows a vehicle from behind: it turns after it with some delay, and sees farther the faster it goes.
+        """
+
+    def update(self, dt: float, position: Vec3, rotation: Quat, velocity: Vec3) -> None:
+        """Follows a target that points to its local -z; dt <= 0 freezes it."""
+
+    def snap(self, position: Vec3, rotation: Quat) -> None:
+        """Behind the target at once."""
+
+    @property
+    def look_back(self) -> bool:
+        """Looks at the target from the front, to see what comes behind."""
+
+    @look_back.setter
+    def look_back(self, arg: bool, /) -> None: ...
+
+    @property
+    def position(self) -> Vec3: ...
+
+    @property
+    def look_direction(self) -> Vec3: ...
+
+    @property
+    def fov(self) -> float:
+        """Degrees, vertical."""
+
+    def view(self) -> Mat4:
+        """The view matrix."""
+
+    def apply(self, app: Application, entity: Entity | None = None) -> None:
+        """
+        Sets the app's view matrix and a perspective with its field of view; optionally writes an entity's Transform.
+        """
+
+    @property
+    def config(self) -> ChaseConfig: ...
+
+    @config.setter
+    def config(self, arg: ChaseConfig, /) -> None: ...
 
 class Camera2D:
     def __init__(self, viewport_width: float = 1280.0, viewport_height: float = 720.0) -> None:

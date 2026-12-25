@@ -18,6 +18,9 @@ add_library(mge_physics STATIC
     SleepingBodies.h SleepingBodies.cpp
     SolverBody.h
     Joints.h Joints.cpp
+    ShapeRaycast.h ShapeRaycast.cpp
+    Vehicle.h Vehicle.cpp
+    Vehicles.h Vehicles.cpp
     PhysicsWorld.h PhysicsWorld.cpp
     TileCollision2D.h TileCollision2D.cpp
     KinematicController2D.h KinematicController2D.cpp
@@ -55,6 +58,7 @@ mge_install_headers(physics
     RootMotionSystem.h
     SpatialHash.h
     TileCollision2D.h
+    Vehicle.h
     VoxelCollision.h
     VoxelNav.h
     VoxelRaycast.h

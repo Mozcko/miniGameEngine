@@ -17,6 +17,7 @@
 #include <mge/physics/KinematicController2D.h>
 #include <mge/physics/PhysicsWorld.h>
 #include <mge/physics/PhysicsWorld2D.h>
+#include <mge/physics/Vehicle.h>
 #include <mge/voxel/ChunkStreamer.h>
 
 #include <cmath>
@@ -227,6 +228,33 @@ TEST_CASE("Steady state: bodies that rotate and their joints allocate nothing (#
     }
     CHECK(threadAllocations().count - before == 0);
     CHECK(mostAsleep > 20);
+}
+
+TEST_CASE("Steady state: vehicles allocate nothing (#511)" * doctest::skip(!countsAllocations())) {
+    Registry registry;
+    PhysicsWorld physics({}, [](const glm::ivec3& block) { return block.y < 0; });
+    std::vector<Entity> cars;
+    for (int i = 0; i < 6; ++i) {
+        const Entity car = registry.create();
+        registry.add<Transform>(car).position = {6.0f * float(i), 0.8f, 0.0f};
+        registry.add<RigidBody>(car, RigidBody::box({0.9f, 0.35f, 2.0f}, 1200.0f));
+        registry.add<Vehicle>(car, Vehicle::car(1.6f, 2.6f, -0.1f, 0.35f)).throttle = 0.5f;
+        cars.push_back(car);
+    }
+    const Entity ramp = registry.create();
+    registry.add<Transform>(ramp).position = {0.0f, 0.0f, -10.0f};
+    registry.add<RigidBody>(ramp, RigidBody::box({50.0f, 0.1f, 2.0f}, 0.0f));
+
+    std::uint64_t before = 0;
+    for (std::uint64_t frame = 0; frame < kFrames; ++frame) {
+        if (frame == kWarmUpFrames) before = threadAllocations().count;
+        for (const Entity car : cars) {
+            registry.get<Vehicle>(car).steer = std::sin(float(frame) * 0.03f);
+        }
+        physics.step(registry, 1.0f / 60.0f);
+    }
+    CHECK(threadAllocations().count - before == 0);
+    CHECK(registry.get<Vehicle>(cars[0]).speed > 5.0f);
 }
 
 TEST_CASE("Steady state: 2D bodies, triggers and characters allocate nothing (#494)" *

@@ -314,6 +314,7 @@ namespace mge {
 
     void MeshCollider::clear() {
         m_smoothEdges.clear();
+        m_neighbors.clear();
         m_triangles.clear();
         m_triIndices.clear();
         m_nodes.clear();
@@ -338,6 +339,7 @@ namespace mge {
         m_bounds.merge(tri.bounds);
         m_nodes.clear(); // Mark BVH dirty until build()
         m_smoothEdges.clear();
+        m_neighbors.clear();
     }
 
     void MeshCollider::addMesh(const MeshData& mesh, const glm::mat4& transform) {
@@ -409,6 +411,7 @@ namespace mge {
         });
 
         m_smoothEdges.assign(m_triangles.size() * 6, false);
+        m_neighbors.assign(m_triangles.size() * 3, kNoTriangle);
         for (std::size_t i = 0; i < edges.size();) {
             std::size_t end = i + 1;
             while (end < edges.size() && edges[end].low == edges[i].low && edges[end].high == edges[i].high) {
@@ -428,6 +431,7 @@ namespace mge {
                         edges[k].triangle * std::size_t{6} + edges[k].index * std::size_t{2};
                     m_smoothEdges[slot] = flat || goesUp;
                     m_smoothEdges[slot + 1] = flat || !goesUp;
+                    m_neighbors[slot / 2] = edges[k == i ? i + 1 : i].triangle;
                 }
             }
             i = end;

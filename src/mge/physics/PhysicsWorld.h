@@ -12,6 +12,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -30,8 +31,16 @@ namespace mge {
         float cellSize = 2.0f; // For SpatialHash
     };
 
+    struct BodyRaycastHit {
+        Entity entity = kNullEntity; // kNullEntity = the voxel world
+        float distance = 0.0f;       // 0 if the ray starts inside
+        glm::vec3 point{0.0f};
+        glm::vec3 normal{0.0f, 1.0f, 0.0f};
+    };
+
     class Joints;
     class RotatingBodies;
+    class Vehicles;
 
     class PhysicsWorld {
     public:
@@ -46,6 +55,7 @@ namespace mge {
         // One fixed step over all <RigidBody, Transform> entities in the registry. `jobs` shares out part of
         // the work, with the same result (#497). Bodies that rotate, and what touches them, go through
         // RotatingBodies first. A world without them does exactly what it did before they existed (#507).
+        // Bodies with a Vehicle component drive (#511).
         void step(Registry& registry, float dt, JobSystem* jobs = nullptr);
 
         PhysicsSettings& settings() { return m_settings; }
@@ -59,6 +69,11 @@ namespace mge {
 
         // Rotating bodies that are at rest, after the last step
         std::size_t sleepingCount() const;
+
+        // The first body, or voxel, that the ray meets. `ignore` is usually the one that casts it. Tries
+        // every body: for many rays per frame use CollisionWorld.
+        std::optional<BodyRaycastHit> raycast(Registry& registry, const Ray& ray, float maxDistance,
+                                              Entity ignore = kNullEntity) const;
 
         // Joints (#509), as those of JoltWorld. They hold two bodies together where they are now, or one to
         // the world if `b` is kNullEntity: put the bodies in place first. Invalid if one isn't a body. The
@@ -87,6 +102,7 @@ namespace mge {
         friend class Joints;
         friend class RotatingBodies;
         friend class SleepingBodies;
+        friend class Vehicles;
 
         struct BodyEntry {
             Entity entity;
@@ -126,6 +142,7 @@ namespace mge {
         std::vector<SolverContact> m_contacts;
         std::unique_ptr<RotatingBodies> m_rotating; // Made when the first one appears
         std::unique_ptr<Joints> m_joints;           // As well
+        std::unique_ptr<Vehicles> m_vehicles;       // As well
     };
 
     // Registers the system in SystemPhase::Fixed; physics must outlive the World

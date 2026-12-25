@@ -3,7 +3,10 @@
 #include <mge/core/ecs/Transform.h>
 #include <mge/physics/Joints.h>
 #include <mge/physics/RotatingBodies.h>
+#include <mge/physics/ShapeRaycast.h>
+#include <mge/physics/Vehicles.h>
 #include <mge/physics/VoxelCollision.h>
+#include <mge/physics/VoxelRaycast.h>
 
 #include <algorithm>
 #include <cmath>
@@ -285,6 +288,35 @@ namespace mge {
         return m_rotating ? m_rotating->sleepingCount() : 0;
     }
 
+    std::optional<BodyRaycastHit> PhysicsWorld::raycast(Registry& registry, const Ray& ray, float maxDistance,
+                                                        Entity ignore) const {
+        std::optional<BodyRaycastHit> best;
+        if (!(maxDistance >= 0.0f)) {
+            return best;
+        }
+        if (m_voxels) {
+            if (const auto hit = raycastBlocks(ray, maxDistance, m_voxels)) {
+                const glm::vec3 normal = hit->distance > 0.0f ? hit->faceNormal() : -ray.direction;
+                best = BodyRaycastHit{kNullEntity, hit->distance, hit->point, normal};
+                maxDistance = hit->distance;
+            }
+        }
+        registry.view<RigidBody, Transform>().each(
+            [&](Entity entity, const RigidBody& body, const Transform& transform) {
+                if (entity == ignore) {
+                    return;
+                }
+                const auto hit = raycastBody(ray, body, transform.position, transform.rotation, maxDistance);
+                // The order of the bodies doesn't decide between two at the same distance
+                if (hit && (!best || hit->distance < best->distance ||
+                            (best->entity != kNullEntity && entity.index < best->entity.index))) {
+                    best = BodyRaycastHit{entity, hit->distance, ray.at(hit->distance), hit->normal};
+                    maxDistance = hit->distance;
+                }
+            });
+        return best;
+    }
+
     Joints& PhysicsWorld::joints() {
         if (!m_joints) {
             m_joints = std::make_unique<Joints>();
@@ -389,6 +421,13 @@ namespace mge {
             anyOriented = anyOriented || entry.body->oriented();
         }
 
+        if (registry.count<Vehicle>() > 0) {
+            if (!m_vehicles) {
+                m_vehicles = std::make_unique<Vehicles>();
+            }
+            m_vehicles->step(registry, m_bodies, m_settings, m_voxels, dt);
+        }
+
         if (m_joints) {
             m_joints->begin(m_bodies);
         }
@@ -413,8 +452,16 @@ namespace mge {
             }
 
             body.velocity += m_settings.gravity * body.gravityScale * dt;
+            if (body.force != glm::vec3(0.0f)) {
+                body.velocity += body.force * (body.inverseMass() * dt);
+            }
             const float dampingFactor = std::clamp(1.0f - body.linearDamping * dt, 0.0f, 1.0f);
             body.velocity *= dampingFactor;
+        }
+
+        for (auto& entry : m_bodies) {
+            entry.body->force = glm::vec3(0.0f);
+            entry.body->torque = glm::vec3(0.0f);
         }
 
         // 3) Move dynamic bodies against the voxel world (moveAabb + sphere-voxel narrowphase)

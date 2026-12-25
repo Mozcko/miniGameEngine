@@ -17,6 +17,8 @@ namespace mge {
         constexpr float kJointDamping = 2.0f;
         // A motor this near its limit has got there (rad or m)
         constexpr float kNearLimit = 0.01f;
+        // Two points this far apart (m) hold the axis of a hinge between them
+        constexpr float kFarApart = 0.05f;
         // The twist of a cone means nothing for bodies that point in opposite directions
         constexpr float kMinTwist = 0.05f;
 
@@ -122,6 +124,7 @@ namespace mge {
             joint.axesB = axes;
         }
         ++m_lastId;
+        m_changed = true;
         return JointId{joint.id};
     }
 
@@ -213,6 +216,7 @@ namespace mge {
             m_disturbed.push_back(joint->a);
             m_disturbed.push_back(joint->b);
             m_joints.erase(m_joints.begin() + (joint - m_joints.data()));
+            m_changed = true;
         }
     }
 
@@ -260,9 +264,14 @@ namespace mge {
             }
             m_disturbed.push_back(joint.a);
             m_disturbed.push_back(joint.b);
+            m_changed = true;
             return true;
         };
         m_joints.erase(std::remove_if(m_joints.begin(), m_joints.end(), gone), m_joints.end());
+        if (m_changed) {
+            findRedundant();
+            m_changed = false;
+        }
 
         for (const Entity entity : m_disturbed) {
             const std::uint32_t index = indexOf(bodies, entity, count);
@@ -271,6 +280,53 @@ namespace mge {
             }
         }
         m_disturbed.clear();
+    }
+
+    void Joints::findRedundant() {
+        std::vector<std::uint32_t> byPair(m_joints.size());
+        for (std::uint32_t i = 0; i < byPair.size(); ++i) {
+            byPair[i] = i;
+        }
+        const auto pairOf = [&](std::uint32_t i) {
+            const Joint& joint = m_joints[i];
+            return precedes(joint.b, joint.a) ? std::make_pair(joint.b, joint.a)
+                                              : std::make_pair(joint.a, joint.b);
+        };
+        std::sort(byPair.begin(), byPair.end(), [&](std::uint32_t x, std::uint32_t y) {
+            const auto pairX = pairOf(x);
+            const auto pairY = pairOf(y);
+            if (pairX.first != pairY.first) {
+                return precedes(pairX.first, pairY.first);
+            }
+            return pairX.second != pairY.second ? precedes(pairX.second, pairY.second) : x < y;
+        });
+        for (std::size_t i = 0; i < byPair.size(); ++i) {
+            Joint& hinge = m_joints[byPair[i]];
+            if (hinge.kind != Kind::Hinge) {
+                continue;
+            }
+            const glm::vec3 axis = hinge.axesA * glm::vec3(0.0f, 0.0f, 1.0f);
+            const auto supports = [&](std::size_t k) {
+                const Joint& other = m_joints[byPair[k]];
+                if (k == i || other.kind == Kind::Slider || other.kind == Kind::Distance) {
+                    return false;
+                }
+                const glm::vec3 between =
+                    (other.a == hinge.a ? other.anchorA : other.anchorB) - hinge.anchorA;
+                const float along = glm::dot(between, axis);
+                return std::abs(along) > kFarApart &&
+                       glm::length(between - axis * along) < 0.1f * std::abs(along);
+            };
+            bool leans = false;
+            for (std::size_t k = i; !leans && k-- > 0 && pairOf(byPair[k]) == pairOf(byPair[i]);) {
+                leans = supports(k);
+            }
+            for (std::size_t k = i + 1; !leans && k < byPair.size() && pairOf(byPair[k]) == pairOf(byPair[i]);
+                 ++k) {
+                leans = supports(k);
+            }
+            hinge.leansOnOther = leans;
+        }
     }
 
     void Joints::separate(const std::vector<PhysicsWorld::BodyEntry>& bodies,
@@ -645,7 +701,11 @@ namespace mge {
                 break;
             case Kind::Hinge:
                 solveAlong(turnRow(at.axes[2]), angle());
-                solveAcross(joint.angular, turnRow(at.axes[0]), turnRow(at.axes[1]), {-axis.y, axis.x});
+                if (joint.leansOnOther) {
+                    joint.angular = glm::vec3(0.0f);
+                } else {
+                    solveAcross(joint.angular, turnRow(at.axes[0]), turnRow(at.axes[1]), {-axis.y, axis.x});
+                }
                 solvePoint(joint.linear, at, mass, hold, a, b);
                 break;
             case Kind::Slider: {
@@ -710,6 +770,7 @@ namespace mge {
                 return std::find(m_broken.begin(), m_broken.end(), JointId{joint.id}) != m_broken.end();
             };
             m_joints.erase(std::remove_if(m_joints.begin(), m_joints.end(), broke), m_joints.end());
+            m_changed = true;
         }
     }
 

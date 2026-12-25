@@ -296,6 +296,66 @@
       },
       "type": "object"
     },
+    "component.Vehicle": {
+      "additionalProperties": false,
+      "properties": {
+        "acceleration": {
+          "type": "number"
+        },
+        "antiLock": {
+          "type": "boolean"
+        },
+        "autoHold": {
+          "type": "boolean"
+        },
+        "braking": {
+          "type": "number"
+        },
+        "coasting": {
+          "type": "number"
+        },
+        "downforce": {
+          "type": "number"
+        },
+        "maxSteer": {
+          "type": "number"
+        },
+        "peakSlip": {
+          "type": "number"
+        },
+        "reverseSpeed": {
+          "type": "number"
+        },
+        "slideGrip": {
+          "type": "number"
+        },
+        "stability": {
+          "type": "number"
+        },
+        "steerAssist": {
+          "type": "boolean"
+        },
+        "steerSpeed": {
+          "type": "number"
+        },
+        "suspensionDamping": {
+          "type": "number"
+        },
+        "suspensionFrequency": {
+          "type": "number"
+        },
+        "topSpeed": {
+          "type": "number"
+        },
+        "tractionControl": {
+          "type": "boolean"
+        },
+        "wheels": {
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
     "entity": {
       "additionalProperties": false,
       "properties": {
@@ -328,6 +388,9 @@
             },
             "Transform": {
               "$ref": "#/$defs/component.Transform"
+            },
+            "Vehicle": {
+              "$ref": "#/$defs/component.Vehicle"
             }
           },
           "type": "object"

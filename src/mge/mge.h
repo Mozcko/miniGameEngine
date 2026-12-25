@@ -17,6 +17,7 @@
 #include <mge/core/Camera2D.h>
 #include <mge/core/Clock.h>
 #include <mge/core/EventBus.h>
+#include <mge/core/ChaseCamera.h>
 #include <mge/core/FlyController.h>
 #include <mge/core/Input.h>
 #include <mge/core/InputMath.h>
@@ -132,6 +133,7 @@
 #include <mge/physics/RigidBody.h>
 #include <mge/physics/RootMotionSystem.h>
 #include <mge/physics/SpatialHash.h>
+#include <mge/physics/Vehicle.h>
 #include <mge/physics/VoxelCollision.h>
 #include <mge/physics/VoxelRaycast.h>
 #endif

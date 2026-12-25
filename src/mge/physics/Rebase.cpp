@@ -3,6 +3,7 @@
 #include <mge/physics/CapsuleCharacterController.h>
 #include <mge/physics/CharacterController.h>
 #include <mge/physics/RigidBody.h>
+#include <mge/physics/Vehicle.h>
 
 namespace mge {
 
@@ -12,6 +13,11 @@ namespace mge {
         registry.each<CapsuleCharacterController>(
             [&](Entity, CapsuleCharacterController& c) { c.previousPosition -= shift; });
         registry.each<RigidBody>([&](Entity, RigidBody& b) { b.previousPosition -= shift; });
+        registry.each<Vehicle>([&](Entity, Vehicle& v) {
+            for (VehicleWheel& wheel : v.wheels) {
+                wheel.contactPoint -= shift;
+            }
+        });
     }
 
 } // namespace mge
