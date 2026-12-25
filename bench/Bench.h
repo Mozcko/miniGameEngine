@@ -99,19 +99,20 @@ namespace mge::bench {
         const std::string& jsonPath() const { return m_jsonPath; }
         const std::string& filter() const { return m_filter; }
 
+        // Whether a benchmark with this name would run (--filter); worth asking before an expensive setup
+        bool selects(std::string_view name) const {
+            return m_filter.empty() || name.find(m_filter) != std::string_view::npos;
+        }
+
         void add(std::string name, std::string unitLabel, std::uint64_t itemsPerRun,
                  std::function<void()> fn) {
-            if (!m_filter.empty() && name.find(m_filter) == std::string::npos) {
-                return;
-            }
+            if (!selects(name)) return;
             m_benchmarks.push_back({std::move(name), std::move(unitLabel), itemsPerRun, std::move(fn), {}});
         }
 
         // A benchmark that runs once, measures itself and returns its rows (an empty list = it failed)
         void addReport(std::string name, std::function<std::vector<BenchResult>()> report) {
-            if (!m_filter.empty() && name.find(m_filter) == std::string::npos) {
-                return;
-            }
+            if (!selects(name)) return;
             m_benchmarks.push_back({std::move(name), {}, 0, {}, std::move(report)});
         }
 

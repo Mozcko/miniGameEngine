@@ -47,12 +47,14 @@
 
 #include <glm/gtc/matrix_transform.hpp>
 
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <iterator>
 #include <memory>
 #include <thread>
 #include <vector>
@@ -162,6 +164,8 @@ namespace {
         });
 
 #if defined(MGE_BENCH_HAS_GPU)
+        const char* const gpuName = "noise: GPU fbm 64^3 incl. download";
+        if (!runner.selects(gpuName)) return; // Without the time it takes to create a GPU device
         if (!std::getenv("SDL_VIDEODRIVER")) SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "offscreen");
         if (SDL_InitSubSystem(SDL_INIT_VIDEO)) {
             GpuDeviceOptions options;
@@ -178,7 +182,7 @@ namespace {
                 desc.scale = scale;
                 desc.fractal = fractal;
 
-                runner.add("noise: GPU fbm 64^3 incl. download", "ns/field", 1, [device, field, desc] {
+                runner.add(gpuName, "ns/field", 1, [device, field, desc] {
                     field->generate(desc);
                     const std::vector<float> data = field->download();
                     doNotOptimize(data.data());
@@ -752,6 +756,14 @@ namespace {
     // 10k cubes: one draw per cube vs one instanced draw (#214); a whole frame each (record + submit + wait)
     void registerInstancingBenchmarks(BenchRunner& runner) {
 #if defined(MGE_BENCH_HAS_GPU)
+        const char* const names[] = {"instancing: 10k cubes as 10k draws (frame)",
+                                     "instancing: 10k cubes as 1 instanced draw (frame)",
+                                     "instancing: 1k skinned figures as 1k draws (frame)",
+                                     "instancing: 1k skinned figures as 1 instanced draw (frame)"};
+        if (std::none_of(std::begin(names), std::end(names),
+                         [&](const char* name) { return runner.selects(name); })) {
+            return; // Without the time it takes to create a GPU device
+        }
         if (!std::getenv("SDL_VIDEODRIVER")) SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "offscreen");
         if (!SDL_InitSubSystem(SDL_INIT_VIDEO)) return;
         GpuDeviceOptions options;
@@ -807,10 +819,8 @@ namespace {
             }
             cmd.submitAndWait();
         };
-        runner.add("instancing: 10k cubes as 10k draws (frame)", "ns/cube", kCount,
-                   [frame] { frame(false); });
-        runner.add("instancing: 10k cubes as 1 instanced draw (frame)", "ns/cube", kCount,
-                   [frame] { frame(true); });
+        runner.add(names[0], "ns/cube", kCount, [frame] { frame(false); });
+        runner.add(names[1], "ns/cube", kCount, [frame] { frame(true); });
 
         // Skinned crowd: 1000 two-joint figures, each with its own pose, as 1000 drawSkinned vs 1 instanced
         // draw
@@ -847,10 +857,8 @@ namespace {
             }
             cmd.submitAndWait();
         };
-        runner.add("instancing: 1k skinned figures as 1k draws (frame)", "ns/figure", kCrowd,
-                   [crowdFrame] { crowdFrame(false); });
-        runner.add("instancing: 1k skinned figures as 1 instanced draw (frame)", "ns/figure", kCrowd,
-                   [crowdFrame] { crowdFrame(true); });
+        runner.add(names[2], "ns/figure", kCrowd, [crowdFrame] { crowdFrame(false); });
+        runner.add(names[3], "ns/figure", kCrowd, [crowdFrame] { crowdFrame(true); });
 #else
         (void)runner;
 #endif
