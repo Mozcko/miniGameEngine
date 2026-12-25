@@ -15,11 +15,12 @@ old one as *Superseded*.
 | [0007](0007-scene-and-save-formats.md) | Scene and save formats: reflected components, JSON text, binary saves | Accepted |
 | [0008](0008-immediate-mode-ui.md) | Immediate-mode UI with per-ID state, headless, drawn through a draw list | Accepted |
 | [0009](0009-dialogue-yarn-subset.md) | Dialogue: an engine-native runtime for a subset of the Yarn Spinner script language | Accepted |
-| [0010](0010-jolt-physics-module.md) | Full rigid-body dynamics: an optional `mge_jolt` module on Jolt Physics | Accepted |
+| [0010](0010-jolt-physics-module.md) | Full rigid-body dynamics: an optional `mge_jolt` module on Jolt Physics | Accepted, partly superseded by 0015 |
 | [0011](0011-networking.md) | Networking: an in-house UDP transport, client–server sessions, then replication and rollback | Accepted |
 | [0012](0012-lua-scripting.md) | Gameplay scripting: embedded Lua 5.4 bound to the C++ API | Accepted |
 | [0013](0013-pbr-materials.md) | PBR materials: per-draw MeshMaterial, derivative tangent frames, opt-in shading | Accepted |
 | [0014](0014-narrative-module-and-cpp-focus.md) | Narrative toolkit: an opt-in headless `mge_narrative` module, C++ only | Accepted |
+| [0015](0015-own-rigid-body-solver.md) | Rotation, contacts and joints in the engine's own physics, with Jolt still optional | Accepted |
 
 ## Template
 

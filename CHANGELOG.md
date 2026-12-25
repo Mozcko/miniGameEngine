@@ -142,6 +142,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Odin example solves a maze with grid A* (`mge.grid_find_path`, new foreign declarations) (#383).
 
 ### Changed
+- ADR 0015: rigid bodies that rotate and joints go in the engine's own `mge_physics`; Jolt stays optional (#506).
 - Noise for many points at once is about four times as fast with the same results bit by bit: `Noise::sample` for arrays uses
   the SIMD instructions of the CPU (SSE2, NEON; AVX2 where the build allows it; `-DMGE_SIMD=OFF` for none), and so do the
   new `fbmBatch`, `ridgedBatch` and `billowBatch`. The sandbox's chunks take half the time, with the same world (#501).
