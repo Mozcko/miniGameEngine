@@ -365,6 +365,8 @@ lights like meshes and writes `gl_FragDepth`, so SDFs intersect rasterized geome
 - **Runtime ECS**: `mge_component_register(app, name, size, align)` allocates type-erased aligned pools in `Registry`; built-in components (Transform, Camera, CharacterController, RigidBody) are exposed directly.
   Scenes (#208): `mge_component_add_field(app, id, name, MGE_FIELD_*, offsetof(...))` → `mge_scene_save/load(app, path)`
   (core: `Reflection::reflectRuntime(name).field(...)`, matched by name per registry).
+- **Rendering setup (#381)**: 3D draws are recorded during `on_render` and drawn when the pass opens at its end (lights, shadow pass,
+  then the list; post-processing renders into `PostProcess::kSceneFormat` – `sceneFormat(app)` for renderers); `RenderSetup.cpp`.
 - **GPU Resource Tracking**: `GpuResourceTracker` tracks all mesh and texture handles; `GpuModule::onShutdown` invalidates them before destroying `GpuDevice`, making handles inert and preventing GPU shutdown hangs.
 - **Tests & Samples**: Pure C99 test suite in `tests/c/` (`mge_c_tests`), zero-asset example `examples/c_hello`, and package verification in `samples/c_consumer`. Full guide in `docs/C_API.md`.
 

@@ -24,6 +24,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `stopVoiceStream`, `voiceStreamPlaying`, `voiceLevel()` for lip sync. Music ducking under voices
   (`Mixer::setDucking(DuckingSettings)`, smoothed, independent of bus volumes), `Mixer::busLevel`,
   `analysis::amplitudeEnvelope`.
+- C API rendering setup (#381): asset packs (`mge_asset_pack_mount`, `mge_asset_exists`), texture loading
+  (`mge_texture_load`, `mge_texture_load_async` + `mge_texture_state`, `mge_assets_progress/finish_all`) and
+  `mge_renderer_draw_textured`; post-processing (`mge_post_settings`, `mge_renderer_set_post`: bloom, tonemap,
+  exposure, FXAA/SMAA, vignette, grade, render scale); point/spot light components (`mge_point_light_*`,
+  `mge_spot_light_*`); sun shadows (`mge_shadow_settings`, `mge_renderer_set_shadows`); sky and day/night control
+  (`mge_sky_set_enabled/set_day_length/set_auto_lighting`, `mge_renderer_get_lighting`). 3D draws are now
+  recorded during `on_render` and drawn at its end, after the shadow pass.
 - Texture sampling: `TextureSampler` per material (nearest/linear, trilinear mipmaps, anisotropy, clamp/repeat/mirrored wrap; cached in `MeshRenderer`), generated mip chains (`TextureOptions::mipmaps`, `GraphicsAssetOptions::textureMipmaps`, `TextureCache`), and glTF samplers mapped by `uploadModel` (#407).
 - C API effects and camera rigs (#379): particle emitters (presets or `mge_particle_params`, positioned or attached
   to an entity, drawn as billboards in the scene pass), eased tweens, sequences, integer-typed events with copied
@@ -49,6 +56,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   break forces, raycasts, ECS bodies; `MGE_ERROR_UNSUPPORTED` without `-DMGE_WITH_JOLT=ON`), UDP and simulated
   transports with server/client sessions (`mge_net_*`), replication with client prediction (`mge_replication_*`), the
   floating origin and cell streaming through a C scene loader (`mge_floating_origin_*`, `mge_cell_streamer_*`).
+- C API glTF models and animation (#377): `mge_model_load` / `_load_memory`, `mge_model_instantiate` (a root entity
+  parenting the model's nodes, drawn by the built-in renderer), clips by name, `mge_animation_play`, and an
+  Animator controller (parameters, states, transitions, events) attached to instances. Headless apps load the
+  node tree, skins and clips without GPU data: `modelStructure(gltf)` (mge_graphics) and `GpuModelMesh::skinned`.
 
 ### Changed
 - The Zig and Odin examples show scenes (#355): a runtime `Spin` component described with `mge_component_add_field`,
@@ -63,6 +74,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - `ui::DialogueBox` restarts the typewriter on two identical lines in a row and keeps the last line on screen while
   the game runs `<<commands>>` instead of drawing nothing for those frames (#410).
+- `examples/c_hello`'s view matrix put the camera below the cube looking up; it now looks at the origin from
+  (0, 2, 4) as its comment says.
 - A game whose `onInit` fails now gets `onShutdown` (after in-flight jobs finish) before the modules shut down,
   so GPU resources created during start-up are released while the device still exists instead of in the game's
   destructor after it, which corrupted the heap at exit (#449).
