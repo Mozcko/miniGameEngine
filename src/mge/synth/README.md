@@ -292,8 +292,8 @@ Audio can be produced and checked without a device:
 - the Music bus;
 - the example songs are valid, audible and below clipping.
 
-`tests/synth/test_no_alloc.cpp` (now also with music: a song loop and a crossfade) (its own program, `mge_synth_alloc_tests`; not built with sanitizers,
-which replace `operator new` themselves) replaces global `operator new` and checks that
-`Mixer::render` allocates nothing with notes, samples, tones, the echo and voice stealing.
+`tests/synth/test_no_alloc.cpp` checks that `Mixer::render` allocates nothing with notes, samples, tones, the echo, voice
+stealing, music (a song loop and a crossfade) and bus effects. It needs a build with `MGE_COUNT_ALLOCATIONS` (the `dev` and
+`ci` presets) and is skipped elsewhere.
 
 `tests/core/test_spsc_queue.cpp` covers the queue, including a 200 000‑item two‑thread stress test.
