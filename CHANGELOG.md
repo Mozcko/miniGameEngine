@@ -37,6 +37,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the vertex cache, overdraw and vertex fetch (optional `--quantize`: `KHR_mesh_quantization`) and reports
   vertices, triangles, ACMR/ATVR and overdraw before and after (`--json`); `lod` adds simplified levels as `MSFT_lod`
   with `MSFT_screencoverage` hints, which the loader turns into `LodGroup`s.
+- C API physics, networking and large worlds (#382): optional Jolt worlds (`mge_jolt_*`: bodies, five joint types with
+  break forces, raycasts, ECS bodies; `MGE_ERROR_UNSUPPORTED` without `-DMGE_WITH_JOLT=ON`), UDP and simulated
+  transports with server/client sessions (`mge_net_*`), replication with client prediction (`mge_replication_*`), the
+  floating origin and cell streaming through a C scene loader (`mge_floating_origin_*`, `mge_cell_streamer_*`).
 
 ### Changed
 - The Zig and Odin examples show scenes (#355): a runtime `Spin` component described with `mge_component_add_field`,

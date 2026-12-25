@@ -509,6 +509,288 @@ MGE_C_API bool mge_voxel_world_set_block(mge_voxel_world* world, int32_t x, int3
 MGE_C_API bool mge_voxel_world_raycast(mge_voxel_world* world, const float origin[3], const float dir[3],
                                        float max_dist, mge_voxel_raycast_hit* out_hit);
 
+/* --- Jolt physics (#382) ---
+ * Optional: built with -DMGE_WITH_JOLT=ON. Without it mge_jolt_available() is false, creating a world returns
+ * NULL and the other calls report MGE_ERROR_UNSUPPORTED (or do nothing). Worlds are independent of apps;
+ * single-threaded and deterministic. */
+typedef struct mge_jolt_world mge_jolt_world;
+typedef uint32_t mge_jolt_body;
+typedef uint32_t mge_jolt_joint;
+#define MGE_JOLT_INVALID 0xFFFFFFFFu /* No body (a joint's second body: the world) / failed creation */
+
+typedef enum mge_jolt_shape {
+    MGE_JOLT_BOX = 0,
+    MGE_JOLT_SPHERE = 1,
+    MGE_JOLT_CAPSULE = 2, /* Along local y: radius + half_height of the cylinder part */
+    MGE_JOLT_CYLINDER = 3
+} mge_jolt_shape;
+
+typedef enum mge_jolt_motion {
+    MGE_JOLT_STATIC = 0,
+    MGE_JOLT_KINEMATIC = 1,
+    MGE_JOLT_DYNAMIC = 2
+} mge_jolt_motion;
+
+typedef struct mge_jolt_body_desc {
+    size_t struct_size;
+    mge_jolt_shape shape;
+    mge_jolt_motion motion;
+    float half_extents[3]; /* Box */
+    float radius;          /* Sphere, capsule, cylinder */
+    float half_height;     /* Capsule, cylinder */
+    float mass;            /* kg; 0 = from the volume at 1000 kg/m^3 */
+    float friction;
+    float restitution;
+    float linear_damping;
+    float angular_damping;
+    float gravity_factor;
+    bool sensor;     /* Reports contacts but doesn't collide */
+    bool continuous; /* Against tunnelling (fast projectiles) */
+    uint32_t user_data;
+    uint32_t collision_group; /* Bodies sharing a non-zero group never collide */
+} mge_jolt_body_desc;
+
+typedef enum mge_jolt_joint_type {
+    MGE_JOLT_JOINT_FIXED = 0,
+    MGE_JOLT_JOINT_HINGE = 1,  /* Around axis through anchor; limits in radians */
+    MGE_JOLT_JOINT_SLIDER = 2, /* Along axis; limits in metres */
+    MGE_JOLT_JOINT_BALL = 3,
+    MGE_JOLT_JOINT_DISTANCE = 4 /* Between anchor (on a) and anchor_b (on b); limits in metres */
+} mge_jolt_joint_type;
+
+typedef struct mge_jolt_joint_desc {
+    size_t struct_size;
+    mge_jolt_joint_type type;
+    float anchor[3]; /* World space */
+    float axis[3];
+    float anchor_b[3];
+    float min_limit,
+        max_limit; /* Hinge: default the full turn; slider / distance: default unlimited / current */
+    bool motor;
+    float motor_speed;     /* rad/s or m/s */
+    float max_motor_force; /* N·m or N */
+    float break_force;     /* 0 = unbreakable */
+} mge_jolt_joint_desc;
+
+typedef struct mge_jolt_ray_hit {
+    mge_jolt_body body;
+    float distance;
+    float point[3];
+    float normal[3];
+} mge_jolt_ray_hit;
+
+MGE_C_API bool mge_jolt_available(void);
+/* A dynamic 1 m box (struct_size set). */
+MGE_C_API void mge_jolt_body_desc_default(mge_jolt_body_desc* desc);
+MGE_C_API void mge_jolt_joint_desc_default(mge_jolt_joint_desc* desc, mge_jolt_joint_type type);
+/* gravity may be NULL (0, -9.81, 0). */
+MGE_C_API mge_jolt_world* mge_jolt_world_create(const float gravity[3]);
+MGE_C_API void mge_jolt_world_destroy(mge_jolt_world* world);
+MGE_C_API void mge_jolt_world_step(mge_jolt_world* world, float dt);
+MGE_C_API uint32_t mge_jolt_world_body_count(const mge_jolt_world* world);
+/* rotation may be NULL (identity). Returns MGE_JOLT_INVALID on failure. */
+MGE_C_API mge_jolt_body mge_jolt_body_add(mge_jolt_world* world, const mge_jolt_body_desc* desc,
+                                          const float position[3], const float rotation[4]);
+MGE_C_API void mge_jolt_body_remove(mge_jolt_world* world, mge_jolt_body body);
+MGE_C_API mge_result mge_jolt_body_get_transform(const mge_jolt_world* world, mge_jolt_body body,
+                                                 float out_position[3], float out_rotation[4]);
+MGE_C_API mge_result mge_jolt_body_set_transform(mge_jolt_world* world, mge_jolt_body body,
+                                                 const float position[3], const float rotation[4]);
+MGE_C_API mge_result mge_jolt_body_get_velocity(const mge_jolt_world* world, mge_jolt_body body,
+                                                float out_linear[3]);
+MGE_C_API mge_result mge_jolt_body_set_velocity(mge_jolt_world* world, mge_jolt_body body,
+                                                const float linear[3]);
+MGE_C_API mge_result mge_jolt_body_add_impulse(mge_jolt_world* world, mge_jolt_body body,
+                                               const float impulse[3]);
+MGE_C_API mge_result mge_jolt_body_add_force(mge_jolt_world* world, mge_jolt_body body, const float force[3]);
+/* b = MGE_JOLT_INVALID attaches a to the world. */
+MGE_C_API mge_jolt_joint mge_jolt_joint_add(mge_jolt_world* world, mge_jolt_body a, mge_jolt_body b,
+                                            const mge_jolt_joint_desc* desc);
+MGE_C_API void mge_jolt_joint_remove(mge_jolt_world* world, mge_jolt_joint joint);
+/* Hinge angle (radians) or slider position (metres) since creation; 0 for other joints. */
+MGE_C_API float mge_jolt_joint_position(const mge_jolt_world* world, mge_jolt_joint joint);
+MGE_C_API bool mge_jolt_joint_is_broken(const mge_jolt_world* world, mge_jolt_joint joint);
+MGE_C_API bool mge_jolt_raycast(const mge_jolt_world* world, const float origin[3], const float direction[3],
+                                float max_distance, mge_jolt_ray_hit* out_hit);
+/* ECS: a body created from desc at the entity's Transform by the next mge_jolt_world_step_app, which steps
+ * the world and writes dynamic bodies back to their Transforms (call it from on_fixed_update). */
+MGE_C_API mge_result mge_jolt_component_set(mge_app* app, mge_entity entity, const mge_jolt_body_desc* desc);
+MGE_C_API mge_jolt_body mge_jolt_component_body(mge_app* app, mge_entity entity);
+MGE_C_API void mge_jolt_world_step_app(mge_jolt_world* world, mge_app* app, float dt);
+
+/* --- Networking (#382, headless) ---
+ * Datagram transports (UDP, or a deterministic in-memory simulator for tests), client/server sessions with
+ * reliable and unreliable messages, and replication of reflected components. Everything is polled with an
+ * explicit time in seconds. */
+typedef struct mge_net_simulator mge_net_simulator;
+typedef struct mge_net_transport mge_net_transport;
+typedef struct mge_net_server mge_net_server;
+typedef struct mge_net_client mge_net_client;
+typedef uint32_t mge_net_client_id;
+#define MGE_NET_NO_CLIENT 0xFFFFFFFFu
+
+typedef enum mge_net_channel {
+    MGE_NET_UNRELIABLE = 0,
+    MGE_NET_RELIABLE = 1
+} mge_net_channel;
+
+typedef enum mge_net_event_type {
+    MGE_NET_CONNECTED = 0,
+    MGE_NET_DISCONNECTED = 1,
+    MGE_NET_MESSAGE = 2
+} mge_net_event_type;
+
+typedef struct mge_net_event {
+    mge_net_event_type type;
+    mge_net_client_id client; /* On a client: its own id */
+    int32_t reason;           /* Disconnects: 1 requested, 2 timed out, 3 rejected, 4 server full, 5 kicked */
+    mge_net_channel channel;
+    const uint8_t* data; /* Messages: valid until the next poll on the same server / client */
+    size_t size;
+} mge_net_event;
+
+typedef struct mge_net_config {
+    size_t struct_size;
+    uint32_t protocol_id; /* Both sides must match */
+    double timeout;       /* Seconds of silence before a disconnect (default 5) */
+    uint32_t max_clients; /* Server (default 16) */
+} mge_net_config;
+
+typedef struct mge_net_conditions {
+    float latency_ms; /* One way */
+    float jitter_ms;
+    float loss;      /* 0..1 */
+    float duplicate; /* 0..1 */
+} mge_net_conditions;
+
+MGE_C_API void mge_net_config_default(mge_net_config* config);
+/* UDP on all interfaces; port 0 = any free port. NULL + mge_last_error when the socket can't be opened. */
+MGE_C_API mge_net_transport* mge_net_udp_open(uint16_t port);
+MGE_C_API mge_net_simulator* mge_net_simulator_create(uint64_t seed);
+MGE_C_API void mge_net_simulator_destroy(mge_net_simulator* sim); /* After its endpoints */
+MGE_C_API mge_net_transport* mge_net_simulator_endpoint(mge_net_simulator* sim, uint16_t port);
+MGE_C_API void mge_net_simulator_set_conditions(mge_net_simulator* sim, const mge_net_conditions* conditions);
+MGE_C_API void mge_net_simulator_advance(mge_net_simulator* sim, double seconds);
+MGE_C_API double mge_net_simulator_now(const mge_net_simulator* sim);
+MGE_C_API uint16_t mge_net_transport_port(const mge_net_transport* transport);
+MGE_C_API void mge_net_transport_destroy(mge_net_transport* transport); /* After its server / client */
+
+MGE_C_API mge_net_server* mge_net_server_create(mge_net_transport* transport, const mge_net_config* config);
+MGE_C_API void mge_net_server_destroy(mge_net_server* server);
+MGE_C_API void mge_net_server_update(mge_net_server* server, double now);
+/* Next event since the last update (true), or false when there are none. */
+MGE_C_API bool mge_net_server_poll(mge_net_server* server, mge_net_event* out_event);
+MGE_C_API bool mge_net_server_send(mge_net_server* server, mge_net_client_id client, mge_net_channel channel,
+                                   const void* data, size_t size);
+MGE_C_API void mge_net_server_broadcast(mge_net_server* server, mge_net_channel channel, const void* data,
+                                        size_t size);
+MGE_C_API void mge_net_server_kick(mge_net_server* server, mge_net_client_id client);
+MGE_C_API uint32_t mge_net_server_client_count(const mge_net_server* server);
+
+typedef enum mge_net_client_state {
+    MGE_NET_CLIENT_DISCONNECTED = 0,
+    MGE_NET_CLIENT_CONNECTING = 1,
+    MGE_NET_CLIENT_CONNECTED = 2
+} mge_net_client_state;
+
+MGE_C_API mge_net_client* mge_net_client_create(mge_net_transport* transport, const mge_net_config* config);
+MGE_C_API void mge_net_client_destroy(mge_net_client* client);
+/* address: "a.b.c.d:port" ("127.0.0.1:7777"). */
+MGE_C_API mge_result mge_net_client_connect(mge_net_client* client, const char* address, double now);
+MGE_C_API void mge_net_client_disconnect(mge_net_client* client);
+MGE_C_API void mge_net_client_update(mge_net_client* client, double now);
+MGE_C_API bool mge_net_client_poll(mge_net_client* client, mge_net_event* out_event);
+MGE_C_API bool mge_net_client_send(mge_net_client* client, mge_net_channel channel, const void* data,
+                                   size_t size);
+MGE_C_API mge_net_client_state mge_net_client_get_state(const mge_net_client* client);
+MGE_C_API mge_net_client_id mge_net_client_get_id(const mge_net_client* client);
+MGE_C_API float mge_net_client_rtt_ms(const mge_net_client* client);
+
+/* Replication: the server sends the replicated entities' components (reflected names, NULL = "Transform")
+ * as snapshots; clients create and interpolate them, predict their own entity and reconcile. The same input
+ * callback runs on the server (authoritative) and on the owning client (prediction). Replication handles
+ * belong to an app: destroy them before mge_app_run returns (afterwards their calls do nothing). Session
+ * events then come from the replication update: poll them from the server / client as usual. */
+typedef struct mge_replication_server mge_replication_server;
+typedef struct mge_replication_client mge_replication_client;
+typedef void (*mge_net_input_fn)(mge_app* app, mge_entity entity, const uint8_t* input, size_t size, float dt,
+                                 void* user_data);
+
+MGE_C_API mge_replication_server* mge_replication_server_create(mge_app* app, mge_net_server* server,
+                                                                const char* const* components,
+                                                                size_t component_count);
+MGE_C_API void mge_replication_server_destroy(mge_replication_server* replication);
+/* owner = MGE_NET_NO_CLIENT: server-owned. */
+MGE_C_API mge_result mge_replication_server_replicate(mge_replication_server* replication, mge_entity entity,
+                                                      mge_net_client_id owner);
+MGE_C_API void mge_replication_server_set_input(mge_replication_server* replication, mge_net_input_fn fn,
+                                                void* user_data);
+/* Updates the session too (no separate mge_net_server_update). */
+MGE_C_API void mge_replication_server_update(mge_replication_server* replication, double now, float dt);
+
+MGE_C_API mge_replication_client* mge_replication_client_create(mge_app* app, mge_net_client* client,
+                                                                const char* const* components,
+                                                                size_t component_count);
+MGE_C_API void mge_replication_client_destroy(mge_replication_client* replication);
+MGE_C_API void mge_replication_client_set_input(mge_replication_client* replication, mge_net_input_fn fn,
+                                                void* user_data);
+/* Sends this step's input (may be empty) and applies snapshots; updates the session too. */
+MGE_C_API void mge_replication_client_update(mge_replication_client* replication, double now, float dt,
+                                             const void* input, size_t input_size);
+MGE_C_API void mge_replication_client_interpolate(mge_replication_client* replication, double now);
+MGE_C_API mge_entity mge_replication_client_owned_entity(const mge_replication_client* replication);
+MGE_C_API uint32_t mge_replication_client_entity_count(const mge_replication_client* replication);
+
+/* --- Large worlds (#382) ---
+ * Floating origin: the world position is origin (double) + local (float). Cell streaming loads scene cells
+ * near a focus point through a C loader (called on the main thread) and destroys distant ones. Both belong to
+ * an app: destroy them before mge_app_run returns. */
+typedef struct mge_floating_origin mge_floating_origin;
+typedef struct mge_cell_streamer mge_cell_streamer;
+
+/* threshold: rebase when the focus is farther than this from the origin; granularity: origin snapping. */
+MGE_C_API mge_floating_origin* mge_floating_origin_create(double threshold, double granularity);
+MGE_C_API void mge_floating_origin_destroy(mge_floating_origin* origin);
+/* Rebases the app's root Transforms when the focus passed the threshold: true + the shift applied (subtract
+ * it from your own local positions). */
+MGE_C_API bool mge_floating_origin_update(mge_floating_origin* origin, mge_app* app, const float focus[3],
+                                          float out_shift[3]);
+MGE_C_API void mge_floating_origin_get(const mge_floating_origin* origin, double out_origin[3]);
+MGE_C_API void mge_floating_origin_to_world(const mge_floating_origin* origin, const float local[3],
+                                            double out_world[3]);
+MGE_C_API void mge_floating_origin_to_local(const mge_floating_origin* origin, const double world[3],
+                                            float out_local[3]);
+MGE_C_API int32_t mge_floating_origin_rebase_count(const mge_floating_origin* origin);
+
+typedef struct mge_partition_settings {
+    size_t struct_size;
+    double cell_size;             /* default 256 */
+    double load_radius;           /* Cells nearer than this load (default 512)… */
+    double unload_radius;         /* …and unload beyond this (default 640, >= load_radius) */
+    bool vertical;                /* false: cells on the xz grid; true: 3D cells */
+    int32_t max_loads_per_update; /* default 4 */
+} mge_partition_settings;
+
+/* Returns the mge-scene JSON (as mge_scene_save writes it, positions relative to the cell's minimum corner)
+ * for a cell, or NULL for an empty cell. The text is copied before the call returns. */
+typedef const char* (*mge_cell_loader_fn)(int32_t x, int32_t y, int32_t z, void* user_data);
+
+MGE_C_API void mge_partition_settings_default(mge_partition_settings* settings);
+MGE_C_API mge_cell_streamer* mge_cell_streamer_create(mge_app* app, mge_floating_origin* origin,
+                                                      const mge_partition_settings* settings,
+                                                      mge_cell_loader_fn loader, void* user_data);
+MGE_C_API void mge_cell_streamer_destroy(mge_cell_streamer* streamer);
+/* focus: local position (relative to the floating origin). Unloads distant cells and asks the loader for up
+ * to max_loads_per_update new ones, which appear in the world on the next update. */
+MGE_C_API void mge_cell_streamer_update(mge_cell_streamer* streamer, const float focus[3]);
+/* Loads and instantiates every cell wanted around focus now (loading screens, teleports). */
+MGE_C_API void mge_cell_streamer_flush(mge_cell_streamer* streamer, const float focus[3]);
+MGE_C_API uint32_t mge_cell_streamer_resident_count(const mge_cell_streamer* streamer);
+MGE_C_API uint32_t mge_cell_streamer_entity_count(const mge_cell_streamer* streamer);
+/* Entities of a resident cell (-1 when it isn't resident). */
+MGE_C_API int32_t mge_cell_streamer_cell_entities(const mge_cell_streamer* streamer, int32_t x, int32_t y,
+                                                  int32_t z);
+
 /* --- Navigation (#380, headless: no app needed) ---
  * Y is up. Positions are float[3]; grid cells are int32 (x, y) pairs. Option structs may be NULL (defaults);
  * otherwise set struct_size = sizeof(struct). Results that fill caller buffers return the total count, which
