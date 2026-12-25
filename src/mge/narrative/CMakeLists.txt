@@ -2,6 +2,11 @@
 # stealth and chapter saves for 3D narrative games. Opt-in; no SDL or GPU.
 add_library(mge_narrative STATIC
     Narrative.h Narrative.cpp
+    Hotspot.h Hotspot.cpp
+    PropInspect.h PropInspect.cpp
+    ShotDirector.h ShotDirector.cpp
+    CameraZone.h CameraZone.cpp
+    MovementLatch.h MovementLatch.cpp
     ClueJournal.h ClueJournal.cpp
     AcousticStealth.h AcousticStealth.cpp
     ActionPrompt.h ActionPrompt.cpp
@@ -13,6 +18,8 @@ add_library(mge_narrative STATIC
     ChapterManifest.h ChapterManifest.cpp
     StorySave.h StorySave.cpp
     NarrativeTrace.h NarrativeTrace.cpp
+    SceneConvention.h SceneConvention.cpp
+    DevShotDumper.h DevShotDumper.cpp
 )
 add_library(mge::narrative ALIAS mge_narrative)
 set_target_properties(mge_narrative PROPERTIES EXPORT_NAME narrative)
@@ -28,6 +35,11 @@ target_compile_definitions(mge_narrative INTERFACE MGE_HAS_NARRATIVE=1)
 
 mge_install_headers(narrative
     Narrative.h
+    Hotspot.h
+    PropInspect.h
+    ShotDirector.h
+    CameraZone.h
+    MovementLatch.h
     ClueJournal.h
     AcousticStealth.h
     ActionPrompt.h
@@ -39,4 +51,6 @@ mge_install_headers(narrative
     ChapterManifest.h
     StorySave.h
     NarrativeTrace.h
+    SceneConvention.h
+    DevShotDumper.h
 )
