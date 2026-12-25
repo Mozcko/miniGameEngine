@@ -58,6 +58,7 @@ namespace mge {
         if (joints) {
             joints->begin(m_frames, m_disturbed);
         }
+        reserve();
         wakeChanged(tiles, settings);
         findPairs(settings, dt);
         if (joints) {
@@ -102,6 +103,24 @@ namespace mge {
         finish(colliders, tiles, dt);
         fallAsleep(tiles, settings, dt, joints);
         remember();
+    }
+
+    // Room for a usual heap of these bodies, so that memory isn't allocated little by little as it settles
+    void RotatingBodies2D::reserve() {
+        const std::size_t bodies = m_solids.capacity();
+        m_moving.reserve(bodies + 1);
+        m_islands.reserve(bodies + 1);
+        m_sleepers.reserve(bodies);
+        m_supports.reserve(bodies);
+        m_woken.reserve(bodies);
+        m_disturbed.reserve(bodies);
+        m_large.reserve(bodies);
+        m_hash.reserve(bodies);
+        m_nearFixed.reserve(bodies);
+        m_pairs.reserve(4 * bodies);
+        m_contacts.reserve(4 * bodies);
+        m_remembered.reserve(m_contacts.capacity());
+        m_newlyRemembered.reserve(m_contacts.capacity());
     }
 
     void RotatingBodies2D::collect(Registry& registry, const CollisionWorld2D& colliders,

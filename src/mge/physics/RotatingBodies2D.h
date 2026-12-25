@@ -103,6 +103,7 @@ namespace mge {
             float angle = 0.0f;
         };
 
+        void reserve();
         void collect(Registry& registry, const CollisionWorld2D& colliders, const Physics2DSettings& settings,
                      float dt);
         void wakeChanged(const TileCollisionMap* tiles, const Physics2DSettings& settings);
