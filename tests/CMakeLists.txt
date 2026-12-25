@@ -155,6 +155,7 @@ add_executable(mge_physics_tests
     physics/test_rigid_body.cpp
     physics/test_rigid_body_rotation.cpp
     physics/test_sleeping_bodies.cpp
+    physics/test_joints.cpp
     physics/test_tile_collision2d.cpp
     physics/test_kinematic2d.cpp
     physics/test_collision2d.cpp

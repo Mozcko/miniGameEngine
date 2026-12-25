@@ -23,6 +23,7 @@ and `<mge/mge.h>` exposes it automatically.
 | `PhysicsWorld.h/.cpp` | `PhysicsSettings`, `PhysicsWorld`, `addPhysicsSystem` |
 | `RotatingBodies.h/.cpp`, `Narrowphase.h/.cpp` | Internal: the solver of the bodies that rotate and its contacts (#507) |
 | `SleepingBodies.h/.cpp` | Internal: the rotating bodies at rest, and what wakes them (#508) |
+| `Joints.h/.cpp`, `SolverBody.h` | Internal: the joints of those bodies (#509). Descriptors: `<mge/core/physics/JointDesc.h>`, shared with `mge_jolt` |
 | `TileCollision2D.h/.cpp` | 2D tiles (y down): `TileShape` (solid, one-way, slopes, ladders), `TileCollisionMap`, `tileCollisionFromTilemap`, `moveBox2D`, `raycastTiles` (#217) |
 | `KinematicController2D.h/.cpp` | Platformer controller: variable jump, coyote time, jump buffer, wall slide/jump, dash, ladders (#217) |
 | `Collision2D.h/.cpp` | `Shape2D`, `overlaps`, `raycastShape`, `Collider2D`, `CollisionWorld2D` (layers/masks, triggers, queries, platform displacement), `moveBox2D(scene)` (#217) |
@@ -98,7 +99,6 @@ body.applyImpulse(impulse, hitPoint - transform.position, transform.rotation);  
   gyroscopic term), starts from the impulses of the step before, solves contacts and friction with soft push-out, moves, and
   solves again without the push-out. Restitution comes last. A surface of many triangles or blocks gives at most four or five points per
   direction, and points that push the same way share the stiffness. Between round shapes the normal is the one of the middle of the step.
-- **Not yet**: joints (#509). For those today, use `mge_jolt`.
 
 ### Sleep (#508)
 
@@ -116,6 +116,45 @@ about 200 times less than awake. `PhysicsWorld::sleepingCount()` tells how many 
 - Bodies in contact lose their spin faster than `angularDamping` says the slower they are (below about 1 m/s), as rolling does in
   reality. Otherwise a ball could twirl in its place for a minute. `canSleep = false` or `sleepVelocity = 0` turns that off, for
   example for billiards.
+
+### Joints (#509)
+
+```cpp
+HingeJointDesc hinge;                    // Anchors and axes are in world space
+hinge.anchor = {0.0f, 1.0f, 0.0f};
+hinge.axis = {0.0f, 1.0f, 0.0f};
+hinge.minAngle = 0.0f;                   // Radians from where the bodies are now
+hinge.maxAngle = 1.6f;
+const JointId joint = physics.addHingeJoint(registry, door, frame, hinge); // kNullEntity = held to the world
+physics.setMotor(joint, true, 2.0f);     // rad/s
+```
+
+| Joint | Leaves free | Options |
+|---|---|---|
+| `addFixedJoint` | Nothing | |
+| `addHingeJoint` | A turn around `axis` | Limits, motor; `hingeAngle(joint)` |
+| `addSliderJoint` | A move along `axis` | Limits, motor; `sliderPosition(joint)` |
+| `addBallJoint` | Any turn around `anchor` | |
+| `addConeJoint` | Leaning up to `coneAngle` from `twistAxis`, and a limited twist: shoulders, hips, necks | `twistMin`, `twistMax` |
+| `addDistanceJoint` | Everything between two distances of its anchors: a rod, a rope (`minDistance = 0`) or a spring (`frequency` in Hz) | `damping` |
+
+- The descriptors are those of `mge_jolt`, so a game can change solver. The joint keeps the pose that the bodies have when it's made.
+- **`breakForce`** (N): a joint that needs more breaks. It is then in `brokenJoints()` until the next step.
+- Two joined bodies don't collide with each other, unless `collideConnected`.
+- A joint goes away with its bodies. Copies of the `PhysicsWorld` have the same joints. **Scenes don't save them**: make them again
+  after a load.
+- Bodies that don't rotate can be in a joint, but only follow it, without turning.
+- A chain at rest sleeps as one island. A motor that turns keeps it awake.
+- With a `FloatingOrigin`, call `physics.shiftOrigin(shift)` next to `rebasePhysics`: it moves the joints held to the world.
+
+**Tips**
+
+- Joints are a little soft (60 Hz), so a heavy weight stretches a chain of light links: 100 times the mass of a link, about 5 % at
+  rest. Add a rope from the weight to the top (`DistanceJointDesc` with `minDistance = 0`) and it stretches no more; `examples/joints`
+  does it for a wrecking ball 300 times heavier than each link. More `substeps` help too.
+- Give the limbs of a ragdoll some damping (`angularDamping` 1, `linearDamping` 0.3), or one hanging over an edge swings for long.
+
+`examples/joints` has a rope bridge, a wrecking ball, a rotor, a spring and ragdolls.
 
 ## Bodies that don't rotate – `<mge/physics/RigidBody.h>`, `<mge/physics/PhysicsWorld.h>` (#54)
 

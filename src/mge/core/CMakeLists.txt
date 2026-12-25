@@ -68,6 +68,7 @@ add_library(mge_core STATIC
     math/OcclusionBuffer.h math/OcclusionBuffer.cpp
     math/ShadowCascades.h math/ShadowCascades.cpp
     math/Smoothing.h
+    physics/JointDesc.h
     ecs/Camera.h ecs/Camera.cpp
     ecs/Entity.h
     ecs/PoolGroup.h ecs/PoolGroup.cpp
@@ -172,6 +173,7 @@ mge_install_headers(core
     math/OcclusionBuffer.h
     math/ShadowCascades.h
     math/Smoothing.h
+    physics/JointDesc.h
     ecs/Camera.h
     ecs/Entity.h
     ecs/PoolGroup.h

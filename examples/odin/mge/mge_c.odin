@@ -168,6 +168,37 @@ Rigid_Body_Desc :: struct {
 	sleeping:         bool, // Only read
 }
 
+/* Joints between them (#509) */
+Joint :: distinct u32
+JOINT_INVALID :: Joint(0xFFFFFFFF)
+
+Joint_Type :: enum c.int {
+	FIXED    = 0,
+	HINGE    = 1, // Around axis through anchor; limits in radians
+	SLIDER   = 2, // Along axis; limits in metres
+	BALL     = 3,
+	DISTANCE = 4, // Between anchor (on a) and anchor_b (on b); limits in metres, < 0 = as now
+	CONE     = 5, // A ball that leans up to cone_angle from axis; the limits are of its twist
+}
+
+Joint_Desc :: struct {
+	struct_size:       c.size_t,
+	type:              Joint_Type,
+	anchor:            [3]f32, // World space
+	axis:              [3]f32,
+	anchor_b:          [3]f32,
+	min_limit:         f32,
+	max_limit:         f32,
+	motor:             bool,
+	motor_speed:       f32, // rad/s or m/s
+	max_motor_force:   f32, // N·m or N
+	break_force:       f32, // 0 = unbreakable
+	cone_angle:        f32,
+	frequency:         f32, // Distance: > 0 makes a spring of it
+	damping:           f32,
+	collide_connected: bool,
+}
+
 System_Phase :: enum c.int {
 	FIXED  = 0,
 	UPDATE = 1,
@@ -385,6 +416,16 @@ foreign lib {
 	physics_world_set_sleep :: proc(world: ^Physics_World, velocity, delay: f32) -> Result ---
 	physics_world_sleeping_count :: proc(world: ^Physics_World) -> i32 ---
 	physics_world_step :: proc(world: ^Physics_World, app: ^App, voxels: ^Voxel_World, dt: f32) -> Result ---
+
+	/* Joints (#509): b = NULL_ENTITY attaches a to the world */
+	joint_desc_default :: proc(desc: ^Joint_Desc, type: Joint_Type) ---
+	joint_add :: proc(world: ^Physics_World, app: ^App, a, b: Entity, desc: ^Joint_Desc) -> Joint ---
+	joint_remove :: proc(world: ^Physics_World, joint: Joint) ---
+	joint_exists :: proc(world: ^Physics_World, joint: Joint) -> bool ---
+	joint_set_motor :: proc(world: ^Physics_World, joint: Joint, enabled: bool, speed: f32) -> Result ---
+	joint_position :: proc(world: ^Physics_World, joint: Joint) -> f32 ---
+	physics_world_broken_joints :: proc(world: ^Physics_World, out_joints: [^]Joint, capacity: i32) -> i32 ---
+	physics_world_shift_origin :: proc(world: ^Physics_World, shift: ^[3]f32) ---
 
 	/* Navigation (#380): A* on width × height costs (row-major, <= 0 blocked). out_cells gets x, y per cell,
 	 * start and goal included (capacity × 2 ints). Returns the cell count (only `capacity` written when it is

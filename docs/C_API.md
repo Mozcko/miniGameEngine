@@ -401,7 +401,7 @@ invalid arguments.
 | `mge_flow_field_build(w, h, costs, goals, goal_count, &options)` | Flow field towards the nearest goal (NULL if none is usable). |
 | `mge_flow_field_distance/next/direction/sample(field, …)` | Cost to the goal, next cell, unit direction per cell or smoothly at a position. |
 
-### Rigid bodies (#507)
+### Rigid bodies (#507, #509)
 Boxes, spheres, capsules and static triangle meshes that rotate, on the engine's own solver: always present and headless.
 Bodies are the entities with a `Transform` (their center) and a rigid body. Step the world from `on_fixed_update`:
 
@@ -431,6 +431,25 @@ mge_physics_world_step(physics, app, voxels, fixed_dt); /* voxels may be NULL */
 | `mge_rigid_body_wake(app, entity)` | Rarely needed: hits, velocities, contacts and new positions wake bodies by themselves. |
 
 `rotates = false` in the descriptor, or `mge_rigid_body_set`, makes the cheaper bodies that only move.
+
+**Joints** hold two bodies together where they are, or one to the world (`MGE_NULL_ENTITY`). Anchors are in world space:
+
+```c
+mge_joint_desc hinge;
+mge_joint_desc_default(&hinge, MGE_JOINT_HINGE); /* Also FIXED, SLIDER, BALL, CONE, DISTANCE */
+hinge.axis[0] = 0.0f; hinge.axis[1] = 1.0f; hinge.axis[2] = 0.0f;
+hinge.min_limit = 0.0f; hinge.max_limit = 1.6f; /* Radians from where the bodies are now */
+mge_joint joint = mge_joint_add(physics, app, door, MGE_NULL_ENTITY, &hinge);
+```
+
+| Function | Description |
+| :--- | :--- |
+| `mge_joint_desc_default(desc, type)` | Fills a descriptor and sets its `struct_size`. |
+| `mge_joint_{add,remove,exists}` | `add` returns `MGE_JOINT_INVALID` if an entity has no body or no `Transform`. |
+| `mge_joint_set_motor(world, joint, enabled, speed)` | Hinges (rad/s) and sliders (m/s). |
+| `mge_joint_position(world, joint)` | Angle of a hinge or position of a slider since it was made. |
+| `mge_physics_world_broken_joints(world, out, capacity)` | Those whose `break_force` was exceeded in the last step; returns how many. |
+| `mge_physics_world_shift_origin(world, shift)` | After a rebase of a floating origin: moves the joints held to the world. |
 
 ### Jolt physics, networking and large worlds (#382)
 **Jolt** is optional: `mge_jolt_available()` is true only in in-tree builds with `-DMGE_WITH_JOLT=ON` (Jolt is not part of the

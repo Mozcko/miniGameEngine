@@ -5,17 +5,63 @@ namespace Mge.Tests;
 
 public class PhysicsTests
 {
-    private sealed class Bodies : Game
+    private static Entity Spawn(App app, BodyDesc body, (float X, float Y, float Z) position)
+    {
+        var e = app.CreateEntity();
+        app.SetTransform(e, Transform.Identity with { Position = position });
+        PhysicsWorld.SetBody(app, e, body);
+        return e;
+    }
+
+    private sealed class Joined : Game
     {
         public bool Done;
 
-        private static Entity Spawn(App app, BodyDesc body, (float X, float Y, float Z) position)
+        public override bool Init(App app)
         {
-            var e = app.CreateEntity();
-            app.SetTransform(e, Transform.Identity with { Position = position });
-            PhysicsWorld.SetBody(app, e, body);
-            return e;
+            using var world = new PhysicsWorld();
+            var door = Spawn(app, BodyDesc.Box((0.5f, 0.5f, 0.5f)), (1, 0, 0));
+            var hinge = world.AddJoint(app, door, null, JointDesc.For(JointType.Hinge) with { Axis = (0, 1, 0), MinLimit = 0, MaxLimit = 1.5f })!.Value;
+            world.SetMotor(hinge, true, 2);
+            var link = Spawn(app, BodyDesc.Sphere(0.2f), (0, 20, 0));
+            var weight = Spawn(app, BodyDesc.Sphere(0.2f, 50), (0, 18, 0));
+            var weld = JointDesc.For(JointType.Fixed);
+            Assert.NotNull(world.AddJoint(app, link, null, weld));
+            var weak = world.AddJoint(app, weight, link, weld with { BreakForce = 500 })!.Value;
+            var broken = new List<Joint>();
+            for (int i = 0; i < 120; ++i)
+            {
+                world.Step(app, 1f / 60f);
+                broken.AddRange(world.BrokenJoints);
+            }
+            Assert.Equal([weak], broken);
+            Assert.False(world.JointExists(weak));
+            Assert.Equal(1.5f, world.JointPosition(hinge), 0.01f);
+            Assert.Equal(20, app.GetTransform(link)!.Value.Position.Y, 0.01f);
+            Assert.Throws<MgeException>(() => world.SetMotor(weak, true, 1));
+
+            var cone = world.AddJoint(app, link, door, JointDesc.For(JointType.Cone) with { CollideConnected = true })!.Value;
+            world.RemoveJoint(cone);
+            Assert.False(world.JointExists(cone));
+            world.ShiftOrigin((100, 0, 0));
+            Assert.Null(world.AddJoint(app, link, link, weld));
+            Done = true;
+            app.RequestStop();
+            return true;
         }
+    }
+
+    [Fact]
+    public void JointsHoldTurnAndBreak()
+    {
+        var game = new Joined();
+        Assert.Equal(0, App.Run(Config.HeadlessFrames(1), game));
+        Assert.True(game.Done);
+    }
+
+    private sealed class Bodies : Game
+    {
+        public bool Done;
 
         public override bool Init(App app)
         {

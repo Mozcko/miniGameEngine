@@ -1,4 +1,4 @@
-// Raw P/Invoke declarations for rigid bodies in mge_c.h (#507). Use the safe API in Physics.cs.
+// Raw P/Invoke declarations for rigid bodies in mge_c.h (#507, #509). Use the safe API in Physics.cs.
 using System.Runtime.InteropServices;
 
 namespace Mge.Interop;
@@ -18,8 +18,32 @@ public unsafe struct NativeRigidBodyDesc
     public byte Grounded, CanSleep, Sleeping; // C bool
 }
 
+[StructLayout(LayoutKind.Sequential)]
+public unsafe struct NativeJointDesc
+{
+    public nuint StructSize;
+    public int Type;
+    public fixed float Anchor[3];
+    public fixed float Axis[3];
+    public fixed float AnchorB[3];
+    public float MinLimit, MaxLimit;
+    public byte Motor; // C bool
+    public float MotorSpeed, MaxMotorForce, BreakForce, ConeAngle, Frequency, Damping;
+    public byte CollideConnected; // C bool
+}
+
 public static unsafe partial class Native
 {
+    public const uint JointInvalid = 0xFFFFFFFF;
+    [LibraryImport(Library, EntryPoint = "mge_joint_desc_default")] public static partial void JointDescDefault(NativeJointDesc* desc, int type);
+    [LibraryImport(Library, EntryPoint = "mge_joint_add")] public static partial uint JointAdd(nint world, nint app, ulong a, ulong b, NativeJointDesc* desc);
+    [LibraryImport(Library, EntryPoint = "mge_joint_remove")] public static partial void JointRemove(nint world, uint joint);
+    [LibraryImport(Library, EntryPoint = "mge_joint_exists")]
+    [return: MarshalAs(UnmanagedType.U1)] public static partial bool JointExists(nint world, uint joint);
+    [LibraryImport(Library, EntryPoint = "mge_joint_set_motor")] public static partial int JointSetMotor(nint world, uint joint, [MarshalAs(UnmanagedType.U1)] bool enabled, float speed);
+    [LibraryImport(Library, EntryPoint = "mge_joint_position")] public static partial float JointPosition(nint world, uint joint);
+    [LibraryImport(Library, EntryPoint = "mge_physics_world_broken_joints")] public static partial int PhysicsWorldBrokenJoints(nint world, uint* joints, int capacity);
+    [LibraryImport(Library, EntryPoint = "mge_physics_world_shift_origin")] public static partial void PhysicsWorldShiftOrigin(nint world, float* shift);
     [LibraryImport(Library, EntryPoint = "mge_rigid_body_desc_default")] public static partial void RigidBodyDescDefault(NativeRigidBodyDesc* desc, int shape);
     [LibraryImport(Library, EntryPoint = "mge_rigid_body_set_desc")] public static partial int RigidBodySetDesc(nint app, ulong entity, NativeRigidBodyDesc* desc);
     [LibraryImport(Library, EntryPoint = "mge_rigid_body_get_desc")] public static partial int RigidBodyGetDesc(nint app, ulong entity, NativeRigidBodyDesc* desc);

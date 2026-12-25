@@ -811,6 +811,55 @@ MGE_C_API int32_t mge_physics_world_sleeping_count(const mge_physics_world* worl
 MGE_C_API mge_result mge_physics_world_step(mge_physics_world* world, mge_app* app, mge_voxel_world* voxels,
                                             float dt);
 
+/* --- Joints (#509) ---
+ * They hold two bodies together where they are when the joint is made, or one to the world. Angles, positions
+ * and motors say how body a moves as seen from b. A joint goes away with its bodies. */
+typedef uint32_t mge_joint;
+#define MGE_JOINT_INVALID 0xFFFFFFFFu
+
+typedef enum mge_joint_type {
+    MGE_JOINT_FIXED = 0,
+    MGE_JOINT_HINGE = 1,    /* Around axis through anchor; limits in radians */
+    MGE_JOINT_SLIDER = 2,   /* Along axis; limits in metres */
+    MGE_JOINT_BALL = 3,     /* At anchor */
+    MGE_JOINT_DISTANCE = 4, /* Between anchor (on a) and anchor_b (on b); limits in metres, < 0 = as now */
+    MGE_JOINT_CONE = 5      /* A ball that leans up to cone_angle from axis; the limits are of its twist */
+} mge_joint_type;
+
+typedef struct mge_joint_desc {
+    size_t struct_size;
+    mge_joint_type type;
+    float anchor[3]; /* World space */
+    float axis[3];
+    float anchor_b[3];
+    float min_limit, max_limit; /* Hinge: default the full turn; slider: unlimited; distance: as now */
+    bool motor;                 /* Hinge, slider */
+    float motor_speed;          /* rad/s or m/s */
+    float max_motor_force;      /* N·m or N */
+    float break_force;          /* N; 0 = unbreakable */
+    float cone_angle;           /* Cone: radians */
+    float frequency;            /* Distance: Hz; > 0 makes a spring of it */
+    float damping;              /* Distance: 0..1 */
+    bool collide_connected;     /* Whether the two bodies also collide with each other */
+} mge_joint_desc;
+
+MGE_C_API void mge_joint_desc_default(mge_joint_desc* desc, mge_joint_type type);
+/* b = MGE_NULL_ENTITY attaches a to the world. MGE_JOINT_INVALID on failure. */
+MGE_C_API mge_joint mge_joint_add(mge_physics_world* world, mge_app* app, mge_entity a, mge_entity b,
+                                  const mge_joint_desc* desc);
+MGE_C_API void mge_joint_remove(mge_physics_world* world, mge_joint joint);
+/* False once it was removed, broke or lost one of its bodies. */
+MGE_C_API bool mge_joint_exists(const mge_physics_world* world, mge_joint joint);
+MGE_C_API mge_result mge_joint_set_motor(mge_physics_world* world, mge_joint joint, bool enabled,
+                                         float speed);
+/* Hinge angle (radians) or slider position (metres) since creation; 0 for other joints. */
+MGE_C_API float mge_joint_position(const mge_physics_world* world, mge_joint joint);
+/* Those that broke in the last step. Writes up to capacity and returns how many there are. */
+MGE_C_API int32_t mge_physics_world_broken_joints(const mge_physics_world* world, mge_joint* out_joints,
+                                                  int32_t capacity);
+/* After a rebase of a floating origin, with its shift: moves what holds bodies to the world. */
+MGE_C_API void mge_physics_world_shift_origin(mge_physics_world* world, const float shift[3]);
+
 /* --- Jolt physics (#382) ---
  * Optional: built with -DMGE_WITH_JOLT=ON. Without it mge_jolt_available() is false, creating a world returns
  * NULL and the other calls report MGE_ERROR_UNSUPPORTED (or do nothing). Worlds are independent of apps;

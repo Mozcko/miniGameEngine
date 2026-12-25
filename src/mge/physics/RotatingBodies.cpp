@@ -1,5 +1,6 @@
 #include <mge/physics/RotatingBodies.h>
 
+#include <mge/physics/Joints.h>
 #include <mge/physics/MeshCollider.h>
 #include <mge/physics/VoxelCollision.h>
 
@@ -106,16 +107,8 @@ namespace mge {
 
     } // namespace
 
-    RotatingBodies::Softness RotatingBodies::softness(float frequency, float damping, float h) {
-        const float omega = 2.0f * 3.14159265f * frequency;
-        const float a1 = 2.0f * damping + h * omega;
-        const float a2 = h * omega * a1;
-        const float a3 = 1.0f / (1.0f + a2);
-        return {omega / a1, a2 * a3, a3};
-    }
-
     void RotatingBodies::step(std::vector<PhysicsWorld::BodyEntry>& bodies, const PhysicsSettings& settings,
-                              const SolidQuery& voxels, float dt) {
+                              const SolidQuery& voxels, float dt, Joints* joints) {
         // Room for the case in which all of them sleep, so that it isn't allocated little by little
         m_sleeping.reserve(bodies.capacity());
         m_awake.reserve(bodies.capacity());
@@ -130,7 +123,7 @@ namespace mge {
         }
         recallWoken();
         if (m_sleeping.size() == 0) {
-            solveAll(bodies, settings, voxels, dt);
+            solveAll(bodies, settings, voxels, dt, joints);
             return;
         }
 
@@ -143,31 +136,51 @@ namespace mge {
                 m_awakeIndices.push_back(i);
             }
         }
-        solveAll(m_awake, settings, voxels, dt);
+        solveAll(m_awake, settings, voxels, dt, joints);
         for (std::size_t i = 0; i < m_awake.size(); ++i) {
             bodies[m_awakeIndices[i]] = m_awake[i];
         }
     }
 
     void RotatingBodies::solveAll(std::vector<PhysicsWorld::BodyEntry>& bodies,
-                                  const PhysicsSettings& settings, const SolidQuery& voxels, float dt) {
+                                  const PhysicsSettings& settings, const SolidQuery& voxels, float dt,
+                                  Joints* joints) {
         findPairs(bodies, settings, voxels, dt);
+        if (joints) {
+            joints->separate(bodies, m_pairs);
+        }
         prepareBodies(bodies, settings);
         findContacts(bodies, voxels, dt);
         const int substeps = std::max(settings.substeps, 1);
         const float h = dt / static_cast<float>(substeps);
         prepareContacts(h);
+        if (joints) {
+            joints->prepare(bodies, m_moving, h);
+        }
         for (int i = 0; i < substeps; ++i) {
             integrateVelocities(h);
+            if (joints) {
+                joints->warmStart(m_moving);
+            }
             warmStart();
+            if (joints) {
+                joints->solve(m_moving, true);
+            }
             solve(h, true);
             integratePositions(h);
+            if (joints) {
+                joints->solve(m_moving, false);
+                joints->measure();
+            }
             solve(h, false);
         }
         bounce();
+        if (joints) {
+            joints->finish(m_moving, substeps);
+        }
 
         finish(bodies, settings, voxels, dt);
-        fallAsleep(bodies, settings, voxels, dt);
+        fallAsleep(bodies, settings, voxels, dt, joints);
         remember(bodies);
     }
 
@@ -229,7 +242,8 @@ namespace mge {
     }
 
     void RotatingBodies::fallAsleep(std::vector<PhysicsWorld::BodyEntry>& bodies,
-                                    const PhysicsSettings& settings, const SolidQuery& voxels, float dt) {
+                                    const PhysicsSettings& settings, const SolidQuery& voxels, float dt,
+                                    const Joints* joints) {
         m_islands.assign(bodies.size() + 1, Island{});
         if (settings.sleepVelocity <= 0.0f) {
             return;
@@ -280,20 +294,41 @@ namespace mge {
             return;
         }
 
-        for (const Contact& contact : m_contacts) {
-            const bool both = m_islands[contact.a].member && m_islands[contact.b].member;
-            const std::uint32_t member = m_islands[contact.a].member ? contact.a : contact.b;
+        if (joints) {
+            // What hangs from a body that never sleeps doesn't either
+            const auto neverSleeps = [&](std::uint32_t i) {
+                return i < bodies.size() && !m_islands[i].member && !isFixed(bodies[i]);
+            };
+            for (const Joints::Link& link : joints->links()) {
+                if (link.turning || neverSleeps(link.a) || neverSleeps(link.b)) {
+                    for (const std::uint32_t i : {link.a, link.b}) {
+                        m_islands[i].restless = m_islands[i].restless || m_islands[i].member;
+                    }
+                }
+            }
+        }
+        const auto connect = [&](std::uint32_t a, std::uint32_t b, bool holds) {
+            const bool both = m_islands[a].member && m_islands[b].member;
+            const std::uint32_t member = m_islands[a].member ? a : b;
             if (!m_islands[member].member) {
-                continue;
+                return;
             }
             Island& root = m_islands[rootOf(member)];
-            Island& other = m_islands[both ? rootOf(contact.b) : member == contact.a ? contact.b : contact.a];
+            Island& other = m_islands[both ? rootOf(b) : member == a ? b : a];
             root.restless = root.restless || other.restless;
             if (both) {
                 root.supported = root.supported || other.supported;
                 other.parent = root.parent;
             } else {
-                root.supported = root.supported || contact.peakImpulse > 0.0f;
+                root.supported = root.supported || holds;
+            }
+        };
+        for (const Contact& contact : m_contacts) {
+            connect(contact.a, contact.b, contact.peakImpulse > 0.0f);
+        }
+        if (joints) {
+            for (const Joints::Link& link : joints->links()) {
+                connect(link.a, link.b, true);
             }
         }
 
@@ -316,13 +351,21 @@ namespace mge {
         if (!any) {
             return;
         }
-        for (const Contact& contact : m_contacts) {
-            const Island& a = m_islands[contact.a];
-            const Island& b = m_islands[contact.b];
-            if (a.id != 0 && !b.member && contact.b < bodies.size()) {
-                m_sleeping.addSupport(bodies[contact.b], a.id);
+        const auto support = [&](std::uint32_t indexA, std::uint32_t indexB) {
+            const Island& a = m_islands[indexA];
+            const Island& b = m_islands[indexB];
+            if (a.id != 0 && !b.member && indexB < bodies.size()) {
+                m_sleeping.addSupport(bodies[indexB], a.id);
             } else if (b.id != 0 && !a.member) {
-                m_sleeping.addSupport(bodies[contact.a], b.id);
+                m_sleeping.addSupport(bodies[indexA], b.id);
+            }
+        };
+        for (const Contact& contact : m_contacts) {
+            support(contact.a, contact.b);
+        }
+        if (joints) {
+            for (const Joints::Link& link : joints->links()) {
+                support(link.a, link.b);
             }
         }
         m_sleeping.end();
@@ -581,7 +624,7 @@ namespace mge {
                 }
                 // 1 for a cube. What there is above that counts more: found by trying boxes of many sizes.
                 const float excess = std::max(mass * inverseMass - 1.0f, 0.0f);
-                m_contacts[i].soft = softness(shared / (1.0f + 1.5f * excess), kContactDamping, h);
+                m_contacts[i].soft = Softness::of(shared / (1.0f + 1.5f * excess), kContactDamping, h);
             }
         }
     }

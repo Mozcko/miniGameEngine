@@ -173,7 +173,8 @@ TEST_CASE(
     }
 }
 
-TEST_CASE("Steady state: bodies that rotate allocate nothing (#507)" * doctest::skip(!countsAllocations())) {
+TEST_CASE("Steady state: bodies that rotate and their joints allocate nothing (#507, #509)" *
+          doctest::skip(!countsAllocations())) {
     Registry registry;
     PhysicsWorld physics({}, [](const glm::ivec3& p) {
         return p.y < 0 || p.x < 0 || p.x >= 8 || p.z < 0 || p.z >= 8; // A pit
@@ -198,6 +199,24 @@ TEST_CASE("Steady state: bodies that rotate allocate nothing (#507)" * doctest::
                                    : i % 4 == 2 ? RigidBody::box({0.4f, 0.3f, 0.5f})
                                                 : RigidBody{});
     }
+    for (int doll = 0; doll < 4; ++doll) { // Chains that fall into the pit, held by every kind of joint
+        Entity previous = kNullEntity;
+        for (int i = 0; i < 7; ++i) {
+            const Entity e = registry.create();
+            const glm::vec3 position(1.0f + float(doll) * 2.0f, 8.0f + 0.5f * float(i), 4.0f);
+            registry.add<Transform>(e).position = position;
+            registry.add<RigidBody>(e, RigidBody::capsule(0.12f, 0.5f)).angularDamping = 1.0f;
+            const glm::vec3 anchor = position - glm::vec3(0.0f, 0.25f, 0.0f);
+            if (i == 1) physics.addFixedJoint(registry, e, previous);
+            if (i == 2) physics.addHingeJoint(registry, e, previous, {{}, anchor});
+            if (i == 3) physics.addBallJoint(registry, e, previous, {{}, anchor});
+            if (i == 4) physics.addConeJoint(registry, e, previous, {{}, anchor});
+            if (i == 5) physics.addDistanceJoint(registry, e, previous, {{}, anchor, anchor});
+            if (i == 6) physics.addSliderJoint(registry, e, previous, {{}, anchor, {0, 1, 0}, -0.1f, 0.1f});
+            previous = e;
+        }
+    }
+    CHECK(physics.jointCount() == 24);
     std::uint64_t before = 0;
     std::size_t mostAsleep = 0;
     for (std::uint64_t frame = 0; frame < 5 * kFrames; ++frame) { // Longer: a heap takes time to settle

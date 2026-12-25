@@ -556,6 +556,127 @@ class RigidBody:
 
     def __repr__(self) -> str: ...
 
+class JointType(enum.Enum):
+    FIXED = 0
+
+    HINGE = 1
+    """Around axis through anchor; limits in radians."""
+
+    SLIDER = 2
+    """Along axis; limits in metres."""
+
+    BALL = 3
+    """At anchor."""
+
+    DISTANCE = 4
+    """
+    Between anchor (on a) and anchor_b (on b); limits in metres, by default the distance now.
+    """
+
+    CONE = 5
+    """
+    A ball that leans up to cone_angle from axis; the limits are of its twist.
+    """
+
+class JointDesc:
+    def __init__(self, type: JointType = JointType.FIXED, anchor: Vec3 = ..., axis: Vec3 | None = None, anchor_b: Vec3 = ..., min_limit: float | None = None, max_limit: float | None = None, motor: bool = False, motor_speed: float = 0.0, max_motor_force: float = 10000.0, break_force: float = 0.0, cone_angle: float = 0.785398006439209, frequency: float = 0.0, damping: float = 0.0, collide_connected: bool = False) -> None:
+        """Anchors and axes are in world space."""
+
+    @property
+    def type(self) -> JointType: ...
+
+    @type.setter
+    def type(self, arg: JointType, /) -> None: ...
+
+    @property
+    def anchor(self) -> Vec3: ...
+
+    @anchor.setter
+    def anchor(self, arg: Vec3, /) -> None: ...
+
+    @property
+    def axis(self) -> Vec3 | None:
+        """None = the default of the type."""
+
+    @axis.setter
+    def axis(self, arg: Vec3 | None, /) -> None: ...
+
+    @property
+    def anchor_b(self) -> Vec3: ...
+
+    @anchor_b.setter
+    def anchor_b(self, arg: Vec3, /) -> None: ...
+
+    @property
+    def min_limit(self) -> float | None:
+        """None = the default of the type."""
+
+    @min_limit.setter
+    def min_limit(self, arg: float | None, /) -> None: ...
+
+    @property
+    def max_limit(self) -> float | None:
+        """None = the default of the type."""
+
+    @max_limit.setter
+    def max_limit(self, arg: float | None, /) -> None: ...
+
+    @property
+    def motor(self) -> bool:
+        """Hinge, slider."""
+
+    @motor.setter
+    def motor(self, arg: bool, /) -> None: ...
+
+    @property
+    def motor_speed(self) -> float:
+        """rad/s or m/s."""
+
+    @motor_speed.setter
+    def motor_speed(self, arg: float, /) -> None: ...
+
+    @property
+    def max_motor_force(self) -> float:
+        """N·m or N."""
+
+    @max_motor_force.setter
+    def max_motor_force(self, arg: float, /) -> None: ...
+
+    @property
+    def break_force(self) -> float:
+        """N; 0 = unbreakable."""
+
+    @break_force.setter
+    def break_force(self, arg: float, /) -> None: ...
+
+    @property
+    def cone_angle(self) -> float:
+        """Radians."""
+
+    @cone_angle.setter
+    def cone_angle(self, arg: float, /) -> None: ...
+
+    @property
+    def frequency(self) -> float:
+        """Distance, in Hz: above 0 it is a spring."""
+
+    @frequency.setter
+    def frequency(self, arg: float, /) -> None: ...
+
+    @property
+    def damping(self) -> float:
+        """Distance: 0 to 1."""
+
+    @damping.setter
+    def damping(self, arg: float, /) -> None: ...
+
+    @property
+    def collide_connected(self) -> bool:
+        """Whether the two bodies also collide with each other."""
+
+    @collide_connected.setter
+    def collide_connected(self, arg: bool, /) -> None: ...
+
 class PhysicsWorld:
     """
     Moves the entities with a RigidBody and a Transform. Step it from the Fixed phase; headless and deterministic.
@@ -593,6 +714,36 @@ class PhysicsWorld:
 
     @property
     def sleeping_count(self) -> int: ...
+
+    def add_joint(self, world: object, a: Entity, b: Entity | None, desc: JointDesc) -> int:
+        """
+        Holds a and b together where they are now, or a to the world if b is None. Returns the joint, an int.
+        """
+
+    def remove_joint(self, arg: int, /) -> None: ...
+
+    def joint_exists(self, arg: int, /) -> bool:
+        """False once it was removed, broke or lost one of its bodies."""
+
+    def set_motor(self, joint: int, enabled: bool, speed: float = 0.0) -> None:
+        """rad/s or m/s"""
+
+    def joint_position(self, arg: int, /) -> float:
+        """
+        Hinge angle (radians) or slider position (metres) since creation; 0 for other joints.
+        """
+
+    @property
+    def joint_count(self) -> int: ...
+
+    @property
+    def broken_joints(self) -> list[int]:
+        """Those that broke in the last step."""
+
+    def shift_origin(self, shift: Vec3) -> None:
+        """
+        After a rebase of a floating origin: moves what holds bodies to the world.
+        """
 
     def step(self, world: object, dt: float, voxels: object | None = None) -> None:
         """Bodies also collide with the solid blocks of `voxels` (a VoxelWorld)."""

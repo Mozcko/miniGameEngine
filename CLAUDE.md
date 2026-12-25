@@ -301,6 +301,8 @@ Rotating bodies (#507, ADR 0015): `RigidBody::box/sphere/capsule/staticMesh(shar
 old axis-aligned bodies, unchanged bit by bit); `applyImpulse(impulse, offset, rotation)`; `PhysicsSettings::substeps`; solved by the internal
 `RotatingBodies` (soft contacts, substeps) before the others. C: `mge_rigid_body_set_desc`, `mge_physics_world_step`. At rest they sleep in
 islands (#508, `SleepingBodies`; `PhysicsSettings::sleepVelocity/sleepDelay`, `body.sleeping/canSleep/wake()`, `sleepingCount()`).
+Joints (#509): `physics.addHingeJoint(registry, a, b | kNullEntity, HingeJointDesc)` (+ Fixed/Slider/Ball/Cone/Distance; descriptors in core
+`physics/JointDesc.h`, shared with Jolt), `setMotor`, `hingeAngle`, `brokenJoints()`, `shiftOrigin`; not saved in scenes. Example `examples/joints`.
 `SpatialHash` (broadphase, sorted pairs), `RigidBody` (box/sphere, mass 0 = static, restitution, friction) + `PhysicsWorld::step`
 (sorted by entity id → deterministic; corrections go through `moveAabb` so bodies never enter voxels) + `addPhysicsSystem`.
 Sandbox controls: WASD, **Space** jump (fly: up/Shift down), **F** walk/fly, Ctrl sprint, **G** throw a box, **LMB** break / **RMB**

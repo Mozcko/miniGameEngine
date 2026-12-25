@@ -205,6 +205,102 @@ pub fn wake(app: &mut App, entity: Entity) -> Result<()> {
     check(unsafe { sys::mge_rigid_body_wake(app.raw, entity.0) })
 }
 
+/// A joint in a [`PhysicsWorld`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Joint(pub u32);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(u32)]
+pub enum JointType {
+    Fixed = 0,
+    /// Around `axis` through `anchor`; limits in radians
+    Hinge = 1,
+    /// Along `axis`; limits in metres
+    Slider = 2,
+    /// At `anchor`
+    Ball = 3,
+    /// Between `anchor` (on a) and `anchor_b` (on b); limits in metres, below 0 = the distance now
+    Distance = 4,
+    /// A ball that leans up to `cone_angle` from `axis`; the limits are of its twist
+    Cone = 5,
+}
+
+/// How a joint is built (#509; anchors in world space); start from [`JointDesc::new`].
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct JointDesc {
+    pub kind: JointType,
+    pub anchor: [f32; 3],
+    pub axis: [f32; 3],
+    pub anchor_b: [f32; 3],
+    pub min_limit: f32,
+    pub max_limit: f32,
+    /// Hinge, slider
+    pub motor: bool,
+    /// rad/s or m/s
+    pub motor_speed: f32,
+    /// N·m or N
+    pub max_motor_force: f32,
+    /// N; 0 = unbreakable
+    pub break_force: f32,
+    /// Radians
+    pub cone_angle: f32,
+    /// Distance, in Hz: above 0 it is a spring
+    pub frequency: f32,
+    /// Distance: 0 to 1
+    pub damping: f32,
+    /// Whether the two bodies also collide with each other
+    pub collide_connected: bool,
+}
+
+fn raw_joint_default(kind: JointType) -> sys::mge_joint_desc {
+    // SAFETY: plain data, filled in by the call
+    let mut raw: sys::mge_joint_desc = unsafe { std::mem::zeroed() };
+    unsafe { sys::mge_joint_desc_default(&mut raw, kind as _) };
+    raw.struct_size = std::mem::size_of::<sys::mge_joint_desc>();
+    raw
+}
+
+impl JointDesc {
+    /// The engine's defaults for a joint type.
+    pub fn new(kind: JointType) -> Self {
+        let r = raw_joint_default(kind);
+        Self {
+            kind,
+            anchor: r.anchor,
+            axis: r.axis,
+            anchor_b: r.anchor_b,
+            min_limit: r.min_limit,
+            max_limit: r.max_limit,
+            motor: r.motor,
+            motor_speed: r.motor_speed,
+            max_motor_force: r.max_motor_force,
+            break_force: r.break_force,
+            cone_angle: r.cone_angle,
+            frequency: r.frequency,
+            damping: r.damping,
+            collide_connected: r.collide_connected,
+        }
+    }
+    fn raw(&self) -> sys::mge_joint_desc {
+        sys::mge_joint_desc {
+            anchor: self.anchor,
+            axis: self.axis,
+            anchor_b: self.anchor_b,
+            min_limit: self.min_limit,
+            max_limit: self.max_limit,
+            motor: self.motor,
+            motor_speed: self.motor_speed,
+            max_motor_force: self.max_motor_force,
+            break_force: self.break_force,
+            cone_angle: self.cone_angle,
+            frequency: self.frequency,
+            damping: self.damping,
+            collide_connected: self.collide_connected,
+            ..raw_joint_default(self.kind)
+        }
+    }
+}
+
 /// Moves the entities of an app that have a rigid body and a Transform.
 pub struct PhysicsWorld {
     raw: *mut sys::mge_physics_world,
@@ -231,6 +327,49 @@ impl PhysicsWorld {
     /// How many sleep, after the last step
     pub fn sleeping_count(&self) -> usize {
         unsafe { sys::mge_physics_world_sleeping_count(self.raw) as usize }
+    }
+    /// Holds `a` and `b` together where they are now, or `a` to the world without a `b`. None if one of them
+    /// isn't a body or has no Transform.
+    pub fn add_joint(
+        &mut self,
+        app: &mut App,
+        a: Entity,
+        b: Option<Entity>,
+        desc: &JointDesc,
+    ) -> Option<Joint> {
+        let b = b.unwrap_or(Entity::NULL);
+        let id = unsafe { sys::mge_joint_add(self.raw, app.raw, a.0, b.0, &desc.raw()) };
+        (id != sys::MGE_JOINT_INVALID).then_some(Joint(id))
+    }
+    pub fn remove_joint(&mut self, joint: Joint) {
+        unsafe { sys::mge_joint_remove(self.raw, joint.0) }
+    }
+    /// False once it was removed, broke or lost one of its bodies.
+    pub fn joint_exists(&self, joint: Joint) -> bool {
+        unsafe { sys::mge_joint_exists(self.raw, joint.0) }
+    }
+    /// `speed` in rad/s or m/s
+    pub fn set_motor(&mut self, joint: Joint, enabled: bool, speed: f32) -> Result<()> {
+        check(unsafe { sys::mge_joint_set_motor(self.raw, joint.0, enabled, speed) })
+    }
+    /// Hinge angle (radians) or slider position (metres) since creation; 0 for other joints.
+    pub fn joint_position(&self, joint: Joint) -> f32 {
+        unsafe { sys::mge_joint_position(self.raw, joint.0) }
+    }
+    /// Those that broke in the last step.
+    pub fn broken_joints(&self) -> Vec<Joint> {
+        let count = unsafe {
+            sys::mge_physics_world_broken_joints(self.raw, std::ptr::null_mut(), 0) as usize
+        };
+        let mut joints = vec![0; count];
+        unsafe {
+            sys::mge_physics_world_broken_joints(self.raw, joints.as_mut_ptr(), count as i32)
+        };
+        joints.into_iter().map(Joint).collect()
+    }
+    /// After a rebase of a floating origin, with its shift: moves what holds bodies to the world.
+    pub fn shift_origin(&mut self, shift: [f32; 3]) {
+        unsafe { sys::mge_physics_world_shift_origin(self.raw, shift.as_ptr()) }
     }
     /// Call it from `fixed_update`. Bodies also collide with the solid blocks of `voxels`.
     pub fn step(&mut self, app: &mut App, voxels: Option<&mut VoxelWorld>, dt: f32) -> Result<()> {
