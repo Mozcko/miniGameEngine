@@ -10,6 +10,8 @@ add_library(mge_narrative STATIC
     ClueJournal.h ClueJournal.cpp
     AcousticStealth.h AcousticStealth.cpp
     ActionPrompt.h ActionPrompt.cpp
+    SceneConvention.h SceneConvention.cpp
+    DevShotDumper.h DevShotDumper.cpp
 )
 add_library(mge::narrative ALIAS mge_narrative)
 set_target_properties(mge_narrative PROPERTIES EXPORT_NAME narrative)
@@ -33,4 +35,6 @@ mge_install_headers(narrative
     ClueJournal.h
     AcousticStealth.h
     ActionPrompt.h
+    SceneConvention.h
+    DevShotDumper.h
 )
