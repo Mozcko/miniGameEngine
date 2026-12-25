@@ -1,6 +1,7 @@
 #include "Ecs.h"
 
 #include <mge/core/LocalLights.h>
+#include <mge/physics/PhysicsWorld2D.h>
 
 namespace mge::python {
 
@@ -23,7 +24,8 @@ namespace mge::python {
         template <typename Fn> bool anyEngineComponent(Fn&& fn) {
             const auto visit = [&](auto... tags) { return (fn(tags) || ...); };
             return visit(Tag<mge::Transform>{}, Tag<mge::Camera>{}, Tag<mge::CharacterController>{},
-                         Tag<mge::RigidBody>{}, Tag<mge::PointLight>{}, Tag<mge::SpotLight>{});
+                         Tag<mge::RigidBody>{}, Tag<mge::RigidBody2D>{}, Tag<mge::Collider2D>{},
+                         Tag<mge::PointLight>{}, Tag<mge::SpotLight>{});
         }
 
         // Calls fn(Tag<T>) for the engine component `type` names; false when it is a Python class

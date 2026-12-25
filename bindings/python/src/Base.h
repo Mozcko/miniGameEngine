@@ -51,6 +51,7 @@ namespace mge::python {
     void initNet(nanobind::module_& m);
     void initJolt(nanobind::module_& m);
     void initPhysics(nanobind::module_& m);
+    void initPhysics2D(nanobind::module_& m);
 
     // The registry of a Python World and the engine entity of a Python Entity (TypeError for anything else)
     mge::Registry& registryOf(nanobind::handle world);

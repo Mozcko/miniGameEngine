@@ -22,6 +22,9 @@ add_library(mge_physics STATIC
     TileCollision2D.h TileCollision2D.cpp
     KinematicController2D.h KinematicController2D.cpp
     Collision2D.h Collision2D.cpp
+    Narrowphase2D.h Narrowphase2D.cpp
+    Joints2D.h Joints2D.cpp
+    RotatingBodies2D.h RotatingBodies2D.cpp
     PhysicsWorld2D.h PhysicsWorld2D.cpp
 )
 add_library(mge::physics ALIAS mge_physics)

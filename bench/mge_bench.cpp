@@ -22,7 +22,9 @@
 #include <mge/core/anim/AnimationClip.h>
 #include <mge/core/anim/Skeleton.h>
 #include <mge/physics/MeshCollider.h>
+#include <mge/physics/Collision2D.h>
 #include <mge/physics/PhysicsWorld.h>
+#include <mge/physics/PhysicsWorld2D.h>
 #include <mge/physics/RigidBody.h>
 #include <mge/physics/SpatialHash.h>
 #include <mge/physics/VoxelCollision.h>
@@ -738,6 +740,45 @@ namespace {
                        }
                        doNotOptimize(*links);
                    });
+
+        // c4) The boxes of a 2D pyramid, straight or rotating (#510)
+        const int rowCount = runner.isQuick() ? 9 : 30;
+        for (const bool rotates : {false, true}) {
+            auto flat = std::make_shared<PhysicsWorld2D>();
+            flat->settings.sleepVelocity = 0.0f;
+            auto colliders = std::make_shared<CollisionWorld2D>();
+            auto boxes2D = std::make_shared<Registry>();
+            auto floor = std::make_shared<TileCollisionMap>();
+            floor->shape = [](const glm::ivec2& t) { return t.y >= 0 ? TileShape::solid() : TileShape{}; };
+            const auto step = [flat, colliders, boxes2D, floor] {
+                colliders->syncFromRegistry(*boxes2D);
+                flat->step(*boxes2D, *colliders, floor.get(), 1.0f / 60.0f);
+            };
+            int boxCount2D = 0;
+            for (int row = 0; row < rowCount; ++row) {
+                for (int i = 0; i < rowCount - row; ++i, ++boxCount2D) {
+                    const Entity e = boxes2D->create();
+                    boxes2D->add<Transform>(e).position =
+                        glm::vec3(static_cast<float>(i) * 1.1f + static_cast<float>(row) * 0.55f,
+                                  -0.5f - static_cast<float>(row), 0.0f);
+                    Collider2D box = Collider2D::box({0.5f, 0.5f});
+                    box.rotates = rotates;
+                    boxes2D->add<Collider2D>(e, box);
+                    boxes2D->add<RigidBody2D>(e);
+                }
+            }
+            for (int s = 0; s < 120; ++s) {
+                step();
+            }
+            runner.add("physics: PhysicsWorld2D::step " + std::to_string(boxCount2D) +
+                           (rotates ? " rotating bodies in a pyramid" : " straight bodies in a pyramid"),
+                       "ns/body", static_cast<std::uint64_t>(boxCount2D) * 10, [step, boxes2D] {
+                           for (int s = 0; s < 10; ++s) {
+                               step();
+                           }
+                           doNotOptimize(*boxes2D);
+                       });
+        }
 
         // d) SpatialHash computePairs with boxes
         const int boxCount = runner.isQuick() ? 200 : 2000;

@@ -11,6 +11,7 @@ add_library(mge_c STATIC
     Nav.cpp
     Net.cpp
     Physics.cpp
+    Physics2D.cpp
     Render.cpp
     Ui.cpp
     RenderSetup.cpp
@@ -77,6 +78,7 @@ if(MGE_BUILD_C_SHARED)
         Nav.cpp
         Net.cpp
         Physics.cpp
+        Physics2D.cpp
         Render.cpp
         Ui.cpp
         RenderSetup.cpp

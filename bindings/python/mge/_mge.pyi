@@ -748,6 +748,425 @@ class PhysicsWorld:
     def step(self, world: object, dt: float, voxels: object | None = None) -> None:
         """Bodies also collide with the solid blocks of `voxels` (a VoxelWorld)."""
 
+class Shape2D(enum.Enum):
+    BOX = 0
+
+    CIRCLE = 1
+
+    CAPSULE = 2
+
+    POLYGON = 3
+
+class Collider2D:
+    """
+    A shape in the xy plane of its Transform, y down. A solid one without a RigidBody2D blocks bodies.
+    """
+
+    def __init__(self) -> None:
+        """A box of 1 × 1 that doesn't rotate."""
+
+    @staticmethod
+    def box(half_extents: Vec2, rotates: bool = True, is_trigger: bool = False) -> Collider2D: ...
+
+    @staticmethod
+    def circle(radius: float, rotates: bool = True, is_trigger: bool = False) -> Collider2D: ...
+
+    @staticmethod
+    def capsule(radius: float, height: float, rotates: bool = True, is_trigger: bool = False) -> Collider2D:
+        """Along local y; `height` includes both caps."""
+
+    @staticmethod
+    def polygon(corners: _Sequence[Vec2], rotates: bool = True, is_trigger: bool = False) -> Collider2D:
+        """The convex hull of the points, with 3 to 8 corners."""
+
+    @property
+    def shape(self) -> Shape2D: ...
+
+    @property
+    def offset(self) -> Vec2:
+        """From the Transform; it turns with it."""
+
+    @offset.setter
+    def offset(self, arg: Vec2, /) -> None: ...
+
+    @property
+    def half_extents(self) -> Vec2:
+        """Box"""
+
+    @half_extents.setter
+    def half_extents(self, arg: Vec2, /) -> None: ...
+
+    @property
+    def radius(self) -> float:
+        """Circle and capsule"""
+
+    @radius.setter
+    def radius(self, arg: float, /) -> None: ...
+
+    @property
+    def height(self) -> float:
+        """Capsule, with both caps"""
+
+    @height.setter
+    def height(self, arg: float, /) -> None: ...
+
+    @property
+    def corners(self) -> list[Vec2]:
+        """Polygon"""
+
+    @property
+    def layer(self) -> int:
+        """Bits: the layers it is on."""
+
+    @layer.setter
+    def layer(self, arg: int, /) -> None: ...
+
+    @property
+    def mask(self) -> int:
+        """Bits: the layers it interacts with."""
+
+    @mask.setter
+    def mask(self, arg: int, /) -> None: ...
+
+    @property
+    def is_trigger(self) -> bool:
+        """Stops nothing: see PhysicsWorld2D.trigger_events."""
+
+    @is_trigger.setter
+    def is_trigger(self, arg: bool, /) -> None: ...
+
+    @property
+    def one_way(self) -> bool:
+        """Box: it only stops what comes from above."""
+
+    @one_way.setter
+    def one_way(self, arg: bool, /) -> None: ...
+
+    @property
+    def enabled(self) -> bool: ...
+
+    @enabled.setter
+    def enabled(self, arg: bool, /) -> None: ...
+
+    @property
+    def rotates(self) -> bool:
+        """Turned by contacts and by the Transform; False = always straight."""
+
+    @rotates.setter
+    def rotates(self, arg: bool, /) -> None: ...
+
+class RigidBody2D:
+    """Makes PhysicsWorld2D move an entity with a Collider2D."""
+
+    def __init__(self, mass: float = 1.0, velocity: Vec2 = ..., angular_velocity: float = 0.0, friction: float = 0.5, restitution: float = 0.0, gravity_scale: float = 1.0, linear_damping: float = 0.0, angular_damping: float = 0.0, can_sleep: bool = True) -> None: ...
+
+    @property
+    def mass(self) -> float:
+        """
+        0 = nothing moves it but the game, through its Transform, and it pushes what is on it.
+        """
+
+    @mass.setter
+    def mass(self, arg: float, /) -> None: ...
+
+    @property
+    def velocity(self) -> Vec2:
+        """Of the center of mass."""
+
+    @velocity.setter
+    def velocity(self, arg: Vec2, /) -> None: ...
+
+    @property
+    def angular_velocity(self) -> float:
+        """rad/s, clockwise on screen."""
+
+    @angular_velocity.setter
+    def angular_velocity(self, arg: float, /) -> None: ...
+
+    @property
+    def friction(self) -> float: ...
+
+    @friction.setter
+    def friction(self, arg: float, /) -> None: ...
+
+    @property
+    def restitution(self) -> float: ...
+
+    @restitution.setter
+    def restitution(self, arg: float, /) -> None: ...
+
+    @property
+    def gravity_scale(self) -> float: ...
+
+    @gravity_scale.setter
+    def gravity_scale(self, arg: float, /) -> None: ...
+
+    @property
+    def linear_damping(self) -> float: ...
+
+    @linear_damping.setter
+    def linear_damping(self, arg: float, /) -> None: ...
+
+    @property
+    def angular_damping(self) -> float: ...
+
+    @angular_damping.setter
+    def angular_damping(self, arg: float, /) -> None: ...
+
+    @property
+    def grounded(self) -> bool:
+        """Resting on something after the last step."""
+
+    @property
+    def can_sleep(self) -> bool: ...
+
+    @can_sleep.setter
+    def can_sleep(self, arg: bool, /) -> None: ...
+
+    @property
+    def sleeping(self) -> bool:
+        """At rest: it costs nothing until it is disturbed."""
+
+    def wake(self) -> None:
+        """
+        Only after changes that aren't of the velocity or the Transform, such as gravity_scale.
+        """
+
+    def apply_impulse(self, impulse: Vec2, point: Vec2 | None = None, collider: Collider2D | None = None, transform: Transform | None = None) -> None:
+        """
+        In mass × speed, through the center or, with the body's collider and transform, at a point of the world.
+        """
+
+    def __repr__(self) -> str: ...
+
+class Joint2DType(enum.Enum):
+    WELD = 0
+
+    REVOLUTE = 1
+    """Around anchor; limits in radians."""
+
+    DISTANCE = 2
+    """
+    Between anchor (on a) and anchor_b (on b); by default the distance now.
+    """
+
+class Joint2DDesc:
+    def __init__(self, type: Joint2DType = Joint2DType.WELD, anchor: Vec2 = ..., anchor_b: Vec2 = ..., min_limit: float | None = None, max_limit: float | None = None, motor: bool = False, motor_speed: float = 0.0, max_motor_torque: float = 1000000.0, break_force: float = 0.0, frequency: float = 0.0, damping: float = 0.0, collide_connected: bool = False) -> None:
+        """Anchors are in world space."""
+
+    @property
+    def type(self) -> Joint2DType: ...
+
+    @type.setter
+    def type(self, arg: Joint2DType, /) -> None: ...
+
+    @property
+    def anchor(self) -> Vec2: ...
+
+    @anchor.setter
+    def anchor(self, arg: Vec2, /) -> None: ...
+
+    @property
+    def anchor_b(self) -> Vec2: ...
+
+    @anchor_b.setter
+    def anchor_b(self, arg: Vec2, /) -> None: ...
+
+    @property
+    def min_limit(self) -> float | None:
+        """None = the default of the type."""
+
+    @min_limit.setter
+    def min_limit(self, arg: float | None, /) -> None: ...
+
+    @property
+    def max_limit(self) -> float | None:
+        """None = the default of the type."""
+
+    @max_limit.setter
+    def max_limit(self, arg: float | None, /) -> None: ...
+
+    @property
+    def motor(self) -> bool:
+        """Revolute."""
+
+    @motor.setter
+    def motor(self, arg: bool, /) -> None: ...
+
+    @property
+    def motor_speed(self) -> float:
+        """rad/s."""
+
+    @motor_speed.setter
+    def motor_speed(self, arg: float, /) -> None: ...
+
+    @property
+    def max_motor_torque(self) -> float: ...
+
+    @max_motor_torque.setter
+    def max_motor_torque(self, arg: float, /) -> None: ...
+
+    @property
+    def break_force(self) -> float:
+        """0 = unbreakable."""
+
+    @break_force.setter
+    def break_force(self, arg: float, /) -> None: ...
+
+    @property
+    def frequency(self) -> float:
+        """Distance, in Hz: above 0 it is a spring."""
+
+    @frequency.setter
+    def frequency(self, arg: float, /) -> None: ...
+
+    @property
+    def damping(self) -> float:
+        """Distance: 0 to 1."""
+
+    @damping.setter
+    def damping(self, arg: float, /) -> None: ...
+
+    @property
+    def collide_connected(self) -> bool:
+        """Whether the two bodies also collide with each other."""
+
+    @collide_connected.setter
+    def collide_connected(self, arg: bool, /) -> None: ...
+
+class Tile2D(enum.Enum):
+    """
+    Up and down: towards the right. The low and high ones are half as steep: two tiles each.
+    """
+
+    EMPTY = 0
+
+    SOLID = 1
+
+    ONE_WAY = 2
+    """It only stops what comes from above."""
+
+    SLOPE_UP = 3
+
+    SLOPE_DOWN = 4
+
+    SLOPE_UP_LOW = 5
+
+    SLOPE_UP_HIGH = 6
+
+    SLOPE_DOWN_HIGH = 7
+
+    SLOPE_DOWN_LOW = 8
+
+class RaycastHit2D:
+    @property
+    def entity(self) -> Entity | None:
+        """None: a tile."""
+
+    @property
+    def point(self) -> Vec2: ...
+
+    @property
+    def normal(self) -> Vec2: ...
+
+    @property
+    def distance(self) -> float: ...
+
+class TriggerEvent2D:
+    @property
+    def trigger(self) -> Entity: ...
+
+    @property
+    def other(self) -> Entity: ...
+
+    @property
+    def entered(self) -> bool:
+        """False: it left."""
+
+class PhysicsWorld2D:
+    """
+    Moves the entities with a RigidBody2D, a Collider2D and a Transform. Step it from the Fixed phase; headless and deterministic.
+    """
+
+    def __init__(self, gravity: Vec2 = ..., substeps: int = 4, unit: float = 1.0) -> None: ...
+
+    @property
+    def gravity(self) -> Vec2: ...
+
+    @gravity.setter
+    def gravity(self, arg: Vec2, /) -> None: ...
+
+    @property
+    def substeps(self) -> int:
+        """More for tall stacks and heavy loads on chains."""
+
+    @substeps.setter
+    def substeps(self, arg: int, /) -> None: ...
+
+    @property
+    def unit(self) -> float:
+        """Size of a common body: 32 or so if the world is in pixels."""
+
+    @unit.setter
+    def unit(self, arg: float, /) -> None: ...
+
+    @property
+    def sleep_velocity(self) -> float:
+        """
+        Bodies that for sleep_delay seconds go nowhere faster than this sleep. 0 = never.
+        """
+
+    @sleep_velocity.setter
+    def sleep_velocity(self, arg: float, /) -> None: ...
+
+    @property
+    def sleep_delay(self) -> float: ...
+
+    @sleep_delay.setter
+    def sleep_delay(self, arg: float, /) -> None: ...
+
+    @property
+    def sleeping_count(self) -> int: ...
+
+    def set_tiles(self, rows: _Sequence[_Sequence[Tile2D]], tile_size: Vec2 = ...) -> None:
+        """
+        Ground, as rows from the top. The first tile covers from the origin to tile_size; there is nothing around them. [] removes them.
+        """
+
+    def step(self, world: object, dt: float) -> None: ...
+
+    def raycast(self, origin: Vec2, direction: Vec2, max_distance: float, mask: int = 4294967295) -> RaycastHit2D | None:
+        """The nearest solid shape or tile, where they were after the last step."""
+
+    @property
+    def trigger_events(self) -> list[TriggerEvent2D]:
+        """What entered or left a trigger in the last step."""
+
+    def add_joint(self, world: object, a: Entity, b: Entity | None, desc: Joint2DDesc) -> int:
+        """
+        Holds a and b together where they are now, or a to the world if b is None. Returns the joint, an int.
+        """
+
+    def remove_joint(self, arg: int, /) -> None: ...
+
+    def joint_exists(self, arg: int, /) -> bool:
+        """False once it was removed, broke or lost one of its bodies."""
+
+    def set_motor(self, joint: int, enabled: bool, speed: float = 0.0) -> None:
+        """rad/s"""
+
+    def joint_angle(self, arg: int, /) -> float:
+        """
+        Radians that a revolute joint has turned since creation; 0 for the others.
+        """
+
+    @property
+    def joint_count(self) -> int: ...
+
+    @property
+    def broken_joints(self) -> list[int]:
+        """Those that broke in the last step."""
+
 class SystemPhase(enum.Enum):
     FIXED = 0
 

@@ -41,10 +41,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Rotating bodies at rest fall asleep in islands and cost almost nothing (500 in a heap: about 200 times less) until a push,
   a contact, a new position or the loss of what they rest on wakes them: `PhysicsSettings::sleepVelocity` and `sleepDelay`,
   `RigidBody::canSleep`, `sleeping` and `wake()`, `PhysicsWorld::sleepingCount()`, and the same in C, Python, Rust and C#.
+  Tall boxes no longer tremble on their corners, and capsules on others come to rest (#508).
 - Joints for rigid bodies on the engine's own solver: fixed, hinge and slider (limits, motor), ball, cone (ragdolls) and
   distance (rod, rope or spring), with `breakForce`. `PhysicsWorld::addHingeJoint` and the rest, the same descriptors as
   `mge_jolt`, and C, Python, Rust and C#. `examples/joints` has a rope bridge, a wrecking ball and ragdolls (#509).
-  Tall boxes no longer tremble on their corners, and capsules on others come to rest (#508).
+- 2D bodies that rotate: with `Collider2D::rotating()` boxes, circles, capsules and the new convex polygons roll, topple, stack and
+  sleep, against tiles, slopes, one-way platforms and each other, with revolute (limits, motor), distance and weld joints
+  (`PhysicsWorld2D::addRevoluteJoint` and the rest). Worlds without them behave exactly as before. `PhysicsWorld2D::step` is no
+  longer `const`. In C (`mge_physics2d_*`), Python, Rust and C#. Also `Batch2D::polygon` and `circle`, and
+  `examples/golden_drop`, a puzzle of ropes, ramps and seesaws (#510).
 - `PointLight` and `SpotLight` are saved in scenes and prefabs (`registerCoreComponents`, scene schema) (#383).
 - Heap allocation counter: `-DMGE_COUNT_ALLOCATIONS=ON` (on in the `dev` and `ci` presets, free when off) counts them per
   frame and per profiler scope, shown by the overlay and `mge inspect`. A frame of core systems, physics (3D and 2D),

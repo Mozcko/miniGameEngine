@@ -116,4 +116,14 @@ __all__ = [
     # Joints (#509)
     "JointDesc",
     "JointType",
+    # 2D rigid bodies
+    "Collider2D",
+    "RigidBody2D",
+    "Shape2D",
+    "Tile2D",
+    "PhysicsWorld2D",
+    "RaycastHit2D",
+    "TriggerEvent2D",
+    "Joint2DDesc",
+    "Joint2DType",
 ]
