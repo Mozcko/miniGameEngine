@@ -316,7 +316,7 @@ mge_set_warnings(mge_net_tests)
 doctest_discover_tests(mge_net_tests TEST_PREFIX "net: ")
 
 # Narrative toolkit (#406, ADR 0014): headless, also built by the core-only job
-add_executable(mge_narrative_tests test_main.cpp narrative/test_narrative.cpp)
+add_executable(mge_narrative_tests test_main.cpp narrative/test_narrative.cpp narrative/test_gameplay_systems.cpp)
 target_link_libraries(mge_narrative_tests PRIVATE mge_narrative doctest_header)
 mge_set_warnings(mge_narrative_tests)
 doctest_discover_tests(mge_narrative_tests TEST_PREFIX "narrative: ")
@@ -391,8 +391,9 @@ if(MGE_BUILD_CLI)
         cli/test_validate.cpp
         cli/test_snapshot.cpp
         cli/test_texture.cpp
+        cli/test_mesh.cpp
     )
-    target_link_libraries(mge_cli_tests PRIVATE mge_cli_core doctest_header)
+    target_link_libraries(mge_cli_tests PRIVATE mge_cli_core mge_gltf doctest_header)
     target_compile_definitions(mge_cli_tests PRIVATE
         MGE_CLI_GOLDEN_DIR="${miniGameEngine_SOURCE_DIR}/tools/mge/tests/golden"
         MGE_CLI_VALIDATE_DIR="${miniGameEngine_SOURCE_DIR}/tools/mge/tests/validate"

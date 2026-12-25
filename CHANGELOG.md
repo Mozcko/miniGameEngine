@@ -8,9 +8,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- `mge_narrative`: `ClueJournal` (clues, protagonist filters, deductions, JSON progress), `AcousticStealth` (noise vs masking at sensors, suspicion events) and `ActionPrompt` (press/hold/mash QTEs with retries) (#412).
 - `mge_narrative` (#406, ADR 0014): an opt-in headless module for 3D narrative games (links core, physics and glTF
   only; `MODULES narrative` in `mge_add_game`, `MGE_HAS_NARRATIVE` in `<mge/mge.h>`), exempt from M14 binding parity.
   Scaffold only; the systems arrive with #411–#416.
+- `ui::DialogueBox` (#410): lines are rich text (`{#rrggbb}`, `{b}`) and the typewriter never cuts a tag or a UTF-8
+  character; `{p=0.3}` pauses it (`typewriterReveal`). Optional timed choices (`choiceTimeoutSeconds`, countdown bar,
+  `onChoiceTimeout` or the option tagged `#timeout`/`#silence`), speaker portraits, a bounded `transcript()` and
+  `keepLineWithOptions`. `DialogueRunner::stepCount()`.
 - Texture sampling: `TextureSampler` per material (nearest/linear, trilinear mipmaps, anisotropy, clamp/repeat/mirrored wrap; cached in `MeshRenderer`), generated mip chains (`TextureOptions::mipmaps`, `GraphicsAssetOptions::textureMipmaps`, `TextureCache`), and glTF samplers mapped by `uploadModel` (#407).
 - C API effects and camera rigs (#379): particle emitters (presets or `mge_particle_params`, positioned or attached
   to an entity, drawn as billboards in the scene pass), eased tweens, sequences, integer-typed events with copied
@@ -28,6 +33,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `GpuDevice::uploadTextureLevel`/`supportsSampledFormat`; headless `parseKtx2`/`writeKtx2` (`<mge/procgen/Ktx2.h>`).
   New CLI `mge texture compress|info` (bc7enc + astcenc, CLI only) and `mge pack --compress-textures`. Material
   samplers now use mip levels. The runtime loader adds about 20 KiB to games using `Texture2D`.
+- `mge mesh optimize` and `mge mesh lod` (#384): meshoptimizer in the CLI only. `optimize` reorders glTF primitives for
+  the vertex cache, overdraw and vertex fetch (optional `--quantize`: `KHR_mesh_quantization`) and reports
+  vertices, triangles, ACMR/ATVR and overdraw before and after (`--json`); `lod` adds simplified levels as `MSFT_lod`
+  with `MSFT_screencoverage` hints, which the loader turns into `LodGroup`s.
 
 ### Changed
 - The Zig and Odin examples show scenes (#355): a runtime `Spin` component described with `mge_component_add_field`,
@@ -40,6 +49,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Primitives with morph targets keep their own buffers (#448).
 
 ### Fixed
+- `ui::DialogueBox` restarts the typewriter on two identical lines in a row and keeps the last line on screen while
+  the game runs `<<commands>>` instead of drawing nothing for those frames (#410).
 - A game whose `onInit` fails now gets `onShutdown` (after in-flight jobs finish) before the modules shut down,
   so GPU resources created during start-up are released while the device still exists instead of in the game's
   destructor after it, which corrupted the heap at exit (#449).
