@@ -5,7 +5,7 @@
 | Crate | What |
 |---|---|
 | `mge-sys` | Raw FFI. `bindgen` generates it from `src/mge/c/mge_c.h` at build time, and it links the shared `mge_c` library. |
-| `mge` | The safe API, so user code needs no `unsafe`:<br>• `run(&Config, impl Game)`, with trait callbacks `init`, `fixed_update`, `update`, `render` and `shutdown`.<br>• `App` methods for input, entities, `Transform`, typed runtime components, scenes, rendering, text and audio.<br>• RAII `Mesh` / `Sound`, `Result` errors, and small matrix helpers in `math`. |
+| `mge` | The safe API, so user code needs no `unsafe`:<br>• `run(&Config, impl Game)`, with trait callbacks `init`, `fixed_update`, `update`, `render` and `shutdown`.<br>• `App` methods for input (actions, axes, mouse delta, cursor lock, gamepads: buttons, axes, sticks, rumble, gamepad bindings, last device, test injection), entities, `Transform`, typed runtime components, scenes, rendering (`set_lighting`, sky time of day), 2D text, rects, outlines and lines, and audio (sounds, songs, master/SFX/music volume, mute).<br>• `Mesh::cube/sphere/plane/cylinder`.<br>• RAII `Mesh` / `Sound`, `Result` errors, and small matrix helpers in `math`. |
 
 ## Build and run
 

@@ -78,6 +78,17 @@ namespace mge {
         // Next audio comes from the start of the stream (briefly silent while the worker refills)
         void restartStream(StreamId stream);
         const AudioStream* stream(StreamId stream) const;
+        // Voice-over (#409): streams an OGG line on the Voice bus without touching music or the sample/stream
+        // slots (thousands of #line:id files are fine). Another call replaces the current line at once;
+        // replaced streams are freed once the audio thread lets go of them. Same path rules as loadOgg.
+        bool playVoiceStream(const std::filesystem::path& path, float gain = 1.0f);
+        bool stopVoiceStream();
+        // The current line is still playing (false once it ended, was stopped or failed to load)
+        bool voiceStreamPlaying() const;
+        // Lip sync: RMS of the line's last audio block (0 when silent)
+        float voiceLevel() const { return m_mixer.voiceStreamLevel(); }
+        // Music ducking under voices (off by default), see Mixer::setDucking
+        bool setDucking(const DuckingSettings& settings) { return m_mixer.setDucking(settings); }
         bool stopAll() { return m_mixer.stopAll(); }
 
         void setMasterVolume(float volume) { m_mixer.setMasterVolume(volume); }
@@ -91,11 +102,21 @@ namespace mge {
 
         void streamWorker();
         void stopStreamWorker();
+        void startStreamWorker();   // Needs m_streamsMutex held
+        void collectVoiceStreams(); // Needs m_streamsMutex held
 
         Mixer m_mixer;
         // Streams: owned here (the mixer keeps raw pointers); the worker pumps them every few milliseconds
         std::vector<std::unique_ptr<AudioStream>> m_streams;
-        std::mutex m_streamsMutex;
+        // Voice-over lines, newest last, each with the number of voice commands sent once it was played
+        struct VoiceStreamSlot {
+            std::unique_ptr<AudioStream> stream;
+            std::uint64_t command = 0;
+        };
+        std::vector<VoiceStreamSlot> m_voiceStreams;
+        std::uint64_t m_voiceCommandsSent = 0;
+        bool m_voicePlaying = false; // Game thread: a line was started and not stopped since
+        mutable std::mutex m_streamsMutex;
         std::condition_variable m_streamsWake;
         std::thread m_streamThread;
         bool m_stopStreams = false; // Guarded by m_streamsMutex
