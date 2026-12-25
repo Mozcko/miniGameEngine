@@ -174,7 +174,7 @@ TEST_CASE("RenderQueue: cull keeps the same items, in order, with several thread
     const Frustum frustum = Frustum::fromViewProjection(viewProjection);
     OcclusionBuffer occlusion;
     occlusion.begin(viewProjection);
-    occlusion.addOccluder(Aabb({-6.0f, 0.0f, -1.0f}, {2.0f, 6.0f, 0.0f}));
+    occlusion.addOccluder(Aabb({-6.0f, -1.0f, 1.0f}, {2.0f, 6.0f, 2.0f}));
     occlusion.finish();
 
     GpuMesh known, unknown; // Never drawn

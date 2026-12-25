@@ -28,6 +28,7 @@ by the CI `core-only` job, which builds this target on a machine without SDL/GL 
 | `Time.h` | `mge` | App‑owned time state (`app.time()`): scaled/unscaled delta, fixed delta, interpolation alpha, totals, time scale |
 | `Profiler.h/.cpp`, `ProfileSite.h`, `CpuTicks.h/.cpp` | `mge` | Per-frame CPU profiling instrumentation: `Profiler`, `ScopedTimer`, `MGE_PROFILE_SCOPE`, `MGE_PROFILE_SCOPE_AT` |
 | `Allocations.h/.cpp` | `mge` | `totalAllocations()` / `threadAllocations()`: heap allocations through `operator new`, counted with `MGE_COUNT_ALLOCATIONS` (#494) |
+| `ParallelSort.h` | `mge` | `parallelSort(jobs, vector[, less])`: `std::sort` shared out among threads (#497) |
 | `ScratchVector.h` | `mge` | `ScratchVector<T>`: a temporary `std::vector` whose memory is reused, for code that runs every frame (#494) |
 | `Json.h/.cpp` | `mge::json` | Minimal JSON reader/writer (`parse` → `Value` with typed fallbacks and line/column errors, `write` compact or indented) for data files (#216) |
 | `2d/SpriteSheet.h/.cpp` | `mge` | `SpriteSheet` (grid or named frames, pivots, durations, `uv()`), `SpriteAnimation` (loop / once / ping-pong), `SpriteAnimator`, `parseAsepriteJson` (frame tags → animations) (#216) |
@@ -206,6 +207,9 @@ world.addSystem(mge::SystemPhase::Fixed, "hunger", mge::SystemAccess().writes<Hu
   `world.profiler()` is null while systems run together; each one is timed anyway, so their times can add up to more than the phase.
 - `world.setDeterministic(true)`, or `MGE_DETERMINISTIC=1`, keeps everything in order on one thread: for rollback, replication and
   replays, where an access that isn't complete would only fail from time to time. `world.run(phase, dt)` by itself does so too.
+- `world.jobs()` is for the loops inside a system, `mge::parallelFor(world.jobs(), …)` (#497): the `JobSystem` that runs the
+  phase, or the application's. Null, for a loop on one thread, if there is none or the world is deterministic. The first call
+  starts the threads of the application, so ask for it once there is enough work to share.
 - Little work isn't shared out: threads only wake up for a phase that takes some 50 µs or more.
 - Systems of the engine: those of `Animator`, `NavAgent`, root motion, `CollisionWorld`, the capsule character and both character
   cameras declare what they use. The voxel character, `PhysicsWorld` and Jolt don't, because they call the game's own functions or
@@ -300,6 +304,18 @@ frame.run(&jobs);                                        // nullptr = in order, 
 
 `mge_core` links `Threads::Threads`. Tests: `tests/core/test_jobs.cpp` and `test_task_graph.cpp`, plus the
 `tsan` CI job (ThreadSanitizer). Benchmarks: `mge_bench --filter jobs:`.
+
+**Loops of the engine that share out their work (#497).** The result is bit by bit the same with any number of threads. The systems
+do it by themselves when there are enough entities; the functions take a last parameter, `jobs`, which is null (one thread)
+unless you give them `&app.jobs()` or `world.jobs()`:
+
+| Function | System | Shares out from |
+|---|---|---|
+| `stepNavAgents` | `addNavAgentSystem` | 128 agents |
+| `stepParticleEmitters` (takes `world.jobs()`) | `addParticleSystem` | 9 emitters; a single one stays on one thread |
+| `updateSkinnedModels` (graphics) | none: call it with `world.jobs()` | what you decide. Characters with `IkConstraints::feet` stay on the calling thread, which runs the game's ground probe |
+| `updateLodGroups`, `OcclusionBuffer::findVisible`, `RenderQueue::cull` (graphics) | none | what you decide |
+| `SpatialHash::computePairs`, `PhysicsWorld::step`, `CollisionWorld::stepTriggers` (physics) | `addPhysicsSystem`, `addCollisionWorldSystem` | 256 bodies or colliders; only the search for pairs, the rest is on one thread |
 
 ---
 

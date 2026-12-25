@@ -156,7 +156,7 @@ TEST_CASE("Particles: emitters step the same with several threads, and end in th
                                        : i % 3 == 1 ? particles::fire()
                                                     : particles::explosion();
             desc.seed = static_cast<std::uint64_t>(i);
-            world->registry().add<ParticleEmitter>(e, ParticleEmitter(desc)).destroyWhenFinished = true;
+            world->registry().add<ParticleEmitter>(e, ParticleEmitter(desc)).destroyWhenFinished = i % 6 != 0;
             if (i % 5 == 0) world->registry().add<WorldTransform>(e).matrix = transform.localMatrix();
             emitters.push_back(e);
         }
@@ -177,9 +177,9 @@ TEST_CASE("Particles: emitters step the same with several threads, and end in th
         }
         REQUIRE(same);
     }
-    CHECK(serial.registry().aliveCount() == 20); // The fires go on
+    CHECK(serial.registry().aliveCount() == 30); // The fires, and the sparks to keep
     // The indices of the others were freed in the same order
-    for (int i = 0; i < 40; ++i) REQUIRE(serial.registry().create() == parallel.registry().create());
+    for (int i = 0; i < 30; ++i) REQUIRE(serial.registry().create() == parallel.registry().create());
 }
 
 TEST_CASE("updateLodGroups: the same with several threads (#497)") {

@@ -766,10 +766,29 @@ namespace {
         }
         runner.add("nav: 5k NavAgents step (separation)", "ns/agent", kNavAgents,
                    [=] { mge::stepNavAgents(*registry, *field, mge::NavGridMapping{}, 1.0f / 60.0f); });
+        // The first step again and again (#497): the crowd above packs together while it is measured
+        const auto firstStep = [&](JobSystem* threads) {
+            auto crowd = std::make_shared<Registry>();
+            registry->each<Transform>([&](Entity, Transform& t) {
+                const Entity e = crowd->create();
+                crowd->add<Transform>(e, t);
+                crowd->add<mge::NavAgent>(e);
+            });
+            auto start = std::make_shared<std::vector<glm::vec3>>();
+            crowd->each<Transform>([&](Entity, Transform& t) { start->push_back(t.position); });
+            return [=] {
+                std::size_t i = 0;
+                crowd->each<Transform, mge::NavAgent>([&](Entity, Transform& t, mge::NavAgent& agent) {
+                    t.position = (*start)[i++];
+                    agent.velocity = glm::vec2(0.0f);
+                });
+                mge::stepNavAgents(*crowd, *field, mge::NavGridMapping{}, 1.0f / 60.0f, threads);
+            };
+        };
         auto jobs = std::make_shared<JobSystem>(3); // And this thread
-        runner.add("nav: 5k NavAgents step (separation), 4 threads", "ns/agent", kNavAgents, [=] {
-            mge::stepNavAgents(*registry, *field, mge::NavGridMapping{}, 1.0f / 60.0f, jobs.get());
-        });
+        runner.add("nav: 5k NavAgents, first step, 1 thread", "ns/agent", kNavAgents, firstStep(nullptr));
+        runner.add("nav: 5k NavAgents, first step, 4 threads", "ns/agent", kNavAgents,
+                   [jobs, step = firstStep(jobs.get())] { step(); });
 
         // Navmesh: 128×128 floor of unit quads (separate vertices, welded on build) with the same walls
         constexpr int kMesh = 128;
@@ -922,9 +941,9 @@ namespace {
         runner.add("particles: 50k update (fixed step)", "ns/particle", 50000,
                    [emitter] { emitter->update(1.0f / 60.0f); });
 
-        // 200 fires of a level (#497)
+        // 2000 fires of a level (#497)
         auto world = std::make_shared<World>();
-        for (int i = 0; i < 200; i++) {
+        for (int i = 0; i < 2000; i++) {
             const Entity e = world->registry().create();
             world->registry().add<Transform>(e).position.x = static_cast<float>(i);
             mge::ParticleEmitterDesc fire = mge::particles::fire();
@@ -934,9 +953,9 @@ namespace {
         mge::addParticleSystem(*world);
         for (int i = 0; i < 90; i++) world->run(SystemPhase::Fixed, 1.0f / 60.0f);
         auto jobs = std::make_shared<JobSystem>(3); // And this thread
-        runner.add("particles: 200 fires, 1 thread", "ns/emitter", 200,
+        runner.add("particles: 2000 fires, 1 thread", "ns/emitter", 2000,
                    [world] { world->run(SystemPhase::Fixed, 1.0f / 60.0f); });
-        runner.add("particles: 200 fires, 4 threads", "ns/emitter", 200,
+        runner.add("particles: 2000 fires, 4 threads", "ns/emitter", 2000,
                    [world, jobs] { world->run(SystemPhase::Fixed, 1.0f / 60.0f, jobs.get()); });
     }
 

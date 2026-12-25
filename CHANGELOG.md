@@ -42,6 +42,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   blocks, different things at once, or things that wait for others. Whoever waits takes part, so they can be nested, and
   the blocks don't depend on the number of threads. `JobSystem::run` starts a background job without a future. None of
   them allocates for callables of up to 64 bytes. C games have `mge_parallel_for` (#495).
+- Engine loops share out their work among threads, with the same result: the systems of `NavAgent`, particles,
+  `PhysicsWorld` and `CollisionWorld` (the search for pairs) by themselves, and `updateSkinnedModels`, `updateLodGroups`
+  and `RenderQueue::cull` with their new last parameter, `jobs`. Also `World::jobs()` for the loops of your own systems,
+  `OcclusionBuffer::findVisible` and `parallelSort` (#497).
 - Systems can run at the same time: `addSystem` takes a `SystemAccess` with what the system reads and writes, and those of
   a phase that don't touch the same share the worker threads, with the same result as in order. The others run as before.
   Debug builds assert on components that a system uses without declaring them. `World::setDeterministic`, on with
@@ -134,6 +138,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Odin example solves a maze with grid A* (`mge.grid_find_path`, new foreign declarations) (#383).
 
 ### Changed
+- Skinned characters no longer allocate memory every frame: with 1000 of them, that was 4000 allocations (#497).
 - Profiler scopes cost less than half: each `MGE_PROFILE_SCOPE` looks its name up once and reads the CPU's counter instead
   of `steady_clock`. For a name built at run time there is `MGE_PROFILE_SCOPE_AT(profiler, name, site)` (#500).
 - The Zig and Odin examples show scenes (#355): a runtime `Spin` component described with `mge_component_add_field`,

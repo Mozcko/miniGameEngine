@@ -211,7 +211,7 @@ namespace mge {
         std::vector<Item>& items = *scratchItems;
         registry.each<Transform, ParticleEmitter>(
             [&](Entity e, Transform& t, ParticleEmitter& emitter) { items.push_back({e, &t, &emitter}); });
-        constexpr std::size_t kGrain = 4;
+        constexpr std::size_t kGrain = 8;
         JobSystem* const jobs = items.size() > kGrain ? world.jobs() : nullptr;
         parallelFor(jobs, items.size(), kGrain, [&](std::size_t first, std::size_t last) {
             for (std::size_t i = first; i < last; ++i) {
