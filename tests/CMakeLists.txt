@@ -321,6 +321,7 @@ add_executable(mge_narrative_tests test_main.cpp
     narrative/test_gameplay_systems.cpp
     narrative/test_shot_director.cpp
     narrative/test_hotspots.cpp
+    narrative/test_camera_zones.cpp
 )
 target_link_libraries(mge_narrative_tests PRIVATE mge_narrative doctest_header)
 mge_set_warnings(mge_narrative_tests)
