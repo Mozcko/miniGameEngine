@@ -299,8 +299,7 @@ TEST_CASE("parallelFor: only wakes up workers if there is enough to do (#495)") 
         blockTime = std::chrono::microseconds(500);
         loop();
     };
-    // It goes by the last time, and by how it goes if it takes longer now. Not always: a loop also takes
-    // longer if the system stops it for a while.
+    // It goes by the last time, and by how it goes if it takes longer now
     little();
     long wokenByLittle = 0, wokenByEnough = 0;
     for (int i = 0; i < 20; ++i) {
@@ -308,9 +307,9 @@ TEST_CASE("parallelFor: only wakes up workers if there is enough to do (#495)") 
         wokenByEnough += test::workersWokenBy(enough);
         little();
     }
-    if (test::threadUse().sleeps == 0) return; // Not known
-    CHECK(wokenByLittle < 20);
-    CHECK(wokenByEnough > 20);
+    CAPTURE(wokenByLittle);
+    CAPTURE(wokenByEnough);
+    if (test::threadUse().sleeps > 0) CHECK(wokenByEnough - wokenByLittle > 20); // About 40 and 0
 }
 
 TEST_CASE("parallelFor: loops inside loops, also in jobs (#495)") {
