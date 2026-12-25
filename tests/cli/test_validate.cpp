@@ -200,6 +200,52 @@ TEST_CASE("validate: asset packs open and every entry reads (#359)") {
     fs::remove_all(dir, error);
 }
 
+TEST_CASE("validate: chapter continuity and #line:id parity across files (#415)") {
+    const fs::path dir = fs::temp_directory_path() / "mge_validate_chapters";
+    fs::create_directories(dir);
+    auto write = [&](const char* name, const std::string& text) {
+        std::ofstream(dir / name, std::ios::binary | std::ios::trunc) << text;
+        return dir / name;
+    };
+    const fs::path ch1 =
+        write("ch1.chapter.json", R"({"format": "mge-chapter", "chapterId": "ch1", "order": 1,
+        "exitProvides": ["met_rivas"]})");
+    const fs::path ch2 =
+        write("ch2.chapter.json", R"({"format": "mge-chapter", "chapterId": "ch2", "order": 2,
+        "entryRequires": ["met_rivas", "knows_address"]})");
+    const fs::path broken = write("bad.chapter.json", R"({"format": "mge-chapter", "entryRequires": "x"})");
+    const fs::path yarn =
+        write("ch1.yarn", "title: Start\n---\nDavid: Rain again. #line:a1\nRivas: Late. #line:a2\n"
+                          "-> Ask about the ticket #line:a3\n    David: Later.\n===\n");
+    const fs::path csv =
+        write("strings.csv", "key,en,es\na1,Rain again.,Otra vez lluvia.\na3,Ask,Preguntar\n");
+    const fs::path vo =
+        write("ch1.vo.json", R"({"format": "mge-vo", "lines": {"a1": "vo/a1.ogg", "a2": "vo/a2.ogg",
+        "a3": ""}})");
+
+    CHECK(detectFileKind(ch1, "{}") == FileKind::Chapter);
+    CHECK(detectFileKind(vo, "{}") == FileKind::VoManifest);
+    CHECK(validateFile(ch1).empty());
+    const std::vector<Diagnostic> bad = validateFile(broken);
+    REQUIRE(bad.size() == 2); // Missing id, entryRequires not an array
+    CHECK(bad[0].code == "chapter.invalid");
+    const std::vector<Diagnostic> voErrors = validateFile(vo);
+    REQUIRE(voErrors.size() == 1);
+    CHECK(voErrors[0].path == "/lines/a3");
+
+    const std::vector<Diagnostic> across = validateAcrossFiles({ch2, ch1, yarn, csv, vo});
+    for (const Diagnostic& d : across) MESSAGE(diagnosticText(d));
+    REQUIRE(across.size() == 2);
+    CHECK(across[0].code == "chapter.continuity");
+    CHECK(across[0].file == ch2.string());
+    CHECK(across[0].message.find("knows_address") != std::string::npos);
+    CHECK(across[1].code == "lines.missing-key"); // a2 isn't in strings.csv
+    CHECK(across[1].file == yarn.string());
+    CHECK(across[1].line == 4);
+    CHECK(across[1].message.find("#line:a2") != std::string::npos);
+    fs::remove_all(dir);
+}
+
 TEST_CASE("validate: shot manifests – schema file, detection and reference errors (#413)") {
     const fs::path schemaFile = fs::path(MGE_SOURCE_DIR) / "docs" / "schemas" / "shots.schema.json";
     const std::string generated = mge::json::write(mge::narrative::shotManifestSchema(), 2) + "\n";

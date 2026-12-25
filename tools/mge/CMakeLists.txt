@@ -47,6 +47,7 @@ if(MSVC)
 endif()
 
 target_link_libraries(mge_cli_core PUBLIC mge_core mge_physics mge_narrative) # validate: physics components, shot manifests
+target_link_libraries(mge_cli_core PUBLIC mge_core mge_physics mge_narrative) # validate: physics components, chapters
 target_link_libraries(mge_cli_core PUBLIC mge_core mge_procgen)
 target_link_libraries(mge_cli_core PRIVATE meshoptimizer)
 mge_set_warnings(mge_cli_core)

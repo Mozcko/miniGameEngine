@@ -10,6 +10,9 @@ add_library(mge_narrative STATIC
     PropInspect.h PropInspect.cpp
     CameraZone.h CameraZone.cpp
     MovementLatch.h MovementLatch.cpp
+    ChapterManifest.h ChapterManifest.cpp
+    StorySave.h StorySave.cpp
+    NarrativeTrace.h NarrativeTrace.cpp
 )
 add_library(mge::narrative ALIAS mge_narrative)
 set_target_properties(mge_narrative PROPERTIES EXPORT_NAME narrative)
@@ -33,4 +36,7 @@ mge_install_headers(narrative
     PropInspect.h
     CameraZone.h
     MovementLatch.h
+    ChapterManifest.h
+    StorySave.h
+    NarrativeTrace.h
 )
