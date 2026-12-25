@@ -143,6 +143,7 @@ When configuring `miniGameEngine`:
 | `MGE_WERROR` | `OFF` | Treat compiler warnings as errors. |
 | `MGE_PROFILING` | `ON` | Enable CPU profiler scope instrumentation (`MGE_PROFILE_SCOPE`). |
 | `MGE_TRACY` | `OFF` | Enable Tracy profiler integration. |
+| `MGE_SIMD` | `ON` | Batch noise with SSE2, AVX2 or NEON, whichever the compiler may use. The results are the same without it. |
 | `MGE_COUNT_ALLOCATIONS` | `OFF` | Count heap allocations per frame and profiler scope (replaces the global `operator new`; development builds). |
 
 ---

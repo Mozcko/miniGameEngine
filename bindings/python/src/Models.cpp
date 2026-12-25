@@ -96,7 +96,8 @@ namespace mge::python {
         // Animators step here, after the game set their parameters in on_update; their events stay readable
         // until the next frame
         registry.each<mge::Animator>([&](mge::Entity, mge::Animator& animator) { animator.update(dt); });
-        mge::updateSkinnedModels(registry, dt);
+        const std::size_t skinned = registry.count<mge::SkinnedModelComponent>();
+        mge::updateSkinnedModels(registry, dt, skinned > 8 ? m_app->world().engineWorld().jobs() : nullptr);
         mge::TransformSystem::update(registry);
         if (!m_app->gpu()) return;
         if (!m_palette) m_palette = std::make_unique<mge::JointPalette>(m_app->gpu()->device());

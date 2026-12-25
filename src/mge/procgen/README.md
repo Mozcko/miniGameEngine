@@ -14,7 +14,7 @@ core‑only CI job. Programs that link it see `MGE_HAS_PROCGEN`, and `<mge/mge.h
 | `TextureGen.h/.cpp` | `mge::texgen::`: palettes and texture generators (noise, speckle, bricks, planks, ore, stripes, rings, plant, leaves, frame), `tileRect` |
 | `MeshOps.h/.cpp` | transform, append/merge, weld, flip, recompute normals, polygon triangulation, extrude, lathe, sweep |
 | `Brdf.h/.cpp` | CPU reference of the split-sum GGX BRDF integral for IBL: `integrateBrdf(nDotV, roughness)` → (scale, bias), `brdfLut(size)` image (R scale, G bias) |
-| `Noise.h/.cpp` | `mge::Noise`: value, Perlin, simplex, Worley (2D/3D), fbm, ridged, billow, domain warp, batch sampling |
+| `Noise.h/.cpp`, `NoiseBatch.cpp`, `detail/Simd.h` | `mge::Noise`: value, Perlin, simplex, Worley (2D/3D), fbm, ridged, billow, domain warp, batch sampling |
 | `Sdf.h/.cpp` | `mge::sdf::`: signed distance primitives and operators, gradient normals, `surfaceNets` (SDF → MeshData) |
 | `detail/MeshBuilding.h/.cpp` | Internal helpers (oriented triangles, `revolve`), not public API |
 | `Primitives.h/.cpp` | `mge::primitives::` plane, box, uvSphere, icosphere, cylinder, cone, torus, capsule |
@@ -120,16 +120,29 @@ float organic = noise.domainWarp(mge::NoiseType::Perlin, x, z, /*strength*/ 2.0f
 | `ridged(type, x, y, settings)` | [0, 1] | `(1 − |n|)²` per octave: mountain ridges |
 | `billow(type, x, y, settings)` | [−1, 1] | `|n|·2 − 1`: puffy / cloud‑like |
 | `domainWarp(type, …, strength, settings)` | [−1, 1] | fbm sampled at coordinates offset by other fbm fields |
-| `sample(type, xs, ys[, zs], out, n)` | | Batch loop (same values as single samples) |
+| `sample(type, xs, ys[, zs], out, n)` | | Many points at once: the same values as one by one, bit by bit, several times faster |
+| `fbmBatch(type, xs, ys[, zs], out, n, settings)`, `ridgedBatch`, `billowBatch` (2D) | | The same for fractals |
 
 Deterministic: the same seed gives the same output on every platform; different seeds use
 different permutation tables (Fisher–Yates with `Pcg32`). Worley feature points come from
 `hash2i` / `hash3i`.
 
-**Performance** (`bench/noise_bench`, Release, this dev machine, ns per sample): value 2D 29,
-Perlin 2D 23, simplex 2D 31, Worley 2D 71, Perlin 3D 49, simplex 3D 51, **Worley 3D 543** (27 cells
-× 3 hashes), fbm (5 octaves) 184, domain warp 620. Optimising is M7 work (SIMD, cheaper Worley
-hashing).
+**Batches** (#501): for a row of a texture, a height map or a column of blocks, fill arrays with the coordinates and
+call the batch function once. It works on 4 points at a time (SSE2 on x86-64, NEON on ARM64) or 8 (AVX2, only if the build
+allows it: `-march=native`, `/arch:AVX2`); `-DMGE_SIMD=OFF` leaves the loop over single points. `out` may be one of the
+inputs. Below some 4 points it isn't worth it.
+
+```cpp
+std::array<float, 64> xs, zs, heights;                           // one row
+noise.fbmBatch(mge::NoiseType::Simplex, xs.data(), zs.data(), heights.data(), heights.size(), settings);
+```
+
+Both files of the noise do the same operations in the same order and are compiled with `-ffp-contract=off`, so every
+variant gives the same world: change them together.
+
+**Performance** (`bench/mge_bench --filter noise:`, Release, SSE2, ns per sample, one by one → batch): Perlin 2D 12 → 3.8,
+simplex 2D 17 → 4.8, Perlin 3D 28 → 7.7, simplex 3D 28 → 8.6; a 64³ field of simplex fBm (5 octaves) 50 → 12.6 ms.
+Worley has no batch: 3D is by far the slowest (27 cells × 3 hashes).
 
 Tests (`tests/procgen/test_noise.cpp`):
 - determinism across seeds;
@@ -139,7 +152,7 @@ Tests (`tests/procgen/test_noise.cpp`):
 - Worley bounds;
 - fractal ranges, and that more octaves add fine detail relative to coarse;
 - domain warp;
-- batch equals single samples.
+- batches equal single samples bit by bit: cell borders, equal coordinates, far away, any number of points.
 
 ## Images and texture generators – `<mge/procgen/Image.h>`, `<mge/procgen/TextureGen.h>` (#34)
 

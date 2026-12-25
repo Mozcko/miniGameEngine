@@ -1,6 +1,9 @@
 #include <mge/core/math/OcclusionBuffer.h>
 
+#include <mge/core/Jobs.h>
+
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 
 namespace mge {
@@ -151,8 +154,14 @@ namespace mge {
     }
 
     bool OcclusionBuffer::isVisible(const Aabb& localBox, const glm::mat4& model) const {
+        const bool hidden = hides(localBox, model);
         ++m_stats.tested;
-        if (localBox.isEmpty()) return true;
+        if (hidden) ++m_stats.culled;
+        return !hidden;
+    }
+
+    bool OcclusionBuffer::hides(const Aabb& localBox, const glm::mat4& model) const {
+        if (localBox.isEmpty()) return false;
         const glm::mat4 m = m_viewProjection * model;
         glm::vec2 lo(1e30f), hi(-1e30f);
         float nearest = 1.0f;
@@ -161,13 +170,14 @@ namespace mge {
                                    (i & 2) ? localBox.max.y : localBox.min.y,
                                    (i & 4) ? localBox.max.z : localBox.min.z);
             const glm::vec4 p = m * glm::vec4(corner, 1.0f);
-            if (p.z < 0.0f || p.w <= 1e-6f) return true; // Crosses the near plane
+            if (p.z < 0.0f || p.w <= 1e-6f) return false; // Crosses the near plane
             const glm::vec3 ndc = glm::vec3(p) / p.w;
             lo = glm::min(lo, glm::vec2(ndc));
             hi = glm::max(hi, glm::vec2(ndc));
             nearest = std::min(nearest, ndc.z);
         }
-        if (hi.x < -1.0f || lo.x > 1.0f || hi.y < -1.0f || lo.y > 1.0f) return true; // Outside: frustum's job
+        if (hi.x < -1.0f || lo.x > 1.0f || hi.y < -1.0f || lo.y > 1.0f)
+            return false; // Outside: frustum's job
         // Pixel rectangle (y down), every pixel the box touches
         const int x0 = std::clamp(int(std::floor((lo.x * 0.5f + 0.5f) * float(m_width))), 0, m_width - 1);
         const int x1 = std::clamp(int(std::floor((hi.x * 0.5f + 0.5f) * float(m_width))), 0, m_width - 1);
@@ -185,11 +195,31 @@ namespace mge {
         for (int y = y0 >> level; y <= std::min(y1 >> level, size.y - 1); ++y)
             for (int x = x0 >> level; x <= std::min(x1 >> level, size.x - 1); ++x)
                 farthest = std::max(farthest, depth[std::size_t(y * size.x + x)]);
-        if (nearest > farthest) {
-            ++m_stats.culled;
-            return false;
-        }
-        return true;
+        return nearest > farthest;
+    }
+
+    void OcclusionBuffer::findVisible(const Sphere* spheres, std::size_t count, const Frustum* frustum,
+                                      const OcclusionBuffer* occlusion, std::uint8_t* visible,
+                                      JobSystem* jobs) {
+        std::atomic<std::uint32_t> tested{0}, culled{0};
+        parallelFor(jobs, count, 256, [&](std::size_t first, std::size_t last) {
+            std::uint32_t testedHere = 0, culledHere = 0;
+            for (std::size_t i = first; i < last; ++i) {
+                const Sphere& sphere = spheres[i];
+                visible[i] = sphere.radius < 0.0f || !frustum || frustum->intersects(sphere) ? 1 : 0;
+                if (!occlusion || visible[i] == 0 || sphere.radius < 0.0f) continue;
+                testedHere++;
+                const Aabb box = Aabb::fromCenterExtents(sphere.center, glm::vec3(sphere.radius));
+                if (!occlusion->hides(box, glm::mat4(1.0f))) continue;
+                culledHere++;
+                visible[i] = 0;
+            }
+            tested.fetch_add(testedHere, std::memory_order_relaxed);
+            culled.fetch_add(culledHere, std::memory_order_relaxed);
+        });
+        if (!occlusion) return;
+        occlusion->m_stats.tested += tested;
+        occlusion->m_stats.culled += culled;
     }
 
 } // namespace mge

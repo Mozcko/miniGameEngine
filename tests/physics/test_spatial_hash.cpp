@@ -1,4 +1,5 @@
 #include <doctest/doctest.h>
+#include <mge/core/Jobs.h>
 #include <mge/core/Random.h>
 #include <mge/core/math/Geometry.h>
 #include <mge/physics/SpatialHash.h>
@@ -182,4 +183,25 @@ TEST_CASE("spatialHash: randomized test of 200 boxes against brute force (comput
     std::vector<std::pair<std::uint32_t, std::uint32_t>> reinsertedPairs;
     hash.computePairs(reinsertedPairs);
     CHECK(reinsertedPairs == bruteForcePairs);
+}
+
+TEST_CASE("spatialHash: the same pairs with several threads (#497)") {
+    JobSystem jobs(3);
+    Pcg32 rng(5);
+    std::vector<std::pair<std::uint32_t, std::uint32_t>> serial, parallel;
+    // Few boxes, many, and all in the same few cells: cells larger than a block
+    for (const auto& [count, extent] : {std::pair(50, 5.0f), std::pair(8000, 40.0f), std::pair(3000, 3.0f)}) {
+        SpatialHash a(2.0f), b(2.0f);
+        for (int i = 0; i < count; ++i) {
+            const glm::vec3 center =
+                glm::vec3(rng.nextFloat01(), rng.nextFloat01(), rng.nextFloat01()) * extent;
+            const Aabb box = Aabb::fromCenterExtents(center, glm::vec3(0.1f + 0.5f * rng.nextFloat01()));
+            a.insert(static_cast<std::uint32_t>(i), box);
+            b.insert(static_cast<std::uint32_t>(i), box);
+        }
+        a.computePairs(serial);
+        b.computePairs(parallel, &jobs);
+        CHECK(serial.size() > 10);
+        CHECK(serial == parallel);
+    }
 }

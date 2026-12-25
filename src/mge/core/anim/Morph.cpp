@@ -1,5 +1,7 @@
 #include <mge/core/anim/Morph.h>
 
+#include <mge/core/ScratchVector.h>
+
 #include <mge/core/anim/Animator.h>
 #include <mge/core/ecs/Registry.h>
 
@@ -158,7 +160,9 @@ namespace mge {
             sampleState(clips, desc.states[static_cast<std::size_t>(layer.state)], layer.time, node, weights);
         if (!layer.inTransition() || static_cast<std::size_t>(layer.previousState) >= desc.states.size())
             return current;
-        std::vector<float> from = weights;
+        ScratchVector<float> scratchFrom;
+        std::vector<float>& from = *scratchFrom;
+        from = weights;
         if (!sampleState(clips, desc.states[static_cast<std::size_t>(layer.previousState)],
                          layer.previousTime, node, from))
             return current;

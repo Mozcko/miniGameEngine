@@ -92,7 +92,8 @@ the character is doing (`action()`) and for how long (`actionTime()`). Each fram
 
 1. Pick the clip for the current action.
 2. Set `AnimationPlayer::time` to the action time, with `speed = 0`.
-3. Call `updateSkinnedModels(registry, 0)` and then `TransformSystem::update(registry)`.
+3. Call `updateSkinnedModels(registry, 0)` (with many characters, `updateSkinnedModels(registry, 0, &app.jobs())` poses them on
+   several threads) and then `TransformSystem::update(registry)`.
 
 Because the clip time is the rules' time, the sword is always mid-swing exactly when the hit window is open. The
 skeletons reuse the heavy clip: the windup, strike, and recover states each map to one segment of it.

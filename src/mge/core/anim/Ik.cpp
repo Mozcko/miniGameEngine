@@ -1,5 +1,7 @@
 #include <mge/core/anim/Ik.h>
 
+#include <mge/core/ScratchVector.h>
+
 #include <algorithm>
 #include <cmath>
 
@@ -133,7 +135,8 @@ namespace mge {
         if (!(weight > 0.0f)) return true;
         weight = std::min(weight, 1.0f);
 
-        std::vector<glm::mat4> globals;
+        ScratchVector<glm::mat4> scratchGlobals;
+        std::vector<glm::mat4>& globals = *scratchGlobals;
         computeGlobalMatrices(skeleton, pose, globals);
         const glm::vec3 root(globals[std::size_t(rootJoint)][3]);
         const glm::vec3 mid(globals[std::size_t(midJoint)][3]);
@@ -165,7 +168,8 @@ namespace mge {
             pose.local.size() != std::size_t(skeleton.jointCount()))
             return false;
         if (!(settings.weight > 0.0f) || glm::length(settings.forward) < kEpsilon) return true;
-        std::vector<glm::mat4> globals;
+        ScratchVector<glm::mat4> scratchGlobals;
+        std::vector<glm::mat4>& globals = *scratchGlobals;
         computeGlobalMatrices(skeleton, pose, globals);
         const glm::mat4& global = globals[std::size_t(joint)];
         const glm::vec3 toTarget = target - glm::vec3(global[3]);
@@ -191,7 +195,9 @@ namespace mge {
     bool solveFabrik(std::vector<glm::vec3>& positions, glm::vec3 target, const FabrikSettings& settings) {
         const std::size_t n = positions.size();
         if (n < 2) return false;
-        std::vector<float> lengths(n - 1);
+        ScratchVector<float> scratchLengths;
+        std::vector<float>& lengths = *scratchLengths;
+        lengths.resize(n - 1);
         float total = 0.0f;
         for (std::size_t i = 0; i + 1 < n; ++i)
             total += lengths[i] = glm::length(positions[i + 1] - positions[i]);
@@ -252,9 +258,12 @@ namespace mge {
         if (!(weight > 0.0f)) return true;
         weight = std::min(weight, 1.0f);
 
-        std::vector<glm::mat4> globals;
+        ScratchVector<glm::mat4> scratchGlobals;
+        std::vector<glm::mat4>& globals = *scratchGlobals;
         computeGlobalMatrices(skeleton, pose, globals);
-        std::vector<glm::vec3> solved(chain.size());
+        ScratchVector<glm::vec3> scratchSolved;
+        std::vector<glm::vec3>& solved = *scratchSolved;
+        solved.resize(chain.size());
         for (std::size_t i = 0; i < chain.size(); ++i)
             solved[i] = glm::vec3(globals[std::size_t(chain[i])][3]);
         solveFabrik(solved, target, settings);
@@ -286,7 +295,8 @@ namespace mge {
         const glm::vec3 up(0.0f, 1.0f, 0.0f);
         const glm::mat4 worldToModel = glm::inverse(modelToWorld);
 
-        std::vector<glm::mat4> globals;
+        ScratchVector<glm::mat4> scratchGlobals;
+        std::vector<glm::mat4>& globals = *scratchGlobals;
         computeGlobalMatrices(skeleton, pose, globals);
 
         struct Plant {
@@ -296,7 +306,8 @@ namespace mge {
             float offset;     // Along up, to put the sole on the ground
             glm::vec3 normal; // Model space
         };
-        std::vector<Plant> plants;
+        ScratchVector<Plant> scratchPlants;
+        std::vector<Plant>& plants = *scratchPlants;
         float lowest = 0.0f;
         for (const FootIkLeg& leg : legs) {
             if (!valid(leg.hip) || !valid(leg.knee) || !valid(leg.ankle)) continue;

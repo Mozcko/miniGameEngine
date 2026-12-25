@@ -28,8 +28,9 @@ namespace mge {
         // Empty voxels = no voxel world
         explicit PhysicsWorld(PhysicsSettings initialSettings = {}, SolidQuery initialVoxels = {});
 
-        // One fixed step over all <RigidBody, Transform> entities in the registry
-        void step(Registry& registry, float dt);
+        // One fixed step over all <RigidBody, Transform> entities in the registry. `jobs` shares out part of
+        // the work, with the same result (#497).
+        void step(Registry& registry, float dt, JobSystem* jobs = nullptr);
 
         PhysicsSettings& settings() { return m_settings; }
         const PhysicsSettings& settings() const { return m_settings; }

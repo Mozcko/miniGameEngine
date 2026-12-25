@@ -39,7 +39,9 @@ namespace mge {
     // A system with a SystemAccess that changes the field needs writesShared(&field).
     void addNavAgentSystem(World& world, const FlowField& field, NavGridMapping mapping = {});
 
-    // One step of the same logic, for tests or custom loops
-    void stepNavAgents(Registry& registry, const FlowField& field, const NavGridMapping& mapping, float dt);
+    // One step of the same logic, for tests or custom loops. `jobs` shares out the work, with the same result
+    // (#497).
+    void stepNavAgents(Registry& registry, const FlowField& field, const NavGridMapping& mapping, float dt,
+                       JobSystem* jobs = nullptr);
 
 } // namespace mge

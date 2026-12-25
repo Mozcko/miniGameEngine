@@ -137,7 +137,8 @@ No globbing: every target lists its sources explicitly – add new files to that
 future; no allocation up to 64 bytes), `waitIdle()` (not from jobs). Work of this frame, taken first by idle workers and by whoever
 waits: `jobs.parallelFor(count, grain, [&](size_t first, size_t last) {…})` (same blocks for any number of threads; free
 `parallelFor(JobSystem*, …)` = serial when null), `JobGroup` (`run`, `wait`), `TaskGraph` (`add(fn, {after})`, `run(&jobs | nullptr)`). They
-nest; blocks and tasks must not wait for each other. C: `mge_parallel_for`. `run()` waits for all jobs **before** `onShutdown`.
+nest; blocks and tasks must not wait for each other. Engine loops take a last `JobSystem* jobs = nullptr` (#497: `updateSkinnedModels`,
+`updateLodGroups`, `stepNavAgents`, `queue.cull`, `computePairs`…; same result); inside a system pass `world.jobs()`. `parallelSort(jobs, v)`. C: `mge_parallel_for`. `run()` waits for all jobs **before** `onShutdown`.
 Workers must not touch main-thread state: voxel generation runs `generator()->generate` (const,
 stateless) then `VoxelWorld::insertChunk` on the main thread; meshing runs on a `ChunkSnapshot::capture(world, coord)` copy
 (chunk + 1-block border) via `buildChunkMesh(snapshot, registry, options)`. `ChunkStreamer(world, StreamingSettings, &jobs())` does
@@ -256,6 +257,8 @@ New project: `mge new` (wizard) or `mge new <name> --template 3d|2d|headless [--
 ## Procgen
 `mge_procgen` (headless, always built): `MeshData` (SoA, all attributes same length, `validate()`, `writeObj`).
 GPU upload: `device.uploadMesh(meshData)` (mge_gpu). Visual checks: `examples/procgen_gallery` → `<build>/gallery/*.obj`.
+Noise of many points: `noise.fbmBatch/ridgedBatch/billowBatch/sample(type, xs, ys[, zs], out, n)` (#501, SIMD, about 4×; bit by bit the
+same as one by one: change `Noise.cpp` and `NoiseBatch.cpp` together).
 
 ## Voxel
 `mge_voxel` (headless, always built): `BlockRegistry` (id 0 = air; `BlockDesc` colour and/or atlas tiles), 16³ chunks stacked in
@@ -317,7 +320,7 @@ GPU: `device.uploadSkinnedMesh(mesh, joints, weights)` → `GpuSkinnedMesh` (`Gp
 (`mesh_skinned.vert`, joints in a vertex storage buffer, no joint limit).
 glTF models: `uploadModel` keeps `GpuModel::skins` (skeleton + clips); `instantiateModel` puts a `SkinnedModelComponent` on skinned
 nodes; add an `AnimationPlayer` or an `Animator` (`state.clip` = clip index, crossfades blended), then per frame
-`updateSkinnedModels(world, dt)` → `prepareSkinnedModels(world, palette)` (before `begin`) → `drawSkinnedModels(world, renderer, palette)`.
+`updateSkinnedModels(world, dt, jobs)` → `prepareSkinnedModels(world, palette)` (before `begin`) → `drawSkinnedModels(world, renderer, palette)`.
 Morph targets (#368): `GltfPrimitive::targets` → `GpuModelPrimitive::morph` (`uploadMorphTargets`); `MorphWeights` component
 (`setMorphWeight(registry, e, name, w)`, animated by `updateSkinnedModels` from `GpuModel::morphClips`); draws pick the 8 largest
 weights (`MorphDraw::select`) → `renderer.drawMorphed` / `drawSkinnedMorphed` (`mge/morph.glsl`); `DrawItem::morph` in queues.
@@ -363,7 +366,7 @@ mesh, lod}`; discarded/LOD‑changed meshes are re‑marked dirty; `setSettings`
 
 Model LOD + occlusion (#367): `LodGroup{screenSizes, radius, hysteresis, cullScreenSize}` → `updateLodGroups(registry, camPos, fovY)`
 → `current` (-1 = culled); `ModelMeshComponent::lodMeshes` (glTF `MSFT_lod` via `instantiateModel`). `OcclusionBuffer` (CPU, core):
-`begin(viewProj)` → `addOccluder(box)`/`addTriangles` (conservative) → `finish()` → `isVisible(box)`; `queue.cull(&frustum, &occlusion)`.
+`begin(viewProj)` → `addOccluder(box)`/`addTriangles` (conservative) → `finish()` → `isVisible(box)`; `queue.cull(&frustum, &occlusion, jobs)`.
 
 ## Sky and SDF rendering (M8)
 `DayNight{hour, dayLengthSeconds}` (headless math): `advance(dt)`, `sky()` → `SkySettings`, `lighting(base)` (fog = horizon colour).

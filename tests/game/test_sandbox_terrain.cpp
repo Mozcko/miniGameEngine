@@ -154,6 +154,25 @@ TEST_CASE("Terrain: caves exist underground, and none when disabled") {
         for (int y = 1; y < 30; y++) CHECK_FALSE(noCaves.isCave(x, y, 0, 50));
 }
 
+TEST_CASE("Terrain: chunks have the caves of isCave, also across chunk borders (#501)") {
+    Fixture f;
+    const SandboxTerrain terrain(f.b);
+    const auto world = f.world(2);
+    long carved = 0, wrong = 0;
+    for (int x = -32; x < 48; x++) {
+        for (int z = -32; z < 48; z++) {
+            const int h = terrain.surfaceHeight(x, z);
+            for (int y = 0; y < h; y++) {
+                const bool cave = terrain.isCave(x, y, z, h);
+                carved += cave;
+                wrong += cave != (world->getBlock(x, y, z) == kAir);
+            }
+        }
+    }
+    CHECK(carved > 100);
+    CHECK(wrong == 0);
+}
+
 TEST_CASE("Terrain: decoration generates trees, roses, and flowers on 1-3% of grass (regression #5)") {
     Fixture f;
     const SandboxTerrain terrain(f.b);

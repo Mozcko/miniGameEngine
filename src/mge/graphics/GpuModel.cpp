@@ -1,6 +1,8 @@
 #include <mge/graphics/GpuModel.h>
 
+#include <mge/core/Jobs.h>
 #include <mge/core/Log.h>
+#include <mge/core/ScratchVector.h>
 #include <mge/core/anim/AnimatorPose.h>
 #include <mge/core/anim/Ik.h>
 #include <mge/core/anim/RootMotion.h>
@@ -515,23 +517,21 @@ namespace mge {
             if (index < 0 || static_cast<std::size_t>(index) >= skin.clips.size()) return nullptr;
             return &skin.clips[static_cast<std::size_t>(index)];
         }
-    } // namespace
 
-    void updateSkinnedModels(Registry& registry, float dt) {
-        registry.each<SkinnedModelComponent>([&](Entity e, SkinnedModelComponent& comp) {
-            if (!comp.model || comp.skinIndex < 0 ||
-                static_cast<std::size_t>(comp.skinIndex) >= comp.model->skins.size())
-                return;
+        // Its pose and skin matrices. Only touches this entity, so several can go at the same time
+        void updateSkinnedModel(Registry& registry, Entity e, SkinnedModelComponent& comp, float dt) {
             const GpuModelSkin& skin = comp.model->skins[static_cast<std::size_t>(comp.skinIndex)];
-            comp.pose = skin.skeleton.restPose();
             if (const Animator* animator = registry.tryGet<Animator>(e);
                 animator && animator->valid() && animator->layerCount() > 0) {
                 // Every layer: clips or blend spaces with crossfades, upper layers through their joint masks
                 evaluateAnimator(*animator, skin.skeleton, skin.clips, comp.pose);
-            } else if (AnimationPlayer* player = registry.tryGet<AnimationPlayer>(e)) {
-                player->time += dt * player->speed;
-                if (const AnimationClip* clip = clipAt(skin, player->clip))
-                    samplePose(*clip, player->time, player->loop, comp.pose);
+            } else {
+                skin.skeleton.restPose(comp.pose);
+                if (AnimationPlayer* player = registry.tryGet<AnimationPlayer>(e)) {
+                    player->time += dt * player->speed;
+                    if (const AnimationClip* clip = clipAt(skin, player->clip))
+                        samplePose(*clip, player->time, player->loop, comp.pose);
+                }
             }
             // Root motion moves the entity (#371): keep the root joint's horizontal position at rest so the
             // model doesn't move twice (vertical bob stays)
@@ -551,9 +551,10 @@ namespace mge {
                 applyIkConstraints(skin.skeleton, comp.pose, *ik, placement);
             }
             computeSkinMatrices(skin.skeleton, comp.pose, comp.skin);
-        });
+        }
+
         // Morph weights (#368): the clip of the entity's Animator (base layer) or AnimationPlayer
-        registry.each<MorphWeights>([&](Entity e, MorphWeights& morph) {
+        void updateMorphWeights(Registry& registry, Entity e, MorphWeights& morph, float dt) {
             const SkinnedModelComponent* skinned = registry.tryGet<SkinnedModelComponent>(e);
             const ModelMeshComponent* mesh = registry.tryGet<ModelMeshComponent>(e);
             const GpuModel* model = skinned ? skinned->model : (mesh ? mesh->model : nullptr);
@@ -567,6 +568,38 @@ namespace mge {
                     sampleMorphClip(model->morphClips[static_cast<std::size_t>(player->clip)], morph.node,
                                     player->time, player->loop, morph.weights);
             }
+        }
+    } // namespace
+
+    void updateSkinnedModels(Registry& registry, float dt, JobSystem* jobs) {
+        struct Character {
+            Entity entity;
+            SkinnedModelComponent* comp;
+        };
+        ScratchVector<Character> characters, withProbes;
+        registry.each<SkinnedModelComponent>([&](Entity e, SkinnedModelComponent& comp) {
+            if (!comp.model || comp.skinIndex < 0 ||
+                static_cast<std::size_t>(comp.skinIndex) >= comp.model->skins.size())
+                return;
+            const IkConstraints* ik = registry.tryGet<IkConstraints>(e);
+            (ik && !ik->feet.empty() ? withProbes : characters)->push_back({e, &comp});
+        });
+        parallelFor(jobs, characters->size(), 4, [&](std::size_t first, std::size_t last) {
+            for (std::size_t i = first; i < last; ++i)
+                updateSkinnedModel(registry, (*characters)[i].entity, *(*characters)[i].comp, dt);
+        });
+        for (const Character& character : *withProbes)
+            updateSkinnedModel(registry, character.entity, *character.comp, dt);
+
+        struct Morphing {
+            Entity entity;
+            MorphWeights* weights;
+        };
+        ScratchVector<Morphing> morphs;
+        registry.each<MorphWeights>([&](Entity e, MorphWeights& morph) { morphs->push_back({e, &morph}); });
+        parallelFor(jobs, morphs->size(), 32, [&](std::size_t first, std::size_t last) {
+            for (std::size_t i = first; i < last; ++i)
+                updateMorphWeights(registry, (*morphs)[i].entity, *(*morphs)[i].weights, dt);
         });
     }
 

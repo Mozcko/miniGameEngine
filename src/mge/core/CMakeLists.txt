@@ -1,6 +1,7 @@
 # Engine core: standard library and GLM (header-only) ONLY. Including SDL or GPU is forbidden.
 add_library(mge_core STATIC
     Allocations.h Allocations.cpp
+    ParallelSort.h
     ScratchVector.h
     Application.h Application.cpp
     System.h System.cpp
@@ -125,6 +126,7 @@ mge_install_headers(core
     serial/SceneInstance.h
     serial/SaveFile.h
     Allocations.h
+    ParallelSort.h
     ScratchVector.h
     Application.h
     System.h

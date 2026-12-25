@@ -1,5 +1,7 @@
 #include <doctest/doctest.h>
 
+#include <mge/core/Jobs.h>
+#include <mge/core/Random.h>
 #include <mge/physics/CollisionWorld.h>
 #include <mge/procgen/Primitives.h>
 #include <mge/voxel/Block.h>
@@ -248,4 +250,41 @@ TEST_CASE("CollisionWorld: voxel sphereCast reports the time of impact, not the 
     REQUIRE(capHit.has_value());
     CHECK(capHit->hitVoxel);
     CHECK(capHit->fraction == doctest::Approx(0.25f).epsilon(0.05));
+}
+
+TEST_CASE("CollisionWorld: the same trigger events with several threads (#497)") {
+    JobSystem jobs(3);
+    World serial, parallel;
+    CollisionWorld a, b;
+    addCollisionWorldSystem(serial, a);
+    addCollisionWorldSystem(parallel, b);
+    for (World* const world : {&serial, &parallel}) {
+        Pcg32 rng(7);
+        for (int i = 0; i < 1500; ++i) {
+            const Entity e = world->registry().create();
+            const glm::vec3 at(rng.nextFloat01() * 30.0f, rng.nextFloat01() * 5.0f,
+                               rng.nextFloat01() * 30.0f);
+            world->registry().add<Transform>(e, Transform{at});
+            world->registry().add<Collider>(e, Collider::box(glm::vec3(0.5f), i % 2 == 0));
+        }
+    }
+    for (int step = 0; step < 10; ++step) {
+        for (World* const world : {&serial, &parallel}) {
+            world->registry().each<Transform>([&](Entity e, Transform& transform) {
+                transform.position.x += (e.index % 2 == 0 ? 0.05f : -0.05f) * static_cast<float>(step);
+            });
+        }
+        serial.run(SystemPhase::Fixed, 1.0f / 60.0f);
+        parallel.run(SystemPhase::Fixed, 1.0f / 60.0f, &jobs);
+        const std::vector<TriggerEvent>& expected = a.triggerEvents();
+        const std::vector<TriggerEvent>& events = b.triggerEvents();
+        REQUIRE(expected.size() > 500);
+        REQUIRE(events.size() == expected.size());
+        bool same = true;
+        for (std::size_t i = 0; i < events.size(); ++i) {
+            same = same && events[i].type == expected[i].type && events[i].a == expected[i].a &&
+                   events[i].b == expected[i].b;
+        }
+        REQUIRE(same);
+    }
 }

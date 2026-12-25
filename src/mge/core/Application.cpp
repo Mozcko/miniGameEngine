@@ -66,6 +66,7 @@ namespace mge {
         }
         m_profiler.setEnabled(m_config.profiling);
         m_world.setProfiler(&m_profiler);
+        m_world.setJobSource([this] { return &jobs(); });
         // Inspection file for agents and tools (#360): MGE_INSPECT=<frame>:<file.json>
         if (const char* env = std::getenv("MGE_INSPECT"); env && *env) {
             if (const std::optional<InspectRequest> request = parseInspectRequest(env)) {

@@ -47,6 +47,7 @@ if(MGE_INSTALL AND MGE_SOURCE_ASSET_FALLBACK)
 endif()
 option(MGE_PROFILING "Enable profiler instrumentation (MGE_PROFILE_SCOPE)" ON)
 option(MGE_TRACY "Enable optional Tracy Profiler integration" OFF)
+option(MGE_SIMD "Use the SIMD instructions of the CPU (SSE2, AVX2, NEON) in batch noise" ON)
 # Heap allocations per frame and profiler scope (#494): replaces the global operator new. On in the dev/ci presets
 option(MGE_COUNT_ALLOCATIONS "Count heap allocations per frame (development builds)" OFF)
 # Shader hot reload (#361): embedded shaders remember their GLSL path and GpuModule recompiles edited files
