@@ -195,6 +195,9 @@ Streaming (#218): `AudioStream(decoder, capacityFrames, loop)` = SPSC ring fille
 `mixer.addStream(&stream)` + `playStream(id, fade)` share the two music players with songs (crossfades both ways). `AudioModule::
 loadMusicStream("music/x.ogg")` (`VorbisStreamDecoder`: stb_vorbis block decode + linear resample; module-owned worker thread),
 `playStream`, `restartStream`.
+Voice-over (#409): `AudioModule::playVoiceStream("vo/line.ogg", gain)` / `stopVoiceStream` / `voiceStreamPlaying` / `voiceLevel()` (lip
+sync) – one replaceable stream on the Voice bus (`Mixer::playVoiceStream(stream*)`), no sample/stream slots; `setDucking(DuckingSettings)`
+ducks Music under Voice (`duckingGain()`, on top of bus volumes); `Mixer::busLevel(bus)`; `analysis::amplitudeEnvelope`.
 
 ## UI toolkit (#207, `mge_ui`, headless, ADR 0008)
 `<mge/ui/Ui.h>`: `ui::Context ui;` per frame `ui.begin(screen, ui::uiInputFrom(platform->input()), safeArea)` → widgets →
