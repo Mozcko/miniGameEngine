@@ -154,6 +154,18 @@ counts as air. When that neighbour loads, `VoxelWorld` marks this chunk dirty, s
 removes any seam. A game can also load one ring of chunks more than it meshes, which avoids the
 re‑mesh; the sandbox does this.
 
+**Rows of bits** (#499): most blocks of a chunk are inside the ground or in the air, without a single visible
+face. So the mesher doesn't visit them one by one:
+- Each row of 18 blocks along x (the border included) becomes a number per question, with a bit per block: is
+  it a cube, does it cover its neighbours, is it textured, is it a cross? The answers for a block come from one
+  byte, `BlockRegistry::traits(id)`.
+- Shifting and combining those rows gives the visible faces of 16 blocks at a time
+  (`cubes & ~covers of the row in front`), and the ambient occlusion of the 16 faces.
+- Only the visible faces are then looked at one by one, to merge them and to write the vertices.
+
+The meshes are the same as with a loop over the blocks, down to the order of the quads: `tests/voxel/test_bit_mesher.cpp`
+keeps such a mesher and compares both on random worlds.
+
 **Greedy meshing** (`greedy`, on by default):
 - For each face direction and slice, visible faces of **colour‑only** cubes are merged into maximal
   rectangles of the same block (the classic greedy mask: widen along u, then grow along v).

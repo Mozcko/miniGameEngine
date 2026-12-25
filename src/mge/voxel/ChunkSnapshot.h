@@ -23,6 +23,8 @@ namespace mge {
 
         BlockId get(int x, int y, int z) const { return m_blocks[index(x, y, z)]; }
         BlockId get(const glm::ivec3& local) const { return get(local.x, local.y, local.z); }
+        // All of them (18³): x first, then z, then y, each from -1
+        const std::vector<BlockId>& blocks() const { return m_blocks; }
 
     private:
         static std::size_t index(int x, int y, int z) {

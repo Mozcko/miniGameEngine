@@ -122,6 +122,7 @@ doctest_discover_tests(mge_synth_tests TEST_PREFIX "synth: ")
 
 add_executable(mge_voxel_tests
     test_main.cpp
+    voxel/test_bit_mesher.cpp
     voxel/test_block_registry.cpp
     voxel/test_block_edits.cpp
     voxel/test_chunk_coords.cpp

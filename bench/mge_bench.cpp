@@ -364,38 +364,24 @@ namespace {
         }
         const ChunkSnapshot snapshot = ChunkSnapshot::capture(*world, {0, 0, 0});
 
-        // b) mesh chunk with buildChunkMesh (greedy on/off, AO on/off)
-        runner.add("voxel: mesh chunk (greedy=off, AO=off)", "ns/mesh", 1, [=] {
-            ChunkMeshOptions opt;
-            opt.greedy = false;
-            opt.ambientOcclusion = false;
-            auto mesh = buildChunkMesh(snapshot, *registry, opt);
-            doNotOptimize(mesh);
-        });
-
-        runner.add("voxel: mesh chunk (greedy=on, AO=off)", "ns/mesh", 1, [=] {
-            ChunkMeshOptions opt;
-            opt.greedy = true;
-            opt.ambientOcclusion = false;
-            auto mesh = buildChunkMesh(snapshot, *registry, opt);
-            doNotOptimize(mesh);
-        });
-
-        runner.add("voxel: mesh chunk (greedy=off, AO=on)", "ns/mesh", 1, [=] {
-            ChunkMeshOptions opt;
-            opt.greedy = false;
-            opt.ambientOcclusion = true;
-            auto mesh = buildChunkMesh(snapshot, *registry, opt);
-            doNotOptimize(mesh);
-        });
-
-        runner.add("voxel: mesh chunk (greedy=on, AO=on)", "ns/mesh", 1, [=] {
-            ChunkMeshOptions opt;
-            opt.greedy = true;
-            opt.ambientOcclusion = true;
-            auto mesh = buildChunkMesh(snapshot, *registry, opt);
-            doNotOptimize(mesh);
-        });
+        // b) mesh chunk with buildChunkMesh (greedy on/off, AO on/off). One mesh takes microseconds, so a
+        // run makes several: on its own, the first one mostly measures cold caches.
+        constexpr std::uint64_t kMeshesPerRun = 32;
+        for (const bool ambientOcclusion : {false, true}) {
+            for (const bool greedy : {false, true}) {
+                const std::string name = std::string("voxel: mesh chunk (greedy=") + (greedy ? "on" : "off") +
+                                         ", AO=" + (ambientOcclusion ? "on" : "off") + ")";
+                runner.add(name, "ns/mesh", kMeshesPerRun, [=] {
+                    ChunkMeshOptions opt;
+                    opt.greedy = greedy;
+                    opt.ambientOcclusion = ambientOcclusion;
+                    for (std::uint64_t i = 0; i < kMeshesPerRun; ++i) {
+                        const ChunkMesh mesh = buildChunkMesh(snapshot, *registry, opt);
+                        doNotOptimize(mesh);
+                    }
+                });
+            }
+        }
 
         // c) ChunkStreamer load 8-chunk radius (sync vs async JobSystem)
         const int radius = runner.isQuick() ? 3 : 8;
