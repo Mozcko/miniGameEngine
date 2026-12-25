@@ -54,6 +54,8 @@ typedef struct ModelState {
     mge_model* fromFile;
     mge_entity root;
     mge_entity second;
+    mge_entity third; /* Destroyed by its root: its nodes must follow */
+    mge_entity thirdBody;
     mge_animator_controller* controller;
     int phase;
     int frames;
@@ -157,6 +159,11 @@ static bool model_init(mge_app* app, void* user_data) {
     MODEL_CHECK(s, mge_animator_current_state(app, s->second) == idle);
     MODEL_CHECK(s, strcmp(mge_animator_current_state_name(app, s->second), "Idle") == 0);
     MODEL_CHECK(s, mge_animator_current_state(app, s->root) == -1); /* Plays a clip, no animator */
+
+    s->third = mge_model_instantiate(app, s->model);
+    s->thirdBody = mge_model_find_node(app, s->third, "Body");
+    MODEL_CHECK(s, mge_entity_is_valid(app, s->thirdBody));
+    mge_entity_destroy(app, s->third);
     return s->failures == 0;
 }
 
@@ -164,6 +171,11 @@ static void model_update(mge_app* app, float dt, void* user_data) {
     ModelState* s = (ModelState*)user_data;
     (void)dt;
     s->frames++;
+    if (s->frames == 2) {
+        MODEL_CHECK(s, !mge_entity_is_valid(app, s->thirdBody));
+        MODEL_CHECK(s, mge_model_find_node(app, s->third, "Body") == MGE_NULL_ENTITY);
+        MODEL_CHECK(s, mge_entity_is_valid(app, mge_model_find_node(app, s->second, "Body")));
+    }
 
     const float time = mge_animation_time(app, s->root);
     if (time > s->lastTime) s->timeAdvanced = true;

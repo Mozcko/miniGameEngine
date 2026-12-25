@@ -366,7 +366,8 @@ MGE_C_API int32_t mge_model_clip_count(const mge_model* model);
 MGE_C_API const char* mge_model_clip_name(const mge_model* model, int32_t clip);
 MGE_C_API float mge_model_clip_duration(const mge_model* model, int32_t clip);
 MGE_C_API int32_t mge_model_find_clip(const mge_model* model, const char* name); /* -1 if unknown */
-/* Creates the model's entities under a new root entity (returned): move the root with mge_transform_set. */
+/* Creates the model's entities under a new root entity (returned): move the root with mge_transform_set.
+ * Destroying the root removes the whole instance (its nodes go before the next draw). */
 MGE_C_API mge_entity mge_model_instantiate(mge_app* app, mge_model* model);
 /* The entity of a named node in the instance rooted at `root` (MGE_NULL_ENTITY if none). */
 MGE_C_API mge_entity mge_model_find_node(mge_app* app, mge_entity root, const char* name);
@@ -548,7 +549,8 @@ MGE_C_API mge_result mge_spot_light_get(mge_app* app, mge_entity entity, mge_spo
 MGE_C_API bool mge_spot_light_has(mge_app* app, mge_entity entity);
 MGE_C_API void mge_spot_light_remove(mge_app* app, mge_entity entity);
 
-/* Sun shadows (cascaded shadow maps from mge_lighting's sun direction) for the recorded 3D draws. */
+/* Sun shadows (cascaded shadow maps from mge_lighting's sun direction) for the recorded 3D draws and the glTF
+ * models. */
 typedef struct mge_shadow_settings {
     size_t struct_size;
     bool enabled;
