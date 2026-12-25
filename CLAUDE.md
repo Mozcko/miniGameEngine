@@ -227,7 +227,10 @@ Sandbox: F3 chunk bounds + collision box, F4 freeze culling frustum; `SANDBOX_DE
 
 ## ECS
 `app.world()` = `Registry` (sparse sets; `create/destroy/add/get/tryGet/has/remove`, `each<A,B>(fn)`) + systems
-per `SystemPhase` (Fixed in each fixed step, Update, Render). `Transform`/`Parent` → `TransformSystem` → `WorldTransform`.
+per `SystemPhase` (Fixed in each fixed step, Update, Render). Parallel systems (#496): `addSystem(phase, name, SystemAccess().reads<A>()
+.writes<B>().readsShared(&obj), fn)` runs together with others that don't conflict, on any thread (no create/destroy, no events, GPU or
+profiler inside; Debug asserts on undeclared components); without an access it runs alone on the main thread. `world().setDeterministic(true)`
+or `MGE_DETERMINISTIC=1` = always in order. `Transform`/`Parent` → `TransformSystem` → `WorldTransform`.
 Sandbox: player (`CharacterController`), camera (`CharacterCamera`) and thrown bodies (`RigidBody`) are entities; chunks are plain
 members. Benchmarks: `bench/mge_bench` (see Profiling).
 
