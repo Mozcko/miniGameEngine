@@ -6,6 +6,7 @@
 #include <mge/core/serial/Scene.h>
 #include <mge/core/world/FloatingOrigin.h>
 #include <mge/core/world/WorldPartition.h>
+#include <mge/gameplay/GameplayReflection.h>
 #include <mge/physics/PhysicsReflection.h>
 
 #include <algorithm>
@@ -304,6 +305,7 @@ namespace mge::python {
             m_reflection = std::make_unique<mge::Reflection>();
             mge::registerCoreComponents(*m_reflection);
             mge::registerPhysicsComponents(*m_reflection);
+            mge::registerGameplayComponents(*m_reflection);
         }
         return *m_reflection;
     }

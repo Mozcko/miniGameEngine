@@ -326,6 +326,14 @@ target_link_libraries(mge_net_tests PRIVATE mge_net doctest_header)
 mge_set_warnings(mge_net_tests)
 doctest_discover_tests(mge_net_tests TEST_PREFIX "net: ")
 
+# Gameplay building blocks (#513): headless, also built by the core-only job
+add_executable(mge_gameplay_tests test_main.cpp
+    gameplay/test_attributes.cpp
+)
+target_link_libraries(mge_gameplay_tests PRIVATE mge_gameplay doctest_header)
+mge_set_warnings(mge_gameplay_tests)
+doctest_discover_tests(mge_gameplay_tests TEST_PREFIX "gameplay: ")
+
 # Narrative toolkit (#406, ADR 0014): headless, also built by the core-only job
 add_executable(mge_narrative_tests test_main.cpp
     narrative/test_narrative.cpp
@@ -469,6 +477,7 @@ if(MGE_BUILD_MODULES)
         c/test_c_physics2d.c
         c/test_c_vehicle.c
         c/test_c_soft_body.c
+        c/test_c_attributes.c
         c/test_c_worlds.c
     )
     set_target_properties(mge_c_tests PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON)
@@ -493,5 +502,6 @@ if(MGE_BUILD_MODULES)
     add_test(NAME "c:physics2d: 2d rigid bodies, tiles and joints" COMMAND mge_c_tests physics2d)
     add_test(NAME "c:vehicle: forces, raycasts, a car and its camera" COMMAND mge_c_tests vehicle)
     add_test(NAME "c:soft_body: ropes, cloths and their meshes" COMMAND mge_c_tests soft_body)
+    add_test(NAME "c:attributes: attributes, modifiers and their changes" COMMAND mge_c_tests attributes)
     add_test(NAME "c:worlds: networking, replication, large worlds and jolt" COMMAND mge_c_tests worlds)
 endif()

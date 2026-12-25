@@ -48,7 +48,7 @@ No globbing: every target lists its sources explicitly – add new files to that
 
 ## Layout & targets
 - `src/mge/<module>/` = one static lib each: `mge_core` (headless, **no SDL/GPU** – CI `core-only` job
-  builds it with `-DMGE_BUILD_MODULES=OFF`, together with the headless `mge_procgen`/`mge_voxel`/`mge_physics`/`mge_synth`),
+  builds it with `-DMGE_BUILD_MODULES=OFF`, together with the headless `mge_procgen`/`mge_voxel`/`mge_physics`/`mge_synth`/`mge_gameplay`),
   `mge_physics` (headless: swept voxel collision, character controller, rigid bodies), `mge_platform` (PlatformModule),
   `mge_gpu` (GpuModule, SDL3 GPU), `mge_graphics` (Texture2D, MeshRenderer), `mge_synth` (headless audio: Mixer, samples), `mge_audio` (AudioModule: the mixer on the SDL audio device), `mge_main` (main(), core‑only).
 - Each engine library provides an alias `mge::<module>` (e.g. `mge::core`, `mge::platform`, `mge::main`). Out-of-tree consumers use the
@@ -359,6 +359,12 @@ to, condition)` – a parent's transitions cover its children; `update(ctx, dt)`
 selector/reactiveSelector/parallel`, `inverter/succeeder/repeat/cooldown/timeout/guard`, `action/condition/wait/isTrue`; variadic
 children; `Blackboard` typed values; `setTracing`/`runningPath`); `Perception` (`inSightCone`, `LineOfSight` hook, `NoiseEvent`s, memory
 with `lastKnownPosition`; `sightConeOutline` for DebugDraw); `chooseUtility`/`utilityScore`. Demo: the guard in `examples/nav_dungeon`.
+
+## Gameplay (M17, `mge_gameplay`, headless)
+`Attributes` component (#513): `define({name, base, min, max, maxFrom})`, `value(name)`, `change(name, by)` (damage: moves the base),
+`addModifier({attribute, ModifierOp, value, duration, source})` → id, `removeModifiers(source)`; (base + ΣAdd) × (1 + ΣPercent) × ΠMultiply,
+then Override, then limits. `addAttributeSystem(world, &events)` (Fixed) → `AttributeChanged` on the `EventBus`; `registerGameplayComponents`.
+C: `mge_attributes_*`. Reflection of components with private state: `reflect<T>(name).property<M>(field, get, set)`.
 
 ## Jolt (#222, ADR 0010, optional)
 `-DMGE_WITH_JOLT=ON` builds `mge_jolt` (Jolt Physics v5.7.0 via FetchContent; local: `-DFETCHCONTENT_SOURCE_DIR_JOLTPHYSICS=…`).

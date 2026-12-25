@@ -1,5 +1,20 @@
 {
   "$defs": {
+    "component.Attributes": {
+      "additionalProperties": false,
+      "properties": {
+        "attributes": {
+          "type": "array"
+        },
+        "lastModifier": {
+          "type": "number"
+        },
+        "modifiers": {
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
     "component.Camera": {
       "additionalProperties": false,
       "properties": {
@@ -424,6 +439,9 @@
           },
           "description": "Component name → fields. Names without a definition here are game components (checked by mge validate against the reflection, not by the schema).",
           "properties": {
+            "Attributes": {
+              "$ref": "#/$defs/component.Attributes"
+            },
             "Camera": {
               "$ref": "#/$defs/component.Camera"
             },

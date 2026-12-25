@@ -1,6 +1,7 @@
 // NOLINTBEGIN(readability-identifier-naming)
 #include <mge/c/mge_c_internal.h>
 #include <mge/core/serial/Scene.h>
+#include <mge/gameplay/GameplayReflection.h>
 #include <mge/physics/PhysicsReflection.h>
 
 #include <cstdio>
@@ -20,6 +21,7 @@ namespace {
             app->reflection = std::make_unique<mge::Reflection>();
             mge::registerCoreComponents(*app->reflection);
             mge::registerPhysicsComponents(*app->reflection);
+            mge::registerGameplayComponents(*app->reflection);
         }
         return *app->reflection;
     }

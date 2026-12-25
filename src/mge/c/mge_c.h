@@ -1678,6 +1678,79 @@ MGE_C_API mge_subscription mge_event_subscribe(mge_app* app, uint32_t type, mge_
 MGE_C_API bool mge_event_unsubscribe(mge_app* app, mge_subscription subscription);
 MGE_C_API void mge_event_emit(mge_app* app, uint32_t type, const void* payload, size_t size);
 MGE_C_API void mge_event_publish(mge_app* app, uint32_t type, const void* payload, size_t size);
+/* --- Attributes and modifiers (#513) ---
+ * Health, strength, speed... as numbers with a name, and what changes them for a while or until it is taken
+ * off. value = (base + every ADD) * (1 + every PERCENT) * each MULTIPLY; an OVERRIDE replaces all of that;
+ * then the limits. The app takes time off the modifiers in each fixed step, before on_fixed_update. */
+typedef enum mge_modifier_op {
+    MGE_MODIFIER_ADD = 0,
+    MGE_MODIFIER_PERCENT = 1, /* 0.2 = +20 %. Two of them make +40 % */
+    MGE_MODIFIER_MULTIPLY = 2,
+    MGE_MODIFIER_OVERRIDE = 3 /* The one with the highest priority wins, and of those the last one added */
+} mge_modifier_op;
+
+typedef struct mge_attribute {
+    size_t struct_size;
+    const char* name;
+    float base;
+    float min, max;       /* -INFINITY and INFINITY by default */
+    const char* max_from; /* The value of this other attribute is also a maximum. NULL = none */
+} mge_attribute;
+
+typedef uint32_t mge_modifier_id;
+#define MGE_INVALID_MODIFIER 0u
+
+typedef struct mge_modifier {
+    size_t struct_size;
+    const char* attribute; /* It may be one that is defined later, or never */
+    mge_modifier_op op;
+    float value;
+    float duration;     /* Seconds. 0 = until it is removed */
+    const char* source; /* What it comes from, to remove all of its modifiers at once. May be NULL */
+    int32_t priority;   /* Between overrides */
+    float remaining;    /* Seconds. Only read: mge_attributes_get_modifier */
+    mge_modifier_id id; /* Only read, too */
+} mge_modifier;
+
+MGE_C_API void mge_attribute_default(mge_attribute* attribute);
+MGE_C_API void mge_modifier_default(mge_modifier* modifier);
+/* Adds an attribute to the entity, or replaces the one of that name. */
+MGE_C_API mge_result mge_attributes_define(mge_app* app, mge_entity entity, const mge_attribute* attribute);
+/* One of them, or all of them and their modifiers with name NULL. */
+MGE_C_API mge_result mge_attributes_remove(mge_app* app, mge_entity entity, const char* name);
+MGE_C_API int32_t mge_attributes_count(mge_app* app, mge_entity entity);
+/* By place, in the order in which they were defined. Set out_attribute->struct_size first. Its strings are
+ * good until the attributes of any entity change. */
+MGE_C_API mge_result mge_attributes_get(mge_app* app, mge_entity entity, int32_t index,
+                                        mge_attribute* out_attribute);
+/* With the modifiers; `missing` if the entity has no such attribute. */
+MGE_C_API float mge_attributes_value(mge_app* app, mge_entity entity, const char* name, float missing);
+/* Without them. */
+MGE_C_API float mge_attributes_base(mge_app* app, mge_entity entity, const char* name, float missing);
+/* Both keep the base within the limits. `change` is for damage, healing, experience...; out_changed (may be
+ * NULL) = how much of `by` there was room for. */
+MGE_C_API mge_result mge_attributes_set_base(mge_app* app, mge_entity entity, const char* name, float base);
+MGE_C_API mge_result mge_attributes_change(mge_app* app, mge_entity entity, const char* name, float by,
+                                           float* out_changed);
+/* MGE_INVALID_MODIFIER if it can't be: mge_last_error. */
+MGE_C_API mge_modifier_id mge_attributes_add_modifier(mge_app* app, mge_entity entity,
+                                                      const mge_modifier* modifier);
+MGE_C_API mge_result mge_attributes_remove_modifier(mge_app* app, mge_entity entity, mge_modifier_id id);
+/* Returns how many came from that source. */
+MGE_C_API int32_t mge_attributes_remove_modifiers(mge_app* app, mge_entity entity, const char* source);
+/* Its value, and how long it still lasts (0 = until it is removed). */
+MGE_C_API mge_result mge_attributes_update_modifier(mge_app* app, mge_entity entity, mge_modifier_id id,
+                                                    float value, float remaining);
+MGE_C_API int32_t mge_attributes_modifier_count(mge_app* app, mge_entity entity);
+/* As mge_attributes_get, in the order in which they were added. */
+MGE_C_API mge_result mge_attributes_get_modifier(mge_app* app, mge_entity entity, int32_t index,
+                                                 mge_modifier* out_modifier);
+/* fn is called after on_update for each value that changed, once however often it did. Stop it with
+ * mge_event_unsubscribe. */
+typedef void (*mge_attribute_fn)(mge_entity entity, const char* attribute, float before, float after,
+                                 void* user_data);
+MGE_C_API mge_subscription mge_attributes_on_change(mge_app* app, mge_attribute_fn fn, void* user_data);
+
 /* --- Camera rigs (#379) --- */
 typedef struct mge_third_person_camera mge_third_person_camera;
 typedef struct mge_camera2d mge_camera2d;

@@ -504,6 +504,41 @@ mge_renderer_draw_mesh(app, sheet, identity, color);
 
 They collide with voxels, bodies and characters but don't push them.
 
+### Attributes and modifiers (#513)
+Health, strength, speed… as numbers with a name, and what changes them for a while or until it is taken off:
+
+```c
+mge_attribute strength;
+mge_attribute_default(&strength); /* No limits */
+strength.name = "strength";
+strength.base = 10.0f;
+mge_attributes_define(app, hero, &strength);
+
+mge_modifier potion;
+mge_modifier_default(&potion);
+potion.attribute = "strength";
+potion.op = MGE_MODIFIER_PERCENT;
+potion.value = 0.2f;    /* +20 % */
+potion.duration = 10.0f; /* Seconds. 0 = until it is removed */
+potion.source = "potion";
+mge_attributes_add_modifier(app, hero, &potion);
+float now = mge_attributes_value(app, hero, "strength", 0.0f); /* 12 */
+```
+
+A value is (base + every `ADD`) × (1 + every `PERCENT`) × each `MULTIPLY`. An `OVERRIDE` replaces it, and the limits come last.
+
+| Function | Description |
+| :--- | :--- |
+| `mge_attributes_{define,remove,count,get}` | The attributes of an entity. `max_from` names another one whose value is also a maximum. |
+| `mge_attributes_{value,base}(app, entity, name, missing)` | With the modifiers, or without them. |
+| `mge_attributes_{set_base,change}` | `change` is for damage and healing, and tells how much there was room for. |
+| `mge_attributes_{add_modifier,remove_modifier,update_modifier}` | One of them, by its id. |
+| `mge_attributes_remove_modifiers(app, entity, source)` | All that come from a sword, a potion… |
+| `mge_attributes_{modifier_count,get_modifier}` | Those that an entity has, with the time left. |
+| `mge_attributes_on_change(app, fn, user_data)` | `fn(entity, attribute, before, after, user_data)` after `on_update` for each value that changed. |
+
+The app takes time off the modifiers in each fixed step, before `on_fixed_update`. Scenes save all of it.
+
 ### 2D rigid bodies (#510)
 Boxes, circles, capsules and convex polygons in the xy plane, y down, that roll, stack and hang from joints. Angles are around z,
 clockwise on screen:

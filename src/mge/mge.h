@@ -159,6 +159,12 @@
 #include <mge/gpu/Swapchain.h>
 #endif
 
+// --- Gameplay building blocks (headless) ---
+#ifdef MGE_HAS_GAMEPLAY
+#include <mge/gameplay/Attributes.h>
+#include <mge/gameplay/GameplayReflection.h>
+#endif
+
 // --- Narrative toolkit (headless, opt-in, ADR 0014) ---
 #ifdef MGE_HAS_NARRATIVE
 #include <mge/narrative/AcousticStealth.h>

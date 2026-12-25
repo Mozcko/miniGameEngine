@@ -174,6 +174,24 @@ namespace mge {
             m_type.fields.push_back(std::move(f));
             return *this;
         }
+        // One that is read and written with functions: M get(const T&), void set(T&, M)
+        template <typename M, typename Get, typename Set>
+        ReflectedTypeBuilder& property(std::string name, Get get, Set set) {
+            ReflectedField f;
+            f.name = std::move(name);
+            f.save = [get](const void* c, const SerialContext& ctx) {
+                return FieldCodec<M>::toJson(get(*static_cast<const T*>(c)), ctx);
+            };
+            f.load = [get, set](void* c, const json::Value& j, const SerialContext& ctx) {
+                T& component = *static_cast<T*>(c);
+                M value = get(component);
+                if (!FieldCodec<M>::fromJson(j, value, ctx)) return false;
+                set(component, std::move(value));
+                return true;
+            };
+            m_type.fields.push_back(std::move(f));
+            return *this;
+        }
 
     private:
         ReflectedType& m_type;

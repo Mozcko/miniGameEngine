@@ -2,6 +2,7 @@
 #include "Fx.h"
 #include "Audio.h"
 
+#include <mge/gameplay/Attributes.h>
 #include <mge/core/Clock.h>
 
 #include <nanobind/stl/variant.h>
@@ -338,6 +339,7 @@ namespace mge::python {
     }
 
     void PyApplication::onFixedUpdate(float fixedDt) {
+        updateAttributes(world().registry(), &events(), fixedDt);
         namespace nb = nanobind;
         nb::gil_scoped_acquire gil;
         nb::handle self = nb::detail::trampoline(this).base();
@@ -576,6 +578,7 @@ namespace mge::python {
         // --- Application ---
         auto application = nb::class_<mge::Application, PyApplication>(m, "Application");
         addFxMethods(application);
+        addAttributeMethods(application);
         addAssetMethods(application);
         application
             .def(nb::init<const std::string&, int, int, bool, int, int, int, bool>(),

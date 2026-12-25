@@ -135,4 +135,9 @@ __all__ = [
     "ChaseConfig",
     # Ropes and cloths (#512)
     "SoftBody",
+    # Attributes and modifiers (#513)
+    "Attribute",
+    "AttributeModifier",
+    "Attributes",
+    "ModifierOp",
 ]

@@ -1,5 +1,6 @@
 #include "Ecs.h"
 
+#include <mge/gameplay/Attributes.h>
 #include <mge/core/LocalLights.h>
 #include <mge/physics/PhysicsWorld2D.h>
 #include <mge/physics/SoftBody.h>
@@ -27,8 +28,8 @@ namespace mge::python {
             const auto visit = [&](auto... tags) { return (fn(tags) || ...); };
             return visit(Tag<mge::Transform>{}, Tag<mge::Camera>{}, Tag<mge::CharacterController>{},
                          Tag<mge::RigidBody>{}, Tag<mge::RigidBody2D>{}, Tag<mge::Vehicle>{},
-                         Tag<mge::SoftBody>{}, Tag<mge::Collider2D>{}, Tag<mge::PointLight>{},
-                         Tag<mge::SpotLight>{});
+                         Tag<mge::SoftBody>{}, Tag<mge::Attributes>{}, Tag<mge::Collider2D>{},
+                         Tag<mge::PointLight>{}, Tag<mge::SpotLight>{});
         }
 
         // Calls fn(Tag<T>) for the engine component `type` names; false when it is a Python class
