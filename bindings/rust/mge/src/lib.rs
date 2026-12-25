@@ -1350,3 +1350,215 @@ impl ShadowSettings {
         }
     }
 }
+
+/// Localized string tables from CSV (`key,en,es,…`); headless, no app needed.
+pub struct Localization {
+    raw: *mut sys::mge_localization,
+}
+
+impl Default for Localization {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Localization {
+    pub fn new() -> Self {
+        Self {
+            raw: unsafe { sys::mge_localization_create() },
+        }
+    }
+    /// Adds the CSV's languages and keys (later loads override).
+    pub fn load_csv(&mut self, csv: &str) -> Result<()> {
+        let c = cstring(csv);
+        if unsafe { sys::mge_localization_load_csv(self.raw, c.as_ptr()) } {
+            Ok(())
+        } else {
+            Err(last_error(sys::MGE_ERROR))
+        }
+    }
+    /// Path relative to the asset root (or absolute); asset packs first.
+    pub fn load_csv_file(&mut self, path: &str) -> Result<()> {
+        let p = cstring(path);
+        if unsafe { sys::mge_localization_load_csv_file(self.raw, p.as_ptr()) } {
+            Ok(())
+        } else {
+            Err(last_error(sys::MGE_ERROR))
+        }
+    }
+    pub fn set_language(&mut self, language: &str) {
+        let l = cstring(language);
+        unsafe { sys::mge_localization_set_language(self.raw, l.as_ptr()) }
+    }
+    pub fn language(&self) -> String {
+        opt_string(unsafe { sys::mge_localization_language(self.raw) }).unwrap_or_default()
+    }
+    /// Text in the current language, else the fallback language ("en"), else the key itself.
+    pub fn tr(&mut self, key: &str) -> String {
+        let k = cstring(key);
+        opt_string(unsafe { sys::mge_tr(self.raw, k.as_ptr()) }).unwrap_or_default()
+    }
+    /// `key.one` / `key.few` / `key.other`… for `count`; `{n}` is replaced by it.
+    pub fn tr_plural(&mut self, key: &str, count: i64) -> String {
+        let k = cstring(key);
+        opt_string(unsafe { sys::mge_tr_plural(self.raw, k.as_ptr(), count) }).unwrap_or_default()
+    }
+}
+
+impl Drop for Localization {
+    fn drop(&mut self) {
+        unsafe { sys::mge_localization_destroy(self.raw) }
+    }
+}
+
+/// What [`Dialogue::advance`] stopped at.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DialogueStep {
+    Line,
+    Options,
+    Command,
+    End,
+}
+
+impl DialogueStep {
+    fn from_raw(raw: sys::mge_dialogue_step) -> Self {
+        match raw {
+            sys::MGE_DIALOGUE_LINE => DialogueStep::Line,
+            sys::MGE_DIALOGUE_OPTIONS => DialogueStep::Options,
+            sys::MGE_DIALOGUE_COMMAND => DialogueStep::Command,
+            _ => DialogueStep::End,
+        }
+    }
+}
+
+/// A Yarn Spinner subset dialogue (ADR 0009); headless. Borrows its [`Localization`] for `'a`.
+pub struct Dialogue<'a> {
+    raw: *mut sys::mge_dialogue,
+    _loc: PhantomData<&'a Localization>,
+}
+
+impl<'a> Dialogue<'a> {
+    /// Parses a script; the error message says `line N: …`.
+    pub fn new(script: &str) -> Result<Self> {
+        let s = cstring(script);
+        Self::wrap(unsafe { sys::mge_dialogue_create(s.as_ptr()) })
+    }
+    /// The same from a file under the asset root (asset packs first).
+    pub fn load(path: &str) -> Result<Self> {
+        let p = cstring(path);
+        Self::wrap(unsafe { sys::mge_dialogue_load(p.as_ptr()) })
+    }
+    fn wrap(raw: *mut sys::mge_dialogue) -> Result<Self> {
+        if raw.is_null() {
+            Err(last_error(sys::MGE_ERROR))
+        } else {
+            Ok(Self {
+                raw,
+                _loc: PhantomData,
+            })
+        }
+    }
+    pub fn has_node(&self, node: &str) -> bool {
+        let n = cstring(node);
+        unsafe { sys::mge_dialogue_has_node(self.raw, n.as_ptr()) }
+    }
+    /// Starts at a node (variables are kept); false if it does not exist.
+    pub fn start(&mut self, node: &str) -> bool {
+        let n = cstring(node);
+        unsafe { sys::mge_dialogue_start(self.raw, n.as_ptr()) }
+    }
+    pub fn advance(&mut self) -> DialogueStep {
+        DialogueStep::from_raw(unsafe { sys::mge_dialogue_advance(self.raw) })
+    }
+    pub fn current_step(&self) -> DialogueStep {
+        DialogueStep::from_raw(unsafe { sys::mge_dialogue_current_step(self.raw) })
+    }
+    pub fn line_text(&mut self) -> String {
+        opt_string(unsafe { sys::mge_dialogue_line_text(self.raw) }).unwrap_or_default()
+    }
+    /// "" for narration.
+    pub fn line_speaker(&mut self) -> String {
+        opt_string(unsafe { sys::mge_dialogue_line_speaker(self.raw) }).unwrap_or_default()
+    }
+    /// From `#line:id`, or "".
+    pub fn line_id(&mut self) -> String {
+        opt_string(unsafe { sys::mge_dialogue_line_id(self.raw) }).unwrap_or_default()
+    }
+    pub fn option_count(&self) -> usize {
+        unsafe { sys::mge_dialogue_option_count(self.raw) }
+    }
+    pub fn option_text(&mut self, index: usize) -> String {
+        opt_string(unsafe { sys::mge_dialogue_option_text(self.raw, index) }).unwrap_or_default()
+    }
+    /// False when the option's `<<if>>` failed.
+    pub fn option_available(&self, index: usize) -> bool {
+        unsafe { sys::mge_dialogue_option_available(self.raw, index) }
+    }
+    pub fn choose(&mut self, index: usize) -> Result<()> {
+        check(unsafe { sys::mge_dialogue_choose(self.raw, index) })
+    }
+    /// A `<<command args>>` for the game.
+    pub fn command_name(&mut self) -> String {
+        opt_string(unsafe { sys::mge_dialogue_command_name(self.raw) }).unwrap_or_default()
+    }
+    /// The command's arguments (split on spaces, quotes kept together).
+    pub fn command_args(&mut self) -> Vec<String> {
+        let n = unsafe { sys::mge_dialogue_command_arg_count(self.raw) };
+        (0..n)
+            .map(|i| {
+                opt_string(unsafe { sys::mge_dialogue_command_arg(self.raw, i) })
+                    .unwrap_or_default()
+            })
+            .collect()
+    }
+    /// Variables are named without the `$`.
+    pub fn set_number(&mut self, variable: &str, value: f64) {
+        let v = cstring(variable);
+        unsafe { sys::mge_dialogue_set_number(self.raw, v.as_ptr(), value) }
+    }
+    pub fn set_bool(&mut self, variable: &str, value: bool) {
+        let v = cstring(variable);
+        unsafe { sys::mge_dialogue_set_bool(self.raw, v.as_ptr(), value) }
+    }
+    pub fn set_string(&mut self, variable: &str, value: &str) {
+        let (v, s) = (cstring(variable), cstring(value));
+        unsafe { sys::mge_dialogue_set_string(self.raw, v.as_ptr(), s.as_ptr()) }
+    }
+    pub fn number(&self, variable: &str) -> f64 {
+        let v = cstring(variable);
+        unsafe { sys::mge_dialogue_get_number(self.raw, v.as_ptr()) }
+    }
+    pub fn bool(&self, variable: &str) -> bool {
+        let v = cstring(variable);
+        unsafe { sys::mge_dialogue_get_bool(self.raw, v.as_ptr()) }
+    }
+    pub fn string(&mut self, variable: &str) -> String {
+        let v = cstring(variable);
+        opt_string(unsafe { sys::mge_dialogue_get_string(self.raw, v.as_ptr()) })
+            .unwrap_or_default()
+    }
+    pub fn visit_count(&self, node: &str) -> i32 {
+        let n = cstring(node);
+        unsafe { sys::mge_dialogue_visit_count(self.raw, n.as_ptr()) }
+    }
+    /// Lines and options with a `#line:id` are looked up in `loc` (`None` turns it off).
+    pub fn set_localization(&mut self, loc: Option<&'a Localization>) {
+        let raw = loc.map_or(std::ptr::null(), |l| l.raw as *const _);
+        unsafe { sys::mge_dialogue_set_localization(self.raw, raw) }
+    }
+    /// Mid-conversation state as JSON (node, position, variables, visits).
+    pub fn save(&mut self) -> String {
+        opt_string(unsafe { sys::mge_dialogue_save(self.raw) }).unwrap_or_default()
+    }
+    /// Re-presents the saved line or options; false (state unchanged) when it doesn't match the script.
+    pub fn restore(&mut self, json: &str) -> bool {
+        let j = cstring(json);
+        unsafe { sys::mge_dialogue_restore(self.raw, j.as_ptr()) }
+    }
+}
+
+impl Drop for Dialogue<'_> {
+    fn drop(&mut self) {
+        unsafe { sys::mge_dialogue_destroy(self.raw) }
+    }
+}
