@@ -8,6 +8,7 @@
 
 #include <future>
 #include <memory>
+#include <utility>
 #include <vector>
 
 using namespace mge;
@@ -108,4 +109,38 @@ TEST_CASE("ChunkSnapshot: copies the chunk and neighbor borders, unloaded = air"
     CHECK(snapshot.get(16, 7, 8) == b.glass);
     CHECK(snapshot.get(-1, 0, 0) == kAir); // Unloaded chunk to the left
     CHECK_FALSE(ChunkSnapshot::capture(world, {9, 9, 9}).valid());
+}
+
+TEST_CASE("ChunkSnapshot: the same blocks as the world, whichever neighbours are missing (#503)") {
+    TestBlocks b;
+    Pcg32 rng(18);
+    ChunkSnapshot reused;
+    for (int round = 0; round < 60; round++) {
+        CAPTURE(round);
+        VoxelWorld world(b.registry, std::make_unique<NoiseGenerator>(b));
+        const ChunkCoord coord{int(rng.nextBounded(9)) - 4, int(rng.nextBounded(9)) - 4,
+                               int(rng.nextBounded(9)) - 4};
+        world.loadChunk(coord);
+        for (int x = -1; x <= 1; x++)
+            for (int y = -1; y <= 1; y++)
+                for (int z = -1; z <= 1; z++) {
+                    if (rng.nextBounded(3) > 0) world.loadChunk({coord.x + x, coord.y + y, coord.z + z});
+                }
+        const ChunkSnapshot snapshot = ChunkSnapshot::capture(world, coord);
+        reused = ChunkSnapshot::capture(world, coord, std::move(reused)); // Another chunk was in there
+        REQUIRE(snapshot.valid());
+        CHECK(reused.coord() == coord);
+        CHECK(reused.blocks() == snapshot.blocks());
+        int different = 0;
+        for (int y = -1; y <= kChunkSize; y++)
+            for (int z = -1; z <= kChunkSize; z++)
+                for (int x = -1; x <= kChunkSize; x++) {
+                    if (snapshot.get(x, y, z) != world.getBlock(chunkOrigin(coord) + glm::ivec3(x, y, z))) {
+                        different++;
+                    }
+                }
+        CHECK(different == 0);
+    }
+    reused = ChunkSnapshot::capture(VoxelWorld(b.registry), {0, 0, 0}, std::move(reused));
+    CHECK_FALSE(reused.valid());
 }

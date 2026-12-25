@@ -18,20 +18,24 @@ namespace mge {
     ChunkData& VoxelWorld::insertChunk(const ChunkCoord& coord, const ChunkData& data) {
         auto it = m_chunks.find(coord);
         if (it != m_chunks.end()) return it->second->data;
-        std::unique_ptr<Entry> entry = takeEntry();
-        entry->data = data;
-        entry->dirty = true;
-        ChunkData& stored = entry->data;
-        m_chunks.emplace(coord, std::move(entry));
+        std::unique_ptr<Entry> owned = takeEntry();
+        Entry& entry = *owned;
+        entry.data = data;
+        entry.coord = coord;
+        m_chunks.emplace(coord, std::move(owned));
+        m_revision++;
+        markDirty(entry);
         markFaceNeighboursDirty(coord);
-        return stored;
+        return entry.data;
     }
 
     void VoxelWorld::unloadChunk(const ChunkCoord& coord) {
         auto it = m_chunks.find(coord);
         if (it == m_chunks.end()) return;
+        clearDirty(*it->second);
         if (m_pool.size() < kMaxPooled) m_pool.push_back(std::move(it->second)); // Memory is reused
         m_chunks.erase(it);
+        m_revision++;
     }
 
     std::unique_ptr<VoxelWorld::Entry> VoxelWorld::takeEntry() {
@@ -99,23 +103,37 @@ namespace mge {
 
     bool VoxelWorld::isDirty(const ChunkCoord& coord) const {
         auto it = m_chunks.find(coord);
-        return it != m_chunks.end() && it->second->dirty;
+        return it != m_chunks.end() && it->second->dirtyIndex != kNotDirty;
     }
 
     void VoxelWorld::markDirty(const ChunkCoord& coord) {
         auto it = m_chunks.find(coord);
-        if (it != m_chunks.end()) it->second->dirty = true;
+        if (it != m_chunks.end()) markDirty(*it->second);
+    }
+
+    void VoxelWorld::markDirty(Entry& entry) {
+        if (entry.dirtyIndex != kNotDirty) return;
+        entry.dirtyIndex = m_dirty.size();
+        m_dirty.push_back(&entry);
     }
 
     void VoxelWorld::clearDirty(const ChunkCoord& coord) {
         auto it = m_chunks.find(coord);
-        if (it != m_chunks.end()) it->second->dirty = false;
+        if (it != m_chunks.end()) clearDirty(*it->second);
+    }
+
+    void VoxelWorld::clearDirty(Entry& entry) {
+        if (entry.dirtyIndex == kNotDirty) return;
+        m_dirty.back()->dirtyIndex = entry.dirtyIndex; // The last one takes its place
+        m_dirty[entry.dirtyIndex] = m_dirty.back();
+        m_dirty.pop_back();
+        entry.dirtyIndex = kNotDirty;
     }
 
     std::vector<ChunkCoord> VoxelWorld::dirtyChunks() const {
         std::vector<ChunkCoord> coords;
-        for (const auto& pair : m_chunks)
-            if (pair.second->dirty) coords.push_back(pair.first);
+        coords.reserve(m_dirty.size());
+        eachDirty([&](const ChunkCoord& coord) { coords.push_back(coord); });
         return coords;
     }
 }

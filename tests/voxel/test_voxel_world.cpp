@@ -1,9 +1,12 @@
 #include "VoxelTestWorld.h"
 
 #include <doctest/doctest.h>
+#include <mge/core/Random.h>
 
 #include <algorithm>
+#include <map>
 #include <memory>
+#include <vector>
 
 using namespace mge;
 using mge_test::FlatGenerator;
@@ -84,6 +87,63 @@ TEST_CASE("VoxelWorld: dirty flags and propagation to border neighbor") {
 
     world.markDirty({50, 0, 0}); // Unloaded: does nothing
     CHECK_FALSE(world.isDirty({50, 0, 0}));
+}
+
+TEST_CASE("VoxelWorld: the dirty chunks and the revision are right after any sequence of changes (#503)") {
+    TestBlocks b;
+    VoxelWorld world(b.registry);
+    std::map<ChunkCoord, bool> expected; // The loaded ones: are they dirty?
+    std::uint64_t revision = world.revision();
+    const auto mark = [&](const ChunkCoord& c) {
+        const auto it = expected.find(c);
+        if (it != expected.end()) it->second = true;
+    };
+    const glm::ivec3 sides[] = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
+
+    Pcg32 rng(503);
+    for (int i = 0; i < 20000; i++) {
+        const glm::ivec3 block(int(rng.nextBounded(64)) - 32, int(rng.nextBounded(32)) - 16,
+                               int(rng.nextBounded(64)) - 32);
+        const ChunkCoord c = chunkOf(block);
+        const bool loaded = expected.count(c) != 0;
+        switch (rng.nextBounded(6)) {
+        case 0:
+            world.loadChunk(c);
+            if (loaded) break;
+            revision++;
+            expected[c] = true;
+            for (const glm::ivec3& side : sides) mark({c.x + side.x, c.y + side.y, c.z + side.z});
+            break;
+        case 1:
+            world.unloadChunk(c);
+            if (loaded) revision++;
+            expected.erase(c);
+            break;
+        case 2:
+            world.setBlock(block, b.stone);
+            if (!loaded) break;
+            for (const glm::ivec3& side : sides) mark(chunkOf(block + side));
+            mark(c);
+            break;
+        case 3:
+            world.markDirty(c);
+            mark(c);
+            break;
+        default:
+            world.clearDirty(c);
+            if (loaded) expected[c] = false;
+        }
+
+        std::vector<ChunkCoord> dirty = world.dirtyChunks();
+        std::sort(dirty.begin(), dirty.end());
+        std::vector<ChunkCoord> expectedDirty;
+        for (const auto& [coord, isDirty] : expected) {
+            if (isDirty) expectedDirty.push_back(coord);
+        }
+        REQUIRE(dirty == expectedDirty);
+        REQUIRE(world.isDirty(c) == (expected.count(c) != 0 && expected[c]));
+        REQUIRE(world.revision() == revision);
+    }
 }
 
 TEST_CASE("VoxelWorld: generator is deterministic and independent of load order") {

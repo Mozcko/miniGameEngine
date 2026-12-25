@@ -472,7 +472,7 @@ world.setBlock({5, 2, 8}, stoneId); // Sets block in world space, marks chunk di
 
 - **Chunk Meshing**: `buildChunkMesh` inspects neighbor faces, skips hidden internal geometry, and separates triangles into `opaque`, `cutout`, and `transparent` sub-meshes.
 - **Thread Safety**: Workers capture immutable `ChunkSnapshot` structs (18³ block IDs including a 1-block perimeter) and mesh concurrently on `JobSystem` background threads without locking `VoxelWorld`.
-- **`ChunkStreamer`**: Automatically streams chunks in a sphere or box around the player's position, meshing new chunks and unloading distant ones.
+- **`ChunkStreamer`**: Automatically streams the columns of chunks around the player's position, nearest first, meshing new chunks and unloading distant ones.
 
 ### DDA Voxel Raycasting
 

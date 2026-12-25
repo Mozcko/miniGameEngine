@@ -3,6 +3,7 @@
 #include <mge/voxel/Block.h>
 #include <mge/voxel/Chunk.h>
 
+#include <cstdint>
 #include <memory>
 #include <unordered_map>
 #include <vector>
@@ -47,6 +48,8 @@ namespace mge {
         std::size_t pooledCount() const { return m_pool.size(); }
         std::size_t reusedCount() const { return m_reused; }
         std::vector<ChunkCoord> loadedChunks() const;
+        // Goes up by one every time that a chunk is loaded or unloaded
+        std::uint64_t revision() const { return m_revision; }
 
         // World block coordinates. Unloaded chunk → air.
         BlockId getBlock(const glm::ivec3& block) const;
@@ -61,13 +64,21 @@ namespace mge {
         void markDirty(const ChunkCoord& coord); // Ignores unloaded chunks
         void clearDirty(const ChunkCoord& coord);
         std::vector<ChunkCoord> dirtyChunks() const;
+        // The same without a copy: fn(coord), which must not change which chunks are dirty
+        template <typename Fn> void eachDirty(Fn&& fn) const {
+            for (const Entry* entry : m_dirty) fn(entry->coord);
+        }
 
     private:
+        static constexpr std::size_t kNotDirty = static_cast<std::size_t>(-1);
         struct Entry {
             ChunkData data;
-            bool dirty = true;
+            ChunkCoord coord;
+            std::size_t dirtyIndex = kNotDirty; // In m_dirty
         };
 
+        void markDirty(Entry& entry);
+        void clearDirty(Entry& entry);
         void markFaceNeighboursDirty(const ChunkCoord& coord);
         std::unique_ptr<Entry> takeEntry(); // From the pool if available, otherwise allocate a new one
 
@@ -79,5 +90,7 @@ namespace mge {
         std::unique_ptr<TerrainGenerator> m_generator;
         // unique_ptr: stable addresses even if the map rehashes
         std::unordered_map<ChunkCoord, std::unique_ptr<Entry>, ChunkCoordHash> m_chunks;
+        std::vector<Entry*> m_dirty; // In no particular order
+        std::uint64_t m_revision = 0;
     };
 }

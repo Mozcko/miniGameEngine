@@ -3,13 +3,21 @@
 
 #include <doctest/doctest.h>
 #include <mge/core/Jobs.h>
+#include <mge/core/Random.h>
 #include <mge/voxel/ChunkStreamer.h>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <condition_variable>
+#include <cstdlib>
+#include <future>
 #include <map>
 #include <memory>
+#include <mutex>
+#include <stdexcept>
 #include <thread>
+#include <vector>
 
 using namespace mge;
 using mge_test::TestBlocks;
@@ -438,5 +446,258 @@ TEST_CASE("Streamer: onChunkInserted modifies the chunk before inserting and mes
 
         convergeJobs(st, jobs, {0, 0, 0});
         CHECK(world.getBlock({3, 3, 3}) == blocks.glass);
+    }
+}
+
+namespace {
+    // Writes down which chunks are generated, in order. Until it opens, whoever comes in waits.
+    class Gate {
+    public:
+        void enter(const ChunkCoord& coord) {
+            std::unique_lock<std::mutex> lock(m_mutex);
+            m_chunks.push_back(coord);
+            m_changed.notify_all();
+            m_changed.wait(lock, [this] { return m_open; });
+        }
+        void open() {
+            std::lock_guard<std::mutex> lock(m_mutex);
+            m_open = true;
+            m_changed.notify_all();
+        }
+        void waitForFirst() {
+            std::unique_lock<std::mutex> lock(m_mutex);
+            m_changed.wait(lock, [this] { return !m_chunks.empty(); });
+        }
+        std::vector<ChunkCoord> chunks() const {
+            std::lock_guard<std::mutex> lock(m_mutex);
+            return m_chunks;
+        }
+
+    private:
+        mutable std::mutex m_mutex;
+        std::condition_variable m_changed;
+        std::vector<ChunkCoord> m_chunks;
+        bool m_open = false;
+    };
+
+    class GatedGenerator : public TerrainGenerator {
+    public:
+        GatedGenerator(BlockId block, Gate& gate) : m_flat(block, 20), m_gate(gate) {}
+        void generate(const ChunkCoord& coord, ChunkData& chunk) const override {
+            m_gate.enter(coord);
+            m_flat.generate(coord, chunk);
+        }
+
+    private:
+        mge_test::FlatGenerator m_flat;
+        Gate& m_gate;
+    };
+
+    // Fails the first time that it is asked for one of the chunks
+    class FailingGenerator : public TerrainGenerator {
+    public:
+        FailingGenerator(BlockId block, const ChunkCoord& coord) : m_flat(block, 20), m_coord(coord) {}
+        void generate(const ChunkCoord& coord, ChunkData& chunk) const override {
+            if (coord == m_coord && !m_failed.exchange(true)) throw std::runtime_error("no terrain");
+            m_flat.generate(coord, chunk);
+        }
+
+    private:
+        mge_test::FlatGenerator m_flat;
+        ChunkCoord m_coord;
+        mutable std::atomic<bool> m_failed{false};
+    };
+
+    // Each chunk takes a different time, up to 2 ms
+    class UnevenGenerator : public TerrainGenerator {
+    public:
+        explicit UnevenGenerator(BlockId block) : m_flat(block, 20) {}
+        void generate(const ChunkCoord& coord, ChunkData& chunk) const override {
+            std::this_thread::sleep_for(std::chrono::microseconds(hash2i(coord.x, coord.z, 503) % 2000));
+            m_flat.generate(coord, chunk);
+        }
+
+    private:
+        mge_test::FlatGenerator m_flat;
+    };
+
+    // Compares by distance to a center
+    auto nearerTo(const ChunkCoord& center) {
+        const auto ring = [center](const ChunkCoord& c) {
+            return std::max(std::abs(c.x - center.x), std::abs(c.z - center.z));
+        };
+        return [ring](const ChunkCoord& a, const ChunkCoord& b) { return ring(a) < ring(b); };
+    }
+}
+
+TEST_CASE("Streamer: generates and meshes from the center outwards (#503)") {
+    TestBlocks b;
+    Gate gate;
+    gate.open();
+    VoxelWorld world(b.registry, std::make_unique<GatedGenerator>(b.stone, gate));
+    JobSystem jobs(1);
+    StreamingSettings settings = smallSettings();
+    settings.loadRadius = 6;
+    settings.meshRadius = 5;
+    settings.maxChunkY = 0;
+    settings.maxJobsInFlight = 8;
+    ChunkStreamer streamer(world, settings, &jobs);
+    const ChunkCoord center{3, 0, -2};
+
+    std::vector<ChunkCoord> meshed;
+    std::size_t generatedBeforeFirstMesh = 0;
+    for (int i = 0; i < 1000 && !streamer.idle(); i++) {
+        for (const StreamMesh& mesh : streamer.update(center).meshes) {
+            if (meshed.empty()) generatedBeforeFirstMesh = gate.chunks().size();
+            meshed.push_back(mesh.coord);
+        }
+        jobs.waitIdle();
+    }
+    const std::vector<ChunkCoord> generated = gate.chunks();
+    CHECK(generated.size() == 13 * 13);
+    CHECK(std::is_sorted(generated.begin(), generated.end(), nearerTo(center)));
+    REQUIRE(meshed.size() == 11 * 11);
+    CHECK(meshed.front() == center);
+    CHECK(std::is_sorted(meshed.begin(), meshed.end(), nearerTo(center)));
+    CHECK(generatedBeforeFirstMesh < 13 * 13 / 4);
+}
+
+TEST_CASE("Streamer: moving drops the chunks that no job has started and sorts the rest again (#503)") {
+    TestBlocks b;
+    Gate gate;
+    VoxelWorld world(b.registry, std::make_unique<GatedGenerator>(b.stone, gate));
+    JobSystem jobs(1);
+    StreamingSettings settings = smallSettings();
+    settings.maxChunkY = 0;
+    ChunkStreamer streamer(world, settings, &jobs);
+    streamer.update({0, 0, 0});
+    gate.waitForFirst();
+    CHECK(streamer.stats().pendingGenerate == 7 * 7);
+
+    ChunkCoord center;
+    SUBCASE("One chunk away") {
+        center = {1, 0, 0};
+        streamer.update(center);
+        CHECK(streamer.stats().discarded == 7); // The column that is now too far
+        CHECK(streamer.stats().pendingGenerate == 7 * 7);
+    }
+    SUBCASE("Very far") {
+        center = {100, 0, 0};
+        streamer.update(center);
+        CHECK(streamer.stats().discarded == 7 * 7 - 1); // All but the one that is being generated
+        CHECK(streamer.stats().pendingGenerate == 7 * 7 + 1);
+    }
+    gate.open();
+    converge(streamer, center);
+    CHECK(world.chunkCount() == 7 * 7);
+    const std::vector<ChunkCoord> generated = gate.chunks();
+    CHECK(generated.front() == ChunkCoord{0, 0, 0});
+    CHECK(std::is_sorted(generated.begin() + 1, generated.end(), nearerTo(center)));
+    CHECK(generated.size() == (world.isLoaded({0, 0, 0}) ? 7 * 7 : 7 * 7 + 1));
+}
+
+TEST_CASE("Streamer: the same results in the same order, whichever thread ends first (#503)") {
+    TestBlocks b;
+    std::vector<std::vector<ChunkCoord>> expected;
+    for (const unsigned threads : {1u, 4u}) {
+        VoxelWorld world(b.registry, std::make_unique<UnevenGenerator>(b.stone));
+        JobSystem jobs(threads);
+        StreamingSettings settings = smallSettings();
+        settings.maxChunkY = 0;
+        settings.maxResultsPerUpdate = 5;
+        ChunkStreamer streamer(world, settings, &jobs);
+        std::vector<std::vector<ChunkCoord>> meshed; // In each update
+        for (int i = 0; i < 1000 && !streamer.idle(); i++) {
+            meshed.emplace_back();
+            for (const StreamMesh& mesh : streamer.update({0, 0, 0}).meshes) {
+                meshed.back().push_back(mesh.coord);
+            }
+            jobs.waitIdle();
+        }
+        if (threads == 1) expected = meshed;
+        CHECK(meshed == expected);
+    }
+}
+
+TEST_CASE("Streamer: a job of another system waits for one chunk at most (#503)") {
+    TestBlocks b;
+    Gate gate;
+    VoxelWorld world(b.registry, std::make_unique<GatedGenerator>(b.stone, gate));
+    JobSystem jobs(1);
+    ChunkStreamer streamer(world, smallSettings(), &jobs);
+    streamer.update({0, 0, 0});
+    gate.waitForFirst();
+    std::future<std::size_t> other = jobs.submit([&] { return gate.chunks().size(); });
+    gate.open();
+    CHECK(other.get() == 1);
+}
+
+TEST_CASE("Streamer: an exception of the generator comes out of update(), and nothing is lost (#503)") {
+    for (const bool threads : {false, true}) {
+        CAPTURE(threads);
+        TestBlocks b;
+        VoxelWorld world(b.registry, std::make_unique<FailingGenerator>(b.stone, ChunkCoord{3, 1, 2}));
+        JobSystem jobs(2);
+        StreamingSettings settings = smallSettings();
+        settings.maxResultsPerUpdate = 20;
+        ChunkStreamer streamer(world, settings, threads ? &jobs : nullptr);
+        std::map<ChunkCoord, ChunkMesh> meshes;
+        int exceptions = 0;
+        for (int i = 0; i < 1000 && !streamer.idle(); i++) {
+            try {
+                for (StreamMesh& mesh : streamer.update({0, 0, 0}).meshes) {
+                    meshes[mesh.coord] = std::move(mesh.mesh);
+                }
+            } catch (const std::runtime_error&) {
+                exceptions++;
+            }
+            jobs.waitIdle();
+        }
+        CHECK(exceptions == 1);
+        CHECK(world.chunkCount() == 7 * 7 * 2);
+        CHECK(meshes.size() == 5 * 5 * 2);
+    }
+}
+
+TEST_CASE("Streamer: notices the chunks that the game itself loads and unloads (#503)") {
+    for (const bool threads : {false, true}) {
+        CAPTURE(threads);
+        TestBlocks b;
+        VoxelWorld world(b.registry, std::make_unique<mge_test::FlatGenerator>(b.stone, 20));
+        JobSystem jobs(2);
+        ChunkStreamer streamer(world, smallSettings(), threads ? &jobs : nullptr);
+        converge(streamer, {0, 0, 0});
+
+        world.unloadChunk({1, 0, 0});
+        world.loadChunk({50, 0, 0});
+        std::map<ChunkCoord, ChunkMesh> meshes;
+        converge(streamer, {0, 0, 0}, &meshes);
+        CHECK(world.isLoaded({1, 0, 0}));
+        CHECK(meshes.count({1, 0, 0}) == 1);
+        CHECK_FALSE(world.isLoaded({50, 0, 0}));
+    }
+}
+
+TEST_CASE("Streamer: can go before its jobs get their turn, and after the JobSystem (#503)") {
+    TestBlocks b;
+    Gate gate;
+    std::atomic<int> generated{0};
+    VoxelWorld world(b.registry, std::make_unique<CountingGenerator>(b.stone, generated));
+    auto jobs = std::make_unique<JobSystem>(1);
+    SUBCASE("Before its jobs get their turn") {
+        jobs->submit([&] { gate.enter({}); });
+        {
+            ChunkStreamer streamer(world, smallSettings(), jobs.get());
+            streamer.update({0, 0, 0});
+        }
+        gate.open();
+        jobs->waitIdle();
+        CHECK(generated.load() == 0);
+    }
+    SUBCASE("After the JobSystem") {
+        ChunkStreamer streamer(world, smallSettings(), jobs.get());
+        streamer.update({0, 0, 0});
+        jobs.reset();
+        CHECK(streamer.stats().pendingGenerate > 0);
     }
 }
