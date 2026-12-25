@@ -1,5 +1,6 @@
 # MGE_CAPTURE end to end (#357): runs a game twice with deterministic frame capture and checks that the PNG and
-# JSON files exist, the JSON parses with the expected fields, and both runs produced the same image.
+# JSON files exist, the JSON parses with the expected fields, and both runs produced the same image. So does a third
+# one with MGE_GPU_TIMING (#530).
 # cmake -DGAME=<exe> -DOUT=<dir> -DFRAMES=30,60 -P CheckCapture.cmake
 foreach(var GAME OUT FRAMES)
     if(NOT DEFINED ${var})
@@ -10,7 +11,10 @@ string(REPLACE "," ";" frameList "${FRAMES}")
 list(GET frameList -1 lastFrame)
 set(ENV{MGE_CAPTURE_EXIT} 1)
 set(ENV{MGE_DETERMINISTIC} 1)
-foreach(run a b)
+foreach(run a b timed)
+    if(run STREQUAL "timed")
+        set(ENV{MGE_GPU_TIMING} 1)
+    endif()
     file(REMOVE_RECURSE "${OUT}/${run}")
     set(ENV{MGE_CAPTURE} "${FRAMES}:${OUT}/${run}")
     execute_process(COMMAND "${GAME}" RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE output)
@@ -41,5 +45,9 @@ file(SHA256 "${OUT}/a/frame_${lastFrame}.png" hashA)
 file(SHA256 "${OUT}/b/frame_${lastFrame}.png" hashB)
 if(NOT hashA STREQUAL hashB)
     message(FATAL_ERROR "frame ${lastFrame} differs between two deterministic runs")
+endif()
+file(SHA256 "${OUT}/timed/frame_${lastFrame}.png" hashTimed)
+if(NOT hashA STREQUAL hashTimed)
+    message(FATAL_ERROR "frame ${lastFrame} differs while the GPU is timed")
 endif()
 message(STATUS "capture OK: frames ${FRAMES}, identical across runs")

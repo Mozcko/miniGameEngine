@@ -1,6 +1,7 @@
 #include <mge/graphics/ShadowMap.h>
 
 #include <mge/core/Log.h>
+#include <mge/gpu/GpuTimer.h>
 
 #include <glm/gtc/matrix_transform.hpp>
 
@@ -308,6 +309,7 @@ namespace mge {
         m_slotViewProjection.clear();
         m_slotRect.clear();
         if (!valid()) return;
+        const GpuScope scope(cmd, "shadows", GpuScope::Kind::Whole);
         m_cascades.count = std::clamp(m_cascades.count, 0, kMaxShadowCascades);
         for (int c = 0; c < m_cascades.count; ++c)
             renderLayer(cmd, c, m_cascades.cascades[std::size_t(c)].viewProjection, c == 0, drawCasters);

@@ -22,8 +22,8 @@ namespace mge {
     //   overlay.addFrame(time().unscaledDelta() * 1000, frame->acquireMs);
     //   overlay.setCounter("chunks", std::to_string(n));
     //   overlay.draw(ui);  // inside ui.begin ... ui.flush
-    // SDL GPU has no timestamp queries: shows CPU time and swapchain image wait time (vsync / GPU busy),
-    // not GPU execution time.
+    // Shows CPU time and swapchain image wait time (vsync / GPU busy). GPU times are lines of the profiler
+    // (setProfile) while GpuModule::timing().
     class DebugOverlay {
     public:
         static constexpr std::size_t kHistory = 240; // Graph frames (one pixel per frame)

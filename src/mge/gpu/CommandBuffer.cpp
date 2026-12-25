@@ -1,6 +1,7 @@
 #include <mge/gpu/CommandBuffer.h>
 
 #include <mge/core/Log.h>
+#include <mge/gpu/GpuTimer.h>
 
 #include <utility>
 
@@ -120,7 +121,8 @@ namespace mge {
     CommandBuffer::CommandBuffer(CommandBuffer&& other) noexcept
         : m_device(std::exchange(other.m_device, nullptr)), m_cmd(std::exchange(other.m_cmd, nullptr)),
           m_computePass(std::exchange(other.m_computePass, nullptr)),
-          m_activeComputePass(std::exchange(other.m_activeComputePass, nullptr)) {
+          m_activeComputePass(std::exchange(other.m_activeComputePass, nullptr)),
+          m_timer(std::exchange(other.m_timer, nullptr)) {
         if (m_activeComputePass) {
             m_activeComputePass->setCommandBuffer(this);
         }
@@ -133,6 +135,7 @@ namespace mge {
             m_cmd = std::exchange(other.m_cmd, nullptr);
             m_computePass = std::exchange(other.m_computePass, nullptr);
             m_activeComputePass = std::exchange(other.m_activeComputePass, nullptr);
+            m_timer = std::exchange(other.m_timer, nullptr);
             if (m_activeComputePass) {
                 m_activeComputePass->setCommandBuffer(this);
             }
@@ -153,7 +156,7 @@ namespace mge {
             depthInfo.texture = depth->texture;
             depthInfo.clear_depth = depth->clearDepth;
             depthInfo.load_op = SDL_GPU_LOADOP_CLEAR;
-            depthInfo.store_op = SDL_GPU_STOREOP_DONT_CARE;
+            depthInfo.store_op = depth->store ? SDL_GPU_STOREOP_STORE : SDL_GPU_STOREOP_DONT_CARE;
             depthInfo.stencil_load_op = SDL_GPU_LOADOP_DONT_CARE;
             depthInfo.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
         }
@@ -275,6 +278,30 @@ namespace mge {
             SDL_EndGPUComputePass(m_computePass);
             m_computePass = nullptr;
         }
+    }
+
+    void CommandBuffer::beginScope(const char* name, bool whole) {
+        endComputePass();
+        // A timed scope is spread over several command buffers, and a group must end where it began
+        if (m_timer) {
+            m_timer->begin(*this, name, whole);
+        } else if (m_cmd) {
+            SDL_PushGPUDebugGroup(m_cmd, name);
+        }
+    }
+
+    void CommandBuffer::endScope() {
+        endComputePass();
+        if (m_timer) {
+            m_timer->end(*this);
+        } else if (m_cmd) {
+            SDL_PopGPUDebugGroup(m_cmd);
+        }
+    }
+
+    SDL_GPUCommandBuffer* CommandBuffer::release() {
+        endComputePass();
+        return std::exchange(m_cmd, nullptr);
     }
 
     bool CommandBuffer::submit() {

@@ -258,6 +258,7 @@ mge inspect                      # build, run 120 frames, print a summary
 mge inspect --frame 600 --json   # the whole file on stdout
 mge inspect --binary build/headless_smoke --frame 10 --out /tmp/state.json
 Options: `--frame <n>` (default 120; `0` = when the run ends), `--out <file>` (default `<build dir>/inspect.json`),
+`--gpu` (how long the GPU takes for each pass, as `gpu.` lines of the profiler; the game runs slower, [details](../src/mge/gpu/README.md#gpu-times-530)),
 `--json`, `--preset <p>`, `--binary <exe>` (skip the build), `-- <game arguments>`. It sets `MGE_INSPECT` and, unless
 already set, `MGE_MAX_FRAMES` to the frame, so the game stops right after it (a game whose config sets `maxFrames` runs
 to its own end). The exit code is the game's.
@@ -271,7 +272,7 @@ frame, the last state is written (with a warning). Format, version 1:
   "profiler": [{"name": "frame", "depth": 0, "lastMs": 2.1, "meanMs": 2.3, "maxMs": 4.0, "calls": 1}],
   "modules": ["Platform", "Gpu", "Audio"],
   "sections": {
-    "gpu": {"driver": "vulkan", "vsync": true, "width": 1280, "height": 720,
+    "gpu": {"driver": "vulkan", "vsync": true, "timing": false, "width": 1280, "height": 720,
             "trackedResources": {"mesh": 3}, "trackedTotal": 3},
     "render": {"drawCalls": 40, "triangles": 81234, "instances": 0, "localLightUploads": 2,
                "passes": {"opaque": {"drawCalls": 30, "triangles": 80000}, "cutout": {}, "transparent": {}}}

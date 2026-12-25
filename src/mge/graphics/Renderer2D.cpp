@@ -1,6 +1,7 @@
 #include <mge/graphics/Renderer2D.h>
 
 #include <mge/core/Log.h>
+#include <mge/gpu/GpuTimer.h>
 
 #include <shaders/ui_frag.h>
 #include <shaders/ui_vert.h>
@@ -91,6 +92,7 @@ namespace mge {
         ColorTarget color;
         color.texture = target;
         color.clear = false;
+        const GpuScope scope(cmd, "ui", GpuScope::Kind::Whole);
         RenderPass pass = cmd.beginRenderPass(color);
         if (!pass) {
             clear();

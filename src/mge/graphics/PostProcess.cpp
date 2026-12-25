@@ -1,6 +1,7 @@
 #include <mge/graphics/PostProcess.h>
 
 #include <mge/core/Log.h>
+#include <mge/gpu/GpuTimer.h>
 #include <mge/gpu/Pipeline.h>
 
 #include <shaders/post_bloom_down_frag.h>
@@ -413,10 +414,12 @@ namespace mge {
         if (!m_valid || !m_scene || !output) return;
         if (m_lutDirty) rebuildLut();
         const PostSettings& s = m_settings;
+        const GpuScope whole(cmd, "post");
 
         // 1. Bloom: downsample chain (prefiltered first level), then additive tent upsamples back to level 0
         const bool bloom = s.bloom && s.bloomIntensity > 0.0f && !m_bloom.empty();
         if (bloom) {
+            const GpuScope scope(cmd, "post.bloom");
             SDL_GPUTexture* source = m_scene.get();
             glm::uvec2 sourceSize(m_sceneWidth, m_sceneHeight);
             for (std::size_t i = 0; i < m_bloom.size(); ++i) {
@@ -438,6 +441,7 @@ namespace mge {
         // Remaining passes: composite, FXAA, custom; the last one writes the output
         const bool ssao = s.ssao && m_depth && m_ao[0] && m_ao[1];
         if (ssao) {
+            const GpuScope scope(cmd, "post.ssao");
             const glm::mat4 inverse = glm::inverse(m_projection);
             const SDL_GPUTextureSamplerBinding depth{m_depth, m_nearest.get()};
             const SsaoUniforms u{m_projection, inverse,
@@ -468,6 +472,7 @@ namespace mge {
             int hdrPing = 0;
             const glm::vec2 sceneSize{float(m_sceneWidth), float(m_sceneHeight)};
             if (dof && m_hdr[0]) {
+                const GpuScope scope(cmd, "post.dof");
                 const SDL_GPUTextureSamplerBinding bindings[2] = {{hdrScene, m_nearest.get()},
                                                                   {m_depth, m_nearest.get()}};
                 const DofUniforms u{
@@ -480,6 +485,7 @@ namespace mge {
             }
             for (int i : hdrPasses) {
                 if (!m_hdr[0]) break;
+                const GpuScope scope(cmd, "post.game");
                 const CustomPass& pass = m_custom[std::size_t(i)];
                 const SDL_GPUTextureSamplerBinding bindings[2] = {{hdrScene, m_linear.get()},
                                                                   {m_depth, m_nearest.get()}};
@@ -525,13 +531,17 @@ namespace mge {
             glm::vec4(float(m_sceneWidth), float(m_sceneHeight), 0.0f, 0.0f),
             glm::vec4(ssao ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f)};
         SDL_GPUTexture* target = nextTarget();
-        fullscreen(cmd, target, true, m_composite, composite, 4, &cu, sizeof(cu));
+        {
+            const GpuScope scope(cmd, "post.composite");
+            fullscreen(cmd, target, true, m_composite, composite, 4, &cu, sizeof(cu));
+        }
         SDL_GPUTexture* previous = target;
         advance();
 
         const glm::vec2 outputSize{static_cast<float>(m_outputWidth), static_cast<float>(m_outputHeight)};
         // 3. Antialiasing: FXAA, or SMAA (edges and weights into their own targets, then the blend)
         if (aa == Antialiasing::Smaa) {
+            const GpuScope scope(cmd, "post.antialiasing");
             const SmaaUniforms u{glm::vec4(outputSize, 1.0f / outputSize),
                                  glm::vec4(s.smaaThreshold, float(kSmaaSearchSteps), 0.0f, 0.0f)};
             const SDL_GPUTextureSamplerBinding color{previous, m_nearest.get()};
@@ -546,6 +556,7 @@ namespace mge {
             previous = target;
             advance();
         } else if (aa == Antialiasing::Fxaa) {
+            const GpuScope scope(cmd, "post.antialiasing");
             const SDL_GPUTextureSamplerBinding binding{previous, m_linear.get()};
             const FxaaUniforms u{glm::vec4(1.0f / outputSize, 0.0f, 0.0f)};
             target = nextTarget();
@@ -555,6 +566,7 @@ namespace mge {
         }
         // 4. Game passes
         for (int i : customs) {
+            const GpuScope scope(cmd, "post.game");
             const CustomPass& pass = m_custom[std::size_t(i)];
             const SDL_GPUTextureSamplerBinding bindings[2] = {{previous, m_linear.get()},
                                                               {m_depth, m_nearest.get()}};

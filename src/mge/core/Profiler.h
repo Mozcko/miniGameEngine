@@ -50,8 +50,10 @@ namespace mge {
         // Prefer MGE_PROFILE_SCOPE. `site` saves looking the name up every time
         void begin(std::string_view name, ProfileSite* site = nullptr);
         void end();
-        // Something measured on another thread, as if it had run here: `ticks` of detail::cpuTicks()
-        void add(std::string_view name, ProfileSite& site, std::uint64_t ticks, std::uint64_t allocations);
+        // Something measured on another thread or on the GPU, as if it had run here: `ticks` of
+        // detail::cpuTicks()
+        void add(std::string_view name, ProfileSite& site, std::uint64_t ticks, std::uint64_t allocations,
+                 std::uint32_t calls = 1);
         const std::vector<Entry>& entries() const; // In order of first appearance (stable across frames)
         // Heap allocations of every thread in the last frame (0 unless countsAllocations())
         const AllocationStats& frameAllocations() const { return m_frameAllocations; }

@@ -59,3 +59,18 @@ assets"). Severity is a rough guide. Line numbers may drift: search for the quot
   merging for the transparent layer would fix it.
 - ~~`build/` directory with binaries is committed~~ – fixed in #1.
 - `README.md` was a one‑liner before this documentation pass; no tests, no CI.
+
+## GPU times (#530)
+
+What was looked at, with SDL 3.4:
+- **SDL GPU has no timestamp queries**, on any backend. It also hides the native device and command buffers, so the engine can't
+  write `vkCmdWriteTimestamp` between SDL's own commands. (The Vulkan options of `SDL_CreateGPUDevice` only turn extensions and
+  features on.)
+- **What the engine does instead:** with `MGE_GPU_TIMING=1` (`mge inspect --gpu`, `GpuModule::setTiming`) the work of each pass is
+  submitted on its own and waited for, and that wait is its time. It works on every backend and gives the same image, but it isn't
+  how the frame runs normally: the GPU can't overlap passes and the CPU stands still meanwhile. So use it to see which pass is
+  expensive and whether a change made it cheaper, not to know the frame rate. Very short passes (a few hundredths of a millisecond)
+  drown in the noise of submitting, and a GPU that saves power may run at a lower clock than under a full load.
+- **For exact times** of single draws use a graphics debugger. The passes are named there: RenderDoc (Vulkan, D3D12), NVIDIA Nsight
+  Graphics, AMD Radeon GPU Profiler, Xcode (Metal). [How to](../src/mge/gpu/README.md#gpu-times-530).
+- When SDL gets timestamps, only `GpuTimer.cpp` has to change: the scopes and the profiler lines stay.

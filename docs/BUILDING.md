@@ -332,7 +332,7 @@ The game no longer depends on the working directory. `mge::assetPath("shaders/x.
    build dir placed anywhere still works.
 
 Useful environment variables: `MGE_MAX_FRAMES=N` (exit after N frames), `MGE_MAX_FPS=N` (frame rate cap, 0 = none), `MGE_VSYNC=0|1` (override
-`ApplicationConfig::vsync`), `MGE_GPU_DEBUG=0|1` (GPU validation on/off; default on in Debug), `MGE_ASSET_DIR`,
+`ApplicationConfig::vsync`), `MGE_GPU_DEBUG=0|1` (GPU validation on/off; default on in Debug), `MGE_GPU_TIMING=1` (GPU times per pass, #530), `MGE_ASSET_DIR`,
 `SDL_VIDEODRIVER=offscreen`, `SDL_AUDIODRIVER=dummy`.
 
 Expected console output at startup (engine log on stderr: `[seconds] [LEVEL] [Category] message`):

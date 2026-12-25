@@ -308,6 +308,10 @@ namespace mge {
         color.clear = !m_keepColor;
         DepthTarget depth;
         depth.texture = m_depth.get();
+        depth.store = true; // depthTexture()
+        m_pass.end();
+        m_scope.reset();
+        m_scope.emplace(cmd, "scene", GpuScope::Kind::Whole);
         m_pass = cmd.beginRenderPass(color, &depth);
         m_cmd = &cmd;
         m_boundPipeline = nullptr;
@@ -765,6 +769,7 @@ namespace mge {
 
     void MeshRenderer::end() {
         m_pass.end();
+        m_scope.reset();
         m_cmd = nullptr;
         m_boundPipeline = nullptr;
     }

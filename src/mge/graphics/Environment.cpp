@@ -2,6 +2,7 @@
 
 #include <mge/core/Assets.h>
 #include <mge/core/Log.h>
+#include <mge/gpu/GpuTimer.h>
 
 #include <shaders/env_brdf_lut_comp.h>
 #include <shaders/env_equirect_comp.h>
@@ -241,6 +242,7 @@ namespace mge {
     }
 
     void EnvironmentMap::runStep(CommandBuffer& cmd) {
+        const GpuScope scope(cmd, "environment");
         const std::uint32_t step = m_step++;
         if (step < 6) {
             if (m_source == Source::Sky)

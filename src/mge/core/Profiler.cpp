@@ -121,13 +121,13 @@ namespace mge {
     }
 
     void Profiler::add(std::string_view name, ProfileSite& site, std::uint64_t ticks,
-                       std::uint64_t allocations) {
+                       std::uint64_t allocations, std::uint32_t calls) {
         if (!m_enabled) return;
         const OpenScope scope = open(name, &site);
         m_depth--;
         Accumulator& accumulator = m_accumulators[scope.entryIndex];
         accumulator.ticks += ticks;
-        accumulator.calls++;
+        accumulator.calls += calls;
         accumulator.allocations += static_cast<std::uint32_t>(allocations);
     }
 
