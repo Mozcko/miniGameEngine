@@ -15,6 +15,8 @@ namespace mge {
         constexpr float kLowest = std::numeric_limits<float>::lowest();
         // An edge–edge axis has to beat the best face by this much (m): faces give up to 4 points, edges 1
         // Overlaps smaller than this can be an edge that a body trips over (m), if it moves faster than kSlow
+        constexpr float kSameSurface = 0.995f; // Between normals
+        constexpr float kDeeper = 0.002f;      // (m)
         constexpr float kGrazing = 0.005f;
         constexpr float kSlow = 0.01f;
         constexpr float kFaceBias = 0.005f;
@@ -813,6 +815,77 @@ namespace mge {
             return Aabb(shape.position - half, shape.position + half);
         }
 
+        // A surface made of many pieces gives points at every edge that crosses the shape. The outermost four
+        // of those with the same normal hold it just as well, and evenly, plus the deepest if it is another
+        // one.
+        void keepOutermost(std::vector<ContactPoint>& points, std::size_t first,
+                           std::vector<ContactPoint>& rest) {
+            if (points.size() - first <= 4) {
+                return;
+            }
+            rest.assign(points.begin() + static_cast<std::ptrdiff_t>(first), points.end());
+            points.resize(first);
+            while (!rest.empty()) {
+                const glm::vec3 normal = rest.front().normal;
+                const auto end = std::partition(rest.begin(), rest.end(), [&](const ContactPoint& point) {
+                    return glm::dot(point.normal, normal) > kSameSurface;
+                });
+                // The one that is worth the most, if it is worth something
+                const auto best = [&](const auto& worth) {
+                    auto found = end;
+                    float most = 1e-6f;
+                    for (auto it = rest.begin(); it != end; ++it) {
+                        const float value = worth(*it);
+                        if (value > most) {
+                            most = value;
+                            found = it;
+                        }
+                    }
+                    return found;
+                };
+                if (end - rest.begin() <= 4) {
+                    points.insert(points.end(), rest.begin(), end);
+                } else {
+                    const glm::vec3 from = rest.front().position;
+                    const auto distanceTo = [](const glm::vec3& place) {
+                        return [place](const ContactPoint& point) {
+                            const glm::vec3 between = point.position - place;
+                            return glm::dot(between, between);
+                        };
+                    };
+                    const auto one = best(distanceTo(from)); // The farthest from any point is a corner
+                    const auto deepest =
+                        std::min_element(rest.begin(), end, [](const ContactPoint& x, const ContactPoint& y) {
+                            return x.separation < y.separation;
+                        });
+                    if (one == end) { // All at the same place
+                        points.push_back(*deepest);
+                    } else {
+                        const glm::vec3 corner = one->position;
+                        const auto two = best(distanceTo(corner));
+                        const glm::vec3 side = glm::cross(normal, two->position - corner);
+                        const auto three = best([&](const ContactPoint& point) {
+                            return glm::dot(side, point.position - corner);
+                        });
+                        const auto four = best([&](const ContactPoint& point) {
+                            return -glm::dot(side, point.position - corner);
+                        });
+                        float least = std::min(one->separation, two->separation);
+                        for (const auto kept : {one, two, three, four}) {
+                            if (kept != end) {
+                                points.push_back(*kept);
+                                least = std::min(least, kept->separation);
+                            }
+                        }
+                        if (deepest->separation < least - kDeeper) {
+                            points.push_back(*deepest);
+                        }
+                    }
+                }
+                rest.erase(rest.begin(), end);
+            }
+        }
+
         void collideMesh(const PlacedShape& mesh, const PlacedShape& shape, const glm::vec3& velocity,
                          float margin, std::vector<ContactPoint>& out, NarrowphaseScratch& scratch) {
             if (!mesh.mesh || shape.type == ShapeType::Mesh) {
@@ -865,7 +938,9 @@ namespace mge {
     void collideShapes(const PlacedShape& a, const PlacedShape& b, const glm::vec3& velocity, float margin,
                        std::vector<ContactPoint>& out, NarrowphaseScratch& scratch) {
         if (a.type == ShapeType::Mesh) {
+            const std::size_t first = out.size();
             collideMesh(a, b, velocity, margin, out, scratch);
+            keepOutermost(out, first, scratch.points);
             return;
         }
         if (a.type == ShapeType::Box && b.type == ShapeType::Box) {
@@ -914,6 +989,7 @@ namespace mge {
             return false;
         }
 
+        const std::size_t first = out.size();
         glm::vec3 p0, p1;
         capsuleEnds(shape, p0, p1);
         const OrientedBox body = orientedBox(shape);
@@ -994,6 +1070,7 @@ namespace mge {
                 }
             }
         }
+        keepOutermost(out, first, scratch.points);
         return true;
     }
 

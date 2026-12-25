@@ -47,6 +47,15 @@ public class PhysicsTests
             Assert.True(body.Velocity.X > 1);
             Assert.Equal(0, body.AngularVelocity.Z);
 
+            Assert.True(PhysicsWorld.GetBody(app, domino)!.Value is { CanSleep: true, Sleeping: true });
+            Assert.True(world.SleepingCount >= 1);
+            PhysicsWorld.Wake(app, domino);
+            world.SetSleep(velocity: 0);
+            world.Step(app, 1f / 60f, voxels);
+            Assert.Equal(0, world.SleepingCount);
+            Assert.False(PhysicsWorld.GetBody(app, domino)!.Value.Sleeping);
+            Assert.Throws<MgeException>(() => world.SetSleep(-1));
+
             var empty = app.CreateEntity();
             Assert.Null(PhysicsWorld.GetBody(app, empty));
             Assert.Throws<MgeException>(() => PhysicsWorld.ApplyImpulse(app, empty, (1, 0, 0)));

@@ -112,6 +112,20 @@ static bool on_init_physics(mge_app* app, void* user_data) {
     CHECK(mge_rigid_body_get_desc(app, rolling, &read) == MGE_OK, 26);
     CHECK(read.velocity[0] > 1.0f && read.angular_velocity[2] == 0.0f, 27);
 
+    /* The domino has been at rest for a while, and the rest comes to rest too */
+    CHECK(mge_rigid_body_get_desc(app, domino, &read) == MGE_OK && read.can_sleep && read.sleeping, 28);
+    CHECK(mge_physics_world_sleeping_count(physics) >= 1, 29);
+    CHECK(mge_rigid_body_wake(app, domino) == MGE_OK, 30);
+    CHECK(mge_physics_world_step(physics, app, voxels, 1.0f / 60.0f) == MGE_OK, 31);
+    CHECK(mge_rigid_body_get_desc(app, domino, &read) == MGE_OK && !read.sleeping, 32);
+    CHECK(mge_physics_world_set_sleep(physics, -1.0f, 0.5f) == MGE_ERROR_INVALID_ARGUMENT, 33);
+    CHECK(mge_physics_world_set_sleep(physics, 0.0f, 0.5f) == MGE_OK, 34);
+    for (int i = 0; i < 90; ++i) {
+        mge_physics_world_step(physics, app, voxels, 1.0f / 60.0f);
+    }
+    CHECK(mge_physics_world_sleeping_count(physics) == 0, 35);
+    CHECK(mge_rigid_body_wake(app, 0) != MGE_OK && mge_physics_world_sleeping_count(NULL) == 0, 36);
+
     mge_physics_world_destroy(physics);
     mge_voxel_world_destroy(voxels);
     mge_block_registry_destroy(blocks);

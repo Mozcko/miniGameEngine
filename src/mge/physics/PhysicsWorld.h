@@ -22,8 +22,11 @@ namespace mge {
         int substeps = 4;                      // Bodies that rotate: more for taller stacks and faster spins
         float positionCorrection = 0.8f;       // Fraction of penetration corrected per step (Baumgarte)
         float penetrationSlop = 0.005f;
-        float sleepVelocity = 0.0f; // 0 = no sleep (optional)
-        float cellSize = 2.0f;      // For SpatialHash
+        // Rotating bodies that for sleepDelay (s) don't go anywhere faster than sleepVelocity (m/s) fall
+        // asleep. 0 = never.
+        float sleepVelocity = 0.05f;
+        float sleepDelay = 0.5f;
+        float cellSize = 2.0f; // For SpatialHash
     };
 
     class RotatingBodies;
@@ -52,8 +55,12 @@ namespace mge {
         // Broadphase pairs from the last step (for the performance overlay)
         std::size_t lastPairCount() const { return m_lastPairCount; }
 
+        // Rotating bodies that are at rest, after the last step
+        std::size_t sleepingCount() const;
+
     private:
         friend class RotatingBodies;
+        friend class SleepingBodies;
 
         struct BodyEntry {
             Entity entity;
@@ -62,6 +69,8 @@ namespace mge {
             glm::vec3 motion{0.0f}; // Of this step, if it is solved
             bool solved = false;    // Touches a body that rotates: velocity and motion are up to date
             bool supported = false; // Rests on one, or is one that rests on something
+            bool asleep = false;    // If also solved, it holds up something that is awake
+            bool moved = false;     // By the game, since the last step
         };
 
         struct SolverContact {

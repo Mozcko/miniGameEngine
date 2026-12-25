@@ -426,6 +426,9 @@ mge_physics_world_step(physics, app, voxels, fixed_dt); /* voxels may be NULL */
 | `mge_collision_mesh_{create,destroy}` | Triangles for static mesh bodies, which keep them after the destroy. |
 | `mge_physics_world_{create,destroy,step}` | Steps every body of the app; blocks of `voxels` are solid ground. |
 | `mge_physics_world_set_substeps(world, n)` | 4 by default; more for tall stacks and fast spins. |
+| `mge_physics_world_set_sleep(world, velocity, delay)` | Bodies that rotate sleep after `delay` s (0.5) without going anywhere faster than `velocity` m/s (0.05; 0 = never), and then cost almost nothing. |
+| `mge_physics_world_sleeping_count(world)` | How many sleep. In the descriptor: `can_sleep`, and `sleeping` to read. |
+| `mge_rigid_body_wake(app, entity)` | Rarely needed: hits, velocities, contacts and new positions wake bodies by themselves. |
 
 `rotates = false` in the descriptor, or `mge_rigid_body_set`, makes the cheaper bodies that only move.
 

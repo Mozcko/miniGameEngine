@@ -517,6 +517,21 @@ class RigidBody:
     @angular_velocity.setter
     def angular_velocity(self, arg: Vec3, /) -> None: ...
 
+    @property
+    def can_sleep(self) -> bool: ...
+
+    @can_sleep.setter
+    def can_sleep(self, arg: bool, /) -> None: ...
+
+    @property
+    def sleeping(self) -> bool:
+        """At rest: it costs nothing until it is disturbed"""
+
+    def wake(self) -> None:
+        """
+        Only after changes that aren't of the velocity or the Transform, such as gravity_scale
+        """
+
     @staticmethod
     def box(half_extents: Vec3, mass: float = 1.0) -> RigidBody:
         """
@@ -560,6 +575,24 @@ class PhysicsWorld:
 
     @substeps.setter
     def substeps(self, arg: int, /) -> None: ...
+
+    @property
+    def sleep_velocity(self) -> float:
+        """
+        Bodies that rotate and for sleep_delay seconds go nowhere faster than this sleep. 0 = never.
+        """
+
+    @sleep_velocity.setter
+    def sleep_velocity(self, arg: float, /) -> None: ...
+
+    @property
+    def sleep_delay(self) -> float: ...
+
+    @sleep_delay.setter
+    def sleep_delay(self, arg: float, /) -> None: ...
+
+    @property
+    def sleeping_count(self) -> int: ...
 
     def step(self, world: object, dt: float, voxels: object | None = None) -> None:
         """Bodies also collide with the solid blocks of `voxels` (a VoxelWorld)."""

@@ -681,8 +681,10 @@ namespace {
         });
 
         // c2) The same bodies when they rotate, and in a heap (#507)
-        for (const bool heap : {false, true}) {
-            auto rotating = std::make_shared<PhysicsWorld>(PhysicsSettings{}, floorQuery);
+        for (const auto& [heap, sleep] : {std::pair(false, false), {true, false}, {true, true}}) {
+            PhysicsSettings settings;
+            settings.sleepVelocity = sleep ? settings.sleepVelocity : 0.0f; // Asleep or as if just disturbed
+            auto rotating = std::make_shared<PhysicsWorld>(settings, floorQuery);
             auto bodies = std::make_shared<Registry>();
             const int columns = heap ? 8 : 25;
             const float spacing = heap ? 0.95f : 1.5f;
@@ -697,11 +699,13 @@ namespace {
                                        glm::angleAxis(0.1f * static_cast<float>(i), glm::vec3(0, 1, 0)));
                 bodies->add<RigidBody>(e, RigidBody::box(glm::vec3(0.45f)));
             }
-            for (int s = 0; s < 240; ++s) { // At rest, or almost
+            for (int s = 0; s < (sleep ? 900 : 240); ++s) { // At rest, or almost
                 rotating->step(*bodies, 1.0f / 60.0f);
             }
             runner.add("physics: PhysicsWorld::step " + std::to_string(bodyCount) + " rotating bodies " +
-                           (heap ? "in a heap" : "on the floor"),
+                           (sleep  ? "asleep in a heap"
+                            : heap ? "in a heap"
+                                   : "on the floor"),
                        "ns/body", static_cast<std::uint64_t>(bodyCount) * 10, [rotating, bodies] {
                            for (int s = 0; s < 10; ++s) {
                                rotating->step(*bodies, 1.0f / 60.0f);

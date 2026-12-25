@@ -6,6 +6,7 @@
 #include <mge/physics/Narrowphase.h>
 #include <mge/physics/PhysicsWorld.h>
 #include <mge/physics/RigidBody.h>
+#include <mge/physics/SleepingBodies.h>
 #include <mge/physics/SpatialHash.h>
 
 #include <glm/glm.hpp>
@@ -31,10 +32,10 @@ namespace mge {
                   const SolidQuery& voxels, float dt);
 
         std::size_t pairCount() const { return m_pairs.size(); }
+        std::size_t sleepingCount() const { return m_sleeping.size(); }
 
     private:
         static constexpr std::uint32_t kVoxels = 0xFFFFFFFFu; // As the second body of a pair
-        static constexpr std::uint32_t kNoBody = 0xFFFFFFFFu;
 
         // A body during the substeps
         struct Moving {
@@ -68,6 +69,12 @@ namespace mge {
             float impulse = 0.0f;
         };
 
+        struct Softness {
+            float biasRate = 0.0f;
+            float massScale = 1.0f;
+            float impulseScale = 0.0f;
+        };
+
         struct Contact {
             std::uint32_t a = 0; // Indices into m_moving. The last one is the world, which doesn't move.
             std::uint32_t b = 0;
@@ -83,6 +90,7 @@ namespace mge {
             float restitution = 0.0f;
             float approach = 0.0f; // Normal velocity at the start of the step
             float peakImpulse = 0.0f;
+            Softness soft;
             bool fixedSide = false; // One of the two can't move
         };
 
@@ -95,15 +103,32 @@ namespace mge {
             glm::vec3 normal{0.0f};
             glm::vec3 friction{0.0f}; // Impulse, in world space
             float normalImpulse = 0.0f;
+            std::uint32_t island = 0; // Of the bodies, if they sleep
         };
 
-        struct Softness {
-            float biasRate = 0.0f;
-            float massScale = 1.0f;
-            float impulseScale = 0.0f;
-        };
         static Softness softness(float frequency, float damping, float h);
 
+        // While looking for the bodies that can sleep: one per body, and those of an island share the root's
+        struct Island {
+            std::uint32_t parent = 0; // Another body of the island, or this one if it is the root
+            std::uint32_t id = 0;     // If it sleeps
+            bool member = false;      // Rotates and isn't static: the rest only hold islands up
+            bool touching = false;
+            bool restless = false;
+            bool supported = false;
+        };
+
+        void solveAll(std::vector<PhysicsWorld::BodyEntry>& bodies, const PhysicsSettings& settings,
+                      const SolidQuery& voxels, float dt);
+        // Wakes what awake bodies touch, except when a body that doesn't rotate just rests on it
+        void touchSleeping(std::vector<PhysicsWorld::BodyEntry>& bodies, const PhysicsSettings& settings,
+                           float dt);
+        void recallWoken();
+        void fallAsleep(std::vector<PhysicsWorld::BodyEntry>& bodies, const PhysicsSettings& settings,
+                        const SolidQuery& voxels, float dt);
+        std::uint32_t rootOf(std::uint32_t body);
+        // Fills m_points
+        void collide(const PhysicsWorld::BodyEntry& a, const PhysicsWorld::BodyEntry& b, float dt);
         void findPairs(const std::vector<PhysicsWorld::BodyEntry>& bodies, const PhysicsSettings& settings,
                        const SolidQuery& voxels, float dt);
         void prepareBodies(const std::vector<PhysicsWorld::BodyEntry>& bodies,
@@ -111,7 +136,7 @@ namespace mge {
         void findContacts(std::vector<PhysicsWorld::BodyEntry>& bodies, const SolidQuery& voxels, float dt);
         void addContacts(const std::vector<PhysicsWorld::BodyEntry>& bodies, std::uint32_t a,
                          std::uint32_t b);
-        void prepareContacts();
+        void prepareContacts(float h);
         void recall(std::size_t firstContact, Entity a, Entity b);
         void integrateVelocities(float h);
         void integratePositions(float h);
@@ -138,6 +163,12 @@ namespace mge {
         std::size_t m_nextRemembered = 0;
         std::vector<std::pair<std::uint32_t, std::uint32_t>> m_nearFixed; // Body, body that can't move
         NarrowphaseScratch m_scratch;
+
+        SleepingBodies m_sleeping;
+        std::vector<PhysicsWorld::BodyEntry> m_awake; // And those that hold them up
+        std::vector<std::uint32_t> m_awakeIndices;
+        std::vector<Island> m_islands; // The last one is the world
+        std::vector<Remembered> m_asleepContacts;
     };
 
 } // namespace mge

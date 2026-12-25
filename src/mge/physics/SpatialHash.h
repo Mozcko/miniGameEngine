@@ -20,6 +20,7 @@ namespace mge {
 
         // Preserves reserved memory (does not free vector capacities)
         void clear();
+        void reserve(std::size_t boxes); // For boxes that touch up to 8 cells each
 
         void insert(std::uint32_t id, const Aabb& box);
 

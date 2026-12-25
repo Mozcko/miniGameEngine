@@ -37,11 +37,12 @@ namespace mge {
         std::vector<std::uint32_t> triangles;
         std::vector<std::uint8_t> solid;
         std::vector<std::uint8_t> taken;
+        std::vector<ContactPoint> points;
     };
 
     // Adds the contact points of A and B that are at most `margin` apart. Up to 4 per pair of convex shapes;
-    // a mesh, which has to be A, adds up to 4 per triangle. `velocity` is the one of B seen from A: boxes
-    // that slide along a surface don't trip over an edge in it.
+    // a mesh, which has to be A, adds up to 5 per direction that it faces. `velocity` is the one of B seen
+    // from A: boxes that slide along a surface don't trip over an edge in it.
     void collideShapes(const PlacedShape& a, const PlacedShape& b, const glm::vec3& velocity, float margin,
                        std::vector<ContactPoint>& out, NarrowphaseScratch& scratch);
 

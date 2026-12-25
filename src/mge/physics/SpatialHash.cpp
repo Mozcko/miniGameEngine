@@ -48,6 +48,11 @@ namespace mge {
         m_sorted = true;
     }
 
+    void SpatialHash::reserve(std::size_t boxes) {
+        m_entries.reserve(boxes);
+        m_cellItems.reserve(8 * boxes);
+    }
+
     void SpatialHash::insert(std::uint32_t id, const Aabb& box) {
         const std::uint32_t entryIndex = static_cast<std::uint32_t>(m_entries.size());
         m_entries.push_back({id, box});

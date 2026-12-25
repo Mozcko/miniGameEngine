@@ -67,6 +67,10 @@ pub struct BodyDesc<'a> {
     pub angular_velocity: [f32; 3],
     /// Only read: resting on something after the last step
     pub grounded: bool,
+    /// At rest, it costs nothing until something disturbs it (bodies that rotate)
+    pub can_sleep: bool,
+    /// Only read
+    pub sleeping: bool,
 }
 
 fn raw_default(shape: Shape) -> sys::mge_rigid_body_desc {
@@ -133,6 +137,8 @@ impl<'a> BodyDesc<'a> {
             velocity: r.velocity,
             angular_velocity: r.angular_velocity,
             grounded: r.grounded,
+            can_sleep: r.can_sleep,
+            sleeping: r.sleeping,
         }
     }
     fn raw(&self) -> sys::mge_rigid_body_desc {
@@ -151,6 +157,7 @@ impl<'a> BodyDesc<'a> {
             rotates: self.rotates,
             velocity: self.velocity,
             angular_velocity: self.angular_velocity,
+            can_sleep: self.can_sleep,
             ..raw_default(self.shape)
         }
     }
@@ -193,6 +200,11 @@ pub fn apply_impulse(
     check(unsafe { sys::mge_rigid_body_apply_impulse(app.raw, entity.0, impulse.as_ptr(), at) })
 }
 
+/// Hits, velocities, contacts and new positions wake a body by themselves: this is for anything else.
+pub fn wake(app: &mut App, entity: Entity) -> Result<()> {
+    check(unsafe { sys::mge_rigid_body_wake(app.raw, entity.0) })
+}
+
 /// Moves the entities of an app that have a rigid body and a Transform.
 pub struct PhysicsWorld {
     raw: *mut sys::mge_physics_world,
@@ -210,6 +222,15 @@ impl PhysicsWorld {
     /// spins.
     pub fn set_substeps(&mut self, substeps: i32) -> Result<()> {
         check(unsafe { sys::mge_physics_world_set_substeps(self.raw, substeps) })
+    }
+    /// Bodies that rotate sleep after `delay` seconds without going anywhere faster than `velocity` (0.05 m/s
+    /// and 0.5 s by default). `velocity` 0 = never.
+    pub fn set_sleep(&mut self, velocity: f32, delay: f32) -> Result<()> {
+        check(unsafe { sys::mge_physics_world_set_sleep(self.raw, velocity, delay) })
+    }
+    /// How many sleep, after the last step
+    pub fn sleeping_count(&self) -> usize {
+        unsafe { sys::mge_physics_world_sleeping_count(self.raw) as usize }
     }
     /// Call it from `fixed_update`. Bodies also collide with the solid blocks of `voxels`.
     pub fn step(&mut self, app: &mut App, voxels: Option<&mut VoxelWorld>, dt: f32) -> Result<()> {

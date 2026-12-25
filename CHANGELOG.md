@@ -38,6 +38,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `applyImpulse` at a point, moving platforms and `PhysicsSettings::substeps`. Bodies made as before don't rotate and
   behave exactly the same. In C (`mge_rigid_body_set_desc`, `mge_physics_world_step`), Python (`PhysicsWorld`), Rust
   (`mge::physics`) and C# (`PhysicsWorld`) (#507).
+- Rotating bodies at rest fall asleep in islands and cost almost nothing (500 in a heap: about 200 times less) until a push,
+  a contact, a new position or the loss of what they rest on wakes them: `PhysicsSettings::sleepVelocity` and `sleepDelay`,
+  `RigidBody::canSleep`, `sleeping` and `wake()`, `PhysicsWorld::sleepingCount()`, and the same in C, Python, Rust and C#.
+  Tall boxes no longer tremble on their corners, and capsules on others come to rest (#508).
 - `PointLight` and `SpotLight` are saved in scenes and prefabs (`registerCoreComponents`, scene schema) (#383).
 - Heap allocation counter: `-DMGE_COUNT_ALLOCATIONS=ON` (on in the `dev` and `ci` presets, free when off) counts them per
   frame and per profiler scope, shown by the overlay and `mge inspect`. A frame of core systems, physics (3D and 2D),

@@ -47,6 +47,21 @@ namespace mge {
         glm::vec3 angularVelocity{0.0f};                    // rad/s around the world's axes
         glm::quat previousRotation{1.0f, 0.0f, 0.0f, 0.0f}; // For render interpolation, like previousPosition
 
+        // Rotating bodies at rest fall asleep, together with those they touch, and cost almost nothing until
+        // something disturbs them: a push, a contact, a new position, or what they rest on going away.
+        bool canSleep = true;
+        bool sleeping = false; // Only read. wake() ends it.
+        float restTime = 0.0f; // Seconds without leaving the place below, for the solver
+        glm::vec3 restPosition{0.0f};
+        glm::quat restRotation{1.0f, 0.0f, 0.0f, 0.0f};
+
+        // Needed only after a change that isn't of the velocity or the Transform, such as gravityScale or a
+        // smaller shape
+        void wake() {
+            sleeping = false;
+            restTime = 0.0f;
+        }
+
         // Rotating bodies. bodyMass 0 = static: a ramp, a wall, or, with a velocity, a moving platform that
         // nothing stops.
         static RigidBody box(const glm::vec3& halfExtents, float bodyMass = 1.0f);

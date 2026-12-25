@@ -124,6 +124,10 @@ namespace mge::python {
                     "Turned by contacts and impulses (the factories set it); False = always axis-aligned")
             .def_rw("angular_damping", &mge::RigidBody::angularDamping)
             .def_rw("angular_velocity", &mge::RigidBody::angularVelocity, "rad/s around the world's axes")
+            .def_rw("can_sleep", &mge::RigidBody::canSleep)
+            .def_ro("sleeping", &mge::RigidBody::sleeping, "At rest: it costs nothing until it is disturbed")
+            .def("wake", &mge::RigidBody::wake,
+                 "Only after changes that aren't of the velocity or the Transform, such as gravity_scale")
             .def_static("box", &mge::RigidBody::box, nb::arg("half_extents"), nb::arg("mass") = 1.0f,
                         "A box that rotates (mass 0 = static, or a platform when it has a velocity).")
             .def_static("sphere", &mge::RigidBody::sphere, nb::arg("radius"), nb::arg("mass") = 1.0f)
@@ -175,6 +179,15 @@ namespace mge::python {
                 "substeps", [](const mge::PhysicsWorld& w) { return w.settings().substeps; },
                 [](mge::PhysicsWorld& w, int substeps) { w.settings().substeps = substeps; },
                 "For bodies that rotate: more for taller stacks and faster spins")
+            .def_prop_rw(
+                "sleep_velocity", [](const mge::PhysicsWorld& w) { return w.settings().sleepVelocity; },
+                [](mge::PhysicsWorld& w, float velocity) { w.settings().sleepVelocity = velocity; },
+                "Bodies that rotate and for sleep_delay seconds go nowhere faster than this sleep. 0 = "
+                "never.")
+            .def_prop_rw(
+                "sleep_delay", [](const mge::PhysicsWorld& w) { return w.settings().sleepDelay; },
+                [](mge::PhysicsWorld& w, float delay) { w.settings().sleepDelay = delay; })
+            .def_prop_ro("sleeping_count", &mge::PhysicsWorld::sleepingCount)
             .def("step", &stepPhysics, nb::arg("world"), nb::arg("dt"), nb::arg("voxels") = nb::none(),
                  "Bodies also collide with the solid blocks of `voxels` (a VoxelWorld).");
     }

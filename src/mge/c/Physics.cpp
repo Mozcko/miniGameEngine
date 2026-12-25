@@ -54,6 +54,7 @@ void mge_rigid_body_desc_default(mge_rigid_body_desc* desc, mge_body_shape shape
     desc->linear_damping = body.linearDamping;
     desc->angular_damping = body.angularDamping;
     desc->rotates = true;
+    desc->can_sleep = body.canSleep;
 }
 
 mge_result mge_rigid_body_set_desc(mge_app* app, mge_entity entity, const mge_rigid_body_desc* desc) {
@@ -98,6 +99,7 @@ mge_result mge_rigid_body_set_desc(mge_app* app, mge_entity entity, const mge_ri
     body.linearDamping = full.linear_damping;
     body.angularDamping = full.angular_damping;
     body.rotates = full.rotates;
+    body.canSleep = full.can_sleep;
     body.velocity = toVec3(full.velocity);
     body.angularVelocity = toVec3(full.angular_velocity);
     app->world->registry().add<mge::RigidBody>(e, body);
@@ -129,6 +131,8 @@ mge_result mge_rigid_body_get_desc(mge_app* app, mge_entity entity, mge_rigid_bo
     store(body->velocity, full.velocity);
     store(body->angularVelocity, full.angular_velocity);
     full.grounded = body->grounded;
+    full.can_sleep = body->canSleep;
+    full.sleeping = body->sleeping;
     std::memcpy(out_desc, &full, full.struct_size);
     return MGE_OK;
 }
@@ -156,6 +160,14 @@ mge_result mge_rigid_body_apply_impulse(mge_app* app, mge_entity entity, const f
         app->world->registry().tryGet<mge::Transform>(mge::c_impl::toEngineEntity(entity));
     if (!transform) return MGE_ERROR_NOT_FOUND;
     body->applyImpulse(toVec3(impulse), toVec3(point) - transform->position, transform->rotation);
+    return MGE_OK;
+}
+
+mge_result mge_rigid_body_wake(mge_app* app, mge_entity entity) {
+    if (!app) return MGE_ERROR_INVALID_ARGUMENT;
+    mge::RigidBody* body = bodyOf(app, entity);
+    if (!body) return MGE_ERROR_NOT_FOUND;
+    body->wake();
     return MGE_OK;
 }
 
@@ -201,6 +213,17 @@ mge_result mge_physics_world_set_substeps(mge_physics_world* world, int32_t subs
     if (!world || substeps < 1) return MGE_ERROR_INVALID_ARGUMENT;
     world->world.settings().substeps = substeps;
     return MGE_OK;
+}
+
+mge_result mge_physics_world_set_sleep(mge_physics_world* world, float velocity, float delay) {
+    if (!world || !(velocity >= 0.0f) || !(delay >= 0.0f)) return MGE_ERROR_INVALID_ARGUMENT;
+    world->world.settings().sleepVelocity = velocity;
+    world->world.settings().sleepDelay = delay;
+    return MGE_OK;
+}
+
+int32_t mge_physics_world_sleeping_count(const mge_physics_world* world) {
+    return world ? static_cast<int32_t>(world->world.sleepingCount()) : 0;
 }
 
 mge_result mge_physics_world_step(mge_physics_world* world, mge_app* app, mge_voxel_world* voxels, float dt) {

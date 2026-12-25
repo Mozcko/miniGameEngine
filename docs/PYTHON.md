@@ -404,6 +404,8 @@ body.apply_impulse(mge.Vec3(50, 0, 0), point=hit, transform=world.get(crate, mge
   platform when it has a velocity.
 - Level geometry: `mge.RigidBody.static_mesh(mge.CollisionMesh(positions, indices))`.
 - Also `velocity`, `angular_velocity`, `friction`, `restitution`, `linear_damping`, `angular_damping`, `grounded`.
+- Bodies at rest sleep (`sleeping`, `physics.sleeping_count`) and cost almost nothing until something disturbs them. Tune it with
+  `physics.sleep_velocity` (0 = never) and `sleep_delay`, or per body with `can_sleep`; `wake()` is rarely needed.
 
 ### Jolt Physics (optional)
 Rigid bodies with joints, and ragdolls. Only in builds with the module: `pip install . -C cmake.define.MGE_WITH_JOLT=ON`;
