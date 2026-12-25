@@ -102,6 +102,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Primitives with morph targets keep their own buffers (#448).
 
 ### Fixed
+- C API: `mge_renderer_draw_mesh` ignored its `color`, so every mesh drew in its vertex colours (grey for the
+  procedural cubes of the C, Zig and Odin examples); the colour now tints the draw through a cached 1×1 texture.
 - `ui::DialogueBox` restarts the typewriter on two identical lines in a row and keeps the last line on screen while
   the game runs `<<commands>>` instead of drawing nothing for those frames (#410).
 - `examples/c_hello`'s view matrix put the camera below the cube looking up; it now looks at the origin from
