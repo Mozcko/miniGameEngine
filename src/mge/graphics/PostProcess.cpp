@@ -6,6 +6,7 @@
 #include <shaders/post_bloom_down_frag.h>
 #include <shaders/post_bloom_up_frag.h>
 #include <shaders/post_composite_frag.h>
+#include <shaders/post_dof_frag.h>
 #include <shaders/post_fxaa_frag.h>
 #include <shaders/post_smaa_blend_frag.h>
 #include <shaders/post_smaa_edges_frag.h>
@@ -86,6 +87,17 @@ namespace mge {
             const glm::vec2 b1 = glm::sqrt(a1 * 2.0f) * 0.5f, b2 = glm::sqrt(a2 * 2.0f) * 0.5f;
             const float p = std::clamp(d / 32.0f, 0.0f, 1.0f);
             return glm::mix(b1, a1, p) + glm::mix(b2, a2, p);
+        }
+        struct DofUniforms {
+            glm::vec4 texel;
+            glm::vec4 focus;
+            glm::vec4 clip;
+        };
+        // Near and far planes of a Z-in-[0, 1] perspective projection (glm::perspectiveRH_ZO)
+        glm::vec2 nearFar(const glm::mat4& p) {
+            const float a = p[2][2], b = p[3][2];
+            if (std::abs(a) < 1e-12f || std::abs(a + 1.0f) < 1e-12f) return glm::vec2(0.1f, 100.0f);
+            return glm::vec2(b / a, b / (a + 1.0f));
         }
         struct CustomUniforms {
             glm::vec4 resolution;
@@ -236,6 +248,7 @@ namespace mge {
         m_ssao = makePipeline(device, m_vertex, shaders::kPostSsaoFrag, 1, kAoFormat, BlendMode::None);
         m_ssaoBlur =
             makePipeline(device, m_vertex, shaders::kPostSsaoBlurFrag, 2, kAoFormat, BlendMode::None);
+        m_dof = makePipeline(device, m_vertex, shaders::kPostDofFrag, 2, kSceneFormat, BlendMode::None);
         m_fxaa = makePipeline(device, m_vertex, shaders::kPostFxaaFrag, 1, outputFormat, BlendMode::None);
         m_smaaEdges =
             makePipeline(device, m_vertex, shaders::kPostSmaaEdgesFrag, 1, kSmaaEdgesFormat, BlendMode::None);
@@ -272,8 +285,9 @@ namespace mge {
                 cmd.submit();
             }
         }
-        m_valid = m_bloomDown && m_bloomUp && m_composite && m_fxaa && m_ssao && m_ssaoBlur && m_linear &&
-                  m_nearest && m_black && m_smaaEdges && m_smaaWeights && m_smaaBlend && m_smaaArea;
+        m_valid = m_bloomDown && m_bloomUp && m_composite && m_fxaa && m_ssao && m_ssaoBlur && m_dof &&
+                  m_linear && m_nearest && m_black && m_smaaEdges && m_smaaWeights && m_smaaBlend &&
+                  m_smaaArea;
         if (!m_valid) MGE_LOG_ERROR("Graphics", "Failed to create PostProcess");
     }
 
@@ -289,6 +303,8 @@ namespace mge {
         m_settings.bloomLevels = std::clamp(m_settings.bloomLevels, 1, 8);
         m_settings.ssaoSamples = std::clamp(m_settings.ssaoSamples, 4, 32);
         m_settings.ssaoRadius = std::max(m_settings.ssaoRadius, 1e-4f);
+        m_settings.maxBlurRadius = std::clamp(m_settings.maxBlurRadius, 1.0f, 32.0f);
+        m_settings.focalRegion = std::max(m_settings.focalRegion, 0.0f);
     }
 
     void PostProcess::setDepth(SDL_GPUTexture* depth, const glm::mat4& projection) {
@@ -296,9 +312,12 @@ namespace mge {
         m_projection = projection;
     }
 
-    int PostProcess::addPass(const ShaderCode& fragment) {
+    int PostProcess::addPass(const ShaderCode& fragment, const PostPassOptions& options) {
         CustomPass pass;
-        pass.pipeline = makePipeline(m_device, m_vertex, fragment, 1, m_outputFormat, BlendMode::None);
+        pass.options = options;
+        const bool hdr = options.stage == PostStage::Hdr;
+        pass.pipeline = makePipeline(m_device, m_vertex, fragment, options.depth ? 2 : 1,
+                                     hdr ? kSceneFormat : m_outputFormat, BlendMode::None);
         if (!pass.pipeline) {
             MGE_LOG_ERROR("Graphics", "PostProcess: custom pass pipeline failed");
             return -1;
@@ -335,6 +354,8 @@ namespace mge {
         }
         m_aoSize = glm::max(glm::uvec2(m_sceneWidth, m_sceneHeight) / 2u, glm::uvec2(1u));
         for (GpuTexture& ao : m_ao) ao = m_device.createRenderTarget(m_aoSize.x, m_aoSize.y, kAoFormat);
+        for (GpuTexture& hdr : m_hdr)
+            hdr = {}; // Recreated at the new size when DoF or an HDR pass needs them
         for (GpuTexture& ping : m_ping)
             ping = m_device.createRenderTarget(outputWidth, outputHeight, m_outputFormat);
         m_smaaTargets[0] = m_device.createRenderTarget(outputWidth, outputHeight, kSmaaEdgesFormat);
@@ -429,9 +450,54 @@ namespace mge {
             fullscreen(cmd, m_ao[1].get(), true, m_ssaoBlur, blur, 2, &b, sizeof(b));
         }
 
+        // HDR stage (#408): depth of field, then the game's HDR passes, ping-ponging scene-size targets
+        SDL_GPUTexture* hdrScene = m_scene.get();
+        const glm::vec2 clipPlanes = nearFar(m_projection);
+        {
+            const bool dof = s.dof && m_depth;
+            std::vector<int> hdrPasses;
+            for (int i = 0; i < passCount(); ++i) {
+                const CustomPass& pass = m_custom[std::size_t(i)];
+                if (pass.enabled && pass.options.stage == PostStage::Hdr && (!pass.options.depth || m_depth))
+                    hdrPasses.push_back(i);
+            }
+            if ((dof || !hdrPasses.empty()) && !m_hdr[0]) {
+                for (GpuTexture& hdr : m_hdr)
+                    hdr = m_device.createRenderTarget(m_sceneWidth, m_sceneHeight, kSceneFormat);
+            }
+            int hdrPing = 0;
+            const glm::vec2 sceneSize{float(m_sceneWidth), float(m_sceneHeight)};
+            if (dof && m_hdr[0]) {
+                const SDL_GPUTextureSamplerBinding bindings[2] = {{hdrScene, m_nearest.get()},
+                                                                  {m_depth, m_nearest.get()}};
+                const DofUniforms u{
+                    glm::vec4(1.0f / sceneSize, 0.0f, 0.0f),
+                    glm::vec4(s.focalDistance, s.focalRegion, s.focalFalloff, s.maxBlurRadius),
+                    glm::vec4(clipPlanes, 0.0f, 0.0f)};
+                fullscreen(cmd, m_hdr[std::size_t(hdrPing)].get(), true, m_dof, bindings, 2, &u, sizeof(u));
+                hdrScene = m_hdr[std::size_t(hdrPing)].get();
+                hdrPing ^= 1;
+            }
+            for (int i : hdrPasses) {
+                if (!m_hdr[0]) break;
+                const CustomPass& pass = m_custom[std::size_t(i)];
+                const SDL_GPUTextureSamplerBinding bindings[2] = {{hdrScene, m_linear.get()},
+                                                                  {m_depth, m_nearest.get()}};
+                const CustomUniforms u{glm::vec4(sceneSize, 1.0f / sceneSize),
+                                       glm::vec4(time, clipPlanes.x, clipPlanes.y, 0.0f), pass.params};
+                fullscreen(cmd, m_hdr[std::size_t(hdrPing)].get(), true, pass.pipeline, bindings,
+                           pass.options.depth ? 2u : 1u, &u, sizeof(u));
+                hdrScene = m_hdr[std::size_t(hdrPing)].get();
+                hdrPing ^= 1;
+            }
+        }
+
         std::vector<int> customs;
-        for (int i = 0; i < passCount(); ++i)
-            if (m_custom[std::size_t(i)].enabled) customs.push_back(i);
+        for (int i = 0; i < passCount(); ++i) {
+            const CustomPass& pass = m_custom[std::size_t(i)];
+            if (pass.enabled && pass.options.stage == PostStage::Ldr && (!pass.options.depth || m_depth))
+                customs.push_back(i);
+        }
         const Antialiasing aa = s.antialiasing != Antialiasing::None ? s.antialiasing
                                 : s.fxaa                             ? Antialiasing::Fxaa
                                                                      : Antialiasing::None;
@@ -447,7 +513,7 @@ namespace mge {
         // 2. Composite
         SDL_GPUTexture* lut = (s.colorGrading && m_lutSize > 0) ? m_lut.get() : m_black.get();
         const SDL_GPUTextureSamplerBinding composite[4] = {
-            {m_scene.get(), (s.renderScale < 1.0f ? m_nearest : m_linear).get()},
+            {hdrScene, (s.renderScale < 1.0f ? m_nearest : m_linear).get()},
             {bloom ? m_bloom[0].get() : m_black.get(), m_linear.get()},
             {lut, m_linear.get()},
             {ssao ? m_ao[1].get() : m_black.get(), m_linear.get()}};
@@ -490,11 +556,13 @@ namespace mge {
         // 4. Game passes
         for (int i : customs) {
             const CustomPass& pass = m_custom[std::size_t(i)];
-            const SDL_GPUTextureSamplerBinding binding{previous, m_linear.get()};
+            const SDL_GPUTextureSamplerBinding bindings[2] = {{previous, m_linear.get()},
+                                                              {m_depth, m_nearest.get()}};
             const CustomUniforms u{glm::vec4(outputSize, 1.0f / outputSize),
-                                   glm::vec4(time, 0.0f, 0.0f, 0.0f), pass.params};
+                                   glm::vec4(time, clipPlanes.x, clipPlanes.y, 0.0f), pass.params};
             target = nextTarget();
-            fullscreen(cmd, target, true, pass.pipeline, &binding, 1, &u, sizeof(u));
+            fullscreen(cmd, target, true, pass.pipeline, bindings, pass.options.depth ? 2u : 1u, &u,
+                       sizeof(u));
             previous = target;
             advance();
         }

@@ -271,6 +271,7 @@ if(MGE_BUILD_MODULES)
         render/test_ssao.cpp
         render/test_inspect.cpp
         render/test_texture_sampling.cpp
+        render/test_dof.cpp
         render/test_instancing.cpp
         render/test_particles3d.cpp
         render/test_shadows.cpp
@@ -293,7 +294,7 @@ if(MGE_BUILD_MODULES)
         render/shaders/vertex_colors.vert render/shaders/vertex_colors.frag
         render/shaders/lit_mesh.vert render/shaders/lit_mesh.frag
         render/shaders/sdf_clipped_sphere.frag
-        render/shaders/post_invert.frag)
+        render/shaders/post_invert.frag render/shaders/post_depth_tint.frag)
     doctest_discover_tests(render_tests TEST_PREFIX "render: "
         PROPERTIES LABELS gpu ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0:abort_on_error=1"
                    FAIL_REGULAR_EXPRESSION "Validation Error")
