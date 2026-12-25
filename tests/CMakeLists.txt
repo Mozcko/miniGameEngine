@@ -269,6 +269,7 @@ if(MGE_BUILD_MODULES)
         render/test_pbr.cpp
         render/test_environment.cpp
         render/test_ssao.cpp
+        render/test_inspect.cpp
         render/test_instancing.cpp
         render/test_particles3d.cpp
         render/test_shadows.cpp
@@ -319,6 +320,7 @@ add_executable(mge_narrative_tests test_main.cpp
     narrative/test_narrative.cpp
     narrative/test_gameplay_systems.cpp
     narrative/test_shot_director.cpp
+    narrative/test_hotspots.cpp
 )
 target_link_libraries(mge_narrative_tests PRIVATE mge_narrative doctest_header)
 mge_set_warnings(mge_narrative_tests)

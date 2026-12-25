@@ -201,3 +201,139 @@ TEST_CASE("AudioStream: the end of a stream that exactly fills the ring is not a
     stream.pump();
     CHECK(stream.finished());
 }
+
+namespace {
+    // A finite voice line: a 200 Hz tone at amplitude 0.5 for `length` frames (mono duplicated to stereo)
+    class LineDecoder final : public StreamDecoder {
+    public:
+        explicit LineDecoder(std::uint64_t length, float amplitude = 0.5f)
+            : m_length(length), m_amp(amplitude) {}
+        int channels() const override { return 2; }
+        std::size_t read(float* out, std::size_t frames) override {
+            std::size_t n = 0;
+            for (; n < frames && m_pos < m_length; ++n, ++m_pos) {
+                const float v = m_amp * float(std::sin(6.283185307 * 200.0 * double(m_pos) / kRate));
+                out[n * 2] = v;
+                out[n * 2 + 1] = v;
+            }
+            return n;
+        }
+        bool rewind() override {
+            m_pos = 0;
+            return true;
+        }
+
+    private:
+        std::uint64_t m_length, m_pos = 0;
+        float m_amp;
+    };
+
+    std::vector<float> renderFrames(Mixer& mixer, std::size_t frames, std::vector<AudioStream*> pump = {}) {
+        std::vector<float> out(frames * 2);
+        for (std::size_t done = 0; done < frames; done += 480) { // 10 ms chunks, pumping in between
+            for (AudioStream* s : pump) s->pump();
+            mixer.render(out.data() + done * 2, std::min<std::size_t>(480, frames - done));
+        }
+        return out;
+    }
+} // namespace
+
+TEST_CASE("Voice stream: lines play on the Voice bus next to streamed music, replacing each other (#409)") {
+    auto music = std::make_unique<TestDecoder>(30011);
+    AudioStream musicStream(std::move(music), 8192, true);
+    AudioStream lineA(std::make_unique<LineDecoder>(kRate / 4), 8192, false);
+    AudioStream lineB(std::make_unique<LineDecoder>(kRate / 4, 0.25f), 8192, false);
+    Mixer mixer(kRate);
+    const StreamId id = mixer.addStream(&musicStream);
+    musicStream.pump();
+    REQUIRE(mixer.playStream(id));
+    const MixerStats before = mixer.stats();
+
+    lineA.pump();
+    REQUIRE(mixer.playVoiceStream(&lineA));
+    renderFrames(mixer, 4800, {&musicStream, &lineA});
+    CHECK(mixer.voiceStreamInUse() == &lineA);
+    CHECK(mixer.voiceStreamCommandsApplied() == 1);
+    CHECK(mixer.voiceStreamLevel() == doctest::Approx(0.5f / std::sqrt(2.0f)).epsilon(0.05)); // Sine RMS
+    CHECK(mixer.busLevel(AudioBus::Voice) > 0.3f);
+    CHECK(mixer.busLevel(AudioBus::Music) > 0.1f); // Music keeps playing
+
+    // The next line replaces the first at once; the music players are untouched
+    lineB.pump();
+    REQUIRE(mixer.playVoiceStream(&lineB));
+    renderFrames(mixer, 4800, {&musicStream, &lineB});
+    CHECK(mixer.voiceStreamInUse() == &lineB);
+    CHECK(mixer.voiceStreamLevel() == doctest::Approx(0.25f / std::sqrt(2.0f)).epsilon(0.05));
+    CHECK(mixer.musicStep() == -1);
+    CHECK(mixer.busLevel(AudioBus::Music) > 0.1f);
+
+    // Lines end on their own; stop clears the slot
+    renderFrames(mixer, kRate / 2, {&musicStream, &lineB});
+    CHECK(lineB.finished());
+    CHECK(mixer.voiceStreamLevel() == doctest::Approx(0.0f).epsilon(1e-6));
+    REQUIRE(mixer.stopVoiceStream());
+    renderFrames(mixer, 480, {&musicStream});
+    CHECK(mixer.voiceStreamInUse() == nullptr);
+    CHECK(mixer.voiceStreamCommandsApplied() == 3);
+    CHECK(mixer.stats().droppedCommands == before.droppedCommands);
+}
+
+TEST_CASE(
+    "Voice stream: music ducks under voices and recovers smoothly, without changing its volume (#409)") {
+    AudioStream line(std::make_unique<LineDecoder>(kRate / 2), 16384, false);
+    Mixer mixer(kRate);
+    // Music: a held note on the Music bus
+    Song song(120.0f, 4);
+    Instrument pad;
+    pad.wave = Waveform::Sine;
+    pad.envelope = {0.001f, 0.0f, 1.0f, 0.01f};
+    const int inst = song.addInstrument(pad);
+    song.addTrack(inst, {song.pattern("C4 - - - - - - - - - - - - - - -")});
+    REQUIRE(mixer.playSong(mixer.addSong(song)));
+    mixer.setBusVolume(AudioBus::Music, 0.8f);
+    DuckingSettings ducking;
+    ducking.enabled = true;
+    ducking.gain = 0.25f;
+    ducking.attackSeconds = 0.05f;
+    ducking.releaseSeconds = 0.3f;
+    REQUIRE(mixer.setDucking(ducking));
+    renderFrames(mixer, 4800);
+    CHECK(mixer.duckingGain() == doctest::Approx(1.0f));
+    const float musicLevel = mixer.busLevel(AudioBus::Music);
+    REQUIRE(musicLevel > 0.01f);
+
+    line.pump();
+    REQUIRE(mixer.playVoiceStream(&line));
+    renderFrames(mixer, kRate / 4, {&line}); // 0.25 s of voice: fully ducked
+    CHECK(mixer.duckingGain() == doctest::Approx(0.25f).epsilon(0.02));
+    CHECK(mixer.busVolume(AudioBus::Music) == doctest::Approx(0.8f)); // The user's volume is unchanged
+
+    // Voice ends: the gain recovers over the release time, never jumping
+    renderFrames(mixer, kRate / 4 + 960, {&line});
+    float last = mixer.duckingGain();
+    bool monotonic = true;
+    for (int i = 0; i < 100; ++i) { // 1 s: over three release time constants
+        renderFrames(mixer, 480);
+        monotonic = monotonic && mixer.duckingGain() >= last - 1e-6f && mixer.duckingGain() - last < 0.2f;
+        last = mixer.duckingGain();
+    }
+    CHECK(monotonic);
+    CHECK(mixer.duckingGain() > 0.9f);
+
+    ducking.enabled = false;
+    REQUIRE(mixer.setDucking(ducking));
+    renderFrames(mixer, 480);
+    CHECK(mixer.duckingGain() == 1.0f);
+}
+
+TEST_CASE("analysis::amplitudeEnvelope: one RMS value per window for lip sync (#409)") {
+    std::vector<float> stereo(kRate * 2, 0.0f); // 1 s: silent, then 0.5 s of a 0.5-amplitude square wave
+    for (std::size_t f = kRate / 2; f < std::size_t(kRate); ++f)
+        stereo[f * 2] = stereo[f * 2 + 1] = (f / 50) % 2 ? 0.5f : -0.5f;
+    const std::vector<float> env = analysis::amplitudeEnvelope(stereo, 2, kRate, 0.1f);
+    REQUIRE(env.size() == 10);
+    CHECK(env[0] == doctest::Approx(0.0f));
+    CHECK(env[4] == doctest::Approx(0.0f));
+    CHECK(env[6] == doctest::Approx(0.5f));
+    CHECK(analysis::amplitudeEnvelope(stereo, 0, kRate).empty());
+}

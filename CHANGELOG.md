@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Rust and C# wrappers for more C API functions (#354): gamepads (queries, bindings, rumble, last device, test injection), mouse delta and cursor lock, lighting, sky time of day, UI outlines and lines, songs and audio volumes/mute, plane (C#) and cylinder meshes.
 - `mge_narrative`: `ClueJournal` (clues, protagonist filters, deductions, JSON progress), `AcousticStealth` (noise vs masking at sensors, suspicion events) and `ActionPrompt` (press/hold/mash QTEs with retries) (#412).
 - `mge_narrative`: `ShotDirector` – JSON shot manifests (camera, FOV, easing, letterbox, grade presets, light cues, timelines) with live reload, a Yarn command bridge (`<<shot>>`, `<<cut>>`, `<<grade>>`, `<<wait>>`, `<<sfx>>`, `<<voice>>`) and `mge validate` support (`docs/schemas/shots.schema.json`, `--print-schema shots`) (#413).
+- Room hotspots and close-up prop inspection (#414): `narrative::selectHotspot` (player proximity + facing cone, then the framed camera's line of sight via `CollisionWorld::raycast`; rejection reasons per candidate), `projectToScreen` for prompt anchors, `PropInspect` (clamped orbit/zoom, pages, sub-hotspots picked on the rotated prop's exact `MeshCollider` surface), `InspectRenderer` + `MeshRenderer::beginOverlay` (prop drawn over the frame with cleared depth and a key/fill/rim light rig).
 - `mge_narrative` (#406, ADR 0014): an opt-in headless module for 3D narrative games (links core, physics and glTF
   only; `MODULES narrative` in `mge_add_game`, `MGE_HAS_NARRATIVE` in `<mge/mge.h>`), exempt from M14 binding parity.
   Scaffold only; the systems arrive with #411–#416.
@@ -18,6 +19,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   character; `{p=0.3}` pauses it (`typewriterReveal`). Optional timed choices (`choiceTimeoutSeconds`, countdown bar,
   `onChoiceTimeout` or the option tagged `#timeout`/`#silence`), speaker portraits, a bounded `transcript()` and
   `keepLineWithOptions`. `DialogueRunner::stepCount()`.
+- Voice-over streaming (#409): `AudioModule::playVoiceStream(path)` streams OGG lines on the Voice bus in their own
+  replaceable slot (music keeps playing; no sample or stream slots are used, so thousands of `#line:id` files are fine),
+  `stopVoiceStream`, `voiceStreamPlaying`, `voiceLevel()` for lip sync. Music ducking under voices
+  (`Mixer::setDucking(DuckingSettings)`, smoothed, independent of bus volumes), `Mixer::busLevel`,
+  `analysis::amplitudeEnvelope`.
 - C API rendering setup (#381): asset packs (`mge_asset_pack_mount`, `mge_asset_exists`), texture loading
   (`mge_texture_load`, `mge_texture_load_async` + `mge_texture_state`, `mge_assets_progress/finish_all`) and
   `mge_renderer_draw_textured`; post-processing (`mge_post_settings`, `mge_renderer_set_post`: bloom, tonemap,

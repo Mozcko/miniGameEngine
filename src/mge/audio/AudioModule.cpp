@@ -125,11 +125,71 @@ namespace mge {
             return kInvalidStream;
         }
         m_streams.push_back(std::move(stream));
+        startStreamWorker();
+        return id;
+    }
+
+    void AudioModule::startStreamWorker() {
         if (!m_streamThread.joinable()) {
             m_stopStreams = false;
             m_streamThread = std::thread([this] { streamWorker(); });
         }
-        return id;
+    }
+
+    bool AudioModule::playVoiceStream(const std::filesystem::path& path, float gain) {
+        const std::filesystem::path full = path.is_absolute() ? path : assetPath(path.generic_string());
+        std::optional<std::vector<std::uint8_t>> bytes = readAssetFile(path);
+        std::unique_ptr<VorbisStreamDecoder> decoder =
+            bytes ? VorbisStreamDecoder::open(std::move(*bytes), m_mixer.sampleRate()) : nullptr;
+        if (!decoder) {
+            MGE_LOG_ERROR("Audio", "Could not ", bytes ? "decode " : "open ", full.string());
+            stopVoiceStream();
+            return false;
+        }
+        // Half a second of ring: lines start at once and stay small
+        auto stream =
+            std::make_unique<AudioStream>(std::move(decoder), std::size_t(m_mixer.sampleRate()) / 2, false);
+        stream->pump();
+        std::lock_guard<std::mutex> lock(m_streamsMutex);
+        if (!m_mixer.playVoiceStream(stream.get(), gain)) {
+            MGE_LOG_WARN("Audio", "Audio command queue full: voice line dropped (", full.string(), ")");
+            return false;
+        }
+        m_voiceStreams.push_back({std::move(stream), ++m_voiceCommandsSent});
+        m_voicePlaying = true;
+        collectVoiceStreams();
+        startStreamWorker();
+        m_streamsWake.notify_one();
+        return true;
+    }
+
+    bool AudioModule::stopVoiceStream() {
+        m_voicePlaying = false;
+        std::lock_guard<std::mutex> lock(m_streamsMutex);
+        if (!m_mixer.stopVoiceStream()) return false;
+        ++m_voiceCommandsSent;
+        collectVoiceStreams();
+        return true;
+    }
+
+    bool AudioModule::voiceStreamPlaying() const {
+        std::lock_guard<std::mutex> lock(m_streamsMutex);
+        if (!m_voicePlaying || m_voiceStreams.empty()) return false;
+        return !m_voiceStreams.back().stream->finished();
+    }
+
+    void AudioModule::collectVoiceStreams() {
+        // A stream may go once the audio thread has applied every command up to (and including) its own and
+        // isn't reading it. Without a device nothing reads them: only the newest is kept.
+        const std::uint64_t applied = m_stream ? m_mixer.voiceStreamCommandsApplied() : m_voiceCommandsSent;
+        const AudioStream* inUse = m_stream ? m_mixer.voiceStreamInUse() : nullptr;
+        for (std::size_t i = 0; i + 1 < m_voiceStreams.size();) {
+            const VoiceStreamSlot& slot = m_voiceStreams[i];
+            if (slot.command <= applied && slot.stream.get() != inUse)
+                m_voiceStreams.erase(m_voiceStreams.begin() + std::ptrdiff_t(i));
+            else
+                ++i;
+        }
     }
 
     void AudioModule::restartStream(StreamId id) {
@@ -147,6 +207,8 @@ namespace mge {
         std::unique_lock<std::mutex> lock(m_streamsMutex);
         while (!m_stopStreams) {
             for (auto& stream : m_streams) stream->pump();
+            for (auto& slot : m_voiceStreams) slot.stream->pump();
+            collectVoiceStreams();
             m_streamsWake.wait_for(lock, std::chrono::milliseconds(5), [this] { return m_stopStreams; });
         }
     }

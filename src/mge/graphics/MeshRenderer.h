@@ -53,6 +53,10 @@ namespace mge {
         // (re)created if the size changes. false = failed (do not draw)
         bool begin(CommandBuffer& cmd, SDL_GPUTexture* target, std::uint32_t width, std::uint32_t height,
                    const glm::vec4& clearColor);
+        // Like begin, but keeps the target's colour and clears only depth: draws on top of a finished image
+        // (close-up prop inspection, InspectRenderer, #414)
+        bool beginOverlay(CommandBuffer& cmd, SDL_GPUTexture* target, std::uint32_t width,
+                          std::uint32_t height);
         // Projection with Z in [0, 1] (ECS Camera: cameraMatrices, or glm::perspectiveRH_ZO)
         // cameraPosition: used for fog (distance to camera)
         void setCamera(const glm::mat4& viewProjection, const glm::vec3& cameraPosition = glm::vec3(0.0f)) {
@@ -186,6 +190,7 @@ namespace mge {
         std::uint32_t m_depthHeight = 0;
 
         CommandBuffer* m_cmd = nullptr;
+        bool m_keepColor = false; // beginOverlay
         RenderPass m_pass;
         const SDL_GPUGraphicsPipeline* m_boundPipeline = nullptr;
         glm::mat4 m_viewProjection = glm::mat4(1.0f);
