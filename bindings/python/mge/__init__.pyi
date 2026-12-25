@@ -10,6 +10,7 @@ from mge._mge import (
     DialogueStep,
     Ease,
     EngineError,
+    FlowField,
     Entity,
     Input,
     Key,
@@ -19,6 +20,9 @@ from mge._mge import (
     Mesh,
     ModuleFlags,
     MouseButton,
+    NavMesh,
+    NavPath,
+    NavRaycastHit,
     Quat,
     RaycastResult,
     Renderer,
@@ -39,6 +43,7 @@ from mge._mge import (
     VoxelWorld,
     World,
     ease,
+    find_grid_path,
 )
 
 __all__ = [
@@ -53,6 +58,7 @@ __all__ = [
     "DialogueStep",
     "Ease",
     "EngineError",
+    "FlowField",
     "Entity",
     "Input",
     "Key",
@@ -62,6 +68,9 @@ __all__ = [
     "Mesh",
     "ModuleFlags",
     "MouseButton",
+    "NavMesh",
+    "NavPath",
+    "NavRaycastHit",
     "Quat",
     "RaycastResult",
     "Renderer",
@@ -82,4 +91,5 @@ __all__ = [
     "VoxelWorld",
     "World",
     "ease",
+    "find_grid_path",
 ]

@@ -52,4 +52,10 @@ __all__ = [
     "ThirdPersonConfig",
     "ThirdPersonCamera",
     "Camera2D",
+    # Navigation
+    "NavMesh",
+    "NavPath",
+    "NavRaycastHit",
+    "FlowField",
+    "find_grid_path",
 ]

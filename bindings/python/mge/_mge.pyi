@@ -1422,6 +1422,80 @@ class Camera2D:
 
     def screen_to_world(self, point: Vec2) -> Vec2: ...
 
+class NavRaycastHit:
+    @property
+    def hit(self) -> bool: ...
+
+    @property
+    def fraction(self) -> float: ...
+
+    @property
+    def position(self) -> Vec3: ...
+
+class NavPath:
+    @property
+    def points(self) -> list[Vec3]: ...
+
+    @property
+    def links(self) -> list[int]:
+        """Off-mesh link taken to reach each point, or -1."""
+
+    @property
+    def found(self) -> bool: ...
+
+    @property
+    def length(self) -> float: ...
+
+    def __len__(self) -> int: ...
+
+class NavMesh:
+    def __init__(self, positions: _Sequence[Vec3], indices: _Sequence[int], max_slope_degrees: float = 45.0) -> None:
+        """
+        Builds a navmesh from a triangle list (Y up, counter-clockwise front faces).
+        """
+
+    @property
+    def triangle_count(self) -> int: ...
+
+    @property
+    def region_count(self) -> int: ...
+
+    def add_link(self, start: Vec3, end: Vec3, bidirectional: bool = False, cost: float = -1.0, user_id: int = 0, max_snap_distance: float = 1.0) -> int:
+        """
+        Off-mesh link (jump, ladder, teleport); cost < 0 = straight-line distance. Returns its index, or -1 when an end is off the mesh.
+        """
+
+    def find_path(self, start: Vec3, end: Vec3, max_snap_distance: float = 2.0, max_expanded: int = 65536, shortcut: bool = True) -> NavPath: ...
+
+    def raycast(self, start: Vec3, end: Vec3, max_snap_distance: float = 1.0) -> NavRaycastHit:
+        """
+        Straight line over the surface; hit = it left the mesh (wall or drop) before end.
+        """
+
+    def find_nearest(self, point: Vec3, max_distance: float) -> Vec3 | None:
+        """Closest walkable point within max_distance, or None."""
+
+def find_grid_path(width: int, height: int, costs: _Sequence[float], start: tuple[int, int], goal: tuple[int, int], allow_diagonal: bool = True, cut_corners: bool = False, max_expanded: int = 100000) -> list[tuple[int, int]]:
+    """
+    A* on a grid of costs (row-major costs[y * width + x]; <= 0 blocked). Returns [(x, y), …] with start and goal, or [] when there is no path.
+    """
+
+class FlowField:
+    def __init__(self, width: int, height: int, costs: _Sequence[float], goals: _Sequence[tuple[int, int]], allow_diagonal: bool = True, cut_corners: bool = False, max_expanded: int = 100000) -> None:
+        """Flow field towards the nearest goal, same cost grid as find_grid_path."""
+
+    def distance(self, x: int, y: int) -> float:
+        """Path cost to the nearest goal; inf when blocked, outside or cut off."""
+
+    def next(self, x: int, y: int) -> tuple[int, int] | None:
+        """The next cell towards the goal, or None at a goal or when unreachable."""
+
+    def direction(self, x: int, y: int) -> Vec2:
+        """Unit direction towards the goal at a cell (0, 0 when unreachable)."""
+
+    def sample(self, x: float, y: float) -> Vec2:
+        """Smooth direction at a position in cell units."""
+
 class ModuleFlags(enum.Enum):
     NONE = 0
 

@@ -227,6 +227,24 @@ PYTHON_MAP = {
     "mge_camera2d_update": "Camera2D.update",
     "mge_camera2d_world_to_screen": "Camera2D.world_to_screen",
     "mge_camera2d_screen_to_world": "Camera2D.screen_to_world",
+    # Navigation: option structs are keyword arguments with the same defaults.
+    "mge_nav_query_options_default": "NavMesh.find_path",
+    "mge_grid_path_options_default": "find_grid_path",
+    "mge_navmesh_build": "NavMesh.__init__",
+    "mge_navmesh_destroy": "NavMesh.__init__",
+    "mge_navmesh_triangle_count": "NavMesh.triangle_count",
+    "mge_navmesh_region_count": "NavMesh.region_count",
+    "mge_navmesh_add_link": "NavMesh.add_link",
+    "mge_navmesh_find_path": "NavMesh.find_path",
+    "mge_navmesh_raycast": "NavMesh.raycast",
+    "mge_navmesh_find_nearest": "NavMesh.find_nearest",
+    "mge_grid_find_path": "find_grid_path",
+    "mge_flow_field_build": "FlowField.__init__",
+    "mge_flow_field_destroy": "FlowField.__init__",
+    "mge_flow_field_distance": "FlowField.distance",
+    "mge_flow_field_next": "FlowField.next",
+    "mge_flow_field_direction": "FlowField.direction",
+    "mge_flow_field_sample": "FlowField.sample",
 }
 
 

@@ -319,6 +319,17 @@ Lightweight sparse-set ECS supporting built-in and pure Python components:
   `set_follow(dead_w, dead_h, half_life)` + `follow(target, dt)`, `set_bounds(enabled, min_x, min_y, max_x, max_y)`,
   `shake(intensity, duration, seed=1)` + `update(dt)`, `shaking`, `world_to_screen(p)`, `screen_to_world(p)`.
 
+### Navigation (headless)
+- **`mge.NavMesh(positions: list[Vec3], indices: list[int], max_slope_degrees=45)`** (Y up, CCW triangles):
+  `triangle_count`, `region_count`, `add_link(start, end, bidirectional=False, cost=-1, user_id=0, max_snap_distance=1)`
+  (index or -1), `find_path(start, end, max_snap_distance=2, max_expanded=65536, shortcut=True)` → `NavPath` (`points`,
+  `links` (-1 or the link taken), `found`, `length`), `raycast(start, end, max_snap_distance=1)` → `NavRaycastHit`
+  (`hit`, `fraction`, `position`), `find_nearest(point, max_distance)` → `Vec3 | None`.
+- **`mge.find_grid_path(width, height, costs, start, goal, allow_diagonal=True, cut_corners=False, max_expanded=100000)`**:
+  A* over row-major `costs` (`<= 0` = blocked) → `[(x, y), …]` (start and goal included; `[]` when there is no path).
+- **`mge.FlowField(width, height, costs, goals, …same options)`**: `distance(x, y)` (`inf` when unreachable),
+  `next(x, y)` → `(x, y) | None`, `direction(x, y)`, `sample(x, y)` (smooth, in cell units).
+
 ---
 
 ## 5. Development & Testing
