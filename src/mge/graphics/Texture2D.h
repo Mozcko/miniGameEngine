@@ -63,6 +63,9 @@ namespace mge {
                                     bool keepCpuCopy = false);
         static Texture2D fromMemory(GpuDevice& device, const std::uint8_t* bytes, std::size_t size,
                                     const TextureOptions& options);
+        // Uploads what decodeImageFile read (main thread), KTX2 files included
+        static Texture2D fromDecoded(GpuDevice& device, const DecodedImage& image,
+                                     const TextureOptions& options);
         // KTX2 levels (#385). Compressed formats upload as is when the device samples them and the file is
         // stored bottom-up (KTXorientation "ru", as mge texture compress writes it); otherwise BC7 is decoded
         // to RGBA8 (and flipped). ASTC needs GPU support. keepCpuCopy keeps level 0 decoded (BC7 / RGBA8).

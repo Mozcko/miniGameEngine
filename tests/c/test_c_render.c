@@ -104,6 +104,9 @@ static int check_render_setup(mge_app* app, const char* pack_path) {
         mge_renderer_get_lighting(app, &lighting);
         TEST_ASSERT(lighting.sun_intensity < noon);
     }
+    mge_sky_set_time_of_day(app, 23.0f);
+    mge_sky_advance_time(app, 1.5f); /* Hours, wrapping at midnight */
+    TEST_ASSERT(fabsf(mge_sky_get_time_of_day(app) - 0.5f) < 1e-3f);
     mge_sky_set_auto_lighting(app, false);
     mge_sky_set_day_length(app, 24.0f); /* One game hour per second: advanced every frame */
     mge_sky_set_enabled(app, false);

@@ -199,7 +199,7 @@ void mge_sky_set_time_of_day(mge_app* app, float hour) {
 
 void mge_sky_advance_time(mge_app* app, float hours) {
     if (!app) return;
-    app->dayNight.advance(hours);
+    app->dayNight.advance(hours * app->dayNight.dayLengthSeconds / 24.0f); // advance() takes seconds
 }
 
 /* --- 2D UI & Text --- */

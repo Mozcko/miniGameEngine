@@ -12,10 +12,7 @@ namespace mge {
         texture.read = [](const std::filesystem::path& path) { return decodeImageFile(path); };
         texture.create = [&device, options](DecodedImage&& image) -> std::optional<Texture2D> {
             Texture2D result =
-                !image.ktx2.empty()
-                    ? Texture2D::fromMemory(device, image.ktx2.data(), image.ktx2.size())
-                    : Texture2D::fromPixels(device, image.width, image.height, image.rgba.data(),
-                                            TextureOptions{false, options.textureMipmaps});
+                Texture2D::fromDecoded(device, image, TextureOptions{false, options.textureMipmaps});
             if (!result) return std::nullopt;
             return result;
         };

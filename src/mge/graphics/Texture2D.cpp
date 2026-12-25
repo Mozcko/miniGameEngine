@@ -260,6 +260,12 @@ namespace mge {
         return texture;
     }
 
+    Texture2D Texture2D::fromDecoded(GpuDevice& device, const DecodedImage& image,
+                                     const TextureOptions& options) {
+        if (!image.ktx2.empty()) return fromMemory(device, image.ktx2.data(), image.ktx2.size(), options);
+        return fromPixels(device, image.width, image.height, image.rgba.data(), options);
+    }
+
     Texture2D Texture2D::fromMemory(GpuDevice& device, const std::uint8_t* bytes, std::size_t size,
                                     bool keepCpuCopy) {
         return fromMemory(device, bytes, size, TextureOptions{keepCpuCopy, false});
