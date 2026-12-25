@@ -17,7 +17,36 @@ const GameState = struct {
     spin_id: c.mge_component_id = c.MGE_INVALID_COMPONENT_ID,
     spinner: c.mge_entity = c.MGE_NULL_ENTITY,
     headless: bool = false,
+    scale: f32 = 1.0, // Driven by a tween (#379)
+    pulses: u32 = 0,
 };
+
+// Tween callbacks (#379): the engine eases the value and calls back every frame
+fn onScale(value: f32, user_data: ?*anyopaque) callconv(.c) void {
+    const state: *GameState = @ptrCast(@alignCast(user_data orelse return));
+    state.scale = value;
+}
+
+fn onPulseDone(user_data: ?*anyopaque) callconv(.c) void {
+    const state: *GameState = @ptrCast(@alignCast(user_data orelse return));
+    state.pulses += 1;
+}
+
+// Space: the cube pops to 1.4x and springs back (OutBack, one yoyo round trip)
+fn pulse(app: ?*c.mge_app, state: *GameState) void {
+    var desc = std.mem.zeroes(c.mge_tween_desc);
+    desc.struct_size = @sizeOf(c.mge_tween_desc);
+    desc.from = 1.0;
+    desc.to = 1.4;
+    desc.duration = 0.15;
+    desc.ease = c.MGE_EASE_OUT_BACK;
+    desc.plays = 2;
+    desc.yoyo = true;
+    desc.on_update = onScale;
+    desc.on_complete = onPulseDone;
+    desc.user_data = state;
+    _ = c.mge_tween_play(app, &desc);
+}
 
 fn findSpinner(entity: c.mge_entity, components: [*c]?*anyopaque, user_data: ?*anyopaque) callconv(.c) void {
     _ = components;
@@ -81,9 +110,9 @@ fn onInit(app: ?*c.mge_app, user_data: ?*anyopaque) callconv(.c) bool {
 
     // View matrix looking at the origin from (0, 2, 4)
     const view = [16]f32{
-        1.0, 0.0, 0.0, 0.0,
-        0.0, 0.89442719, -0.44721360, 0.0,
-        0.0, 0.44721360, 0.89442719, 0.0,
+        1.0, 0.0,         0.0,         0.0,
+        0.0, 0.89442719,  -0.44721360, 0.0,
+        0.0, 0.44721360,  0.89442719,  0.0,
         0.0, -0.89442719, -4.47213595, 1.0,
     };
 
@@ -102,6 +131,7 @@ fn onInit(app: ?*c.mge_app, user_data: ?*anyopaque) callconv(.c) bool {
     proj[14] = (near_plane * far_plane) / (near_plane - far_plane);
 
     c.mge_renderer_set_camera(app, &view, &proj);
+    pulse(app, state); // A first pop on start
     return true;
 }
 
@@ -116,6 +146,7 @@ fn onUpdate(app: ?*c.mge_app, dt: f32, user_data: ?*anyopaque) callconv(.c) void
         if (state.coin_sound) |sound| {
             _ = c.mge_audio_play(app, sound, 1.0, 0.0);
         }
+        pulse(app, state);
     }
 
     if (c.mge_input_is_action_pressed(app, "Save")) {
@@ -132,13 +163,14 @@ fn onRender(app: ?*c.mge_app, user_data: ?*anyopaque) callconv(.c) void {
     const state: *GameState = @ptrCast(@alignCast(user_data orelse return));
 
     const angle: f32 = if (spinOf(app, state)) |spin| spin.angle else 0.0;
-    const cos_y: f32 = @cos(angle);
-    const sin_y: f32 = @sin(angle);
+    const k = state.scale;
+    const cos_y: f32 = @cos(angle) * k;
+    const sin_y: f32 = @sin(angle) * k;
     const model = [16]f32{
         cos_y, 0.0, -sin_y, 0.0,
-        0.0, 1.0, 0.0, 0.0,
-        sin_y, 0.0, cos_y, 0.0,
-        0.0, 0.0, 0.0, 1.0,
+        0.0,   k,   0.0,    0.0,
+        sin_y, 0.0, cos_y,  0.0,
+        0.0,   0.0, 0.0,    1.0,
     };
 
     const color = [4]f32{ 0.95, 0.65, 0.15, 1.0 };
@@ -148,7 +180,11 @@ fn onRender(app: ?*c.mge_app, user_data: ?*anyopaque) callconv(.c) void {
     c.mge_ui_text(app, 20.0, 20.0, "Hello from Zig", 2.0, &text_color);
 
     const hint_color = [4]f32{ 0.8, 0.8, 0.8, 1.0 };
-    c.mge_ui_text(app, 20.0, 60.0, "Space: Coin sound | S: Save | Esc: Quit", 1.0, &hint_color);
+    c.mge_ui_text(app, 20.0, 60.0, "Space: Coin + pulse | S: Save | Esc: Quit", 1.0, &hint_color);
+
+    var buf: [48]u8 = undefined;
+    const pulses = std.fmt.bufPrintZ(&buf, "Pulses: {d}", .{state.pulses}) catch "Pulses: ?";
+    c.mge_ui_text(app, 20.0, 80.0, pulses.ptr, 1.0, &hint_color);
 }
 
 fn onShutdown(app: ?*c.mge_app, user_data: ?*anyopaque) callconv(.c) void {

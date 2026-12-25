@@ -2,6 +2,8 @@
 #include <mge/c/mge_c_internal.h>
 
 #include <algorithm>
+#include <cmath>
+#include <cstdint>
 #include <cstring>
 
 namespace {
@@ -106,7 +108,8 @@ namespace mge::c_impl {
         // The draws recorded during on_render
         for (const mge_app::DrawItem& item : app.drawList) {
             if (!item.mesh || !item.mesh->alive) continue;
-            const Texture2D* texture = item.texture && item.texture->alive ? &item.texture->texture : nullptr;
+            const Texture2D* texture =
+                item.texture && item.texture->alive ? &item.texture->texture : item.tint;
             app.meshRenderer->draw(item.mesh->gpuMesh, item.model, texture, MeshPass::Opaque, MeshMaterial{});
         }
         app.drawList.clear();
@@ -121,22 +124,45 @@ namespace mge::c_impl {
 
 extern "C" {
 
+namespace {
+    // A cached 1×1 texture of the colour (RGB; alpha is ignored: the draw is opaque). White = no texture.
+    const mge::Texture2D* tintTexture(mge_app& app, const float color[4]) {
+        if (!color) return nullptr;
+        std::uint8_t rgba[4] = {255, 255, 255, 255};
+        for (int i = 0; i < 3; ++i)
+            rgba[i] = static_cast<std::uint8_t>(std::lround(std::clamp(color[i], 0.0f, 1.0f) * 255.0f));
+        if (rgba[0] == 255 && rgba[1] == 255 && rgba[2] == 255) return nullptr;
+        const std::uint32_t key = rgba[0] | (rgba[1] << 8) | (rgba[2] << 16);
+        auto it = app.tintTextures.find(key);
+        if (it == app.tintTextures.end()) {
+            it = app.tintTextures.emplace(key, mge::Texture2D::fromPixels(app.gpu->device(), 1, 1, rgba))
+                     .first;
+        }
+        return it->second ? &it->second : nullptr;
+    }
+
+    void drawMesh(mge_app* app, mge_mesh* mesh, const float model[16], mge_texture* texture,
+                  const float color[4]) {
+        if (!app || !mesh || !mesh->alive || !app->gpu || !app->meshRenderer || !app->gpu->frame()) return;
+        if (texture && !texture->alive) texture = nullptr;
+        const mge::Texture2D* tint = texture ? nullptr : tintTexture(*app, color);
+        const glm::mat4 modelMat = model ? glm::make_mat4(model) : glm::mat4(1.0f);
+        // Recorded and drawn when the pass opens (after the shadow pass, #381); late draws go straight in
+        if (!app->inRenderPass) {
+            app->drawList.push_back({mesh, modelMat, texture, tint});
+            return;
+        }
+        app->meshRenderer->draw(mesh->gpuMesh, modelMat, texture ? &texture->texture : tint,
+                                mge::MeshPass::Opaque, mge::MeshMaterial{});
+    }
+} // namespace
+
 void mge_renderer_draw_mesh(mge_app* app, mge_mesh* mesh, const float model[16], const float color[4]) {
-    (void)color;
-    mge_renderer_draw_textured(app, mesh, model, nullptr);
+    drawMesh(app, mesh, model, nullptr, color);
 }
 
 void mge_renderer_draw_textured(mge_app* app, mge_mesh* mesh, const float model[16], mge_texture* texture) {
-    if (!app || !mesh || !mesh->alive || !app->gpu || !app->meshRenderer || !app->gpu->frame()) return;
-    if (texture && !texture->alive) texture = nullptr;
-    const glm::mat4 modelMat = model ? glm::make_mat4(model) : glm::mat4(1.0f);
-    // Recorded and drawn when the pass opens (after the shadow pass, #381); late draws go straight in
-    if (!app->inRenderPass) {
-        app->drawList.push_back({mesh, modelMat, texture});
-        return;
-    }
-    app->meshRenderer->draw(mesh->gpuMesh, modelMat, texture ? &texture->texture : nullptr,
-                            mge::MeshPass::Opaque, mge::MeshMaterial{});
+    drawMesh(app, mesh, model, texture, nullptr);
 }
 
 void mge_renderer_set_lighting(mge_app* app, const mge_lighting* lighting) {

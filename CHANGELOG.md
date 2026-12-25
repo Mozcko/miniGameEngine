@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Python bindings: `Localization` (CSV tables, plurals) and `Dialogue` (Yarn subset runner with options, commands,
+  variables, localization, save/restore), with pytest tests; parity 96 → 131 of 367 (#383).
 - Rust and C# bindings: rendering setup – textures (sync/async/RGBA), textured draws and UI images, post-processing,
   point/spot lights, shadows, sky and day/night, asset packs and load progress, with headless tests; parity 94 → 128 (Rust)
   and 93 → 127 (C#) of 367 (#383).
@@ -90,6 +92,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   parenting the model's nodes, drawn by the built-in renderer), clips by name, `mge_animation_play`, and an
   Animator controller (parameters, states, transitions, events) attached to instances. Headless apps load the
   node tree, skins and clips without GPU data: `modelStructure(gltf)` (mge_graphics) and `GpuModelMesh::skinned`.
+- Zig and Odin examples use a feature from the new C API groups: the Zig cube pops with a tween on `Space`, and the
+  Odin example solves a maze with grid A* (`mge.grid_find_path`, new foreign declarations) (#383).
 
 ### Changed
 - The Zig and Odin examples show scenes (#355): a runtime `Spin` component described with `mge_component_add_field`,
@@ -102,6 +106,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Primitives with morph targets keep their own buffers (#448).
 
 ### Fixed
+- C API: `mge_renderer_draw_mesh` ignored its `color`, so every mesh drew in its vertex colours (grey for the
+  procedural cubes of the C, Zig and Odin examples); the colour now tints the draw through a cached 1×1 texture.
 - C API: a tween's `on_complete` now runs after its final `on_update` (the end value); the C# binding released its
   callbacks in `on_complete` and dropped that value, so `TweenTests` failed when a frame overshot the end.
 - `ui::DialogueBox` restarts the typewriter on two identical lines in a row and keeps the last line on screen while
