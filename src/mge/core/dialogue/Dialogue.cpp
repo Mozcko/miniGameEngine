@@ -883,6 +883,7 @@ namespace mge {
         const Node* node = m_program->find(m_node);
         const Instruction& ins = node->code[pc];
         m_current = pc;
+        ++m_stepCount;
         if (ins.op == Instruction::Op::Line) {
             m_line = {ins.speaker, interpolate(localized(ins.id, ins.text)), ins.id, ins.tags};
             m_step = Step::Line;

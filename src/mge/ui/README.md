@@ -6,7 +6,7 @@ Headless (core + procgen): layout, widgets and focus navigation produce a `ui::D
 | File | Contents |
 |---|---|
 | `Ui.h/.cpp` | `ui::Context` (begin/end, panels, rows/columns, `Size`, anchors, widgets, focus, IDs), `Style`, `NineSlice`, `UiInput` + `uiInputFrom(InputState)`, `DrawList` |
-| `DialogueBox.h/.cpp` | `ui::DialogueBox`: draws a `DialogueRunner` – speaker, typewriter text, options as buttons; confirm completes then advances (#221) |
+| `DialogueBox.h/.cpp` | `ui::DialogueBox`: draws a `DialogueRunner` – speaker (+ optional portrait), rich-text typewriter that never cuts a tag (`{p=0.3}` pauses), options as buttons, optional timed choices (`choiceTimeoutSeconds`, #timeout fallback), bounded `transcript()`; keeps the last line up while commands run (#221, #410). `typewriterReveal` is the testable core |
 | `TextLayout.h/.cpp` | `wrapText`, `lineWidth`, `measureText`, `Align` |
 
 ```cpp
