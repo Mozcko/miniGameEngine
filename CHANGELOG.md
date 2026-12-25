@@ -21,6 +21,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   custom/WAV sounds and voxel worlds with closure generators, with tests; parity 221 → 251 (Rust) and 220 → 250 (C#) (#383).
 - Rust and C# bindings: navmeshes (paths with off-mesh links, raycasts, nearest point), grid A* and flow fields, with
   tests; parity 251 → 268 (Rust) and 250 → 267 (C#) of 367 (#383).
+- Rust and C# bindings: tweens, sequences and events (`App::tween`, `Sequence`, `subscribe`/`emit`/`publish`) with
+  owned closures released when the app ends; parity 268 → 286 (Rust) and 267 → 285 (C#) of 367 (#383).
+- Rust and C# bindings: networking (simulator and UDP transports, client/server sessions) and ECS replication
+  with input callbacks, with tests; parity 286 → 326 (Rust) and 285 → 325 (C#) of 367 (#383).
+- Rust and C# bindings: large worlds (`FloatingOrigin`, `CellStreamer` with a closure loader), with tests; parity
+  326 → 341 (Rust) and 325 → 340 (C#) of 367 (#383).
+- Rust and C# bindings: runtime component iteration (`each`, `each2` / `Each`), reflected fields for scenes and
+  closure systems per phase, with tests; parity 341 → 344 (Rust) and 340 → 343 (C#) of 367 (#383).
+- Rust and C# bindings: Jolt worlds, bodies, joints, raycasts and the ECS component, with tests (stubs only
+  without Jolt); Rust and C# now cover all 367 C API functions, and the CI parity report fails below 100 % for
+  them (`--binding`) (#383).
 - Rust and C# bindings: glTF models, animation players and the Animator (`Model`, `AnimatorController`), with
   headless tests on a shared `bindings/testdata/skinned.gltf`; parity 63 → 94 (Rust) and 62 → 93 (C#) of 367 (#383).
 - Rust and C# wrappers for more C API functions (#354): gamepads (queries, bindings, rumble, last device, test injection), mouse delta and cursor lock, lighting, sky time of day, UI outlines and lines, songs and audio volumes/mute, plane (C#) and cylinder meshes.

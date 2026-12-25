@@ -193,6 +193,19 @@ public struct NativeGridPathOptions
     public int MaxExpanded;
 }
 
+[StructLayout(LayoutKind.Sequential)]
+public unsafe struct NativeTweenDesc
+{
+    public nuint StructSize;
+    public float From, To, Duration, Delay;
+    public int Ease;
+    public int Plays;
+    public byte Yoyo, Unscaled;
+    public delegate* unmanaged<float, nint, void> OnUpdate;
+    public delegate* unmanaged<nint, void> OnComplete;
+    public nint UserData;
+}
+
 public static unsafe partial class Native
 {
     public const string Library = "mge_c";
@@ -522,6 +535,7 @@ public static unsafe partial class Native
     [LibraryImport(Library, EntryPoint = "mge_audio_sfx_create_custom")] public static partial nint SfxCreateCustom(nint app, NativeSfxParams* p);
     [LibraryImport(Library, EntryPoint = "mge_audio_sample_load_wav", StringMarshalling = StringMarshalling.Utf8)] public static partial nint SampleLoadWav(nint app, string path);
     [LibraryImport(Library, EntryPoint = "mge_audio_sample_rms")] public static partial float SampleRms(nint sample);
+    [LibraryImport(Library, EntryPoint = "mge_audio_sample_frame_count")] public static partial nuint SampleFrameCount(nint sample);
     [LibraryImport(Library, EntryPoint = "mge_block_registry_create")] public static partial nint BlockRegistryCreate(nint app);
     [LibraryImport(Library, EntryPoint = "mge_block_register")] public static partial ushort BlockRegister(nint reg, NativeBlockDesc* desc);
     [LibraryImport(Library, EntryPoint = "mge_block_registry_destroy")] public static partial void BlockRegistryDestroy(nint reg);
@@ -554,4 +568,36 @@ public static unsafe partial class Native
     [return: MarshalAs(UnmanagedType.U1)] public static partial bool FlowFieldNext(nint field, int x, int y, int* ox, int* oy);
     [LibraryImport(Library, EntryPoint = "mge_flow_field_direction")] public static partial void FlowFieldDirection(nint field, int x, int y, float* dx, float* dy);
     [LibraryImport(Library, EntryPoint = "mge_flow_field_sample")] public static partial void FlowFieldSample(nint field, float x, float y, float* dx, float* dy);
+
+    // Tweens, sequences and events (#379)
+    [LibraryImport(Library, EntryPoint = "mge_tween_play")] public static partial uint TweenPlay(nint app, NativeTweenDesc* desc);
+    [LibraryImport(Library, EntryPoint = "mge_tween_cancel")]
+    [return: MarshalAs(UnmanagedType.U1)] public static partial bool TweenCancel(nint app, uint tween);
+    [LibraryImport(Library, EntryPoint = "mge_tween_is_active")]
+    [return: MarshalAs(UnmanagedType.U1)] public static partial bool TweenIsActive(nint app, uint tween);
+    [LibraryImport(Library, EntryPoint = "mge_tween_count")] public static partial nuint TweenCount(nint app);
+    [LibraryImport(Library, EntryPoint = "mge_sequence_create")] public static partial nint SequenceCreate(nint app);
+    [LibraryImport(Library, EntryPoint = "mge_sequence_destroy")] public static partial void SequenceDestroy(nint seq);
+    [LibraryImport(Library, EntryPoint = "mge_sequence_wait")] public static partial void SequenceWait(nint seq, float seconds);
+    [LibraryImport(Library, EntryPoint = "mge_sequence_call")] public static partial void SequenceCall(nint seq, delegate* unmanaged<nint, void> fn, nint user);
+    [LibraryImport(Library, EntryPoint = "mge_sequence_during")] public static partial void SequenceDuring(nint seq, float seconds, delegate* unmanaged<float, nint, void> fn, nint user);
+    [LibraryImport(Library, EntryPoint = "mge_sequence_wait_until")] public static partial void SequenceWaitUntil(nint seq, delegate* unmanaged<nint, byte> fn, nint user);
+    [LibraryImport(Library, EntryPoint = "mge_sequence_set_loop")] public static partial void SequenceSetLoop(nint seq, [MarshalAs(UnmanagedType.U1)] bool loop);
+    [LibraryImport(Library, EntryPoint = "mge_sequence_play")] public static partial void SequencePlay(nint seq);
+    [LibraryImport(Library, EntryPoint = "mge_sequence_stop")] public static partial void SequenceStop(nint seq);
+    [LibraryImport(Library, EntryPoint = "mge_sequence_finished")]
+    [return: MarshalAs(UnmanagedType.U1)] public static partial bool SequenceFinished(nint seq);
+    [LibraryImport(Library, EntryPoint = "mge_event_subscribe")] public static partial ulong EventSubscribe(nint app, uint type, delegate* unmanaged<uint, void*, nuint, nint, void> fn, nint user);
+    [LibraryImport(Library, EntryPoint = "mge_event_unsubscribe")]
+    [return: MarshalAs(UnmanagedType.U1)] public static partial bool EventUnsubscribe(nint app, ulong sub);
+    [LibraryImport(Library, EntryPoint = "mge_event_emit")] public static partial void EventEmit(nint app, uint type, void* payload, nuint size);
+    [LibraryImport(Library, EntryPoint = "mge_event_publish")] public static partial void EventPublish(nint app, uint type, void* payload, nuint size);
+
+    // Runtime component iteration, reflected fields and systems (#383)
+    [LibraryImport(Library, EntryPoint = "mge_component_each")]
+    public static partial void ComponentEach(nint app, uint* ids, nuint count, delegate* unmanaged<ulong, void**, nint, void> fn, nint user);
+    [LibraryImport(Library, EntryPoint = "mge_component_add_field", StringMarshalling = StringMarshalling.Utf8)]
+    [return: MarshalAs(UnmanagedType.U1)] public static partial bool ComponentAddField(nint app, uint id, string name, int type, nuint offset);
+    [LibraryImport(Library, EntryPoint = "mge_system_add", StringMarshalling = StringMarshalling.Utf8)]
+    public static partial int SystemAdd(nint app, int phase, string name, delegate* unmanaged<nint, float, nint, void> fn, nint user);
 }

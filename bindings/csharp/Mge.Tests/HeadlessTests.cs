@@ -544,7 +544,7 @@ public class HeadlessTests
 
             Mesh.Upload(app, new float[] { 0, 0, 0, 1, 0, 0, 0, 1, 0 }, new uint[] { 0, 1, 2 })?.Dispose();
             using (var blip = Sound.Custom(app, new SfxParams { SustainTime = 0.1f, DecayTime = 0.1f, StartFrequency = 0.4f, SquareDuty = 0.5f, LpFilterCutoff = 1 }))
-                if (blip != null) Assert.True(blip.Rms > 0);
+                if (blip != null) { Assert.True(blip.Rms > 0); Assert.True(blip.FrameCount > 0); }
             Assert.Null(Sound.LoadWav(app, "does/not/exist.wav"));
             app.BindAction("jump", "Space");
             return true;
