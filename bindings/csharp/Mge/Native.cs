@@ -100,6 +100,8 @@ public static unsafe partial class Native
     public const ulong NullEntity = ulong.MaxValue;
     public const uint InvalidComponentId = uint.MaxValue;
 
+    static Native() => NativeLoader.Init();
+
     [LibraryImport(Library, EntryPoint = "mge_last_error")] public static partial nint LastError();
     [LibraryImport(Library, EntryPoint = "mge_app_run")] public static partial int AppRun(AppConfig* config, AppCallbacks* callbacks);
     [LibraryImport(Library, EntryPoint = "mge_app_request_stop")] public static partial void RequestStop(nint app);
@@ -277,4 +279,48 @@ public static unsafe partial class Native
     [LibraryImport(Library, EntryPoint = "mge_sky_set_day_length")] public static partial void SkySetDayLength(nint app, float seconds);
     [LibraryImport(Library, EntryPoint = "mge_sky_set_auto_lighting")] public static partial void SkySetAutoLighting(nint app, [MarshalAs(UnmanagedType.U1)] bool enabled);
     [LibraryImport(Library, EntryPoint = "mge_renderer_get_lighting")] public static partial void GetLighting(nint app, NativeLighting* lighting);
+
+    // Localization and dialogue (#378)
+    [LibraryImport(Library, EntryPoint = "mge_localization_create")] public static partial nint LocalizationCreate();
+    [LibraryImport(Library, EntryPoint = "mge_localization_destroy")] public static partial void LocalizationDestroy(nint loc);
+    [LibraryImport(Library, EntryPoint = "mge_localization_load_csv", StringMarshalling = StringMarshalling.Utf8)]
+    [return: MarshalAs(UnmanagedType.U1)] public static partial bool LocalizationLoadCsv(nint loc, string csv);
+    [LibraryImport(Library, EntryPoint = "mge_localization_load_csv_file", StringMarshalling = StringMarshalling.Utf8)]
+    [return: MarshalAs(UnmanagedType.U1)] public static partial bool LocalizationLoadCsvFile(nint loc, string path);
+    [LibraryImport(Library, EntryPoint = "mge_localization_set_language", StringMarshalling = StringMarshalling.Utf8)] public static partial void LocalizationSetLanguage(nint loc, string language);
+    [LibraryImport(Library, EntryPoint = "mge_localization_language")] public static partial nint LocalizationLanguage(nint loc);
+    [LibraryImport(Library, EntryPoint = "mge_tr", StringMarshalling = StringMarshalling.Utf8)] public static partial nint Tr(nint loc, string key);
+    [LibraryImport(Library, EntryPoint = "mge_tr_plural", StringMarshalling = StringMarshalling.Utf8)] public static partial nint TrPlural(nint loc, string key, long count);
+    [LibraryImport(Library, EntryPoint = "mge_dialogue_create", StringMarshalling = StringMarshalling.Utf8)] public static partial nint DialogueCreate(string script);
+    [LibraryImport(Library, EntryPoint = "mge_dialogue_load", StringMarshalling = StringMarshalling.Utf8)] public static partial nint DialogueLoad(string path);
+    [LibraryImport(Library, EntryPoint = "mge_dialogue_destroy")] public static partial void DialogueDestroy(nint d);
+    [LibraryImport(Library, EntryPoint = "mge_dialogue_has_node", StringMarshalling = StringMarshalling.Utf8)]
+    [return: MarshalAs(UnmanagedType.U1)] public static partial bool DialogueHasNode(nint d, string node);
+    [LibraryImport(Library, EntryPoint = "mge_dialogue_start", StringMarshalling = StringMarshalling.Utf8)]
+    [return: MarshalAs(UnmanagedType.U1)] public static partial bool DialogueStart(nint d, string node);
+    [LibraryImport(Library, EntryPoint = "mge_dialogue_advance")] public static partial int DialogueAdvance(nint d);
+    [LibraryImport(Library, EntryPoint = "mge_dialogue_current_step")] public static partial int DialogueCurrentStep(nint d);
+    [LibraryImport(Library, EntryPoint = "mge_dialogue_line_text")] public static partial nint DialogueLineText(nint d);
+    [LibraryImport(Library, EntryPoint = "mge_dialogue_line_speaker")] public static partial nint DialogueLineSpeaker(nint d);
+    [LibraryImport(Library, EntryPoint = "mge_dialogue_line_id")] public static partial nint DialogueLineId(nint d);
+    [LibraryImport(Library, EntryPoint = "mge_dialogue_option_count")] public static partial nuint DialogueOptionCount(nint d);
+    [LibraryImport(Library, EntryPoint = "mge_dialogue_option_text")] public static partial nint DialogueOptionText(nint d, nuint index);
+    [LibraryImport(Library, EntryPoint = "mge_dialogue_option_available")]
+    [return: MarshalAs(UnmanagedType.U1)] public static partial bool DialogueOptionAvailable(nint d, nuint index);
+    [LibraryImport(Library, EntryPoint = "mge_dialogue_choose")] public static partial int DialogueChoose(nint d, nuint index);
+    [LibraryImport(Library, EntryPoint = "mge_dialogue_command_name")] public static partial nint DialogueCommandName(nint d);
+    [LibraryImport(Library, EntryPoint = "mge_dialogue_command_arg_count")] public static partial nuint DialogueCommandArgCount(nint d);
+    [LibraryImport(Library, EntryPoint = "mge_dialogue_command_arg")] public static partial nint DialogueCommandArg(nint d, nuint index);
+    [LibraryImport(Library, EntryPoint = "mge_dialogue_set_number", StringMarshalling = StringMarshalling.Utf8)] public static partial void DialogueSetNumber(nint d, string variable, double value);
+    [LibraryImport(Library, EntryPoint = "mge_dialogue_set_bool", StringMarshalling = StringMarshalling.Utf8)] public static partial void DialogueSetBool(nint d, string variable, [MarshalAs(UnmanagedType.U1)] bool value);
+    [LibraryImport(Library, EntryPoint = "mge_dialogue_set_string", StringMarshalling = StringMarshalling.Utf8)] public static partial void DialogueSetString(nint d, string variable, string value);
+    [LibraryImport(Library, EntryPoint = "mge_dialogue_get_number", StringMarshalling = StringMarshalling.Utf8)] public static partial double DialogueGetNumber(nint d, string variable);
+    [LibraryImport(Library, EntryPoint = "mge_dialogue_get_bool", StringMarshalling = StringMarshalling.Utf8)]
+    [return: MarshalAs(UnmanagedType.U1)] public static partial bool DialogueGetBool(nint d, string variable);
+    [LibraryImport(Library, EntryPoint = "mge_dialogue_get_string", StringMarshalling = StringMarshalling.Utf8)] public static partial nint DialogueGetString(nint d, string variable);
+    [LibraryImport(Library, EntryPoint = "mge_dialogue_visit_count", StringMarshalling = StringMarshalling.Utf8)] public static partial int DialogueVisitCount(nint d, string node);
+    [LibraryImport(Library, EntryPoint = "mge_dialogue_set_localization")] public static partial void DialogueSetLocalization(nint d, nint loc);
+    [LibraryImport(Library, EntryPoint = "mge_dialogue_save")] public static partial nint DialogueSave(nint d);
+    [LibraryImport(Library, EntryPoint = "mge_dialogue_restore", StringMarshalling = StringMarshalling.Utf8)]
+    [return: MarshalAs(UnmanagedType.U1)] public static partial bool DialogueRestore(nint d, string json);
 }
