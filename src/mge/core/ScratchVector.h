@@ -32,8 +32,8 @@ namespace mge {
 
     private:
         static std::vector<std::vector<T>>& idleVectors() {
-            thread_local std::vector<std::vector<T>> s_idle;
-            return s_idle;
+            thread_local std::vector<std::vector<T>> idle;
+            return idle;
         }
 
         std::vector<T> m_vector;

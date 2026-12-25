@@ -16,12 +16,9 @@ using namespace mge;
 namespace {
     // Escapes the compiler's view: it may remove a new/delete pair it can see through
     void keep(std::unique_ptr<int> value) {
-        static std::vector<std::unique_ptr<int>> s_kept = [] {
-            std::vector<std::unique_ptr<int>> kept;
-            kept.reserve(1024);
-            return kept;
-        }();
-        s_kept.push_back(std::move(value));
+        static std::vector<std::unique_ptr<int>> kept;
+        kept.reserve(1024);
+        kept.push_back(std::move(value));
     }
 
     const Profiler::Entry& entry(const Profiler& profiler, const char* name) {
