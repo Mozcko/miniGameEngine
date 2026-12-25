@@ -50,6 +50,10 @@ namespace mge {
         // Unicode text input mode (disabled by default; enable when a text field is focused)
         void startTextInput();
         void stopTextInput();
+        // Starts or stops it only when that changes: call it every frame with ui.wantsTextInput()
+        void setTextInputActive(bool active) {
+            if (active != m_textInputActive) active ? startTextInput() : stopTextInput();
+        }
         bool isTextInputActive() const { return m_textInputActive; }
         const std::string& textInput() const { return m_input.textInput(); }
 

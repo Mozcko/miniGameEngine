@@ -79,4 +79,13 @@ __all__ = [
     "AnimatorController",
     "AnimatorParameter",
     "AnimatorCondition",
+    # Particles
+    "ParticleEmitter",
+    "ParticleEmitterDesc",
+    "ParticlePreset",
+    "EmitterShape",
+    # UI toolkit
+    "Ui",
+    "UiScope",
+    "Anchor",
 ]

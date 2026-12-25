@@ -24,6 +24,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   367 (#383). `draw_mesh`'s `tint` now works, and `advance_time` takes hours as documented.
 - Python bindings: glTF models (`Model`, `ModelInstance` with clips and node lookup) and `AnimatorController`; parity
   241 → 272 of 367 (#383).
+- Python bindings: particles (`ParticleEmitter`, `ParticleEmitterDesc`, presets) and the UI toolkit (`Application.ui`, with
+  `with ui.frame()/panel()/row()/column()`); parity 272 → 304 of 367 (#383).
 - `PointLight` and `SpotLight` are saved in scenes and prefabs (`registerCoreComponents`, scene schema) (#383).
 - Rust and C# bindings: rendering setup – textures (sync/async/RGBA), textured draws and UI images, post-processing,
   point/spot lights, shadows, sky and day/night, asset packs and load progress, with headless tests; parity 94 → 128 (Rust)
@@ -129,6 +131,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Texture2D::fromDecoded` uploads whatever `decodeImageFile` read. `mge_sky_advance_time` took its hours as seconds,
   so the sun barely moved. glTF models now cast shadows, and destroying an instance's root entity removes its nodes
   (they stayed, drawn at the origin).
+- C API (and Rust, C#): `mge_ui_text_field` never received typed text, because nobody turned SDL's text input on; it now
+  follows the field's focus (`PlatformModule::setTextInputActive`). Particle emitters attached to an entity also ignored
+  its rotation once the hierarchy had run (new `worldPose` in `Transform.h`) (#383).
 - `ui::DialogueBox` restarts the typewriter on two identical lines in a row and keeps the last line on screen while
   the game runs `<<commands>>` instead of drawing nothing for those frames (#410).
 - `examples/c_hello`'s view matrix put the camera below the cube looking up; it now looks at the origin from

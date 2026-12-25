@@ -332,6 +332,41 @@ PYTHON_MAP = {
     "mge_animator_normalized_time": "ModelInstance.normalized_time",
     "mge_animator_event_count": "ModelInstance.events",
     "mge_animator_event_name": "ModelInstance.events",
+    # Particles: presets and settings are ParticleEmitterDesc.
+    "mge_particle_params_preset": "ParticleEmitterDesc.preset",
+    "mge_particles_create": "ParticleEmitter.__init__",
+    "mge_particles_create_preset": "ParticleEmitter.__init__",
+    "mge_particles_destroy": "ParticleEmitter.__init__",
+    "mge_particles_set_position": "ParticleEmitter.position",
+    "mge_particles_attach": "ParticleEmitter.attach",
+    "mge_particles_burst": "ParticleEmitter.burst",
+    "mge_particles_play": "ParticleEmitter.play",
+    "mge_particles_stop": "ParticleEmitter.stop",
+    "mge_particles_alive": "ParticleEmitter.alive_count",
+    "mge_particles_finished": "ParticleEmitter.finished",
+    # UI toolkit.
+    "mge_ui_begin": "Ui.begin",
+    "mge_ui_end": "Ui.end",
+    "mge_ui_set_scale": "Ui.scale",
+    "mge_ui_begin_panel": "Ui.begin_panel",
+    "mge_ui_begin_panel_anchored": "Ui.begin_panel",
+    "mge_ui_end_panel": "Ui.end_panel",
+    "mge_ui_begin_row": "Ui.begin_row",
+    "mge_ui_begin_column": "Ui.begin_column",
+    "mge_ui_end_layout": "Ui.end_layout",
+    "mge_ui_spacer": "Ui.spacer",
+    "mge_ui_label": "Ui.label",
+    "mge_ui_button": "Ui.button",
+    "mge_ui_toggle": "Ui.toggle",
+    "mge_ui_slider": "Ui.slider",
+    "mge_ui_text_field": "Ui.text_field",
+    "mge_ui_progress_bar": "Ui.progress_bar",
+    "mge_ui_back_pressed": "Ui.back_pressed",
+    "mge_ui_wants_mouse": "Ui.wants_mouse",
+    "mge_ui_wants_text_input": "Ui.wants_text_input",
+    "mge_ui_command_count": "Ui.command_count",
+    # Errors are exceptions.
+    "mge_last_error": "EngineError",
 }
 
 
@@ -365,13 +400,14 @@ def read_names(pattern: re.Pattern, paths: list[Path]) -> set[str]:
 
 
 def parse_python_methods(stub_path: Path) -> set[str]:
-    """Return ``Class.method`` names (and bare module-level function names) declared in the ``_mge`` stub."""
+    """Return the ``Class``, ``Class.method`` and module-level function names declared in the ``_mge`` stub."""
     methods: set[str] = set()
     current_class = ""
     for line in stub_path.read_text(encoding="utf-8").splitlines():
         class_match = re.match(r"class (\w+)", line)
         if class_match:
             current_class = class_match.group(1)
+            methods.add(current_class)
             continue
         function_match = re.match(r"def (\w+)", line)
         if function_match:

@@ -2036,6 +2036,349 @@ class AnimatorController:
     def add_condition(self, transition: int, parameter: str, op: AnimatorCondition = AnimatorCondition.IS_TRUE, threshold: float = 0.0) -> None:
         """Every condition of a transition must hold."""
 
+class ParticlePreset(enum.Enum):
+    SPARKS = 0
+
+    FIRE = 1
+
+    SMOKE = 2
+
+    EXPLOSION = 3
+
+    RAIN = 4
+
+class EmitterShape(enum.Enum):
+    POINT = 0
+
+    SPHERE = 1
+
+    CONE = 2
+
+    BOX = 3
+
+class ParticleEmitterDesc:
+    """What an emitter spawns. Ranges are random per particle."""
+
+    def __init__(self) -> None: ...
+
+    @staticmethod
+    def preset(preset: ParticlePreset) -> ParticleEmitterDesc:
+        """The settings of a preset, to adjust."""
+
+    @property
+    def capacity(self) -> int:
+        """Pool size: new particles are dropped when it is full."""
+
+    @capacity.setter
+    def capacity(self, arg: int, /) -> None: ...
+
+    @property
+    def rate(self) -> float:
+        """Particles per second."""
+
+    @rate.setter
+    def rate(self, arg: float, /) -> None: ...
+
+    @property
+    def burst_count(self) -> int:
+        """Emitted at once, every burst_interval."""
+
+    @burst_count.setter
+    def burst_count(self, arg: int, /) -> None: ...
+
+    @property
+    def burst_interval(self) -> float:
+        """Seconds; 0 = only once, at the start."""
+
+    @burst_interval.setter
+    def burst_interval(self, arg: float, /) -> None: ...
+
+    @property
+    def duration(self) -> float:
+        """Seconds of emission; 0 = forever."""
+
+    @duration.setter
+    def duration(self, arg: float, /) -> None: ...
+
+    @property
+    def loop(self) -> bool:
+        """Restart after duration."""
+
+    @loop.setter
+    def loop(self, arg: bool, /) -> None: ...
+
+    @property
+    def shape(self) -> EmitterShape: ...
+
+    @shape.setter
+    def shape(self, arg: EmitterShape, /) -> None: ...
+
+    @property
+    def direction(self) -> Vec3: ...
+
+    @direction.setter
+    def direction(self, arg: Vec3, /) -> None: ...
+
+    @property
+    def cone_angle(self) -> float:
+        """Degrees."""
+
+    @cone_angle.setter
+    def cone_angle(self, arg: float, /) -> None: ...
+
+    @property
+    def radius(self) -> float: ...
+
+    @radius.setter
+    def radius(self, arg: float, /) -> None: ...
+
+    @property
+    def box_half_extents(self) -> Vec3: ...
+
+    @box_half_extents.setter
+    def box_half_extents(self, arg: Vec3, /) -> None: ...
+
+    @property
+    def world_space(self) -> bool:
+        """Particles stay where they were emitted when the emitter moves."""
+
+    @world_space.setter
+    def world_space(self, arg: bool, /) -> None: ...
+
+    @property
+    def life_min(self) -> float: ...
+
+    @life_min.setter
+    def life_min(self, arg: float, /) -> None: ...
+
+    @property
+    def life_max(self) -> float: ...
+
+    @life_max.setter
+    def life_max(self, arg: float, /) -> None: ...
+
+    @property
+    def speed_min(self) -> float: ...
+
+    @speed_min.setter
+    def speed_min(self, arg: float, /) -> None: ...
+
+    @property
+    def speed_max(self) -> float: ...
+
+    @speed_max.setter
+    def speed_max(self, arg: float, /) -> None: ...
+
+    @property
+    def size_min(self) -> float: ...
+
+    @size_min.setter
+    def size_min(self, arg: float, /) -> None: ...
+
+    @property
+    def size_max(self) -> float: ...
+
+    @size_max.setter
+    def size_max(self, arg: float, /) -> None: ...
+
+    @property
+    def gravity(self) -> Vec3: ...
+
+    @gravity.setter
+    def gravity(self, arg: Vec3, /) -> None: ...
+
+    @property
+    def drag(self) -> float:
+        """Fraction of the velocity lost per second."""
+
+    @drag.setter
+    def drag(self, arg: float, /) -> None: ...
+
+    @property
+    def color_over_life(self) -> list[tuple[float, Vec4]]:
+        """1 to 4 (life fraction, Vec4) keys."""
+
+    @color_over_life.setter
+    def color_over_life(self, arg: _Sequence[tuple[float, Vec4]], /) -> None: ...
+
+    @property
+    def size_over_life(self) -> list[tuple[float, float]]:
+        """1 to 4 (life fraction, size multiplier) keys."""
+
+    @size_over_life.setter
+    def size_over_life(self, arg: _Sequence[tuple[float, float]], /) -> None: ...
+
+    @property
+    def additive(self) -> bool:
+        """Additive blending (fire, sparks) instead of alpha."""
+
+    @additive.setter
+    def additive(self, arg: bool, /) -> None: ...
+
+    @property
+    def seed(self) -> int:
+        """Same seed and steps = same particles."""
+
+    @seed.setter
+    def seed(self, arg: int, /) -> None: ...
+
+class ParticleEmitter:
+    """
+    Particles stepped after on_update and drawn in the 3D pass while this object lives (keep a reference). Without an app, call update(dt).
+    """
+
+    @overload
+    def __init__(self, desc: ParticleEmitterDesc, app: Application | None = None) -> None: ...
+
+    @overload
+    def __init__(self, preset: ParticlePreset, app: Application | None = None) -> None: ...
+
+    @property
+    def position(self) -> Vec3:
+        """Where it emits; setting it detaches it from its entity."""
+
+    @position.setter
+    def position(self, arg: Vec3, /) -> None: ...
+
+    def attach(self, entity: Entity | None) -> None:
+        """
+        Emits from an entity's Transform (position and rotation); None goes back to `position`.
+        """
+
+    @property
+    def attached(self) -> Entity | None: ...
+
+    def burst(self, count: int) -> None:
+        """Emits `count` particles now."""
+
+    def play(self) -> None:
+        """Starts or restarts emitting."""
+
+    def stop(self) -> None:
+        """Stops emitting; living particles finish."""
+
+    def clear(self) -> None:
+        """Removes every particle."""
+
+    def update(self, dt: float) -> None: ...
+
+    @property
+    def alive_count(self) -> int: ...
+
+    @property
+    def emitting(self) -> bool: ...
+
+    @property
+    def finished(self) -> bool:
+        """Emission over and every particle dead."""
+
+class Anchor(enum.Enum):
+    TOP_LEFT = 0
+
+    TOP = 1
+
+    TOP_RIGHT = 2
+
+    LEFT = 3
+
+    CENTER = 4
+
+    RIGHT = 5
+
+    BOTTOM_LEFT = 6
+
+    BOTTOM = 7
+
+    BOTTOM_RIGHT = 8
+
+class UiScope:
+    """Returned by ui.frame/panel/row/column: use it with `with`."""
+
+    def __enter__(self) -> None: ...
+
+    def __exit__(self, type: object | None, value: object | None, traceback: object | None) -> None: ...
+
+class Ui:
+    """
+    Menus and HUDs, rebuilt every frame in on_render. Coordinates are logical pixels, y down. Widget ids are their labels: "Play##menu" shows "Play". Arrows / D-pad move the focus, Enter / Space / South confirm.
+    """
+
+    def begin(self, width: float = 0.0, height: float = 0.0) -> None:
+        """
+        Starts the frame's UI. The size defaults to the window's (required headless).
+        """
+
+    def end(self) -> None:
+        """Ends and draws it."""
+
+    def begin_panel(self, id: str, width: float = 0.0, height: float = 0.0, anchor: Anchor = Anchor.TOP_LEFT, x: float = 0.0, y: float = 0.0) -> None:
+        """
+        A panel with a background at an anchor of the screen, moved by (x, y); its children stack vertically. A 0 width or height fits the content.
+        """
+
+    def end_panel(self) -> None: ...
+
+    def begin_row(self) -> None: ...
+
+    def begin_column(self) -> None: ...
+
+    def end_layout(self) -> None:
+        """Ends a row or column."""
+
+    def frame(self, width: float = 0.0, height: float = 0.0) -> UiScope:
+        """`with ui.frame():` = begin() … end()."""
+
+    def panel(self, id: str, width: float = 0.0, height: float = 0.0, anchor: Anchor = Anchor.TOP_LEFT, x: float = 0.0, y: float = 0.0) -> UiScope:
+        """`with ui.panel(...):` = begin_panel(...) … end_panel()."""
+
+    def row(self) -> UiScope:
+        """`with ui.row():` lays its children out side by side."""
+
+    def column(self) -> UiScope: ...
+
+    def spacer(self, pixels: float) -> None: ...
+
+    def label(self, text: str) -> None: ...
+
+    def button(self, label: str) -> bool:
+        """True on the frame it is clicked or confirmed."""
+
+    def toggle(self, label: str, value: bool) -> bool:
+        """Returns the new value."""
+
+    def slider(self, label: str, value: float, min: float = 0.0, max: float = 1.0, step: float = 0.0) -> float:
+        """
+        Returns the new value. Left/right change it by step (default: 1/20 of the range).
+        """
+
+    def text_field(self, label: str, text: str, max_length: int = 64) -> str:
+        """Single-line text input. Returns the new text."""
+
+    def progress_bar(self, fraction: float, overlay: str = '') -> None: ...
+
+    @property
+    def scale(self) -> float:
+        """Size of text, padding and widgets (1 by default)."""
+
+    @scale.setter
+    def scale(self, arg: float, /) -> None: ...
+
+    @property
+    def back_pressed(self) -> bool:
+        """Escape or gamepad East: close the menu."""
+
+    @property
+    def wants_mouse(self) -> bool:
+        """The mouse is over a panel: the game should ignore the click."""
+
+    @property
+    def wants_text_input(self) -> bool:
+        """A text field has the focus: the game should ignore letter keys."""
+
+    @property
+    def command_count(self) -> int:
+        """Draw commands of the last frame (for tests)."""
+
 class ModuleFlags(enum.Enum):
     NONE = 0
 
@@ -2244,6 +2587,9 @@ class Input:
 
     def bind_axis_gamepad(self, axis: str, gamepad: int, gamepad_axis: str, scale: float = 1.0) -> None: ...
 
+    def inject_text(self, text: str) -> None:
+        """Typed text for this frame, for tests of text fields."""
+
     def inject_gamepad(self, gamepad: int, connected: bool, name: str = '') -> None: ...
 
     def inject_gamepad_button(self, gamepad: int, button: str, down: bool) -> None: ...
@@ -2310,6 +2656,10 @@ class Application:
 
     @property
     def renderer(self) -> Renderer: ...
+
+    @property
+    def ui(self) -> Ui:
+        """The immediate-mode UI, built in on_render."""
 
     @property
     def viewport(self) -> tuple: ...

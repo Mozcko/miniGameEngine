@@ -186,6 +186,9 @@ namespace mge::python {
                                      float scale) {
         m_gamepadAxes[axis].push_back({checkedSlot(gamepad), checkedAxis(gamepadAxis), scale});
     }
+    void InputState::injectText(const std::string& text) {
+        state().addTextInput(text);
+    }
     void InputState::injectGamepad(int gamepad, bool connected, const std::string& name) {
         state().setGamepadConnected(checkedSlot(gamepad), connected, name);
     }
@@ -452,6 +455,7 @@ namespace mge::python {
             self.attr("onUpdate")(dt);
         else
             Application::onUpdate(dt);
+        m_particles.update(dt);
         updateSequences(dt);
     }
 
@@ -482,6 +486,7 @@ namespace mge::python {
             }
         }
 
+        m_ui.endFrame();
         m_scene.endFrame();
         m_input.endFrame(); // Headless: injected gamepad edges last exactly one frame
 
@@ -520,6 +525,7 @@ namespace mge::python {
             tweens().clear();
             events().clear();
             for (PySequence* sequence : m_sequences) sequence->clear();
+            m_particles.shutdown();
         }
 
         m_models.shutdown();
@@ -667,6 +673,8 @@ namespace mge::python {
                  nb::arg("button"))
             .def("bind_axis_gamepad", &InputState::bindAxisGamepad, nb::arg("axis"), nb::arg("gamepad"),
                  nb::arg("gamepad_axis"), nb::arg("scale") = 1.0f)
+            .def("inject_text", &InputState::injectText, nb::arg("text"),
+                 "Typed text for this frame, for tests of text fields.")
             .def("inject_gamepad", &InputState::injectGamepad, nb::arg("gamepad"), nb::arg("connected"),
                  nb::arg("name") = "")
             .def("inject_gamepad_button", &InputState::injectGamepadButton, nb::arg("gamepad"),
@@ -728,6 +736,10 @@ namespace mge::python {
                     return static_cast<PyApplication&>(baseApp).renderer();
                 },
                 nb::rv_policy::reference_internal)
+            .def_prop_ro(
+                "ui",
+                [](mge::Application& baseApp) -> PyUi& { return static_cast<PyApplication&>(baseApp).ui(); },
+                nb::rv_policy::reference_internal, "The immediate-mode UI, built in on_render.")
             .def_prop_ro("viewport", [](mge::Application& app) {
                 const auto vp = app.viewport();
                 return nb::make_tuple(vp.x, vp.y);

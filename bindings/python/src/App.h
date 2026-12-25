@@ -3,8 +3,10 @@
 #include "Common.h"
 #include "Ecs.h"
 #include "Models.h"
+#include "Particles.h"
 #include "Render.h"
 #include "RenderSetup.h"
+#include "Ui.h"
 
 #include <memory>
 #include <string>
@@ -60,6 +62,7 @@ namespace mge::python {
         void bindActionGamepad(const std::string& action, int gamepad, const std::string& button);
         void bindAxisGamepad(const std::string& axis, int gamepad, const std::string& gamepadAxis,
                              float scale);
+        void injectText(const std::string& text);
         void injectGamepad(int gamepad, bool connected, const std::string& name);
         void injectGamepadButton(int gamepad, const std::string& button, bool down);
         void injectGamepadAxis(int gamepad, const std::string& axis, float value);
@@ -67,6 +70,9 @@ namespace mge::python {
         void updateMouse();
         // Starts the next input frame when there is no platform module (headless)
         void endFrame();
+        // The engine state behind it: the platform module's, or a headless one fed by the inject_* methods
+        mge::InputState& state();
+        const mge::InputState& state() const;
 
     private:
         PyApplication* m_app = nullptr;
@@ -91,8 +97,6 @@ namespace mge::python {
         std::unordered_map<std::string, std::vector<GamepadButtonBinding>> m_gamepadActions;
         std::unordered_map<std::string, std::vector<GamepadAxisBinding>> m_gamepadAxes;
         mge::InputState m_headless;
-        mge::InputState& state();
-        const mge::InputState& state() const;
         bool gamepadAction(const std::string& action, int checkType) const;
         glm::vec2 m_mouseDelta{0.0f};
         glm::vec2 m_lastMousePos{0.0f};
@@ -129,6 +133,8 @@ namespace mge::python {
         mge::Renderer2D* uiRenderer() const { return m_uiRenderer.get(); }
         PyScenePass& scene() { return m_scene; } // Camera, lighting, draws of the 3D pass
         PyModels& models() { return m_models; }
+        PyParticles& particles() { return m_particles; }
+        PyUi& ui() { return m_ui; }
 
         static PyApplication* activeApp();
 
@@ -149,6 +155,8 @@ namespace mge::python {
         std::unique_ptr<mge::Renderer2D> m_uiRenderer;
         PyScenePass m_scene{this};
         PyModels m_models{this};
+        PyParticles m_particles{this};
+        PyUi m_ui{this};
 
         PyRenderer m_renderer{this};
         InputState m_input{this};

@@ -20,6 +20,8 @@ namespace mge::python {
         initNav(m);
         initWorlds(m);
         initModels(m);
+        initParticles(m);
+        initUi(m);
         initApp(m);
     }
 

@@ -49,8 +49,10 @@ nanobind_add_module(_mge NB_STATIC STABLE_ABI NB_SUPPRESS_WARNINGS
     src/Models.cpp
     src/Nav.cpp
     src/Module.cpp
+    src/Particles.cpp
     src/Render.cpp
     src/RenderSetup.cpp
+    src/Ui.cpp
     src/Voxel.cpp
     src/Worlds.cpp
 )

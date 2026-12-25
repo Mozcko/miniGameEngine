@@ -36,4 +36,8 @@ namespace mge {
     public:
         static void update(Registry& registry);
     };
+
+    // World position and rotation (without scale) of an entity: from its WorldTransform, or from its
+    // Transform before the first TransformSystem pass. False, and nothing written, when it has neither.
+    bool worldPose(Registry& registry, Entity entity, glm::vec3& position, glm::quat& rotation);
 }

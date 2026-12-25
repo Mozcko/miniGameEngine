@@ -40,13 +40,16 @@ namespace mge::python {
         if (m_app->gpu()) createRenderers();
     }
 
+    SDL_GPUTextureFormat PyScenePass::sceneFormat() const {
+        return m_post ? mge::PostProcess::kSceneFormat : m_app->gpu()->swapchainFormat();
+    }
+
     void PyScenePass::createRenderers() {
         mge::GpuDevice& device = m_app->gpu()->device();
-        // With post-processing the scene renders into its HDR target
-        const SDL_GPUTextureFormat format =
-            m_post ? mge::PostProcess::kSceneFormat : m_app->gpu()->swapchainFormat();
+        const SDL_GPUTextureFormat format = sceneFormat();
         m_meshRenderer = std::make_unique<mge::MeshRenderer>(device, format);
         m_skyRenderer = std::make_unique<mge::SkyRenderer>(device, format, device.depthFormat());
+        m_app->particles().resetRenderer();
     }
 
     void PyScenePass::shutdown() {
@@ -193,8 +196,10 @@ namespace mge::python {
         mge::RenderQueue models;
         const bool anyModel = frame && m_app->models().any();
         if (anyModel) m_app->models().enqueue(models);
+        const bool anyParticle = frame && m_app->particles().any();
         // Nothing drawn: the pass only opens when post-processing needs a scene
-        if (frame && m_meshRenderer && (!m_draws.empty() || anyModel || m_post) && beginPass(models)) {
+        if (frame && m_meshRenderer && (!m_draws.empty() || anyModel || anyParticle || m_post) &&
+            beginPass(models)) {
             for (const DrawItem& item : m_draws) {
                 if (!item.mesh->isAlive()) continue; // Destroyed after the draw call
                 const bool textured = item.texture && item.texture->isAlive();
@@ -207,6 +212,9 @@ namespace mge::python {
                 m_meshRenderer->submit(models);
                 m_app->models().drawSkinned(*m_meshRenderer);
             }
+            // Blended, so after everything opaque
+            if (anyParticle)
+                m_app->particles().draw(*m_meshRenderer, m_view, cameraPosition(), sceneFormat());
             m_meshRenderer->end();
             if (m_post) {
                 float fovY = 0.0f, aspect = 1.0f, nearPlane = 0.1f; // SSAO needs a perspective

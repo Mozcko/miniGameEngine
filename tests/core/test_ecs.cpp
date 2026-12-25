@@ -184,6 +184,34 @@ TEST_CASE("TransformSystem: rotation, destroyed parent, and cycles") {
     CHECK(armWorld.x == doctest::Approx(1.0f));
 }
 
+TEST_CASE("worldPose: hierarchy and scale, before and after the first TransformSystem pass") {
+    Registry registry;
+    Entity parent = registry.create();
+    Transform parentTransform;
+    parentTransform.rotation = glm::angleAxis(glm::radians(90.0f), glm::vec3(0.0f, 1.0f, 0.0f));
+    parentTransform.scale = {2.0f, 3.0f, 4.0f};
+    registry.add<Transform>(parent, parentTransform);
+    Entity child = registry.create();
+    registry.add<Transform>(child, Transform{{1.0f, 0.0f, 0.0f}});
+    registry.add<Parent>(child, Parent{parent});
+
+    glm::vec3 position(9.0f);
+    glm::quat rotation(1.0f, 0.0f, 0.0f, 0.0f);
+    CHECK_FALSE(worldPose(registry, registry.create(), position, rotation)); // No Transform
+    CHECK(position.x == 9.0f);
+    CHECK(worldPose(registry, child, position, rotation)); // Local until the system runs
+    CHECK(position.x == doctest::Approx(1.0f));
+
+    TransformSystem::update(registry);
+    CHECK(worldPose(registry, child, position, rotation));
+    CHECK(position.z == doctest::Approx(-2.0f));
+    const glm::vec3 forward = rotation * glm::vec3(1.0f, 0.0f, 0.0f); // The scale doesn't skew it
+    CHECK(forward.z == doctest::Approx(-1.0f));
+    CHECK(glm::length(forward) == doctest::Approx(1.0f));
+    registry.destroy(child);
+    CHECK_FALSE(worldPose(registry, child, position, rotation));
+}
+
 TEST_CASE("World: systems run by phase and in registration order") {
     World world;
     std::vector<std::string> calls;

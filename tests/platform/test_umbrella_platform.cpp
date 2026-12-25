@@ -47,5 +47,10 @@ TEST_CASE("PlatformModule: text input and rumble without a window") {
     CHECK(platform.textInput() == "abc");
     platform.stopTextInput();
     CHECK_FALSE(platform.isTextInputActive());
+    platform.setTextInputActive(true);
+    platform.setTextInputActive(true);
+    CHECK(platform.isTextInputActive());
+    platform.setTextInputActive(false);
+    CHECK_FALSE(platform.isTextInputActive());
     CHECK_FALSE(platform.rumbleGamepad(0, 0.5f, 0.5f, 100));
 }

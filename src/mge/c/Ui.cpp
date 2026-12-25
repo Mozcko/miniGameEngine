@@ -43,6 +43,7 @@ MGE_C_API void mge_ui_end(mge_app* app) {
     if (!ui) return;
     ui->end();
     app->uiOpen = false;
+    app->uiDrawn = true;
     if (app->uiRenderer && app->gpu && app->gpu->frame()) mge::drawUi(*app->uiRenderer, ui->drawList());
 }
 

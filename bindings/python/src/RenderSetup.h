@@ -75,6 +75,8 @@ namespace mge::python {
             std::future<std::optional<mge::DecodedImage>> image;
         };
 
+        // Of the 3D pass: with post-processing the scene renders into its HDR target
+        SDL_GPUTextureFormat sceneFormat() const;
         void createRenderers();
         glm::vec3 cameraPosition() const;
         void prepareLights(const mge::RenderQueue& models);

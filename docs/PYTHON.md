@@ -312,6 +312,45 @@ def on_update(self, dt):
 A model stays loaded while it has instances, so the game may drop its `Model`; `model.destroy()` releases it and
 destroys them. Headless apps get the node tree and clips, so animation logic can be tested without a GPU.
 
+### Particles
+```python
+def on_init(self):
+    self.fire = mge.ParticleEmitter(mge.ParticlePreset.FIRE, self)  # SPARKS, FIRE, SMOKE, EXPLOSION, RAIN
+    self.fire.position = mge.Vec3(0, 0, -3)
+
+    desc = mge.ParticleEmitterDesc.preset(mge.ParticlePreset.SMOKE)  # Or ParticleEmitterDesc()
+    desc.rate, desc.shape = 30, mge.EmitterShape.CONE
+    desc.color_over_life = [(0.0, mge.Vec4(1, 1, 1, 1)), (1.0, mge.Vec4(1, 1, 1, 0))]  # Up to 4 keys
+    self.trail = mge.ParticleEmitter(desc, self)
+    self.trail.attach(self.player)  # Follows its Transform
+```
+- The app steps its emitters after `on_update` and draws them as billboards in the 3D pass **while the Python object
+  lives**: keep a reference, drop it to remove the particles. Without an app, call `update(dt)` yourself.
+- `burst(n)`, `play()`, `stop()` (living particles finish), `clear()`, `alive_count`, `emitting`, `finished`.
+
+### UI Toolkit
+```python
+def on_render(self):
+    with self.ui.frame():  # Headless: ui.frame(width, height)
+        with self.ui.panel("menu", width=260, anchor=mge.Anchor.CENTER):
+            self.ui.label("Options")
+            self.sound = self.ui.toggle("Sound", self.sound)
+            self.volume = self.ui.slider("Volume", self.volume, 0, 1, step=0.1)
+            self.name = self.ui.text_field("Name", self.name, max_length=16)
+            with self.ui.row():
+                if self.ui.button("Play"):
+                    self.start()
+                if self.ui.button("Quit") or self.ui.back_pressed:
+                    self.request_stop()
+```
+- Rebuilt every frame in `on_render`; toggles, sliders and text fields take the current value and return the new one. Ids
+  are the labels (`"Play##menu"` shows "Play"). Mouse, arrows / D-pad, Enter / Space / South, Escape / East.
+- The `with` forms are `begin`/`end`, `begin_panel`/`end_panel`, `begin_row`/`begin_column`/`end_layout`. A panel's 0
+  width or height fits its content; `x`/`y` move it from its anchor. Calls outside a frame raise `EngineError`.
+- Also `spacer(px)`, `progress_bar(fraction, "50%")`, `scale`, `wants_mouse` and `wants_text_input` (the game should ignore
+  clicks / letter keys), `command_count`. In headless tests, drive it with `input.inject_gamepad_button` and
+  `input.inject_text`.
+
 ### Procedural Audio & SFX
 - **`mge.Sample`**:
   - `Sample.create_sfx(mge.SfxPreset.COIN, seed=0)`
