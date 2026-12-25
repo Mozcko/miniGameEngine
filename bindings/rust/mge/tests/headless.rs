@@ -410,8 +410,10 @@ fn rendering_setup_lights_textures_and_assets_work_headless() {
             assert!((app.time_of_day() - 9.0).abs() < 1e-3);
             app.set_day_length(0.0);
             app.set_sky_auto_lighting(false);
-            let mut lighting = mge::Lighting::default();
-            lighting.fog_density = 0.25;
+            let lighting = mge::Lighting {
+                fog_density: 0.25,
+                ..Default::default()
+            };
             app.set_lighting(&lighting);
             assert!((app.lighting().fog_density - 0.25).abs() < 1e-6);
 
