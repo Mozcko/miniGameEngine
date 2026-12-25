@@ -16,13 +16,28 @@ if [[ ! -f "$current_file" ]]; then
     exit 0
 fi
 
+# Two tables: time per item, and whole frames with their phases (rows with medianMs)
+definitions='
+  def list(x): if (x | type) == "array" then x else x.benchmarks end;
+  def rounded: . * 100 | round / 100;
+  def duration:
+    if . >= 1000000 then "\(. / 1000000 | rounded) ms"
+    elif . >= 1000 then "\(. / 1000 | rounded) µs"
+    else "\(rounded) ns" end;
+  def items: map(select(.medianMs == null));
+  def frames: map(select(.medianMs != null));
+  def table(header; rows):
+    if (rows | length) == 0 then [] else header + rows + [""] end;
+'
+
 # If no baseline file was provided or it does not exist
 if [[ -z "$baseline_file" || ! -f "$baseline_file" ]]; then
-    table=$(jq -r '
-      def list(x): if (x | type) == "array" then x else x.benchmarks end;
-      ["| Benchmark | Current (ns) | Iterations | Unit |",
-       "| :--- | :---: | :---: | :---: |"] +
-      ([ list(.)[] | "| `\(.name)` | \(.medianNs) | \(.iterations) | \(.unit) |" ])
+    table=$(jq -r "$definitions"'
+      list(.) |
+      table(["| Benchmark | Current | Iterations | Unit |", "| :--- | :---: | :---: | :---: |"];
+            items | map("| `\(.name)` | \(.medianNs | duration) | \(.iterations) | \(.unit) |")) +
+      table(["| Frame | Median | p95 | Allocations |", "| :--- | :---: | :---: | :---: |"];
+            frames | map("| `\(.name)` | \(.medianNs | duration) | \(.p95Ms * 1000000 | duration) | \(.allocationsPerFrame // "–") |"))
       | join("\n")
     ' "$current_file")
 
@@ -33,34 +48,42 @@ if [[ -z "$baseline_file" || ! -f "$baseline_file" ]]; then
     exit 0
 fi
 
-# Baseline file exists: compare each benchmark by name
-table=$(jq -r -s '
-  def list(x): if (x | type) == "array" then x else x.benchmarks end;
-  .[0] as $f0 | .[1] as $f1 |
-  (list($f0) | map({key: .name, value: .}) | from_entries) as $base |
-  list($f1) as $curr |
+# Baseline file exists: compare each benchmark by name. A frame row also counts as slower only from 0.02 ms on
+# (less is noise), and as worse if it allocates more: that number is the same in every run
+table=$(jq -r -s "$definitions"'
+  (list(.[0]) | map({key: .name, value: .}) | from_entries) as $base |
 
-  ["| Benchmark | Baseline (ns) | Current (ns) | Delta | Status |",
-   "| :--- | :---: | :---: | :---: | :---: |"] +
-  [
-    $curr[] |
-    .name as $name |
-    .medianNs as $currVal |
-    ($base[$name]) as $b |
-    if $b == null then
-      "| `\($name)` | N/A | \($currVal) | N/A | ℹ️ New |"
+  def compared:
+    $base[.name] as $b |
+    (.allocationsPerFrame // 0) as $allocations |
+    . + if $b == null then
+      {baseline: "N/A", delta: "N/A", status: "ℹ️ New", allocations: (.allocationsPerFrame // "–")}
+    elif $b.medianNs == 0 then
+      {baseline: "0 ns", delta: "N/A", status: "ℹ️ Base 0", allocations: (.allocationsPerFrame // "–")}
     else
-      ($b.medianNs) as $baseVal |
-      if $baseVal == 0 then
-        "| `\($name)` | 0.00 | \($currVal) | N/A | ℹ️ Base 0 |"
-      else
-        ((($currVal - $baseVal) / $baseVal) * 100) as $delta |
-        (if $delta > 0 then "+\($delta * 100 | round / 100)%" else "\($delta * 100 | round / 100)%" end) as $deltaStr |
-        (if $delta > 15 then "⚠️ +\(($delta * 100 | round / 100))%" elif $delta < -10 then "🚀 \($deltaStr)" else "✅ OK" end) as $status |
-        "| `\($name)` | \($baseVal) | \($currVal) | \($deltaStr) | \($status) |"
-      end
-    end
-  ] | join("\n")
+      ((.medianNs - $b.medianNs) / $b.medianNs * 100) as $delta |
+      (if $delta > 0 then "+" else "" end + "\($delta | rounded)%") as $deltaText |
+      ($b.allocationsPerFrame // $allocations) as $before |
+      {
+        baseline: ($b.medianNs | duration),
+        delta: $deltaText,
+        allocations: (if .allocationsPerFrame == null then "–"
+                      elif $before == $allocations then "\($allocations)"
+                      else "\($before) → \($allocations)" end),
+        status: (if $delta > 15 and (.medianMs == null or .medianNs - $b.medianNs > 20000) then "⚠️ \($deltaText)"
+                 elif $allocations > $before + 1 then "⚠️ allocates more"
+                 elif $delta < -10 then "🚀 \($deltaText)"
+                 else "✅ OK" end)
+      }
+    end;
+
+  list(.[1]) | map(compared) |
+  table(["| Benchmark | Baseline | Current | Delta | Status |", "| :--- | :---: | :---: | :---: | :---: |"];
+        items | map("| `\(.name)` | \(.baseline) | \(.medianNs | duration) | \(.delta) | \(.status) |")) +
+  table(["| Frame | Baseline | Current | Delta | Allocations | Status |",
+         "| :--- | :---: | :---: | :---: | :---: | :---: |"];
+        frames | map("| `\(.name)` | \(.baseline) | \(.medianNs | duration) | \(.delta) | \(.allocations) | \(.status) |"))
+  | join("\n")
 ' "$baseline_file" "$current_file")
 
 echo "$table"

@@ -346,7 +346,8 @@ No GPU timestamps (SDL GPU has none). Inspection (#360): `MGE_INSPECT=<frame>:<f
 `addInspectSection` sections; `setReflection` names game components). Screenshots (#357): `MGE_CAPTURE=<frames>:<dir>` (+ `MGE_CAPTURE_EXIT=1`,
 `MGE_DETERMINISTIC=1`) or `mge capture --frames 90` – never add per-game capture code. Visual tests (#358): `snapshots.json` +
 `snapshots/<name>.png` → `mge snapshot [--update]` (CTest `snapshot: <example>`). PNG I/O: `readPng`/`writePng(…, PngCompression::Deflate)`. Benchmarks: `bench/mge_bench [--json f] [--filter s] [--quick]` (noise, ECS, voxel, streaming,
-physics, profiler, GPU noise); CI compares with main and only warns; results < 1 ns/item are flagged "suspicious".
+physics, profiler, GPU noise); CI compares with main and only warns; results < 1 ns/item are flagged "suspicious". Whole frames (#493):
+`--filter "frame: "` runs headless scenes (`bench/FrameScenes.cpp`: voxel streaming, 1k characters, 2D level, 10k bodies) → ms and allocations per phase/system.
 Size: `minsize` preset (MinSizeRel, LTO, gc‑sections, strip) + `scripts/check-size.sh build-minsize`. LOD (#61):
 `StreamingSettings::lodRadius` rings (LOD 1/2 = 2×/4× downsampled meshes with skirts, water kept as flat quads) – `StreamMesh{coord,
 mesh, lod}`; discarded/LOD‑changed meshes are re‑marked dirty; `setSettings`/`remeshAll` re‑mesh everything. Sandbox: F2, `MGE_LOD=0`.

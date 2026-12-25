@@ -1,4 +1,5 @@
 #include "Bench.h"
+#include "FrameScenes.h"
 
 #include <mge/core/Particles.h>
 #include <mge/core/LocalLights.h>
@@ -965,14 +966,15 @@ int main(int argc, char** argv) {
     registerInstancingBenchmarks(runner);
     registerLightBenchmarks(runner);
     registerCullingBenchmarks(runner);
+    registerFrameBenchmarks(runner);
 
     const int repeats = runner.isQuick() ? 3 : 7;
-    runner.run(repeats);
+    const bool ok = runner.run(repeats);
     runner.printTable();
 
     if (!runner.jsonPath().empty()) {
         runner.writeJson(runner.jsonPath());
     }
 
-    return 0;
+    return ok ? 0 : 1;
 }

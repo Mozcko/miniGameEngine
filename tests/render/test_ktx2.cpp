@@ -182,4 +182,16 @@ TEST_CASE("decodeKtx2Level: BC7 decodes to RGBA8 with row 0 at the top") {
     CHECK_FALSE(decodeKtx2Level(ktx2, 5));
     CHECK_FALSE(decodeKtx2Level(encode(cli::TextureEncoding::Astc), 0)); // No CPU ASTC decoder at runtime
 }
+
+TEST_CASE("decodeKtx2Level: a block that isn't BC7 decodes to transparent black, as GPUs do") {
+    Ktx2Image ktx2 = encode(cli::TextureEncoding::Bc7);
+    std::fill_n(ktx2.levels[0].data.begin(), 16, std::uint8_t(0)); // No mode bit: reserved
+    const std::optional<DecodedImage> level = decodeKtx2Level(ktx2, 0);
+    REQUIRE(level);
+    std::size_t transparent = 0;
+    for (std::size_t i = 0; i < level->rgba.size(); i += 4)
+        transparent +=
+            std::all_of(&level->rgba[i], &level->rgba[i] + 4, [](std::uint8_t c) { return c == 0; });
+    CHECK(transparent == 16);
+}
 #endif

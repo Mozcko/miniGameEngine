@@ -398,8 +398,8 @@ jobs:
       - name: Run zero-asset check
         run: scripts/check-zero-asset.sh build-release --require-strace
 
-  # Microbenchmarks de rendimiento (modo Release, headless: core, procgen, voxel, physics).
-  # En push a main guarda la línea base (bench-main). En PR compara contra la última línea base.
+  # Performance benchmarks in Release: engine functions and whole frames (bench/README.md), with allocations counted.
+  # A push to main saves the baseline (bench-main); a PR is compared with the latest one.
   bench:
     name: benchmarks (release, headless)
     runs-on: ubuntu-24.04
@@ -422,6 +422,7 @@ jobs:
           cmake --preset release -G Ninja
           -DCMAKE_C_COMPILER_LAUNCHER=ccache
           -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+          -DMGE_COUNT_ALLOCATIONS=ON
 
       - name: Build mge_bench
         run: cmake --build --preset release --target mge_bench

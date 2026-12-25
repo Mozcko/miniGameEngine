@@ -38,6 +38,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   frame and per profiler scope, shown by the overlay and `mge inspect`. A frame of core systems, physics (3D and 2D),
   navigation, animation, particles, tweens and events now makes none after warm-up; `ScratchVector<T>` gives games the
   same reusable temporary lists (#494).
+- `mge_bench` measures whole frames too: voxel streaming, 1k skinned characters, a 2D level with 2k sprites and 10k
+  bodies, with the time of every phase and system and the allocations per frame. CI compares them with main (#493).
 - Rust and C# bindings: rendering setup – textures (sync/async/RGBA), textured draws and UI images, post-processing,
   point/spot lights, shadows, sky and day/night, asset packs and load progress, with headless tests; parity 94 → 128 (Rust)
   and 93 → 127 (C#) of 367 (#383).
@@ -143,6 +145,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   callbacks in `on_complete` and dropped that value, so `TweenTests` failed when a frame overshot the end.
 - Python bindings: the 2D UI (`draw_rect`, `draw_text`, …) was never drawn: the flush waited for vertices of a previous
   flush (#383).
+- Damaged BC7 blocks in KTX2 textures were decoded to whatever was on the stack (where the GPU can't sample BC7); they
+  are now transparent black, as GPUs draw them (#493).
 - C API: `mge_texture_load_async` crashed on KTX2 files (it uploaded an empty pixel buffer); new
   `Texture2D::fromDecoded` uploads whatever `decodeImageFile` read. `mge_sky_advance_time` took its hours as seconds,
   so the sun barely moved. glTF models now cast shadows, and destroying an instance's root entity removes its nodes
