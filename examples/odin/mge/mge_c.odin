@@ -136,6 +136,36 @@ Rigid_Body :: struct {
 	is_kinematic:  bool,
 }
 
+/* Rigid bodies that rotate (#507) */
+Physics_World :: struct {}
+Collision_Mesh :: struct {}
+
+Body_Shape :: enum c.int {
+	BOX     = 0,
+	SPHERE  = 1,
+	CAPSULE = 2,
+	MESH    = 3,
+}
+
+Rigid_Body_Desc :: struct {
+	struct_size:      c.size_t,
+	shape:            Body_Shape,
+	half_extents:     [3]f32,
+	radius:           f32,
+	height:           f32,
+	mesh:             ^Collision_Mesh,
+	mass:             f32,
+	friction:         f32,
+	restitution:      f32,
+	gravity_scale:    f32,
+	linear_damping:   f32,
+	angular_damping:  f32,
+	rotates:          bool,
+	velocity:         [3]f32,
+	angular_velocity: [3]f32,
+	grounded:         bool,
+}
+
 System_Phase :: enum c.int {
 	FIXED  = 0,
 	UPDATE = 1,
@@ -337,6 +367,19 @@ foreign lib {
 	voxel_world_get_block :: proc(world: ^Voxel_World, x, y, z: i32) -> Block_Id ---
 	voxel_world_set_block :: proc(world: ^Voxel_World, x, y, z: i32, block: Block_Id) -> bool ---
 	voxel_world_raycast :: proc(world: ^Voxel_World, origin, dir: ^[3]f32, max_dist: f32, out_hit: ^Voxel_Raycast_Hit) -> bool ---
+
+	/* Rigid bodies (#507): mass 0 = static, mesh bodies always are; nil gravity = (0, -28, 0); voxels may be nil */
+	rigid_body_desc_default :: proc(desc: ^Rigid_Body_Desc, shape: Body_Shape) ---
+	rigid_body_set_desc :: proc(app: ^App, entity: Entity, desc: ^Rigid_Body_Desc) -> Result ---
+	rigid_body_get_desc :: proc(app: ^App, entity: Entity, out_desc: ^Rigid_Body_Desc) -> Result ---
+	rigid_body_set_velocity :: proc(app: ^App, entity: Entity, linear, angular: ^[3]f32) -> Result ---
+	rigid_body_apply_impulse :: proc(app: ^App, entity: Entity, impulse, point: ^[3]f32) -> Result ---
+	collision_mesh_create :: proc(positions: [^]f32, vertex_count: c.size_t, indices: [^]u32, index_count: c.size_t) -> ^Collision_Mesh ---
+	collision_mesh_destroy :: proc(mesh: ^Collision_Mesh) ---
+	physics_world_create :: proc(gravity: ^[3]f32) -> ^Physics_World ---
+	physics_world_destroy :: proc(world: ^Physics_World) ---
+	physics_world_set_substeps :: proc(world: ^Physics_World, substeps: i32) -> Result ---
+	physics_world_step :: proc(world: ^Physics_World, app: ^App, voxels: ^Voxel_World, dt: f32) -> Result ---
 
 	/* Navigation (#380): A* on width × height costs (row-major, <= 0 blocked). out_cells gets x, y per cell,
 	 * start and goal included (capacity × 2 ints). Returns the cell count (only `capacity` written when it is

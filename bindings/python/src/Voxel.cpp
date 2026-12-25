@@ -296,10 +296,17 @@ namespace mge::python {
             return res;
         }
 
+        bool isSolid(const glm::ivec3& p) { return m_registry->isSolid(getBlock(p.x, p.y, p.z)); }
+
     private:
         std::shared_ptr<PyBlockRegistry> m_registry;
         std::unique_ptr<mge::VoxelWorld> m_world;
     };
+
+    mge::SolidQuery solidQueryOf(nanobind::handle voxels) {
+        auto* world = nanobind::cast<PyVoxelWorld*>(voxels);
+        return [world](const glm::ivec3& p) { return world->isSolid(p); };
+    }
 
     void initVoxel(nanobind::module_& m) {
         namespace nb = nanobind;

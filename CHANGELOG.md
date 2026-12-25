@@ -33,6 +33,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Python bindings: networking (`NetServer`/`NetClient` over UDP or a `NetSimulator`, `ReplicationServer`/`ReplicationClient`
   with prediction and interpolation) and Jolt Physics (`JoltWorld`, joints, raycast; `mge.jolt_available()`); parity
   304 → 367 of 367, now enforced in CI like Rust and C# (#383).
+- Rigid bodies that rotate, on the engine's own solver: `RigidBody::box`, `sphere`, `capsule` and `staticMesh` stack, roll and
+  topple against voxels, triangle meshes and each other, deterministically and without going through walls. Also
+  `applyImpulse` at a point, moving platforms and `PhysicsSettings::substeps`. Bodies made as before don't rotate and
+  behave exactly the same. In C (`mge_rigid_body_set_desc`, `mge_physics_world_step`), Python (`PhysicsWorld`), Rust
+  (`mge::physics`) and C# (`PhysicsWorld`) (#507).
 - `PointLight` and `SpotLight` are saved in scenes and prefabs (`registerCoreComponents`, scene schema) (#383).
 - Heap allocation counter: `-DMGE_COUNT_ALLOCATIONS=ON` (on in the `dev` and `ci` presets, free when off) counts them per
   frame and per profiler scope, shown by the overlay and `mge inspect`. A frame of core systems, physics (3D and 2D),

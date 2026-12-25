@@ -9,6 +9,8 @@
 
 #include <glm/glm.hpp>
 #include <cstddef>
+#include <cstdint>
+#include <memory>
 #include <utility>
 #include <vector>
 
@@ -16,20 +18,29 @@ namespace mge {
 
     struct PhysicsSettings {
         glm::vec3 gravity{0.0f, -28.0f, 0.0f}; // Same as character controller
-        int solverIterations = 4;
-        float positionCorrection = 0.8f; // Fraction of penetration corrected per step (Baumgarte)
+        int solverIterations = 4;              // Bodies that don't rotate
+        int substeps = 4;                      // Bodies that rotate: more for taller stacks and faster spins
+        float positionCorrection = 0.8f;       // Fraction of penetration corrected per step (Baumgarte)
         float penetrationSlop = 0.005f;
         float sleepVelocity = 0.0f; // 0 = no sleep (optional)
         float cellSize = 2.0f;      // For SpatialHash
     };
 
+    class RotatingBodies;
+
     class PhysicsWorld {
     public:
         // Empty voxels = no voxel world
         explicit PhysicsWorld(PhysicsSettings initialSettings = {}, SolidQuery initialVoxels = {});
+        ~PhysicsWorld();
+        PhysicsWorld(const PhysicsWorld& other);
+        PhysicsWorld& operator=(const PhysicsWorld& other);
+        PhysicsWorld(PhysicsWorld&& other) noexcept;
+        PhysicsWorld& operator=(PhysicsWorld&& other) noexcept;
 
         // One fixed step over all <RigidBody, Transform> entities in the registry. `jobs` shares out part of
-        // the work, with the same result (#497).
+        // the work, with the same result (#497). Bodies that rotate, and what touches them, go through
+        // RotatingBodies first. A world without them does exactly what it did before they existed (#507).
         void step(Registry& registry, float dt, JobSystem* jobs = nullptr);
 
         PhysicsSettings& settings() { return m_settings; }
@@ -42,10 +53,15 @@ namespace mge {
         std::size_t lastPairCount() const { return m_lastPairCount; }
 
     private:
+        friend class RotatingBodies;
+
         struct BodyEntry {
             Entity entity;
             RigidBody* body = nullptr;
             Transform* transform = nullptr;
+            glm::vec3 motion{0.0f}; // Of this step, if it is solved
+            bool solved = false;    // Touches a body that rotates: velocity and motion are up to date
+            bool supported = false; // Rests on one, or is one that rests on something
         };
 
         struct SolverContact {
@@ -71,6 +87,7 @@ namespace mge {
         std::vector<BodyEntry> m_bodies;
         std::vector<std::pair<std::uint32_t, std::uint32_t>> m_pairs;
         std::vector<SolverContact> m_contacts;
+        std::unique_ptr<RotatingBodies> m_rotating; // Made when the first one appears
     };
 
     // Registers the system in SystemPhase::Fixed; physics must outlive the World

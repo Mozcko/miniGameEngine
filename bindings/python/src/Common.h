@@ -40,3 +40,11 @@
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/quaternion.hpp>
 #include <glm/gtc/type_ptr.hpp>
+
+namespace mge::python {
+
+    // The solid blocks of a Python VoxelWorld (TypeError for anything else), for as long as it lives. Loads
+    // the chunks that it is asked about.
+    mge::SolidQuery solidQueryOf(nanobind::handle voxels);
+
+} // namespace mge::python

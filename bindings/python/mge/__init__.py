@@ -109,4 +109,8 @@ __all__ = [
     "JoltJointType",
     "JoltJointDesc",
     "JoltRayHit",
+    # Rigid bodies
+    "BodyShape",
+    "CollisionMesh",
+    "PhysicsWorld",
 ]

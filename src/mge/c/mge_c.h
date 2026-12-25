@@ -739,6 +739,67 @@ MGE_C_API bool mge_voxel_world_set_block(mge_voxel_world* world, int32_t x, int3
 MGE_C_API bool mge_voxel_world_raycast(mge_voxel_world* world, const float origin[3], const float dir[3],
                                        float max_dist, mge_voxel_raycast_hit* out_hit);
 
+/* --- Rigid bodies (#507) ---
+ * The engine's own solver (mge_physics). Bodies are the entities with a Transform and a rigid body component:
+ * mge_rigid_body_set for simple ones that don't rotate, mge_rigid_body_set_desc for everything else.
+ * Transform position = center of the body. Deterministic. */
+typedef struct mge_physics_world mge_physics_world;
+typedef struct mge_collision_mesh mge_collision_mesh;
+
+typedef enum mge_body_shape {
+    MGE_BODY_BOX = 0,
+    MGE_BODY_SPHERE = 1,
+    MGE_BODY_CAPSULE = 2, /* Along the body's y axis */
+    MGE_BODY_MESH = 3     /* Static triangles, whatever the mass */
+} mge_body_shape;
+
+typedef struct mge_rigid_body_desc {
+    size_t struct_size;
+    mge_body_shape shape;
+    float half_extents[3];          /* Box */
+    float radius;                   /* Sphere, capsule */
+    float height;                   /* Capsule: total, with both caps */
+    const mge_collision_mesh* mesh; /* Mesh. The body keeps the triangles after mge_collision_mesh_destroy */
+    float mass;                     /* 0 = static; with a velocity, a moving platform that nothing stops */
+    float friction;
+    float restitution;
+    float gravity_scale;
+    float linear_damping;
+    float angular_damping;
+    bool rotates; /* false: only moves, and a box stays aligned with the axes (cheaper) */
+    float velocity[3];
+    float angular_velocity[3]; /* rad/s around the world's axes */
+    bool grounded;             /* Only read: resting on something after the last step */
+} mge_rigid_body_desc;
+
+/* A body of 1 kg that rotates (static for MGE_BODY_MESH), with struct_size set. */
+MGE_C_API void mge_rigid_body_desc_default(mge_rigid_body_desc* desc, mge_body_shape shape);
+/* Adds or replaces the entity's rigid body. */
+MGE_C_API mge_result mge_rigid_body_set_desc(mge_app* app, mge_entity entity,
+                                             const mge_rigid_body_desc* desc);
+/* Set out_desc->struct_size first. mesh comes back NULL. */
+MGE_C_API mge_result mge_rigid_body_get_desc(mge_app* app, mge_entity entity, mge_rigid_body_desc* out_desc);
+/* Either may be NULL: that one stays as it is. */
+MGE_C_API mge_result mge_rigid_body_set_velocity(mge_app* app, mge_entity entity, const float linear[3],
+                                                 const float angular[3]);
+/* A hit, in kg m/s, at a point in world space (NULL: at the center, without spin). */
+MGE_C_API mge_result mge_rigid_body_apply_impulse(mge_app* app, mge_entity entity, const float impulse[3],
+                                                  const float point[3]);
+
+/* Triangles for bodies with MGE_BODY_MESH: xyz positions, 3 indices per triangle. NULL if none is usable. */
+MGE_C_API mge_collision_mesh* mge_collision_mesh_create(const float* positions, size_t vertex_count,
+                                                        const uint32_t* indices, size_t index_count);
+MGE_C_API void mge_collision_mesh_destroy(mge_collision_mesh* mesh);
+
+/* gravity may be NULL (0, -28, 0: the one of mge_character_controller). */
+MGE_C_API mge_physics_world* mge_physics_world_create(const float gravity[3]);
+MGE_C_API void mge_physics_world_destroy(mge_physics_world* world);
+/* Small steps per step for bodies that rotate (4 by default): more for tall stacks and fast spins. */
+MGE_C_API mge_result mge_physics_world_set_substeps(mge_physics_world* world, int32_t substeps);
+/* Moves every body of the app (call it from on_fixed_update). voxels, which may be NULL, is solid ground. */
+MGE_C_API mge_result mge_physics_world_step(mge_physics_world* world, mge_app* app, mge_voxel_world* voxels,
+                                            float dt);
+
 /* --- Jolt physics (#382) ---
  * Optional: built with -DMGE_WITH_JOLT=ON. Without it mge_jolt_available() is false, creating a world returns
  * NULL and the other calls report MGE_ERROR_UNSUPPORTED (or do nothing). Worlds are independent of apps;

@@ -10,6 +10,7 @@ add_library(mge_c STATIC
     Jolt.cpp
     Nav.cpp
     Net.cpp
+    Physics.cpp
     Render.cpp
     Ui.cpp
     RenderSetup.cpp
@@ -75,6 +76,7 @@ if(MGE_BUILD_C_SHARED)
         Jolt.cpp
         Nav.cpp
         Net.cpp
+        Physics.cpp
         Render.cpp
         Ui.cpp
         RenderSetup.cpp

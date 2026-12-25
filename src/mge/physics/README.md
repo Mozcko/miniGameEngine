@@ -18,9 +18,10 @@ and `<mge/mge.h>` exposes it automatically.
 | `CapsuleCharacterController.h/.cpp` | `moveCapsule`, `CapsuleCharacterController`, `CapsuleCharacterCamera`, slopes, steps, ground snapping (built on `MeshCollider`) |
 | `RootMotionSystem.h/.cpp` | `addRootMotionSystem` (#371): Animator + `RootMotion` → `CharacterInput::rootMotion` of a `CharacterController` / `CapsuleCharacterController` (collisions still apply; optional yaw) |
 | `SpatialHash.h/.cpp` | `SpatialHash`: 3D uniform-grid broadphase, `computePairs`, `query` |
-| `RigidBody.h/.cpp` | `ShapeType` (Box, Sphere), `RigidBody` component |
+| `RigidBody.h/.cpp` | `ShapeType` (Box, Sphere, Capsule, Mesh), `RigidBody` component, with or without rotation |
 | `Rebase.h/.cpp` | `rebasePhysics(registry, shift)`: moves the interpolation state of characters and rigid bodies with a `FloatingOrigin` rebase (#224) |
 | `PhysicsWorld.h/.cpp` | `PhysicsSettings`, `PhysicsWorld`, `addPhysicsSystem` |
+| `RotatingBodies.h/.cpp`, `Narrowphase.h/.cpp` | Internal: the solver of the bodies that rotate and its contacts (#507) |
 | `TileCollision2D.h/.cpp` | 2D tiles (y down): `TileShape` (solid, one-way, slopes, ladders), `TileCollisionMap`, `tileCollisionFromTilemap`, `moveBox2D`, `raycastTiles` (#217) |
 | `KinematicController2D.h/.cpp` | Platformer controller: variable jump, coyote time, jump buffer, wall slide/jump, dash, ladders (#217) |
 | `Collision2D.h/.cpp` | `Shape2D`, `overlaps`, `raycastShape`, `Collider2D`, `CollisionWorld2D` (layers/masks, triggers, queries, platform displacement), `moveBox2D(scene)` (#217) |
@@ -72,13 +73,38 @@ Uniform 3D spatial grid broadphase for fast overlap detection and bounding box q
 - **Volume queries**: `query(box, outIds)` returns all inserted IDs whose AABB touches or overlaps `box`, sorted ascending and deduplicated.
 - **Large box support**: Boxes spanning multiple cells (e.g. > 8 per axis) insert into all overlapping cells ($O(dx \cdot dy \cdot dz)$). Performance scales with box volume, but all overlap configurations are handled correctly without bounds restrictions.
 
-## Basic Rigid Bodies – `<mge/physics/RigidBody.h>`, `<mge/physics/PhysicsWorld.h>` (#54)
+## Rigid bodies that rotate – `<mge/physics/RigidBody.h>` (#507, ADR 0015)
 
-Basic rigid bodies without rotation, simulated against the voxel world and other bodies:
+```cpp
+world.registry().add<Transform>(crate).position = {0.0f, 5.0f, 0.0f};              // The center of the body
+world.registry().add<RigidBody>(crate, RigidBody::box({0.5f, 0.5f, 0.5f}, 20.0f)); // Half extents, kg
+world.registry().add<RigidBody>(level, RigidBody::staticMesh(std::make_shared<MeshCollider>(
+                                           MeshCollider::fromMesh(levelMesh))));
+body.applyImpulse(impulse, hitPoint - transform.position, transform.rotation);     // Makes it turn
+```
+
+- **Factories**: `box`, `sphere`, `capsule(radius, height)` (along local y) and `staticMesh` make bodies with `rotates = true`.
+  `RigidBody{}` on its own keeps `rotates = false`: it moves without turning, as below, and costs about 20 times less.
+- **State**: `Transform::rotation`, `angularVelocity` (rad/s, world axes), `angularDamping`, `previousRotation` (to interpolate).
+- **Static bodies** (`mass` 0) can be ramps, walls or levels; with a velocity they are platforms that nothing stops. Meshes are always
+  static and are shared (`std::shared_ptr`).
+- **What they collide with**: voxels, each other, and bodies that don't rotate. Seams between blocks or triangles, and the edges of
+  holes in a flat floor, don't trip a box that slides over them.
+- **Fast bodies** don't go through voxels, meshes or static boxes. Two fast moving bodies can still miss each other.
+- **`PhysicsSettings::substeps`** (4): more for tall stacks, chains of contacts and fast spins.
+- **Deterministic**: same bodies and steps, same result on the same build.
+- **How it works**: contacts are found once per step, a little ahead of the movement. Each substep integrates velocities (with the
+  gyroscopic term), starts from the impulses of the step before, solves contacts and friction with soft push-out, moves, and
+  solves again without the push-out. Restitution comes last.
+- **Not yet**: sleeping (#508) and joints (#509). For those today, use `mge_jolt`.
+
+## Bodies that don't rotate – `<mge/physics/RigidBody.h>`, `<mge/physics/PhysicsWorld.h>` (#54)
+
+The default. Simulated against the voxel world and other bodies:
 
 - **Entity Transform convention**: `Transform::position` represents the **center** of the body.
 - **Shapes**:
-  - `ShapeType::Box`: axis-aligned box with `halfExtents`.
+  - `ShapeType::Box`: box aligned with the axes, whatever `Transform::rotation` says, with `halfExtents`.
   - `ShapeType::Sphere`: sphere with `radius`.
 - **Properties**: `mass` (0 = static / infinite mass), `restitution` (rebound factor $0..1$), `friction` (Coulomb friction $0..1$), `gravityScale`, `linearDamping`, `velocity`, `previousPosition` (for render interpolation via `time.alpha()`), and `grounded`.
 - **Simulation Pipeline (`PhysicsWorld::step`)**:

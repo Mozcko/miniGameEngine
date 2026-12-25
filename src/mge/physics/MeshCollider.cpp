@@ -313,6 +313,7 @@ namespace mge {
     } // namespace
 
     void MeshCollider::clear() {
+        m_smoothEdges.clear();
         m_triangles.clear();
         m_triIndices.clear();
         m_nodes.clear();
@@ -336,6 +337,7 @@ namespace mge {
         m_triangles.push_back(tri);
         m_bounds.merge(tri.bounds);
         m_nodes.clear(); // Mark BVH dirty until build()
+        m_smoothEdges.clear();
     }
 
     void MeshCollider::addMesh(const MeshData& mesh, const glm::mat4& transform) {
@@ -371,6 +373,65 @@ namespace mge {
         root.count = static_cast<std::uint32_t>(m_triangles.size());
         m_nodes.push_back(root);
         buildNode(0);
+        findSmoothEdges();
+    }
+
+    void MeshCollider::findSmoothEdges() {
+        struct Edge {
+            glm::vec3 low;
+            glm::vec3 high;
+            std::uint32_t triangle;
+            std::uint32_t index; // 0 to 2
+            bool upwards;        // From low to high in its triangle
+        };
+        const auto before = [](const glm::vec3& a, const glm::vec3& b) {
+            return a.x != b.x ? a.x < b.x : (a.y != b.y ? a.y < b.y : a.z < b.z);
+        };
+        std::vector<Edge> edges;
+        edges.reserve(m_triangles.size() * 3);
+        for (std::uint32_t t = 0; t < m_triangles.size(); ++t) {
+            const glm::vec3 corners[3] = {m_triangles[t].a, m_triangles[t].b, m_triangles[t].c};
+            for (std::uint32_t i = 0; i < 3; ++i) {
+                const glm::vec3& from = corners[i];
+                const glm::vec3& to = corners[(i + 1) % 3];
+                const bool upwards = before(from, to);
+                edges.push_back({upwards ? from : to, upwards ? to : from, t, i, upwards});
+            }
+        }
+        std::sort(edges.begin(), edges.end(), [&](const Edge& a, const Edge& b) {
+            if (a.low != b.low) {
+                return before(a.low, b.low);
+            }
+            if (a.high != b.high) {
+                return before(a.high, b.high);
+            }
+            return a.triangle != b.triangle ? a.triangle < b.triangle : a.index < b.index;
+        });
+
+        m_smoothEdges.assign(m_triangles.size() * 6, false);
+        for (std::size_t i = 0; i < edges.size();) {
+            std::size_t end = i + 1;
+            while (end < edges.size() && edges[end].low == edges[i].low && edges[end].high == edges[i].high) {
+                ++end;
+            }
+            // Two triangles that go around the same way. Anything else (a border, three walls that meet, a
+            // triangle turned over) stays sharp.
+            if (end - i == 2 && edges[i].upwards != edges[i + 1].upwards) {
+                const CollisionTriangle& first = m_triangles[edges[i].triangle];
+                const CollisionTriangle& second = m_triangles[edges[i + 1].triangle];
+                const bool flat = glm::dot(first.normal, second.normal) > kFlatEdgeCosine;
+                // The corner of the second that isn't on the edge, over or under the first
+                const glm::vec3 across = second.a + second.b + second.c - edges[i].low * 2.0f - edges[i].high;
+                const bool goesUp = glm::dot(first.normal, across) > 0.0f;
+                for (std::size_t k = i; k < end; ++k) {
+                    const std::size_t slot =
+                        edges[k].triangle * std::size_t{6} + edges[k].index * std::size_t{2};
+                    m_smoothEdges[slot] = flat || goesUp;
+                    m_smoothEdges[slot + 1] = flat || !goesUp;
+                }
+            }
+            i = end;
+        }
     }
 
     void MeshCollider::buildNode(std::uint32_t nodeIndex) {

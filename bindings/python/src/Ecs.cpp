@@ -403,52 +403,6 @@ namespace mge::python {
                 return std::string(buf);
             });
 
-        // --- RigidBody ---
-        nb::class_<mge::RigidBody>(m, "RigidBody")
-            .def(nb::init<>())
-            .def(
-                "__init__",
-                [](mge::RigidBody* self, const glm::vec3& vel, float mass, float restitution, float gravScale,
-                   bool useGrav, bool kinematic) {
-                    new (self) mge::RigidBody();
-                    self->velocity = vel;
-                    self->mass = kinematic ? 0.0f : mass;
-                    self->restitution = restitution;
-                    self->gravityScale = useGrav ? gravScale : 0.0f;
-                },
-                nb::arg("velocity") = glm::vec3(0.0f), nb::arg("mass") = 1.0f, nb::arg("restitution") = 0.0f,
-                nb::arg("gravity_scale") = 1.0f, nb::arg("use_gravity") = true,
-                nb::arg("is_kinematic") = false)
-            .def_rw("velocity", &mge::RigidBody::velocity)
-            .def_rw("mass", &mge::RigidBody::mass)
-            .def_rw("restitution", &mge::RigidBody::restitution)
-            .def_rw("gravity_scale", &mge::RigidBody::gravityScale)
-            .def_prop_rw(
-                "use_gravity", [](const mge::RigidBody& rb) { return rb.gravityScale > 0.0f; },
-                [](mge::RigidBody& rb, bool use) {
-                    if (!use) {
-                        rb.gravityScale = 0.0f;
-                    } else if (rb.gravityScale == 0.0f) {
-                        rb.gravityScale = 1.0f;
-                    }
-                })
-            .def_prop_rw(
-                "is_kinematic", [](const mge::RigidBody& rb) { return rb.mass <= 0.0f; },
-                [](mge::RigidBody& rb, bool kin) {
-                    if (kin) {
-                        rb.mass = 0.0f;
-                    } else if (rb.mass <= 0.0f) {
-                        rb.mass = 1.0f;
-                    }
-                })
-            .def("__repr__", [](const mge::RigidBody& rb) {
-                char buf[96];
-                std::snprintf(buf, sizeof(buf), "RigidBody(mass=%.1f, vel=[%.1f, %.1f, %.1f])",
-                              static_cast<double>(rb.mass), static_cast<double>(rb.velocity.x),
-                              static_cast<double>(rb.velocity.y), static_cast<double>(rb.velocity.z));
-                return std::string(buf);
-            });
-
         // --- World ---
         auto world = nb::class_<PyWorld>(m, "World");
         addSceneMethods(world);

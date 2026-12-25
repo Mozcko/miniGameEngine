@@ -636,7 +636,22 @@ grid.query(blastAabb, hitIds);
 
 ### Rigid Body Dynamics (`<mge/physics/RigidBody.h>`)
 
-Basic rigid body components (`ShapeType::Box` and `ShapeType::Sphere`) simulated against voxels and dynamic bodies with restitution, Coulomb friction, and Baumgarte contact stabilization.
+Give an entity a `Transform` (the center of the body) and a `RigidBody`, and `addPhysicsSystem(world(), physics)` moves it in the Fixed phase, against voxels, triangle meshes and other bodies:
+```cpp
+mge::PhysicsWorld m_physics; // A member: it must outlive the systems
+
+m_physics.setVoxels(mge::solidQuery(m_voxels)); // Optional: blocks as solid ground
+mge::addPhysicsSystem(world(), m_physics);
+
+const mge::Entity crate = world().registry().create();
+world().registry().add<mge::Transform>(crate).position = {0.0f, 5.0f, 0.0f};
+world().registry().add<mge::RigidBody>(crate, mge::RigidBody::box({0.5f, 0.5f, 0.5f}, /*mass=*/20.0f));
+```
+- `RigidBody::box`, `sphere`, `capsule` and `staticMesh` make bodies that **rotate**: stacks stand, balls roll, dominoes topple. Hit them with `applyImpulse(impulse, offset, rotation)`.
+- Mass 0 makes a static body: a ramp, a wall or, if it has a velocity, a moving platform.
+- `RigidBody{}` on its own **doesn't rotate** (`rotates = false`). It is much cheaper, for debris, thrown blocks and arcade games.
+
+Joints, ragdolls and vehicles are in the optional `mge_jolt` module.
 
 ---
 

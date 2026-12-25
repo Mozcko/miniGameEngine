@@ -84,6 +84,17 @@ namespace mge {
         const CollisionTriangle& triangle(std::size_t index) const { return m_triangles[index]; }
         Aabb bounds() const { return m_bounds; }
 
+        // Whether something can rest on the edge of a triangle that goes from its corner `edge` (0 to 2) to
+        // the next. False when another triangle goes on from there flat or upwards, as seen from the front
+        // (the side of its normal) or the back: hitting that edge would mean catching on a smooth surface.
+        // Known after build(); until then every edge is sharp.
+        bool isSharpEdge(std::size_t triangleIndex, int edge, bool fromFront = true) const {
+            const std::size_t slot = triangleIndex * 6 + static_cast<std::size_t>(edge) * 2;
+            return m_smoothEdges.empty() || !m_smoothEdges[slot + (fromFront ? 0 : 1)];
+        }
+        // Triangles that turn less than this (about 3.6 degrees) at their edge count as flat
+        static constexpr float kFlatEdgeCosine = 0.998f;
+
         // Appends indices of triangles whose AABB intersects queryBox (clears outIndices first).
         void queryAabb(const Aabb& queryBox, std::vector<std::uint32_t>& outIndices) const;
 
@@ -118,10 +129,12 @@ namespace mge {
         };
 
         void buildNode(std::uint32_t nodeIndex);
+        void findSmoothEdges();
 
         std::vector<CollisionTriangle> m_triangles;
         std::vector<std::uint32_t> m_triIndices;
         std::vector<BvhNode> m_nodes;
+        std::vector<bool> m_smoothEdges; // Per triangle and edge: from the front, from the back
         Aabb m_bounds;
     };
 

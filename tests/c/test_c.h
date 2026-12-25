@@ -5,6 +5,7 @@
 
 #include <math.h>
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -45,6 +46,7 @@ int test_c_model(void);
 int test_c_render(void);
 int test_c_safety(void);
 int test_c_nav(void);
+int test_c_physics(void);
 int test_c_ui(void);
 int test_c_worlds(void);
 

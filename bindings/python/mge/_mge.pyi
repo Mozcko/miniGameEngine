@@ -387,6 +387,183 @@ class Mat4:
 
     def transpose(self) -> Mat4: ...
 
+class BodyShape(enum.Enum):
+    BOX = 0
+
+    SPHERE = 1
+
+    CAPSULE = 2
+
+    MESH = 3
+
+class CollisionMesh:
+    """Triangles that bodies collide with, in the space of their body"""
+
+    def __init__(self, positions: _Sequence[Vec3], indices: _Sequence[int]) -> None: ...
+
+    @property
+    def triangle_count(self) -> int: ...
+
+class RigidBody:
+    @overload
+    def __init__(self) -> None: ...
+
+    @overload
+    def __init__(self, velocity: Vec3 = ..., mass: float = 1.0, restitution: float = 0.0, gravity_scale: float = 1.0, use_gravity: bool = True, is_kinematic: bool = False) -> None: ...
+
+    @property
+    def velocity(self) -> Vec3: ...
+
+    @velocity.setter
+    def velocity(self, arg: Vec3, /) -> None: ...
+
+    @property
+    def mass(self) -> float: ...
+
+    @mass.setter
+    def mass(self, arg: float, /) -> None: ...
+
+    @property
+    def restitution(self) -> float: ...
+
+    @restitution.setter
+    def restitution(self, arg: float, /) -> None: ...
+
+    @property
+    def gravity_scale(self) -> float: ...
+
+    @gravity_scale.setter
+    def gravity_scale(self, arg: float, /) -> None: ...
+
+    @property
+    def use_gravity(self) -> bool: ...
+
+    @use_gravity.setter
+    def use_gravity(self, arg: bool, /) -> None: ...
+
+    @property
+    def is_kinematic(self) -> bool: ...
+
+    @is_kinematic.setter
+    def is_kinematic(self, arg: bool, /) -> None: ...
+
+    @property
+    def friction(self) -> float: ...
+
+    @friction.setter
+    def friction(self, arg: float, /) -> None: ...
+
+    @property
+    def linear_damping(self) -> float: ...
+
+    @linear_damping.setter
+    def linear_damping(self, arg: float, /) -> None: ...
+
+    @property
+    def grounded(self) -> bool: ...
+
+    @property
+    def shape(self) -> BodyShape: ...
+
+    @shape.setter
+    def shape(self, arg: BodyShape, /) -> None: ...
+
+    @property
+    def half_extents(self) -> Vec3:
+        """Box"""
+
+    @half_extents.setter
+    def half_extents(self, arg: Vec3, /) -> None: ...
+
+    @property
+    def radius(self) -> float:
+        """Sphere and capsule"""
+
+    @radius.setter
+    def radius(self, arg: float, /) -> None: ...
+
+    @property
+    def height(self) -> float:
+        """Capsule, with both caps"""
+
+    @height.setter
+    def height(self, arg: float, /) -> None: ...
+
+    @property
+    def mesh(self) -> CollisionMesh | None: ...
+
+    @mesh.setter
+    def mesh(self, mesh: CollisionMesh | None) -> None: ...
+
+    @property
+    def rotates(self) -> bool:
+        """
+        Turned by contacts and impulses (the factories set it); False = always axis-aligned
+        """
+
+    @rotates.setter
+    def rotates(self, arg: bool, /) -> None: ...
+
+    @property
+    def angular_damping(self) -> float: ...
+
+    @angular_damping.setter
+    def angular_damping(self, arg: float, /) -> None: ...
+
+    @property
+    def angular_velocity(self) -> Vec3:
+        """rad/s around the world's axes"""
+
+    @angular_velocity.setter
+    def angular_velocity(self, arg: Vec3, /) -> None: ...
+
+    @staticmethod
+    def box(half_extents: Vec3, mass: float = 1.0) -> RigidBody:
+        """
+        A box that rotates (mass 0 = static, or a platform when it has a velocity).
+        """
+
+    @staticmethod
+    def sphere(radius: float, mass: float = 1.0) -> RigidBody: ...
+
+    @staticmethod
+    def capsule(radius: float, height: float, mass: float = 1.0) -> RigidBody:
+        """Along local y; `height` includes both caps."""
+
+    @staticmethod
+    def static_mesh(mesh: CollisionMesh) -> RigidBody:
+        """Level geometry: it never moves."""
+
+    def apply_impulse(self, impulse: Vec3, point: Vec3 | None = None, transform: Transform | None = None) -> None:
+        """
+        In kg·m/s, through the center or, with the body's transform, at a point of the world.
+        """
+
+    def __repr__(self) -> str: ...
+
+class PhysicsWorld:
+    """
+    Moves the entities with a RigidBody and a Transform. Step it from the Fixed phase; headless and deterministic.
+    """
+
+    def __init__(self, gravity: Vec3 = ..., substeps: int = 4) -> None: ...
+
+    @property
+    def gravity(self) -> Vec3: ...
+
+    @gravity.setter
+    def gravity(self, arg: Vec3, /) -> None: ...
+
+    @property
+    def substeps(self) -> int:
+        """For bodies that rotate: more for taller stacks and faster spins"""
+
+    @substeps.setter
+    def substeps(self, arg: int, /) -> None: ...
+
+    def step(self, world: object, dt: float, voxels: object | None = None) -> None:
+        """Bodies also collide with the solid blocks of `voxels` (a VoxelWorld)."""
+
 class SystemPhase(enum.Enum):
     FIXED = 0
 
@@ -539,51 +716,6 @@ class CharacterController:
 
     @is_grounded.setter
     def is_grounded(self, arg: bool, /) -> None: ...
-
-    def __repr__(self) -> str: ...
-
-class RigidBody:
-    @overload
-    def __init__(self) -> None: ...
-
-    @overload
-    def __init__(self, velocity: Vec3 = ..., mass: float = 1.0, restitution: float = 0.0, gravity_scale: float = 1.0, use_gravity: bool = True, is_kinematic: bool = False) -> None: ...
-
-    @property
-    def velocity(self) -> Vec3: ...
-
-    @velocity.setter
-    def velocity(self, arg: Vec3, /) -> None: ...
-
-    @property
-    def mass(self) -> float: ...
-
-    @mass.setter
-    def mass(self, arg: float, /) -> None: ...
-
-    @property
-    def restitution(self) -> float: ...
-
-    @restitution.setter
-    def restitution(self, arg: float, /) -> None: ...
-
-    @property
-    def gravity_scale(self) -> float: ...
-
-    @gravity_scale.setter
-    def gravity_scale(self, arg: float, /) -> None: ...
-
-    @property
-    def use_gravity(self) -> bool: ...
-
-    @use_gravity.setter
-    def use_gravity(self, arg: bool, /) -> None: ...
-
-    @property
-    def is_kinematic(self) -> bool: ...
-
-    @is_kinematic.setter
-    def is_kinematic(self, arg: bool, /) -> None: ...
 
     def __repr__(self) -> str: ...
 

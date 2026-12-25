@@ -173,6 +173,39 @@ TEST_CASE(
     }
 }
 
+TEST_CASE("Steady state: bodies that rotate allocate nothing (#507)" * doctest::skip(!countsAllocations())) {
+    Registry registry;
+    PhysicsWorld physics({}, [](const glm::ivec3& p) {
+        return p.y < 0 || p.x < 0 || p.x >= 8 || p.z < 0 || p.z >= 8; // A pit
+    });
+    auto ground = std::make_shared<MeshCollider>();
+    ground->addTriangle({0, 1, 0}, {0, 0, 8}, {8, 1, 0});
+    ground->addTriangle({0, 0, 8}, {8, 0, 8}, {8, 1, 0});
+    ground->build();
+    registry.add<Transform>(registry.create()); // Entity 0 has no body
+    const Entity slope = registry.create();
+    registry.add<Transform>(slope);
+    registry.add<RigidBody>(slope, RigidBody::staticMesh(ground));
+    const Entity mixer = registry.create(); // Keeps everything moving
+    registry.add<Transform>(mixer).position = {4.0f, 1.0f, 4.0f};
+    registry.add<RigidBody>(mixer, RigidBody::box({3.0f, 0.2f, 0.2f}, 0.0f)).angularVelocity.y = 3.0f;
+    for (int i = 0; i < 40; ++i) {
+        const Entity e = registry.create();
+        registry.add<Transform>(e).position = {1.0f + float(i % 5) * 1.4f, 3.0f + float(i / 10) * 1.2f,
+                                               1.5f + float(i / 5 % 2) * 4.0f};
+        registry.add<RigidBody>(e, i % 4 == 0   ? RigidBody::sphere(0.4f)
+                                   : i % 4 == 1 ? RigidBody::capsule(0.25f, 1.0f)
+                                   : i % 4 == 2 ? RigidBody::box({0.4f, 0.3f, 0.5f})
+                                                : RigidBody{});
+    }
+    std::uint64_t before = 0;
+    for (std::uint64_t frame = 0; frame < kFrames; ++frame) {
+        if (frame == kWarmUpFrames) before = threadAllocations().count;
+        physics.step(registry, 1.0f / 60.0f);
+    }
+    CHECK(threadAllocations().count - before == 0);
+}
+
 TEST_CASE("Steady state: 2D bodies, triggers and characters allocate nothing (#494)" *
           doctest::skip(!countsAllocations())) {
     Registry registry;

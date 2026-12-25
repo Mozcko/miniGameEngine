@@ -249,7 +249,7 @@ mge_add_c_game(my_c_game
 | `mge_transform_{set,get,has,remove}` | Built-in 3D transform component (position, quaternion, scale). |
 | `mge_camera_{set,get,has,remove}` | Built-in camera component (FOV, planes, orthographic toggle). |
 | `mge_character_controller_{set,get,has,remove}` | Built-in kinematic character controller. |
-| `mge_rigid_body_{set,get,has,remove}` | Built-in dynamic / kinematic rigid body component. |
+| `mge_rigid_body_{set,get,has,remove}` | Built-in dynamic / kinematic rigid body component (see [Rigid bodies](#rigid-bodies-507) for those that rotate). |
 | `mge_component_register(app, name, size, align)` | Registers a custom component type in the runtime pool. |
 | `mge_component_add(app, entity, id)` | Allocates and attaches a zero-initialized component. |
 | `mge_component_get(app, entity, id)` | Returns pointer to raw component memory, or NULL. |
@@ -400,6 +400,34 @@ invalid arguments.
 | `mge_grid_find_path(w, h, costs, sx, sy, gx, gy, &options, out_cells, capacity)` | A* over a row-major cost grid (<= 0 blocked). `options.uniform_cost`: free cells all cost 1 (Jump Point Search, much faster around large obstacles). |
 | `mge_flow_field_build(w, h, costs, goals, goal_count, &options)` | Flow field towards the nearest goal (NULL if none is usable). |
 | `mge_flow_field_distance/next/direction/sample(field, …)` | Cost to the goal, next cell, unit direction per cell or smoothly at a position. |
+
+### Rigid bodies (#507)
+Boxes, spheres, capsules and static triangle meshes that rotate, on the engine's own solver: always present and headless.
+Bodies are the entities with a `Transform` (their center) and a rigid body. Step the world from `on_fixed_update`:
+
+```c
+mge_physics_world* physics = mge_physics_world_create(NULL); /* NULL = gravity (0, -28, 0) */
+
+mge_rigid_body_desc box;
+mge_rigid_body_desc_default(&box, MGE_BODY_BOX); /* 1 kg, 1 m, rotates */
+box.mass = 20.0f;
+mge_rigid_body_set_desc(app, crate, &box);
+mge_rigid_body_apply_impulse(app, crate, impulse, hit_point);
+
+mge_physics_world_step(physics, app, voxels, fixed_dt); /* voxels may be NULL */
+```
+
+| Function | Description |
+| :--- | :--- |
+| `mge_rigid_body_desc_default(desc, shape)` | Fills a descriptor for `MGE_BODY_BOX/SPHERE/CAPSULE/MESH` and sets its `struct_size`. |
+| `mge_rigid_body_{set,get}_desc(app, entity, desc)` | Adds or replaces the body; reads it back with its velocities and `grounded`. |
+| `mge_rigid_body_set_velocity(app, entity, linear, angular)` | Either may be NULL. |
+| `mge_rigid_body_apply_impulse(app, entity, impulse, point)` | A hit at a point in world space; NULL = at the center. |
+| `mge_collision_mesh_{create,destroy}` | Triangles for static mesh bodies, which keep them after the destroy. |
+| `mge_physics_world_{create,destroy,step}` | Steps every body of the app; blocks of `voxels` are solid ground. |
+| `mge_physics_world_set_substeps(world, n)` | 4 by default; more for tall stacks and fast spins. |
+
+`rotates = false` in the descriptor, or `mge_rigid_body_set`, makes the cheaper bodies that only move.
 
 ### Jolt physics, networking and large worlds (#382)
 **Jolt** is optional: `mge_jolt_available()` is true only in in-tree builds with `-DMGE_WITH_JOLT=ON` (Jolt is not part of the
