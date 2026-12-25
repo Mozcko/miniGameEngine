@@ -150,4 +150,81 @@ public class HeadlessTests
             Frames++;
         }
     }
+
+    private sealed class Pad : Game
+    {
+        public int Frame;
+        public bool Done;
+
+        public override bool Init(App app)
+        {
+            Assert.Equal(0, app.GamepadCount);
+            Assert.Equal("", app.GamepadName(0));
+            app.InjectGamepad(1, true, "Test Pad");
+            Assert.Equal(1, app.GamepadCount);
+            Assert.True(app.GamepadConnected(1));
+            Assert.Equal("Test Pad", app.GamepadName(1));
+
+            app.BindAction("Jump", "Space");
+            app.BindActionGamepad("Jump", 1, "South");
+            Assert.Throws<MgeException>(() => app.BindActionGamepad("Jump", 1, "Banana"));
+            app.BindAxis("MoveX", "A", "D");
+            app.BindAxisGamepad("MoveX", 1, "LeftX");
+            Assert.Throws<MgeException>(() => app.BindAxisGamepad("MoveX", 9, "LeftX"));
+
+            Assert.Equal(InputDevice.KeyboardMouse, app.LastInputDevice);
+            app.InjectGamepadButton(1, "South", true);
+            Assert.True(app.GamepadButtonDown(1, "South"));
+            Assert.True(app.GamepadButtonPressed(1, "South"));
+            Assert.True(app.ActionPressed("Jump"));
+            Assert.Equal(InputDevice.Gamepad, app.LastInputDevice);
+            Assert.Equal(1, app.LastGamepad);
+
+            app.InjectGamepadAxis(1, "LeftX", 0.05f); // Drift: removed by the deadzone
+            Assert.Equal(0f, app.GamepadAxis(1, "LeftX"));
+            app.InjectGamepadAxis(1, "LeftX", -1f);
+            Assert.Equal(-1f, app.Axis("MoveX"));
+            Assert.Equal((-1f, 0f), app.GamepadStick(1, true));
+            Assert.False(app.GamepadRumble(1, 0.5f, 0.5f, 100)); // No window: false, not an error
+
+            Assert.Equal((0f, 0f), app.MouseDelta);
+            app.SetCursorLocked(false);
+            // Headless: rendering, sky, UI and audio calls are harmless no-ops
+            app.SetLighting(Lighting.Default);
+            app.SetTimeOfDay(18.5f);
+            app.AdvanceSky(0.5f);
+            app.RectOutline(1, 2, 30, 40, (1, 1, 1, 1), 2);
+            app.Line(0, 0, 10, 10, (1, 1, 1, 1));
+            app.SetMasterVolume(0.8f);
+            app.SetSfxVolume(0.5f);
+            app.SetMusicVolume(0.5f);
+            app.SetMuted(true);
+            app.PlaySong("platformer", 0.5f);
+            app.StopSong();
+            Mesh.Plane(app, 2, 2)?.Dispose(); // Inert without a GPU
+            Mesh.Cylinder(app, 0.5f, 1, 12)?.Dispose();
+            return true;
+        }
+
+        public override void Update(App app, float dt)
+        {
+            if (++Frame != 2) return;
+            // Pressed lasts one frame; held stays down
+            Assert.True(app.GamepadButtonDown(1, "South"));
+            Assert.False(app.GamepadButtonPressed(1, "South"));
+            app.InjectGamepadButton(1, "South", false);
+            Assert.True(app.GamepadButtonReleased(1, "South"));
+            app.InjectGamepad(1, false);
+            Assert.Equal(0, app.GamepadCount);
+            Done = true;
+        }
+    }
+
+    [Fact]
+    public void GamepadsBindingsAndSimpleCallsWorkHeadless()
+    {
+        var pad = new Pad();
+        Assert.Equal(0, App.Run(Config.HeadlessFrames(4), pad));
+        Assert.True(pad.Done);
+    }
 }

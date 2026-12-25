@@ -35,6 +35,18 @@ public unsafe struct NativeTransform
     public fixed float Scale[3];
 }
 
+[StructLayout(LayoutKind.Sequential)]
+public unsafe struct NativeLighting
+{
+    public fixed float SunDir[3];
+    public fixed float SunColor[3];
+    public float SunIntensity;
+    public fixed float SkyAmbient[3];
+    public fixed float GroundAmbient[3];
+    public fixed float FogColor[3];
+    public float FogDensity;
+}
+
 public static unsafe partial class Native
 {
     public const string Library = "mge_c";
@@ -58,6 +70,37 @@ public static unsafe partial class Native
     [LibraryImport(Library, EntryPoint = "mge_input_get_axis", StringMarshalling = StringMarshalling.Utf8)]
     public static partial float Axis(nint app, string axis);
 
+    [LibraryImport(Library, EntryPoint = "mge_input_mouse_delta")] public static partial void MouseDelta(nint app, float* dx, float* dy);
+    [LibraryImport(Library, EntryPoint = "mge_input_set_cursor_lock")] public static partial void SetCursorLock(nint app, [MarshalAs(UnmanagedType.U1)] bool locked);
+    [LibraryImport(Library, EntryPoint = "mge_input_gamepad_count")] public static partial int GamepadCount(nint app);
+    [LibraryImport(Library, EntryPoint = "mge_input_gamepad_connected")]
+    [return: MarshalAs(UnmanagedType.U1)] public static partial bool GamepadConnected(nint app, int gamepad);
+    [LibraryImport(Library, EntryPoint = "mge_input_gamepad_name")] public static partial nint GamepadName(nint app, int gamepad);
+    [LibraryImport(Library, EntryPoint = "mge_input_gamepad_button_down", StringMarshalling = StringMarshalling.Utf8)]
+    [return: MarshalAs(UnmanagedType.U1)] public static partial bool GamepadButtonDown(nint app, int gamepad, string button);
+    [LibraryImport(Library, EntryPoint = "mge_input_gamepad_button_pressed", StringMarshalling = StringMarshalling.Utf8)]
+    [return: MarshalAs(UnmanagedType.U1)] public static partial bool GamepadButtonPressed(nint app, int gamepad, string button);
+    [LibraryImport(Library, EntryPoint = "mge_input_gamepad_button_released", StringMarshalling = StringMarshalling.Utf8)]
+    [return: MarshalAs(UnmanagedType.U1)] public static partial bool GamepadButtonReleased(nint app, int gamepad, string button);
+    [LibraryImport(Library, EntryPoint = "mge_input_gamepad_axis", StringMarshalling = StringMarshalling.Utf8)]
+    public static partial float GamepadAxis(nint app, int gamepad, string axis);
+    [LibraryImport(Library, EntryPoint = "mge_input_gamepad_stick")]
+    public static partial void GamepadStick(nint app, int gamepad, [MarshalAs(UnmanagedType.U1)] bool left, float* x, float* y);
+    [LibraryImport(Library, EntryPoint = "mge_input_gamepad_rumble")]
+    [return: MarshalAs(UnmanagedType.U1)] public static partial bool GamepadRumble(nint app, int gamepad, float low, float high, uint durationMs);
+    [LibraryImport(Library, EntryPoint = "mge_input_last_device")] public static partial int LastDevice(nint app);
+    [LibraryImport(Library, EntryPoint = "mge_input_last_gamepad")] public static partial int LastGamepad(nint app);
+    [LibraryImport(Library, EntryPoint = "mge_input_bind_action_gamepad", StringMarshalling = StringMarshalling.Utf8)]
+    public static partial int BindActionGamepad(nint app, string action, int gamepad, string button);
+    [LibraryImport(Library, EntryPoint = "mge_input_bind_axis_gamepad", StringMarshalling = StringMarshalling.Utf8)]
+    public static partial int BindAxisGamepad(nint app, string axis, int gamepad, string gamepadAxis, float scale);
+    [LibraryImport(Library, EntryPoint = "mge_test_inject_gamepad", StringMarshalling = StringMarshalling.Utf8)]
+    public static partial void InjectGamepad(nint app, int gamepad, [MarshalAs(UnmanagedType.U1)] bool connected, string? name);
+    [LibraryImport(Library, EntryPoint = "mge_test_inject_gamepad_button", StringMarshalling = StringMarshalling.Utf8)]
+    public static partial void InjectGamepadButton(nint app, int gamepad, string button, [MarshalAs(UnmanagedType.U1)] bool down);
+    [LibraryImport(Library, EntryPoint = "mge_test_inject_gamepad_axis", StringMarshalling = StringMarshalling.Utf8)]
+    public static partial void InjectGamepadAxis(nint app, int gamepad, string axis, float value);
+
     [LibraryImport(Library, EntryPoint = "mge_entity_create")] public static partial ulong EntityCreate(nint app);
     [LibraryImport(Library, EntryPoint = "mge_entity_destroy")] public static partial void EntityDestroy(nint app, ulong e);
     [LibraryImport(Library, EntryPoint = "mge_entity_is_valid")]
@@ -80,14 +123,28 @@ public static unsafe partial class Native
 
     [LibraryImport(Library, EntryPoint = "mge_mesh_create_cube")] public static partial nint MeshCreateCube(nint app, float size);
     [LibraryImport(Library, EntryPoint = "mge_mesh_create_sphere")] public static partial nint MeshCreateSphere(nint app, float radius, int rings, int sectors);
+    [LibraryImport(Library, EntryPoint = "mge_mesh_create_plane")] public static partial nint MeshCreatePlane(nint app, float width, float depth);
+    [LibraryImport(Library, EntryPoint = "mge_mesh_create_cylinder")] public static partial nint MeshCreateCylinder(nint app, float radius, float height, int sectors);
     [LibraryImport(Library, EntryPoint = "mge_mesh_destroy")] public static partial void MeshDestroy(nint mesh);
     [LibraryImport(Library, EntryPoint = "mge_renderer_draw_mesh")] public static partial void DrawMesh(nint app, nint mesh, float* model, float* color);
     [LibraryImport(Library, EntryPoint = "mge_renderer_set_camera")] public static partial void SetCamera(nint app, float* view, float* proj);
     [LibraryImport(Library, EntryPoint = "mge_ui_text", StringMarshalling = StringMarshalling.Utf8)]
     public static partial void UiText(nint app, float x, float y, string text, float scale, float* color);
     [LibraryImport(Library, EntryPoint = "mge_ui_rect")] public static partial void UiRect(nint app, float x, float y, float w, float h, float* color);
+    [LibraryImport(Library, EntryPoint = "mge_ui_rect_outline")] public static partial void UiRectOutline(nint app, float x, float y, float w, float h, float* color, float thickness);
+    [LibraryImport(Library, EntryPoint = "mge_ui_line")] public static partial void UiLine(nint app, float x0, float y0, float x1, float y1, float* color, float thickness);
+    [LibraryImport(Library, EntryPoint = "mge_renderer_set_lighting")] public static partial void SetLighting(nint app, NativeLighting* lighting);
+    [LibraryImport(Library, EntryPoint = "mge_sky_set_time_of_day")] public static partial void SkySetTimeOfDay(nint app, float hour);
+    [LibraryImport(Library, EntryPoint = "mge_sky_advance_time")] public static partial void SkyAdvanceTime(nint app, float hours);
 
     [LibraryImport(Library, EntryPoint = "mge_audio_sfx_create_preset")] public static partial nint SfxCreatePreset(nint app, int preset, uint seed);
     [LibraryImport(Library, EntryPoint = "mge_audio_sample_destroy")] public static partial void SampleDestroy(nint sample);
     [LibraryImport(Library, EntryPoint = "mge_audio_play")] public static partial ulong AudioPlay(nint app, nint sample, float gain, float pan);
+    [LibraryImport(Library, EntryPoint = "mge_audio_song_play", StringMarshalling = StringMarshalling.Utf8)]
+    public static partial void SongPlay(nint app, string name, float fadeSeconds);
+    [LibraryImport(Library, EntryPoint = "mge_audio_song_stop")] public static partial void SongStop(nint app, float fadeSeconds);
+    [LibraryImport(Library, EntryPoint = "mge_audio_set_master_volume")] public static partial void SetMasterVolume(nint app, float volume);
+    [LibraryImport(Library, EntryPoint = "mge_audio_set_sfx_volume")] public static partial void SetSfxVolume(nint app, float volume);
+    [LibraryImport(Library, EntryPoint = "mge_audio_set_music_volume")] public static partial void SetMusicVolume(nint app, float volume);
+    [LibraryImport(Library, EntryPoint = "mge_audio_set_mute")] public static partial void SetMute(nint app, [MarshalAs(UnmanagedType.U1)] bool mute);
 }
