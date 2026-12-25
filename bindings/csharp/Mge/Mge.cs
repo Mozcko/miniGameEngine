@@ -552,6 +552,25 @@ public sealed unsafe class App
     /// <summary>Draw commands of the last UI frame (for tests).</summary>
     public int UiCommandCount => (int)Native.UiCommandCount(Live);
 
+    // ---- Camera component (#383) ----
+    public void SetCameraComponent(Entity e, Camera camera)
+    {
+        var n = new NativeCamera
+        {
+            FovY = camera.FovY, NearPlane = camera.NearPlane, FarPlane = camera.FarPlane,
+            IsOrthographic = (byte)(camera.Orthographic ? 1 : 0), OrthoSize = camera.OrthoSize,
+        };
+        Check(Native.CameraSet(Live, e.Value, &n));
+    }
+    public Camera? GetCameraComponent(Entity e)
+    {
+        NativeCamera n;
+        if (Native.CameraGet(Live, e.Value, &n) != 0) return null;
+        return new Camera { FovY = n.FovY, NearPlane = n.NearPlane, FarPlane = n.FarPlane, Orthographic = n.IsOrthographic != 0, OrthoSize = n.OrthoSize };
+    }
+    public bool HasCameraComponent(Entity e) => Native.CameraHas(Live, e.Value);
+    public void RemoveCameraComponent(Entity e) => Native.CameraRemove(Live, e.Value);
+
     // ---- glTF models and animation (#377) ----
     /// <summary>The entity of a named node in the model instance rooted at <paramref name="root"/>, or null.</summary>
     public Entity? FindNode(Entity root, string name)
@@ -1089,3 +1108,248 @@ public sealed class Dialogue : SafeHandle
 
 /// <summary>Where an anchored UI panel sits on the screen.</summary>
 public enum UiAnchor { TopLeft = 0, Top, TopRight, Left, Center, Right, BottomLeft, Bottom, BottomRight }
+
+/// <summary>A camera component (projection only; the view comes from the entity's Transform).</summary>
+public record struct Camera
+{
+    /// <summary>Radians.</summary>
+    public float FovY;
+    public float NearPlane, FarPlane;
+    public bool Orthographic;
+    /// <summary>Half the view height in orthographic mode.</summary>
+    public float OrthoSize;
+    public static Camera Default => new() { FovY = MathF.PI / 3, NearPlane = 0.1f, FarPlane = 1000f, OrthoSize = 10f };
+}
+
+public enum ParticlePreset { Sparks = 0, Fire = 1, Smoke = 2, Explosion = 3, Rain = 4 }
+public enum ParticleShape { Point = 0, Sphere = 1, Cone = 2, Box = 3 }
+
+/// <summary>Emitter settings; start from ParticleParams.Preset and tweak.</summary>
+public record struct ParticleParams
+{
+    public uint Capacity;
+    public float Rate;
+    public int BurstCount;
+    /// <summary>0 = burst once.</summary>
+    public float BurstInterval;
+    /// <summary>&lt;= 0 = forever.</summary>
+    public float Duration;
+    public bool Loop;
+    public ParticleShape Shape;
+    public (float X, float Y, float Z) Direction;
+    /// <summary>Degrees.</summary>
+    public float ConeAngle, Radius;
+    public (float X, float Y, float Z) BoxHalfExtents;
+    public float LifeMin, LifeMax, SpeedMin, SpeedMax, SizeMin, SizeMax;
+    public (float X, float Y, float Z) Gravity;
+    public float Drag;
+    public (float R, float G, float B, float A) ColorStart, ColorEnd;
+    public float SizeEnd;
+    public bool Additive;
+    public ulong Seed;
+
+    public static unsafe ParticleParams Preset(ParticlePreset preset)
+    {
+        NativeParticleParams n;
+        Native.ParticleParamsPreset(&n, (int)preset);
+        return new()
+        {
+            Capacity = n.Capacity, Rate = n.Rate, BurstCount = n.BurstCount, BurstInterval = n.BurstInterval,
+            Duration = n.Duration, Loop = n.Loop != 0, Shape = (ParticleShape)n.Shape,
+            Direction = (n.Direction[0], n.Direction[1], n.Direction[2]), ConeAngle = n.ConeAngle, Radius = n.Radius,
+            BoxHalfExtents = (n.BoxHalfExtents[0], n.BoxHalfExtents[1], n.BoxHalfExtents[2]),
+            LifeMin = n.LifeMin, LifeMax = n.LifeMax, SpeedMin = n.SpeedMin, SpeedMax = n.SpeedMax,
+            SizeMin = n.SizeMin, SizeMax = n.SizeMax, Gravity = (n.Gravity[0], n.Gravity[1], n.Gravity[2]), Drag = n.Drag,
+            ColorStart = (n.ColorStart[0], n.ColorStart[1], n.ColorStart[2], n.ColorStart[3]),
+            ColorEnd = (n.ColorEnd[0], n.ColorEnd[1], n.ColorEnd[2], n.ColorEnd[3]),
+            SizeEnd = n.SizeEnd, Additive = n.Additive != 0, Seed = n.Seed,
+        };
+    }
+
+    internal readonly unsafe NativeParticleParams ToNative()
+    {
+        NativeParticleParams n = default;
+        n.StructSize = (nuint)sizeof(NativeParticleParams);
+        n.Capacity = Capacity; n.Rate = Rate; n.BurstCount = BurstCount; n.BurstInterval = BurstInterval;
+        n.Duration = Duration; n.Loop = (byte)(Loop ? 1 : 0); n.Shape = (int)Shape;
+        n.Direction[0] = Direction.X; n.Direction[1] = Direction.Y; n.Direction[2] = Direction.Z;
+        n.ConeAngle = ConeAngle; n.Radius = Radius;
+        n.BoxHalfExtents[0] = BoxHalfExtents.X; n.BoxHalfExtents[1] = BoxHalfExtents.Y; n.BoxHalfExtents[2] = BoxHalfExtents.Z;
+        n.LifeMin = LifeMin; n.LifeMax = LifeMax; n.SpeedMin = SpeedMin; n.SpeedMax = SpeedMax;
+        n.SizeMin = SizeMin; n.SizeMax = SizeMax;
+        n.Gravity[0] = Gravity.X; n.Gravity[1] = Gravity.Y; n.Gravity[2] = Gravity.Z; n.Drag = Drag;
+        n.ColorStart[0] = ColorStart.R; n.ColorStart[1] = ColorStart.G; n.ColorStart[2] = ColorStart.B; n.ColorStart[3] = ColorStart.A;
+        n.ColorEnd[0] = ColorEnd.R; n.ColorEnd[1] = ColorEnd.G; n.ColorEnd[2] = ColorEnd.B; n.ColorEnd[3] = ColorEnd.A;
+        n.SizeEnd = SizeEnd; n.Additive = (byte)(Additive ? 1 : 0); n.Seed = Seed;
+        return n;
+    }
+}
+
+/// <summary>A particle emitter stepped and drawn by the app; inert after the app shuts down, freed by Dispose.</summary>
+public sealed class ParticleEmitter : SafeHandle
+{
+    private ParticleEmitter(nint raw) : base(0, true) => SetHandle(raw);
+    public override bool IsInvalid => handle == 0;
+    protected override bool ReleaseHandle()
+    {
+        Native.ParticlesDestroy(handle);
+        return true;
+    }
+    public static unsafe ParticleEmitter? Create(App app, ParticleParams p)
+    {
+        NativeParticleParams n = p.ToNative();
+        nint raw = Native.ParticlesCreate(app.Raw, &n);
+        return raw == 0 ? null : new ParticleEmitter(raw);
+    }
+    public static ParticleEmitter? Create(App app, ParticlePreset preset)
+    {
+        nint raw = Native.ParticlesCreatePreset(app.Raw, (int)preset);
+        return raw == 0 ? null : new ParticleEmitter(raw);
+    }
+    /// <summary>Emits from a fixed position (detaches from an entity).</summary>
+    public unsafe void SetPosition(float x, float y, float z)
+    {
+        float* p = stackalloc float[3] { x, y, z };
+        Native.ParticlesSetPosition(handle, p);
+    }
+    /// <summary>Follows an entity's Transform (null detaches).</summary>
+    public void Attach(Entity? entity) => Native.ParticlesAttach(handle, entity?.Value ?? Native.NullEntity);
+    public void Burst(int count) => Native.ParticlesBurst(handle, count);
+    public void Play() => Native.ParticlesPlay(handle);
+    /// <summary>Stops emitting; living particles finish.</summary>
+    public void Stop() => Native.ParticlesStop(handle);
+    public int Alive => (int)Native.ParticlesAlive(handle);
+    /// <summary>Emission over and every particle dead.</summary>
+    public bool Finished => Native.ParticlesFinished(handle);
+}
+
+/// <summary>Orbit/follow camera settings; Default = the engine defaults.</summary>
+public record struct ThirdPersonConfig
+{
+    public (float X, float Y, float Z) PivotOffset;
+    public float Distance, MinDistance, MaxDistance;
+    /// <summary>Degrees.</summary>
+    public float MinPitch, MaxPitch;
+    /// <summary>Degrees per look unit.</summary>
+    public float Sensitivity;
+    /// <summary>1/s; &lt;= 0 snaps.</summary>
+    public float FollowSmoothing, RotationSmoothing;
+    public bool InvertY;
+
+    public static unsafe ThirdPersonConfig Default
+    {
+        get
+        {
+            NativeThirdPersonConfig n;
+            Native.ThirdPersonConfigDefault(&n);
+            return new()
+            {
+                PivotOffset = (n.PivotOffset[0], n.PivotOffset[1], n.PivotOffset[2]), Distance = n.Distance,
+                MinDistance = n.MinDistance, MaxDistance = n.MaxDistance, MinPitch = n.MinPitch, MaxPitch = n.MaxPitch,
+                Sensitivity = n.Sensitivity, FollowSmoothing = n.FollowSmoothing, RotationSmoothing = n.RotationSmoothing,
+                InvertY = n.InvertY != 0,
+            };
+        }
+    }
+}
+
+/// <summary>A third-person camera rig (headless math); drive the app camera with Apply.</summary>
+public sealed unsafe class ThirdPersonCamera : SafeHandle
+{
+    /// <summary>yaw -90 looks towards -Z.</summary>
+    public ThirdPersonCamera(ThirdPersonConfig c, float yawDegrees, float pitchDegrees) : base(0, true)
+    {
+        NativeThirdPersonConfig n = default;
+        n.StructSize = (nuint)sizeof(NativeThirdPersonConfig);
+        n.PivotOffset[0] = c.PivotOffset.X; n.PivotOffset[1] = c.PivotOffset.Y; n.PivotOffset[2] = c.PivotOffset.Z;
+        n.Distance = c.Distance; n.MinDistance = c.MinDistance; n.MaxDistance = c.MaxDistance;
+        n.MinPitch = c.MinPitch; n.MaxPitch = c.MaxPitch; n.Sensitivity = c.Sensitivity;
+        n.FollowSmoothing = c.FollowSmoothing; n.RotationSmoothing = c.RotationSmoothing; n.InvertY = (byte)(c.InvertY ? 1 : 0);
+        SetHandle(Native.ThirdPersonCreate(&n, yawDegrees, pitchDegrees));
+    }
+    public override bool IsInvalid => handle == 0;
+    protected override bool ReleaseHandle()
+    {
+        Native.ThirdPersonDestroy(handle);
+        return true;
+    }
+    /// <summary>Follows target with look deltas (e.g. mouse pixels) and zoom (+ in). dt &lt;= 0 freezes it.</summary>
+    public void Update(float dt, (float X, float Y, float Z) target, float lookX, float lookY, float zoom = 0)
+    {
+        float* t = stackalloc float[3] { target.X, target.Y, target.Z };
+        Native.ThirdPersonUpdate(handle, dt, t, lookX, lookY, zoom);
+    }
+    public void Snap((float X, float Y, float Z) target)
+    {
+        float* t = stackalloc float[3] { target.X, target.Y, target.Z };
+        Native.ThirdPersonSnap(handle, t);
+    }
+    private (float X, float Y, float Z) Vec(delegate*<nint, float*, void> f)
+    {
+        float* o = stackalloc float[3];
+        f(handle, o);
+        return (o[0], o[1], o[2]);
+    }
+    public (float X, float Y, float Z) Position => Vec(&Native.ThirdPersonPosition);
+    /// <summary>Horizontal forward on XZ (move the character relative to the view).</summary>
+    public (float X, float Y, float Z) FlatForward => Vec(&Native.ThirdPersonFlatForward);
+    public (float X, float Y, float Z) Right => Vec(&Native.ThirdPersonRight);
+    /// <summary>Column-major view matrix.</summary>
+    public float[] View
+    {
+        get
+        {
+            var m = new float[16];
+            fixed (float* p = m) Native.ThirdPersonView(handle, p);
+            return m;
+        }
+    }
+    /// <summary>Sets the app's view matrix and optionally an entity's Transform.</summary>
+    public void Apply(App app, Entity? entity = null) => Native.ThirdPersonApply(handle, app.Raw, entity?.Value ?? Native.NullEntity);
+}
+
+/// <summary>A 2D camera in world units: position at the view centre, zoom = screen pixels per unit, y down.</summary>
+public sealed unsafe class Camera2D : SafeHandle
+{
+    public Camera2D(float viewportWidth, float viewportHeight) : base(0, true) =>
+        SetHandle(Native.Camera2DCreate(viewportWidth, viewportHeight));
+    public override bool IsInvalid => handle == 0;
+    protected override bool ReleaseHandle()
+    {
+        Native.Camera2DDestroy(handle);
+        return true;
+    }
+    public void SetViewport(float width, float height) => Native.Camera2DSetViewport(handle, width, height);
+    public (float X, float Y) Position
+    {
+        get
+        {
+            float x, y;
+            Native.Camera2DGetPosition(handle, &x, &y);
+            return (x, y);
+        }
+        set => Native.Camera2DSetPosition(handle, value.X, value.Y);
+    }
+    public void SetZoom(float zoom) => Native.Camera2DSetZoom(handle, zoom);
+    /// <summary>Follow moves only when the target leaves the deadzone, then catches up (half-life seconds, 0 = snap).</summary>
+    public void SetFollow(float deadzoneHalfWidth, float deadzoneHalfHeight, float halfLife) =>
+        Native.Camera2DSetFollow(handle, deadzoneHalfWidth, deadzoneHalfHeight, halfLife);
+    public void SetBounds(float minX, float minY, float maxX, float maxY) => Native.Camera2DSetBounds(handle, true, minX, minY, maxX, maxY);
+    public void ClearBounds() => Native.Camera2DSetBounds(handle, false, 0, 0, 0, 0);
+    public void Follow(float targetX, float targetY, float dt) => Native.Camera2DFollow(handle, targetX, targetY, dt);
+    public void Shake(float intensity, float duration, uint seed = 0) => Native.Camera2DShake(handle, intensity, duration, seed);
+    /// <summary>Advances the shake.</summary>
+    public void Update(float dt) => Native.Camera2DUpdate(handle, dt);
+    public (float X, float Y) WorldToScreen(float x, float y)
+    {
+        float sx, sy;
+        Native.Camera2DWorldToScreen(handle, x, y, &sx, &sy);
+        return (sx, sy);
+    }
+    public (float X, float Y) ScreenToWorld(float x, float y)
+    {
+        float wx, wy;
+        Native.Camera2DScreenToWorld(handle, x, y, &wx, &wy);
+        return (wx, wy);
+    }
+}

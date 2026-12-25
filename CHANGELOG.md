@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   variables, save/restore and localized lines), with tests; parity 128 → 163 (Rust) and 127 → 162 (C#) of 367 (#383).
 - Rust and C# bindings: the immediate-mode UI toolkit (panels, layouts, buttons, toggles, sliders, text fields, progress
   bars), tested with an injected gamepad; parity 163 → 183 (Rust) and 162 → 182 (C#) of 367 (#383).
+- Rust and C# bindings: the camera component, particle emitters, the third-person camera rig and `Camera2D`, with
+  tests; parity 183 → 221 (Rust) and 182 → 220 (C#) of 367 (#383).
 - Rust and C# bindings: glTF models, animation players and the Animator (`Model`, `AnimatorController`), with
   headless tests on a shared `bindings/testdata/skinned.gltf`; parity 63 → 94 (Rust) and 62 → 93 (C#) of 367 (#383).
 - Rust and C# wrappers for more C API functions (#354): gamepads (queries, bindings, rumble, last device, test injection), mouse delta and cursor lock, lighting, sky time of day, UI outlines and lines, songs and audio volumes/mute, plane (C#) and cylinder meshes.
