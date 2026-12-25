@@ -9,6 +9,7 @@
 #include "Ui.h"
 
 #include <mge/gameplay/Abilities.h>
+#include <mge/gameplay/Inventory.h>
 
 #include <cstdint>
 #include <memory>
@@ -112,6 +113,16 @@ namespace mge::python {
         void update(float dt);
     };
 
+    // Application.items (#515, Items.cpp)
+    struct PyItems {
+        PyApplication* app;
+        std::unique_ptr<mge::ItemSystem> system;
+
+        explicit PyItems(PyApplication* owner);
+        ~PyItems();
+        void update();
+    };
+
     class PyApplication : public mge::Application {
     public:
         NB_TRAMPOLINE(mge::Application, 5);
@@ -148,6 +159,10 @@ namespace mge::python {
             if (!m_abilities) m_abilities = std::make_unique<PyAbilities>(this);
             return *m_abilities;
         }
+        PyItems& items() { // The same
+            if (!m_items) m_items = std::make_unique<PyItems>(this);
+            return *m_items;
+        }
 
         static PyApplication* activeApp();
 
@@ -171,6 +186,7 @@ namespace mge::python {
         PyParticles m_particles{this};
         PyUi m_ui{this};
         std::unique_ptr<PyAbilities> m_abilities;
+        std::unique_ptr<PyItems> m_items;
 
         PyRenderer m_renderer{this};
         InputState m_input{this};

@@ -112,6 +112,14 @@ namespace mge::gameplay_detail {
             }
             return object[key].isArray() ? object[key].size() : 0;
         }
+        // The members of an object, or none, and an error if it's something else
+        const json::Value::Object& members(const json::Value& object, const char* key,
+                                           const std::string& path) {
+            if (object.contains(key) && !object[key].isObject()) {
+                error(path + "/" + key, "expected an object");
+            }
+            return object[key].asObject();
+        }
         // One of `options`: its place
         template <std::size_t Count>
         std::optional<std::size_t> choice(const json::Value& object, const char* key, const std::string& path,
@@ -171,6 +179,20 @@ namespace mge::gameplay_detail {
             reader.error("/version", "this engine reads version 1");
         }
         return true;
+    }
+
+    // Reads with `parse(value, &errors)`
+    template <typename Parse>
+    auto parseDataText(std::string_view text, std::vector<std::string>* errors, Parse parse)
+        -> decltype(parse(std::declval<const json::Value&>(), errors)) {
+        const json::ParseResult file = json::parse(text);
+        if (!file) {
+            if (errors) {
+                errors->push_back(": " + file.error);
+            }
+            return std::nullopt;
+        }
+        return parse(*file.value, errors);
     }
 
     // Reads with `parse(text, &errors)`, and logs what is wrong with a file

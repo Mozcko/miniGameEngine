@@ -3,6 +3,7 @@
 #include <mge/core/serial/Reflection.h>
 #include <mge/gameplay/Abilities.h>
 #include <mge/gameplay/Attributes.h>
+#include <mge/gameplay/Inventory.h>
 
 #include <array>
 #include <cmath>
@@ -65,6 +66,18 @@ namespace mge {
             visit("changes", effect.changes, plain.changes);
             visit("id", effect.id, plain.id);
         }
+        template <typename T, typename Visit>
+        std::enable_if_t<std::is_same_v<std::remove_const_t<T>, InventorySlot>> eachField(T& slot,
+                                                                                          Visit&& visit) {
+            const InventorySlot plain;
+            visit("item", slot.item, plain.item);
+            visit("count", slot.count, plain.count);
+            visit("instance", slot.instance, plain.instance);
+            visit("name", slot.name, plain.name);
+            visit("accepts", slot.accepts, plain.accepts);
+            visit("equips", slot.equips, plain.equips);
+            visit("modifiers", slot.modifiers, plain.modifiers);
+        }
 
         // An object with the fields that don't have their default value
         template <typename T> struct SparseCodec {
@@ -113,6 +126,7 @@ namespace mge {
     template <> struct FieldCodec<AttributeModifier> : SparseCodec<AttributeModifier> {};
     template <> struct FieldCodec<AbilityState> : SparseCodec<AbilityState> {};
     template <> struct FieldCodec<ActiveEffect> : SparseCodec<ActiveEffect> {};
+    template <> struct FieldCodec<InventorySlot> : SparseCodec<InventorySlot> {};
 
     void registerGameplayComponents(Reflection& reflection) {
         reflection.reflect<Attributes>("Attributes")
@@ -128,6 +142,13 @@ namespace mge {
                 [](Attributes& a, ModifierId id) { a.setLastModifier(id); });
         MGE_REFLECT(reflection, Abilities, known, effects, tags, casting, castTarget, castTime, castLeft,
                     lastEffect);
+        reflection.reflect<Inventory>("Inventory")
+            .property<std::vector<InventorySlot>>(
+                "slots", [](const Inventory& inventory) { return inventory.slots; },
+                [](Inventory& inventory, std::vector<InventorySlot> slots) {
+                    inventory.slots = std::move(slots);
+                    inventory.changed = true;
+                });
     }
 
 } // namespace mge

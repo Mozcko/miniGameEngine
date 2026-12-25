@@ -216,7 +216,7 @@ public sealed unsafe class App
 
     private nint Live => _raw != 0 ? _raw : throw new ObjectDisposedException(nameof(App), "used outside a game callback");
 
-    private static MgeException LastError(int code) =>
+    internal static MgeException LastError(int code) =>
         new(code, Marshal.PtrToStringUTF8(Native.LastError()) ?? "");
 
     internal static void Check(int result)

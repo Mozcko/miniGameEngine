@@ -63,6 +63,8 @@ namespace mge::python {
     void addFxMethods(nanobind::class_<mge::Application, PyApplication>& cls);
     // Abilities.cpp (#514): abilities, on_ability_event
     void addAbilityMethods(nanobind::class_<mge::Application, PyApplication>& cls);
+    // Items.cpp (#515): items, on_item_event
+    void addItemMethods(nanobind::class_<mge::Application, PyApplication>& cls);
     // Attributes.cpp (#513): on_attribute_change
     void addAttributeMethods(nanobind::class_<mge::Application, PyApplication>& cls);
 

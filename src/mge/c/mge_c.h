@@ -1846,6 +1846,95 @@ MGE_C_API bool mge_tag_has(mge_app* app, mge_entity entity, const char* tag);
 typedef void (*mge_ability_fn)(const mge_ability_event* event, void* user_data);
 MGE_C_API mge_subscription mge_abilities_on_event(mge_app* app, mge_ability_fn fn, void* user_data);
 
+/* --- Items and inventories (#515) ---
+ * What items are is data: JSON with "format": "mge-items" (docs/schemas/items.schema.json, checked by
+ * `mge validate`). An inventory is a list of slots; those of equipment put the modifiers of their item on the
+ * entity's attributes. Heroes, chests and shops are entities with one. */
+#define MGE_ALL_ITEMS INT32_MAX /* As a count: as many as there are */
+
+typedef struct mge_item_info {
+    size_t struct_size;
+    const char* title; /* For the player. The strings are good until the next call */
+    const char* description;
+    int32_t max_stack;
+    float weight;
+    const char* data; /* The "data" that the game wrote in the file, as JSON; "null" if it has none */
+} mge_item_info;
+
+typedef struct mge_inventory_slot {
+    size_t struct_size;
+    const char* item; /* "" = empty. The strings are good until the inventory changes */
+    int32_t count;
+    mge_entity instance; /* Of one that isn't like the others, or MGE_NULL_ENTITY */
+    const char* name;    /* Of an equipment slot */
+    const char* accepts; /* The tag that its item must have, "" = anything */
+    bool equips;
+} mge_inventory_slot;
+
+typedef enum mge_item_event_kind {
+    MGE_ITEM_ADDED = 0, /* Also from another inventory */
+    MGE_ITEM_REMOVED = 1,
+    MGE_ITEM_EQUIPPED = 2,
+    MGE_ITEM_UNEQUIPPED = 3,
+    MGE_ITEM_USED = 4
+} mge_item_event_kind;
+
+typedef struct mge_item_event {
+    mge_item_event_kind kind;
+    mge_entity entity;
+    const char* item; /* Good during the call */
+    int32_t count;
+    int32_t slot; /* Where it is, or was. The first one of several */
+    mge_entity instance;
+} mge_item_event;
+
+/* As mge_abilities_load and mge_abilities_add: the file takes the place of the one before, and what is added
+ * stays on top of it. */
+MGE_C_API mge_result mge_items_load(mge_app* app, const char* path);
+MGE_C_API mge_result mge_items_add(mge_app* app, const char* json);
+/* Set out_info->struct_size first. */
+MGE_C_API mge_result mge_item_get_info(mge_app* app, const char* item, mge_item_info* out_info);
+/* Gives the entity an inventory if it has none, and slots. accepts (may be NULL) = a tag that the items must
+ * have. They return the place of the (first) new one, or -1. */
+MGE_C_API int32_t mge_inventory_add_slots(mge_app* app, mge_entity entity, int32_t count,
+                                          const char* accepts);
+MGE_C_API int32_t mge_inventory_add_equipment(mge_app* app, mge_entity entity, const char* name,
+                                              const char* accepts);
+MGE_C_API int32_t mge_inventory_slot_count(mge_app* app, mge_entity entity);
+/* Set out_slot->struct_size first. */
+MGE_C_API mge_result mge_inventory_get_slot(mge_app* app, mge_entity entity, int32_t slot,
+                                            mge_inventory_slot* out_slot);
+MGE_C_API int32_t mge_inventory_find(mge_app* app, mge_entity entity,
+                                     const char* name); /* Equipment, or -1 */
+/* How many there are, and there is room for. Not in equipment slots. */
+MGE_C_API int32_t mge_inventory_count(mge_app* app, mge_entity entity, const char* item);
+MGE_C_API int32_t mge_inventory_room(mge_app* app, mge_entity entity, const char* item);
+/* These return how many it was: as many as fit, or as there were. */
+MGE_C_API int32_t mge_inventory_give(mge_app* app, mge_entity entity, const char* item, int32_t count);
+MGE_C_API int32_t mge_inventory_take(mge_app* app, mge_entity entity, const char* item, int32_t count);
+MGE_C_API int32_t mge_inventory_discard(mge_app* app, mge_entity entity, int32_t slot, int32_t count);
+/* One that isn't like the others of its name: `instance` is an entity of the game's with its durability, its
+ * enchantments… It doesn't stack. */
+MGE_C_API bool mge_inventory_give_instance(mge_app* app, mge_entity entity, const char* item,
+                                           mge_entity instance);
+/* What a drag & drop does: into an empty slot, onto a stack of the same, or it changes places with something
+ * else. `to` may be the same entity. Returns how many moved. */
+MGE_C_API int32_t mge_inventory_move(mge_app* app, mge_entity from, int32_t from_slot, mge_entity to,
+                                     int32_t to_slot, int32_t count);
+/* These return the slot it went to, or -1: a part of a stack to an empty slot; to the first equipment slot
+ * that accepts it; and back from there. */
+MGE_C_API int32_t mge_inventory_split(mge_app* app, mge_entity entity, int32_t slot, int32_t count);
+MGE_C_API int32_t mge_inventory_equip(mge_app* app, mge_entity entity, int32_t slot);
+MGE_C_API int32_t mge_inventory_unequip(mge_app* app, mge_entity entity, int32_t slot);
+/* Puts the effects of the item on target (MGE_NULL_ENTITY = on whoever uses it). False, and it isn't used up,
+ * if none could be put. */
+MGE_C_API bool mge_inventory_use(mge_app* app, mge_entity entity, int32_t slot, mge_entity target);
+MGE_C_API void mge_inventory_sort(mge_app* app, mge_entity entity); /* Joins stacks, too */
+MGE_C_API float mge_inventory_weight(mge_app* app, mge_entity entity);
+/* fn is called after on_update for each event. Stop it with mge_event_unsubscribe. */
+typedef void (*mge_item_fn)(const mge_item_event* event, void* user_data);
+MGE_C_API mge_subscription mge_items_on_event(mge_app* app, mge_item_fn fn, void* user_data);
+
 /* --- Camera rigs (#379) --- */
 typedef struct mge_third_person_camera mge_third_person_camera;
 typedef struct mge_camera2d mge_camera2d;

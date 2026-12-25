@@ -1,0 +1,46 @@
+{
+  "$schema": "../../docs/schemas/items.schema.json",
+  "format": "mge-items",
+  "version": 1,
+  "items": {
+    "red_potion": {
+      "title": "Red potion", "description": "35 health at once",
+      "tags": ["potion"], "maxStack": 5, "weight": 0.5,
+      "use": {"effects": ["healed"]},
+      "data": {"shape": "flask", "color": [0.95, 0.35, 0.35]}
+    },
+    "blue_potion": {
+      "title": "Blue potion", "description": "50 mana at once",
+      "tags": ["potion"], "maxStack": 5, "weight": 0.5,
+      "use": {"effects": ["refreshed"]},
+      "data": {"shape": "flask", "color": [0.4, 0.65, 1.0]}
+    },
+    "oak_staff": {
+      "title": "Oak staff", "description": "3 power",
+      "tags": ["weapon.staff"], "weight": 2,
+      "equip": {"modifiers": [{"attribute": "power", "value": 3}]},
+      "data": {"shape": "staff", "color": [0.7, 0.5, 0.3]}
+    },
+    "ember_staff": {
+      "title": "Ember staff", "description": "7 power, heavy: 10% slower",
+      "tags": ["weapon.staff"], "weight": 5,
+      "equip": {"modifiers": [
+        {"attribute": "power", "value": 7},
+        {"attribute": "speed", "op": "percent", "value": -0.1}
+      ]},
+      "data": {"shape": "staff", "color": [1.0, 0.55, 0.2]}
+    },
+    "wool_robe": {
+      "title": "Wool robe", "description": "25 more health",
+      "tags": ["armor.body"], "weight": 3,
+      "equip": {"modifiers": [{"attribute": "maxHealth", "value": 25}]},
+      "data": {"shape": "robe", "color": [0.55, 0.5, 0.95]}
+    },
+    "quick_boots": {
+      "title": "Quick boots", "description": "20% faster",
+      "tags": ["armor.feet"], "weight": 1,
+      "equip": {"modifiers": [{"attribute": "speed", "op": "percent", "value": 0.2}]},
+      "data": {"shape": "boots", "color": [0.45, 0.8, 0.5]}
+    }
+  }
+}

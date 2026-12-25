@@ -330,8 +330,9 @@ doctest_discover_tests(mge_net_tests TEST_PREFIX "net: ")
 add_executable(mge_gameplay_tests test_main.cpp
     gameplay/test_abilities.cpp
     gameplay/test_attributes.cpp
+    gameplay/test_inventory.cpp
 )
-target_link_libraries(mge_gameplay_tests PRIVATE mge_gameplay doctest_header)
+target_link_libraries(mge_gameplay_tests PRIVATE mge_gameplay mge_ui doctest_header)
 mge_set_warnings(mge_gameplay_tests)
 doctest_discover_tests(mge_gameplay_tests TEST_PREFIX "gameplay: ")
 
@@ -408,7 +409,7 @@ if(MGE_BUILD_MODULES)
     mge_set_warnings(golden_drop_tests)
     doctest_discover_tests(golden_drop_tests TEST_PREFIX "golden_drop: ")
 
-    # Spell arena (#514): spells from JSON, headless
+    # Spell arena (#514, #515): spells and items from JSON, headless
     add_executable(spell_arena_tests test_main.cpp examples/test_spell_arena.cpp)
     target_link_libraries(spell_arena_tests PRIVATE spell_arena_logic doctest_header)
     mge_set_warnings(spell_arena_tests)
@@ -416,6 +417,8 @@ if(MGE_BUILD_MODULES)
     if(TARGET mge)
         add_test(NAME "validate: spells.abilities.json"
                  COMMAND mge validate ${PROJECT_SOURCE_DIR}/examples/spell_arena/spells.abilities.json)
+        add_test(NAME "validate: arena.items.json"
+                 COMMAND mge validate ${PROJECT_SOURCE_DIR}/examples/spell_arena/arena.items.json)
     endif()
 
     # Racing (#511): the track, the drivers and the laps, headless
@@ -489,6 +492,7 @@ if(MGE_BUILD_MODULES)
         c/test_c_vehicle.c
         c/test_c_soft_body.c
         c/test_c_abilities.c
+        c/test_c_items.c
         c/test_c_attributes.c
         c/test_c_worlds.c
     )
@@ -515,6 +519,7 @@ if(MGE_BUILD_MODULES)
     add_test(NAME "c:vehicle: forces, raycasts, a car and its camera" COMMAND mge_c_tests vehicle)
     add_test(NAME "c:soft_body: ropes, cloths and their meshes" COMMAND mge_c_tests soft_body)
     add_test(NAME "c:abilities: abilities, effects and tags from data" COMMAND mge_c_tests abilities)
+    add_test(NAME "c:items: inventories, equipment and items from data" COMMAND mge_c_tests items)
     add_test(NAME "c:attributes: attributes, modifiers and their changes" COMMAND mge_c_tests attributes)
     add_test(NAME "c:worlds: networking, replication, large worlds and jolt" COMMAND mge_c_tests worlds)
 endif()

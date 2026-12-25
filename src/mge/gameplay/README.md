@@ -11,6 +11,9 @@ Link it with `mge_add_game(<name> ... MODULES ... gameplay)` or `target_link_lib
 | `Attributes.h/.cpp` | `Attributes` component (#513): numbers with a name and limits (`define`, `value`, `setBase`, `change`), and modifiers (`addModifier`, `removeModifiers(source)`, timed or until removed); `addAttributeSystem` and the `AttributeChanged` event |
 | `AbilityData.h/.cpp` | `EffectDef`, `AbilityDef` and `AbilityLibrary` (#514); `parseAbilities` / `parseAbilityText`, their JSON Schema and `registerAbilityLoader` (hot reload) |
 | `Abilities.h/.cpp` | `Abilities` component (what an entity knows, casts and has on it, and its tags), `AbilitySystem` (`cast`, `apply`, `remove`, `status`), `addAbilitySystem` and `AbilityEvent` |
+| `ItemData.h/.cpp` | `ItemDef` and `ItemLibrary` (#515); `parseItems` / `parseItemText`, their JSON Schema and `registerItemLoader` (hot reload) |
+| `Inventory.h/.cpp` | `Inventory` component (slots with stacks, equipment slots), `ItemSystem` (`give`, `take`, `move`, `split`, `equip`, `useItem`, `sort`…), `addItemSystem` and `ItemEvent` |
+| `InventoryUi.h` | `ui::InventoryUi`: the slots on screen, with drag & drop and tooltips. Header only; the one file here that needs `mge_ui` |
 | `DataReader.h` | Internal: reads the module's JSON files with `path: message` errors, and builds their schemas |
 | `GameplayReflection.h/.cpp` | `registerGameplayComponents`: the module's components in scenes and saves |
 
@@ -103,3 +106,60 @@ uses it, and `effects` on the target or `selfEffects`.
   A file with mistakes is logged, and the one before stays. `add(library)` puts more on top of the file.
 - **Saves** have the `Abilities` component: what is known, cooldowns, the cast and the effects with their time left. The
   modifiers are in `Attributes`, so save both.
+
+## Items, inventories and equipment
+What items are is data, in `*.items.json` files. `mge validate` checks them, and their schema is
+[docs/schemas/items.schema.json](../../../docs/schemas/items.schema.json).
+
+```json
+{
+  "format": "mge-items", "version": 1,
+  "items": {
+    "potion": {"title": "Healing potion", "tags": ["potion"], "maxStack": 10, "weight": 0.5,
+               "use": {"effects": ["mending"]}},
+    "sword": {"title": "Iron sword", "tags": ["weapon.sword"], "weight": 3,
+              "equip": {"modifiers": [{"attribute": "strength", "value": 5}]},
+              "data": {"icon": "sword", "price": 120}}
+  }
+}
+```
+
+```cpp
+mge::ItemSystem m_items{&events()};                         // Member of the game
+mge::registerItemLoader(assets());                          // onInit
+m_items.use(assets().load<mge::ItemLibrary>("game.items.json"));
+mge::addItemSystem(world(), m_items);                       // Before the attributes
+
+mge::Inventory& bag = registry.add<mge::Inventory>(hero);   // A chest and a shop have one, too
+bag.addSlots(20);
+bag.addEquipment("hand", "weapon");                         // Takes what has that tag or a kind of it: "weapon.sword"
+
+m_items.give(registry, hero, "potion", 3);                  // Returns how many there was room for
+m_items.equip(registry, hero, slot);                        // The strength of its Attributes goes up by 5
+m_items.useItem(registry, m_magic, hero, slot);             // Its effects are those of an AbilitySystem
+m_items.move(registry, chest, 0, hero, 5);                  // What a drag & drop does
+```
+
+- **Slots** are places in `Inventory::slots`. `move` puts things in an empty one, joins stacks, or swaps two that are different;
+  with a count, only so many go. Nothing is lost: what doesn't fit stays where it was. All of them return how many or where.
+- **Equipment slots** put the modifiers of their item on the entity's `Attributes`, for as long as it is there. `give`, `take`
+  and `count` leave them alone.
+- **Items that aren't like the others** of their name (a sword with half its durability): `give(…, 1, instance)`, with an entity
+  that has the components of the game for it. They don't stack. The game makes that entity, and destroys it.
+- **`data`** is the game's own: icons, prices, sounds. `items.library().item("sword")->data["price"].asNumber()`.
+- **Weight** is only added up: `weight(registry, hero)`. What too much of it does is for the game to say.
+- **Events** come through the bus: added, removed, equipped, unequipped, used.
+- **Hot reload** also reaches what is worn. **Saves** have the `Inventory` component; the modifiers are in `Attributes`, so save both.
+
+On screen, with `mge_ui`:
+```cpp
+mge::ui::InventoryUi m_bagUi;                               // Member. m_bagUi.drawItem = how an item looks
+m_ui.beginPanel("bag", mge::ui::Anchor::Center, {460, 0});
+const auto shown = m_bagUi.slots(m_ui, m_items, registry, hero, 0, 20);
+m_bagUi.slots(m_ui, m_items, registry, chest, 0, 10);       // Drags go between them
+m_ui.endPanel();
+m_bagUi.drawDragged(m_ui, m_items, registry);               // After everything else
+if (dropKey && shown.pointed >= 0) m_items.discard(registry, hero, shown.pointed);
+```
+It works with the mouse, and with arrows or a gamepad: confirm picks something up, and confirm again puts it. `examples/spell_arena`
+has a bag with loot and equipment.

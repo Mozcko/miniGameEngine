@@ -148,7 +148,7 @@ Every folder under `src/`, `game/` and `assets/` has its own `README.md` describ
 | [src/mge/gpu/README.md](src/mge/gpu/README.md) | `mge_gpu`: SDL3 GPU device, swapchain, RAII handles, mesh upload |
 | [src/mge/graphics/README.md](src/mge/graphics/README.md) | `mge_graphics`: textures and mesh rendering on SDL GPU |
 | [src/mge/platform/README.md](src/mge/platform/README.md) | `mge_platform`: PlatformModule, Window, SDL input translation |
-| [src/mge/gameplay/README.md](src/mge/gameplay/README.md) | `mge_gameplay`: attributes, modifiers, abilities and effects (headless) |
+| [src/mge/gameplay/README.md](src/mge/gameplay/README.md) | `mge_gameplay`: attributes, modifiers, abilities, effects, items and inventories (headless) |
 | [src/mge/synth/README.md](src/mge/synth/README.md) | `mge_synth`: mixer and procedural audio (headless) |
 | [src/mge/audio/README.md](src/mge/audio/README.md) | `mge_audio`: AudioModule (device, WAV loading) |
 | [src/mge/app/README.md](src/mge/app/README.md) | `mge_main`: main() |

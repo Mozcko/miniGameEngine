@@ -1,4 +1,4 @@
-// The spells of examples/spell_arena, as its JSON file says (#514)
+// The spells (#514) and the loot (#515) of examples/spell_arena, as its JSON files say
 #include <SpellData.h>
 #include <examples/spell_arena/SpellArena.h>
 
@@ -23,6 +23,10 @@ namespace {
         CHECK(errors.empty());
         REQUIRE(spells);
         game.magic().use(*spells);
+        const auto items = mge::parseItemText(spell_arena::kItemData, &errors);
+        CHECK(errors.empty());
+        REQUIRE(items);
+        game.items().use(*items);
     }
 
     // The first step brings the first wave. Those that aren't needed go away
@@ -132,10 +136,108 @@ TEST_CASE("a refused spell says why") {
     CHECK(events[0].reason == AbilityCheck::Cooldown);
 }
 
+TEST_CASE("every item changes something, and has what it takes to be drawn") {
+    Game game;
+    loneImp(game, {15.0f, 0.0f});
+    for (const auto& entry : game.items().library().items) {
+        const mge::ItemDef& item = entry.second;
+        INFO(item.name);
+        CHECK_FALSE(item.data["shape"].asString().empty());
+        CHECK(item.data["color"].size() == 3);
+        CHECK(item.modifiers.size() + item.useEffects.size() > 0);
+        for (const mge::AttributeModifier& modifier : item.modifiers) {
+            CHECK(game.registry().get<mge::Attributes>(game.mage()).has(modifier.attribute));
+        }
+        for (const std::string& effect : item.useEffects) {
+            CHECK(game.magic().library().effect(effect));
+        }
+    }
+}
+
+TEST_CASE("the mage drinks, wears, drops and picks up") {
+    Game game;
+    loneImp(game, {15.0f, 0.0f});
+    game.pack();
+    const mge::Inventory& bag = game.registry().get<mge::Inventory>(game.mage());
+    CHECK(bag.count("red_potion") == 2);
+    CHECK_FALSE(game.use(-1));
+    CHECK_FALSE(game.use(5)); // Nothing there
+
+    game.registry().get<mge::Attributes>(game.mage()).change("health", -60.0f);
+    Input drink;
+    drink.drink = "red_potion";
+    game.step(drink, kStep);
+    CHECK(game.value(game.mage(), "health") == doctest::Approx(75.0f));
+    CHECK(bag.count("red_potion") == 1);
+    CHECK(game.use(0)); // The other one, from the bag
+    CHECK(game.value(game.mage(), "health") == 100.0f);
+    game.step(drink, kStep); // None left: nothing happens
+
+    CHECK(game.use(2));
+    CHECK(bag.slots[spell_arena::kBagSlots].item == "oak_staff");
+    CHECK(game.value(game.mage(), "power") == 9.0f);
+    CHECK(game.use(spell_arena::kBagSlots)); // Off again
+    CHECK(game.value(game.mage(), "power") == 6.0f);
+
+    // Dropped in a corner, it stays on the field and out of reach
+    game.registry().get<Body>(game.mage()).position = {0.5f, 0.5f};
+    game.registry().get<Body>(game.mage()).facing = {-1.0f, 0.0f};
+    const int blue = bag.slots[0].item == "blue_potion" ? 0 : 1;
+    game.drop(blue);
+    game.drop(blue); // Nothing there
+    REQUIRE(game.loot().size() == 1);
+    CHECK(game.loot()[0].item == "blue_potion");
+    CHECK(game.loot()[0].position.x > 0.0f);
+    CHECK(game.loot()[0].position.y > 0.0f);
+    game.takeEvents();
+    game.step({}, kStep);
+    REQUIRE(game.loot().size() == 1);
+    game.registry().get<Body>(game.mage()).position = game.loot()[0].position;
+    game.step({}, kStep);
+    CHECK(game.loot().empty());
+    CHECK(bag.count("blue_potion") == 1);
+    const std::vector<spell_arena::Event> events = game.takeEvents();
+    REQUIRE(events.size() == 1);
+    CHECK(events[0].kind == spell_arena::Event::Kind::Found);
+    CHECK(events[0].item == "blue_potion");
+}
+
+TEST_CASE("ogres leave something to wear, which stays on the floor when the bag is full") {
+    Game game;
+    learn(game);
+    const auto setHealth = [&](Kind kind, float health) {
+        game.registry().each<Body, mge::Attributes>([&](Entity, const Body& body, mge::Attributes& stats) {
+            if (body.kind == kind) stats.setBase("health", health);
+        });
+    };
+    const auto ogre = [&] {
+        Entity found;
+        game.registry().each<Body>([&](Entity entity, const Body& body) {
+            if (body.kind == Kind::Ogre) found = entity;
+        });
+        return found;
+    };
+    for (int i = 0; i < 10 && game.wave() < 3; ++i) { // The first one is in the third wave
+        setHealth(Kind::Imp, 0.0f);
+        game.step({}, kStep);
+    }
+    REQUIRE(game.registry().valid(ogre()));
+    game.items().give(game.registry(), game.mage(), "oak_staff", spell_arena::kBagSlots);
+    game.registry().get<Body>(ogre()).position = game.registry().get<Body>(game.mage()).position;
+    setHealth(Kind::Ogre, 0.0f);
+    const std::size_t before = game.loot().size();
+    game.step({}, kStep);
+    REQUIRE(game.loot().size() == before + 1);
+    const mge::ItemDef* item = game.items().library().item(game.loot().back().item);
+    REQUIRE(item);
+    CHECK_FALSE(item->modifiers.empty());
+}
+
 TEST_CASE("the autopilot survives two waves, the same way every time") {
     const auto play = [] {
         Game game(7);
         learn(game);
+        game.pack();
         for (int i = 0; i < 60 * 60 && game.wave() < 3 && !game.over(); ++i) {
             game.step(game.autopilot(), kStep);
         }

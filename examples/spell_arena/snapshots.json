@@ -1,3 +1,4 @@
 [
-  {"name": "fight", "frame": 560, "tolerance": 3, "maxDifferentFraction": 0.002, "env": {"SPELL_ARENA_DEMO": "1"}}
+  {"name": "fight", "frame": 560, "tolerance": 3, "maxDifferentFraction": 0.002, "env": {"SPELL_ARENA_DEMO": "1"}},
+  {"name": "bag", "frame": 1210, "tolerance": 3, "maxDifferentFraction": 0.002, "env": {"SPELL_ARENA_DEMO": "bag"}}
 ]

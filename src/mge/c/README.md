@@ -18,6 +18,7 @@ For the complete API reference, architecture rules, and guides, see [docs/C_API.
 | `Audio.cpp` | Procedural sfxr sound synthesis, WAV loading, playback, music songs, buses, and volume controls. |
 | `VoxelPhysics.cpp` | Block registration, voxel world management with C callbacks, and raycasting. |
 | `Abilities.cpp` | Abilities, effects, tags and their events (#514). |
+| `Items.cpp` | Items, inventories, equipment and their events (#515). |
 | `Attributes.cpp` | Attributes, modifiers and their changes (#513). |
 | `Physics.cpp`, `Physics2D.cpp`, `Vehicles.cpp`, `SoftBodies.cpp` | Rigid bodies, joints and rays (#507, #509), 2D bodies (#510), vehicles (#511), ropes and cloths (#512). |
 

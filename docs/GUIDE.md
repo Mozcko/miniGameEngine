@@ -28,7 +28,7 @@ MGE is designed around three architectural pillars:
 12. [Assets: Code vs Files](#12-assets-code-vs-files)
 13. [Step-by-Step Tutorial: Building a Code-Only Game](#13-step-by-step-tutorial-building-a-code-only-game)
 14. [Networking](#14-networking)
-15. [Gameplay: Stats, Abilities and Effects](#15-gameplay-stats-abilities-and-effects)
+15. [Gameplay: Stats, Abilities and Items](#15-gameplay-stats-abilities-and-items)
 
 ---
 
@@ -1158,7 +1158,7 @@ NET_ARENA_HOST=127.0.0.1:27960 ./build/net_arena_view            # Play in a win
 
 ---
 
-## 15. Gameplay: Stats, Abilities and Effects
+## 15. Gameplay: Stats, Abilities and Items
 
 The headless `mge_gameplay` module (`MODULES … gameplay` in `mge_add_game`) has parts that most games write again and again.
 
@@ -1213,5 +1213,35 @@ m_magic.apply(registry, enemy, "burning", hero);     // Without an ability: a tr
 - With `assets().setHotReload(true)`, saving the file changes the running game, also the effects that are on.
   `mge validate spells.abilities.json` finds mistakes.
 - `examples/spell_arena` is a small game made of them, with cooldowns and charges in its HUD.
+
+**Items** are data, too. This is `game.items.json`:
+```json
+{
+  "format": "mge-items", "version": 1,
+  "items": {
+    "potion": {"title": "Healing potion", "tags": ["potion"], "maxStack": 10, "weight": 0.5,
+               "use": {"effects": ["mending"]}},
+    "sword": {"title": "Iron sword", "tags": ["weapon.sword"], "weight": 3,
+              "equip": {"modifiers": [{"attribute": "strength", "value": 5}]},
+              "data": {"icon": "sword", "price": 120}}
+  }
+}
+```
+```cpp
+mge::registerItemLoader(assets());
+m_items.use(assets().load<mge::ItemLibrary>("game.items.json")); // mge::ItemSystem m_items{&events()};
+mge::addItemSystem(world(), m_items);                            // Before addAttributeSystem
+
+mge::Inventory& bag = registry.add<mge::Inventory>(hero);
+bag.addSlots(20);
+bag.addEquipment("hand", "weapon");              // For what has that tag, or a kind of it
+m_items.give(registry, hero, "potion", 3);       // Returns how many there was room for
+m_items.equip(registry, hero, slot);             // Its modifiers are on while it is there
+m_items.useItem(registry, m_magic, hero, slot);  // The effects are those of the abilities file
+m_items.move(registry, chest, 0, hero, 5);       // Puts, joins stacks or swaps
+```
+- `mge::ui::InventoryUi` draws the slots with drag & drop between bags, equipment and chests. The bag of `examples/spell_arena`
+  is made with it (Tab).
+- `ItemEvent`s tell what was added, removed, equipped or used: for sounds, messages, quests.
 
 More in [src/mge/gameplay/README.md](../src/mge/gameplay/README.md).

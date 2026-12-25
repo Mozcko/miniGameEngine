@@ -163,6 +163,8 @@
 #ifdef MGE_HAS_GAMEPLAY
 #include <mge/gameplay/Attributes.h>
 #include <mge/gameplay/GameplayReflection.h>
+#include <mge/gameplay/Inventory.h>
+#include <mge/gameplay/ItemData.h>
 #endif
 
 // --- Narrative toolkit (headless, opt-in, ADR 0014) ---
@@ -199,6 +201,9 @@
 #include <mge/ui/DialogueBox.h>
 #include <mge/ui/TextLayout.h>
 #include <mge/ui/Ui.h>
+#endif
+#if defined(MGE_HAS_GAMEPLAY) && defined(MGE_HAS_UI)
+#include <mge/gameplay/InventoryUi.h>
 #endif
 
 // --- Jolt (optional, MGE_WITH_JOLT): rigid-body dynamics and joints ---

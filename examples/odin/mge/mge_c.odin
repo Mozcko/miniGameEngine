@@ -366,6 +366,46 @@ Ability_Event :: struct {
 
 Ability_Proc :: #type proc "c" (event: ^Ability_Event, user_data: rawptr)
 
+ALL_ITEMS :: max(i32)
+
+Item_Info :: struct {
+	struct_size: c.size_t,
+	title:       cstring,
+	description: cstring,
+	max_stack:   i32,
+	weight:      f32,
+	data:        cstring,
+}
+
+Inventory_Slot :: struct {
+	struct_size: c.size_t,
+	item:        cstring,
+	count:       i32,
+	instance:    Entity,
+	name:        cstring,
+	accepts:     cstring,
+	equips:      bool,
+}
+
+Item_Event_Kind :: enum c.int {
+	ADDED      = 0,
+	REMOVED    = 1,
+	EQUIPPED   = 2,
+	UNEQUIPPED = 3,
+	USED       = 4,
+}
+
+Item_Event :: struct {
+	kind:     Item_Event_Kind,
+	entity:   Entity,
+	item:     cstring,
+	count:    i32,
+	slot:     i32,
+	instance: Entity,
+}
+
+Item_Proc :: #type proc "c" (event: ^Item_Event, user_data: rawptr)
+
 Soft_Body_State :: struct {
 	struct_size: c.size_t,
 	columns:     i32,
@@ -785,6 +825,30 @@ foreign lib {
 	tag_remove :: proc(app: ^App, entity: Entity, tag: cstring) -> bool ---
 	tag_has :: proc(app: ^App, entity: Entity, tag: cstring) -> bool ---
 	abilities_on_event :: proc(app: ^App, fn: Ability_Proc, user_data: rawptr) -> u64 ---
+
+	/* --- Items and inventories --- */
+	items_load :: proc(app: ^App, path: cstring) -> Result ---
+	items_add :: proc(app: ^App, json: cstring) -> Result ---
+	item_get_info :: proc(app: ^App, item: cstring, out_info: ^Item_Info) -> Result ---
+	inventory_add_slots :: proc(app: ^App, entity: Entity, count: i32, accepts: cstring) -> i32 ---
+	inventory_add_equipment :: proc(app: ^App, entity: Entity, name: cstring, accepts: cstring) -> i32 ---
+	inventory_slot_count :: proc(app: ^App, entity: Entity) -> i32 ---
+	inventory_get_slot :: proc(app: ^App, entity: Entity, slot: i32, out_slot: ^Inventory_Slot) -> Result ---
+	inventory_find :: proc(app: ^App, entity: Entity, name: cstring) -> i32 ---
+	inventory_count :: proc(app: ^App, entity: Entity, item: cstring) -> i32 ---
+	inventory_room :: proc(app: ^App, entity: Entity, item: cstring) -> i32 ---
+	inventory_give :: proc(app: ^App, entity: Entity, item: cstring, count: i32) -> i32 ---
+	inventory_take :: proc(app: ^App, entity: Entity, item: cstring, count: i32) -> i32 ---
+	inventory_discard :: proc(app: ^App, entity: Entity, slot: i32, count: i32) -> i32 ---
+	inventory_give_instance :: proc(app: ^App, entity: Entity, item: cstring, instance: Entity) -> bool ---
+	inventory_move :: proc(app: ^App, from: Entity, from_slot: i32, to: Entity, to_slot: i32, count: i32) -> i32 ---
+	inventory_split :: proc(app: ^App, entity: Entity, slot: i32, count: i32) -> i32 ---
+	inventory_equip :: proc(app: ^App, entity: Entity, slot: i32) -> i32 ---
+	inventory_unequip :: proc(app: ^App, entity: Entity, slot: i32) -> i32 ---
+	inventory_use :: proc(app: ^App, entity: Entity, slot: i32, target: Entity) -> bool ---
+	inventory_sort :: proc(app: ^App, entity: Entity) ---
+	inventory_weight :: proc(app: ^App, entity: Entity) -> f32 ---
+	items_on_event :: proc(app: ^App, fn: Item_Proc, user_data: rawptr) -> u64 ---
 	mesh_create_dynamic :: proc(app: ^App) -> ^Mesh ---
 
 	/* Joints (#509): b = NULL_ENTITY attaches a to the world */
