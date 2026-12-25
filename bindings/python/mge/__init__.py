@@ -48,4 +48,8 @@ __all__ = [
     "Ease",
     "ease",
     "Sequence",
+    # Camera rigs
+    "ThirdPersonConfig",
+    "ThirdPersonCamera",
+    "Camera2D",
 ]

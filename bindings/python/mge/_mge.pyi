@@ -1224,6 +1224,204 @@ class Sequence:
     @property
     def playing(self) -> bool: ...
 
+class ThirdPersonConfig:
+    def __init__(self) -> None: ...
+
+    @property
+    def pivot_offset(self) -> Vec3: ...
+
+    @pivot_offset.setter
+    def pivot_offset(self, arg: Vec3, /) -> None: ...
+
+    @property
+    def shoulder_offset(self) -> Vec3: ...
+
+    @shoulder_offset.setter
+    def shoulder_offset(self, arg: Vec3, /) -> None: ...
+
+    @property
+    def distance(self) -> float: ...
+
+    @distance.setter
+    def distance(self, arg: float, /) -> None: ...
+
+    @property
+    def min_distance(self) -> float: ...
+
+    @min_distance.setter
+    def min_distance(self, arg: float, /) -> None: ...
+
+    @property
+    def max_distance(self) -> float: ...
+
+    @max_distance.setter
+    def max_distance(self, arg: float, /) -> None: ...
+
+    @property
+    def min_pitch(self) -> float: ...
+
+    @min_pitch.setter
+    def min_pitch(self, arg: float, /) -> None: ...
+
+    @property
+    def max_pitch(self) -> float: ...
+
+    @max_pitch.setter
+    def max_pitch(self, arg: float, /) -> None: ...
+
+    @property
+    def sensitivity(self) -> float: ...
+
+    @sensitivity.setter
+    def sensitivity(self, arg: float, /) -> None: ...
+
+    @property
+    def zoom_speed(self) -> float: ...
+
+    @zoom_speed.setter
+    def zoom_speed(self, arg: float, /) -> None: ...
+
+    @property
+    def invert_y(self) -> bool: ...
+
+    @invert_y.setter
+    def invert_y(self, arg: bool, /) -> None: ...
+
+    @property
+    def follow_smoothing(self) -> float: ...
+
+    @follow_smoothing.setter
+    def follow_smoothing(self, arg: float, /) -> None: ...
+
+    @property
+    def rotation_smoothing(self) -> float: ...
+
+    @rotation_smoothing.setter
+    def rotation_smoothing(self, arg: float, /) -> None: ...
+
+    @property
+    def zoom_smoothing(self) -> float: ...
+
+    @zoom_smoothing.setter
+    def zoom_smoothing(self, arg: float, /) -> None: ...
+
+class ThirdPersonCamera:
+    def __init__(self, config: ThirdPersonConfig = ..., yaw_degrees: float = -90.0, pitch_degrees: float = -15.0) -> None:
+        """Orbit camera following a target; yaw -90 looks towards -Z."""
+
+    def update(self, dt: float, target: Vec3, look_x: float = 0.0, look_y: float = 0.0, zoom: float = 0.0) -> None:
+        """
+        Follows target with look deltas (e.g. mouse pixels) and zoom (+ in); dt <= 0 freezes it.
+        """
+
+    def snap(self, target: Vec3) -> None: ...
+
+    @property
+    def position(self) -> Vec3: ...
+
+    @property
+    def look_direction(self) -> Vec3: ...
+
+    @property
+    def yaw(self) -> float: ...
+
+    @property
+    def pitch(self) -> float: ...
+
+    def flat_forward(self) -> Vec3:
+        """Horizontal forward on XZ (move the character relative to the view)."""
+
+    def right(self) -> Vec3: ...
+
+    def view(self) -> Mat4:
+        """The view matrix."""
+
+    def apply(self, app: Application, entity: Entity | None = None) -> None:
+        """
+        Sets the app's view matrix (and a 60° projection if none was set); optionally writes an entity's Transform.
+        """
+
+    def set_angles(self, yaw_degrees: float, pitch_degrees: float) -> None: ...
+
+    def set_distance(self, distance: float) -> None: ...
+
+    @property
+    def config(self) -> ThirdPersonConfig: ...
+
+    @config.setter
+    def config(self, arg: ThirdPersonConfig, /) -> None: ...
+
+class Camera2D:
+    def __init__(self, viewport_width: float = 1280.0, viewport_height: float = 720.0) -> None:
+        """
+        2D camera in world units: position = view centre, zoom = screen pixels per unit, y down.
+        """
+
+    @property
+    def position(self) -> Vec2: ...
+
+    @position.setter
+    def position(self, arg: Vec2, /) -> None: ...
+
+    @property
+    def zoom(self) -> float: ...
+
+    @zoom.setter
+    def zoom(self, arg: float, /) -> None: ...
+
+    @property
+    def rotation(self) -> float: ...
+
+    @rotation.setter
+    def rotation(self, arg: float, /) -> None: ...
+
+    @property
+    def viewport(self) -> Vec2: ...
+
+    @viewport.setter
+    def viewport(self, arg: Vec2, /) -> None: ...
+
+    @property
+    def deadzone_half_size(self) -> Vec2: ...
+
+    @deadzone_half_size.setter
+    def deadzone_half_size(self, arg: Vec2, /) -> None: ...
+
+    @property
+    def follow_half_life(self) -> float: ...
+
+    @follow_half_life.setter
+    def follow_half_life(self, arg: float, /) -> None: ...
+
+    @property
+    def pixel_perfect(self) -> bool: ...
+
+    @pixel_perfect.setter
+    def pixel_perfect(self, arg: bool, /) -> None: ...
+
+    def set_viewport(self, width: float, height: float) -> None: ...
+
+    def set_follow(self, deadzone_half_width: float, deadzone_half_height: float, half_life: float) -> None:
+        """
+        follow() moves only when the target leaves the deadzone, then catches up (0 = snap).
+        """
+
+    def set_bounds(self, enabled: bool, min_x: float = 0.0, min_y: float = 0.0, max_x: float = 0.0, max_y: float = 0.0) -> None: ...
+
+    def follow(self, target: Vec2, dt: float) -> None: ...
+
+    def shake(self, intensity: float, duration: float, seed: int = 1) -> None: ...
+
+    def update(self, dt: float) -> None:
+        """Advances the shake."""
+
+    @property
+    def shaking(self) -> bool: ...
+
+    def world_to_screen(self, point: Vec2) -> Vec2: ...
+
+    def screen_to_world(self, point: Vec2) -> Vec2: ...
+
 class ModuleFlags(enum.Enum):
     NONE = 0
 

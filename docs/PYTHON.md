@@ -305,6 +305,20 @@ Lightweight sparse-set ECS supporting built-in and pure Python components:
 - An exception raised in any of these callbacks stops the app, and `app.run()` raises it. Tweens, subscriptions and
   sequence steps are dropped when the app shuts down, so bound methods of the app don't keep it alive.
 
+### Camera Rigs
+- **`mge.ThirdPersonCamera(config=ThirdPersonConfig(), yaw_degrees=-90, pitch_degrees=-15)`**: orbit camera (yaw -90 looks
+  towards -Z). `ThirdPersonConfig` fields: `pivot_offset`, `shoulder_offset`, `distance`, `min_/max_distance`,
+  `min_/max_pitch`, `sensitivity`, `zoom_speed`, `invert_y`, `follow_/rotation_/zoom_smoothing` (<= 0 snaps).
+  - `cam.update(dt, target, look_x=0, look_y=0, zoom=0)` (mouse deltas; `zoom` + = in), `cam.snap(target)`
+  - `cam.position`, `cam.look_direction`, `cam.yaw`, `cam.pitch`, `cam.flat_forward()`, `cam.right()` (XZ, for moving the
+    character relative to the view), `cam.view()`, `cam.set_angles(yaw, pitch)`, `cam.set_distance(d)`, `cam.config`
+  - `cam.apply(app, entity=None)`: sets the app's view (and a 60° projection if none was set); optionally writes the
+    entity's `Transform`.
+- **`mge.Camera2D(viewport_width=1280, viewport_height=720)`**: world units, `position` = view centre, `zoom` = screen
+  pixels per unit, y down. Fields `position`, `zoom`, `rotation`, `viewport`, `pixel_perfect`;
+  `set_follow(dead_w, dead_h, half_life)` + `follow(target, dt)`, `set_bounds(enabled, min_x, min_y, max_x, max_y)`,
+  `shake(intensity, duration, seed=1)` + `update(dt)`, `shaking`, `world_to_screen(p)`, `screen_to_world(p)`.
+
 ---
 
 ## 5. Development & Testing
