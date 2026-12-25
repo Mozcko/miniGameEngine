@@ -5,12 +5,14 @@ add_library(mge_c STATIC
     Ecs.cpp
     Errors.cpp
     Fx.cpp
+    Models.cpp
     Input.cpp
     Jolt.cpp
     Nav.cpp
     Net.cpp
     Render.cpp
     Ui.cpp
+    RenderSetup.cpp
     VoxelPhysics.cpp
     Worlds.cpp
     mge_c.h
@@ -68,12 +70,14 @@ if(MGE_BUILD_C_SHARED)
         Ecs.cpp
         Errors.cpp
         Fx.cpp
+        Models.cpp
         Input.cpp
         Jolt.cpp
         Nav.cpp
         Net.cpp
         Render.cpp
         Ui.cpp
+        RenderSetup.cpp
         VoxelPhysics.cpp
         Worlds.cpp
         mge_c.h
