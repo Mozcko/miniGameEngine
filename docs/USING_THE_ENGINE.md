@@ -144,6 +144,9 @@ When configuring `miniGameEngine`:
 | `MGE_PROFILING` | `ON` | Enable CPU profiler scope instrumentation (`MGE_PROFILE_SCOPE`). |
 | `MGE_TRACY` | `OFF` | Enable Tracy profiler integration. |
 | `MGE_SIMD` | `ON` | Batch noise with SSE2, AVX2 or NEON, whichever the compiler may use. The results are the same without it. |
+| `MGE_LTO` | `OFF` | Link-time optimization of the engine and the games. |
+| `MGE_PGO` | `OFF` | Profile-guided optimization: `GENERATE` or `USE`; see `scripts/pgo.sh` and [Faster builds](BUILDING.md#faster-builds). |
+| `MGE_NATIVE` | `OFF` | Use every instruction of this machine's CPU; the binaries may not run on others. |
 | `MGE_COUNT_ALLOCATIONS` | `OFF` | Count heap allocations per frame and profiler scope (replaces the global `operator new`; development builds). |
 
 ---

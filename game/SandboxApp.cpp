@@ -748,12 +748,12 @@ public:
         m_fpsFrames++;
         m_fpsElapsed += time().unscaledDelta();
         if (m_fpsElapsed >= 5.0f) {
-            const RenderStats& stats = m_renderer->stats();
+            [[maybe_unused]] const RenderStats& stats = m_renderer->stats(); // Release has no debug log
             MGE_LOG_DEBUG("Sandbox", "FPS: ", static_cast<int>(m_fpsFrames / m_fpsElapsed), " (",
                           m_gpuChunks.size(), " chunks; draw: ", stats.totalDrawCalls(), " calls, ",
                           stats.totalTriangles(), " triangles = opaque ", stats.triangles[0], " + cutout ",
                           stats.triangles[1], " + transparent ", stats.triangles[2], ")");
-            const StreamingStats streaming = m_streamer->stats();
+            [[maybe_unused]] const StreamingStats streaming = m_streamer->stats();
             MGE_LOG_DEBUG("Sandbox", "Streaming: ", streaming.loaded, " loaded (",
                           streaming.cpuBytes() / 1024 / 1024, " MB CPU), ", m_gpuChunks.size(), " meshed (",
                           gpuBytes() / 1024 / 1024, " MB GPU), ", streaming.pendingGenerate, " + ",
@@ -1146,7 +1146,7 @@ private:
 
     bool useProceduralAtlas() {
         if (!m_proceduralAtlas) {
-            const auto start = std::chrono::steady_clock::now();
+            [[maybe_unused]] const auto start = std::chrono::steady_clock::now();
             const Image image = sandbox::buildProceduralAtlas();
             m_proceduralAtlas =
                 Texture2D::fromPixels(m_gpu->device(), image.width(), image.height(), image.data(), true);
