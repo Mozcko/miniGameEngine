@@ -109,6 +109,20 @@ public sealed unsafe class App
 {
     private nint _raw;
     private App(nint raw) => _raw = raw;
+
+    /// <summary>Runs f with an App valid only during the call (native callbacks outside the game loop).</summary>
+    internal static void With(nint raw, Action<App> f)
+    {
+        var app = new App(raw);
+        try
+        {
+            f(app);
+        }
+        finally
+        {
+            app._raw = 0;
+        }
+    }
     public nint Raw => _raw;
 
     // ---- Running ----
@@ -205,7 +219,7 @@ public sealed unsafe class App
     private static MgeException LastError(int code) =>
         new(code, Marshal.PtrToStringUTF8(Native.LastError()) ?? "");
 
-    private static void Check(int result)
+    internal static void Check(int result)
     {
         if (result != 0) throw LastError(result);
     }
@@ -1924,7 +1938,7 @@ internal static unsafe class AppCallbacksStore
         return error;
     }
 
-    private static void Guard(Action action)
+    internal static void Guard(Action action)
     {
         try
         {

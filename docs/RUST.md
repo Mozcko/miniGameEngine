@@ -52,6 +52,7 @@ cargo test
 - **Callbacks must not unwind into C.** A panic inside a callback stops the app; `mge::run` re-panics once the engine has shut down cleanly.
 - **Drop GPU and audio resources in `Game::shutdown`.** After the app ends they are inert, so dropping them is still safe, but the engine warns.
 - **Tween and event closures live until they end, are cancelled or unsubscribed, or the app shuts down.** A `Sequence` owns its step closures; dropping it stops the sequence first.
+- **Networking borrows encode the destruction order** (`mge::net`): a `NetSimulator` outlives its transports, a transport its `NetServer`/`NetClient`, a session its replication.
 - **Components are plain data.** Use `#[derive(Clone, Copy)] #[repr(C)]` structs. `component` returns a copy; `update_component` gives a temporary `&mut`.
 
 ## CI
