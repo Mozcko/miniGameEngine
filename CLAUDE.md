@@ -340,6 +340,8 @@ default. `JoltWorld.cpp` is compiled with `-fno-rtti` (Jolt's interfaces). Examp
 `app.profiler()` (`<mge/core/Profiler.h>`, main thread only): `MGE_PROFILE_SCOPE(profiler(), "name")`; phases (`frame`, `fixed`,
 `update`, `render`, `modules.*`) and every World system are timed automatically; `DebugOverlay::setProfile(profiler)`. Off at runtime
 with `MGE_PROFILE=0`, compiled out with `-DMGE_PROFILING=OFF`; optional Tracy `-DMGE_TRACY=ON` (scope names must be literals).
+Heap allocations (#494): `MGE_COUNT_ALLOCATIONS` (dev/ci presets) counts them per scope and frame; per-frame engine code must not
+allocate after warm-up (`tests/physics/test_steady_state.cpp`): use `ScratchVector<T>` for temporary lists.
 No GPU timestamps (SDL GPU has none). Inspection (#360): `MGE_INSPECT=<frame>:<file>` / `mge inspect` → JSON (world, profiler,
 `addInspectSection` sections; `setReflection` names game components). Screenshots (#357): `MGE_CAPTURE=<frames>:<dir>` (+ `MGE_CAPTURE_EXIT=1`,
 `MGE_DETERMINISTIC=1`) or `mge capture --frames 90` – never add per-game capture code. Visual tests (#358): `snapshots.json` +

@@ -1,6 +1,7 @@
 #include <mge/core/anim/Animator.h>
 
 #include <mge/core/Log.h>
+#include <mge/core/ScratchVector.h>
 #include <mge/core/ecs/World.h>
 
 #include <algorithm>
@@ -379,14 +380,13 @@ namespace mge {
         const float from = time;
         float to = from + dt * std::max(desc.speed, 0.0f);
         if (!desc.loop) to = std::min(to, desc.duration);
-        // Markers in time order (stable for equal times: declaration order)
-        std::vector<std::pair<float, std::size_t>> crossed;
+        // Markers in time order, then in declaration order
+        ScratchVector<std::pair<float, std::size_t>> crossed;
         for (std::size_t m = 0; m < desc.events.size(); ++m)
             forEachCrossing(desc, desc.events[m].time, from, to,
-                            [&](float t) { crossed.emplace_back(t, m); });
-        std::stable_sort(crossed.begin(), crossed.end(),
-                         [](const auto& a, const auto& b) { return a.first < b.first; });
-        for (const auto& [t, m] : crossed) m_events.push_back({layer, state, desc.events[m].name});
+                            [&](float t) { crossed->emplace_back(t, m); });
+        std::sort(crossed->begin(), crossed->end());
+        for (const auto& [t, m] : *crossed) m_events.push_back({layer, state, desc.events[m].name});
         time = to;
     }
 

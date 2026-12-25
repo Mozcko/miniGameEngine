@@ -283,6 +283,9 @@ frame, the last state is written (with a warning). Format, version 1:
 - `sections`: `app.addInspectSection(name, [] { return json::Value(...); })`. `GpuModule` adds `gpu` (resources tracked
   through the C API and bindings); a game adds `render` with `renderStatsJson(renderer.stats())` (the sandbox does).
   SDL GPU exposes no memory counters, so there are none.
+- Builds that count heap allocations (`MGE_COUNT_ALLOCATIONS`, on in the `dev` and `ci` presets) add `"allocations"` to
+  every profiler scope (main thread, last frame, scopes inside included) and
+  `"frameAllocations": {"count": 0, "bytes": 0}` for the whole frame and every thread (#494).
 ### `mge validate`
 
 Checks engine data files before anything runs (#359) and prints one JSON object per problem, so an agent can fix

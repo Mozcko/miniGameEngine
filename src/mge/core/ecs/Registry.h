@@ -1,6 +1,7 @@
 #pragma once
 
 #include <mge/core/Log.h>
+#include <mge/core/ScratchVector.h>
 #include <mge/core/ecs/Entity.h>
 
 #include <algorithm>
@@ -335,8 +336,9 @@ namespace mge {
             if (!smallest || smallest->size() == 0) return; // Some type has no components yet
             // Copy the entity list: the callback may add/remove components or destroy
             // entities without invalidating the iterator or visiting entities created during this pass.
-            const std::vector<Entity> entities = smallest->entities();
-            for (Entity entity : entities) {
+            ScratchVector<Entity> entities;
+            *entities = smallest->entities();
+            for (Entity entity : *entities) {
                 if (!m_registry.valid(entity)) {
                     continue;
                 }

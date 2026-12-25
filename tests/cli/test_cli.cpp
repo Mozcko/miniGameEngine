@@ -373,7 +373,16 @@ TEST_CASE("cli: inspect summary of an inspection file (#360)") {
     CHECK(summary.find("  frame: 2.500 / 4.000, 1") != std::string::npos);
     CHECK(summary.find("  update: 1.250") != std::string::npos);
     CHECK(summary.find("render: 0.750") == std::string::npos); // Only the top 2 scopes
+    CHECK(summary.find("alloc") == std::string::npos);         // The build doesn't count them (#494)
     CHECK(summary.find("  render: {\"drawCalls\":12}") != std::string::npos);
+
+    const mge::json::ParseResult counted = mge::json::parse(R"({
+        "frame": 120, "frameAllocations": {"count": 7, "bytes": 512},
+        "profiler": [{"name": "frame", "meanMs": 2.5, "maxMs": 4, "calls": 1, "allocations": 5}]})");
+    REQUIRE(counted);
+    const std::string withAllocations = inspectSummary(*counted.value);
+    CHECK(withAllocations.find("  frame: 2.500 / 4.000, 1, 5 allocs") != std::string::npos);
+    CHECK(withAllocations.find("  All threads: 7 allocations, 512 bytes") != std::string::npos);
 
     const mge::json::ParseResult headless = mge::json::parse(R"({"frame": 3, "modules": [], "world": {}})");
     REQUIRE(headless);

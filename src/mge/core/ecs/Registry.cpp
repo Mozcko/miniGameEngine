@@ -156,7 +156,8 @@ namespace mge {
         if (!smallest || smallest->size() == 0) return;
 
         // Copy entities before iterating to tolerate structural additions/removals during the callback
-        const std::vector<Entity> entities = smallest->entities();
+        ScratchVector<Entity> entities;
+        *entities = smallest->entities();
         void* stackPtrs[kStackCap];
         std::vector<void*> heapPtrs;
         void** ptrs = stackPtrs;
@@ -165,7 +166,7 @@ namespace mge {
             ptrs = heapPtrs.data();
         }
 
-        for (Entity entity : entities) {
+        for (Entity entity : *entities) {
             if (!valid(entity)) {
                 continue;
             }

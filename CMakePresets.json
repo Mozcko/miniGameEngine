@@ -20,7 +20,8 @@
       "binaryDir": "${sourceDir}/build",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
-        "MGE_SHADER_HOT_RELOAD": "ON"
+        "MGE_SHADER_HOT_RELOAD": "ON",
+        "MGE_COUNT_ALLOCATIONS": "ON"
       }
     },
     {
@@ -40,7 +41,8 @@
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
         "MGE_WERROR": "ON",
-        "MGE_SHADER_HOT_RELOAD": "ON"
+        "MGE_SHADER_HOT_RELOAD": "ON",
+        "MGE_COUNT_ALLOCATIONS": "ON"
       }
     },
     {

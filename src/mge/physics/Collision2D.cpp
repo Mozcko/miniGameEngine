@@ -1,12 +1,12 @@
 #include <mge/physics/Collision2D.h>
 
+#include <mge/core/ScratchVector.h>
 #include <mge/core/ecs/Registry.h>
 #include <mge/core/ecs/Transform.h>
 
 #include <algorithm>
 #include <cmath>
 #include <limits>
-#include <set>
 
 namespace mge {
 
@@ -332,13 +332,15 @@ namespace mge {
     }
 
     void CollisionWorld2D::syncFromRegistry(Registry& registry) {
-        std::set<std::uint64_t> seen;
+        ScratchVector<std::uint64_t> seen;
         registry.each<Transform, Collider2D>([&](Entity e, const Transform& t, const Collider2D& c) {
-            seen.insert(key(e));
+            seen->push_back(key(e));
             upsert(e, c, glm::vec2(t.position));
         });
+        std::sort(seen->begin(), seen->end());
         for (auto it = m_entries.begin(); it != m_entries.end();)
-            it = seen.count(it->first) ? std::next(it) : m_entries.erase(it);
+            it = std::binary_search(seen->begin(), seen->end(), it->first) ? std::next(it)
+                                                                           : m_entries.erase(it);
     }
 
     std::optional<Shape2D> CollisionWorld2D::shape(Entity entity) const {
@@ -359,27 +361,26 @@ namespace mge {
 
     const std::vector<TriggerEvent2D>& CollisionWorld2D::stepTriggers() {
         m_events.clear();
-        std::map<std::pair<std::uint64_t, std::uint64_t>, bool> now;
+        ScratchVector<std::pair<std::uint64_t, std::uint64_t>> now; // In key order, like m_entries
         for (const auto& [tk, t] : m_entries) {
             if (!t.collider.isTrigger || !t.collider.enabled) continue;
             const Shape2D ts = t.collider.at(t.position);
             for (const auto& [ok, o] : m_entries) {
                 if (ok == tk || !o.collider.enabled || (t.collider.mask & o.collider.layer) == 0) continue;
                 if (!overlaps(ts, o.collider.at(o.position))) continue;
-                now[{tk, ok}] = true;
-                const bool was = m_touching.count({tk, ok}) != 0;
+                now->emplace_back(tk, ok);
+                const bool was = std::binary_search(m_touching.begin(), m_touching.end(), now->back());
                 m_events.push_back(
                     {was ? TriggerEvent2DType::Stay : TriggerEvent2DType::Enter, t.entity, o.entity});
             }
         }
-        for (const auto& [pair, touching] : m_touching) {
-            (void)touching;
-            if (now.count(pair)) continue;
+        for (const auto& pair : m_touching) {
+            if (std::binary_search(now->begin(), now->end(), pair)) continue;
             const Entity trigger{std::uint32_t(pair.first >> 32), std::uint32_t(pair.first & 0xFFFFFFFFu)};
             const Entity other{std::uint32_t(pair.second >> 32), std::uint32_t(pair.second & 0xFFFFFFFFu)};
             m_events.push_back({TriggerEvent2DType::Exit, trigger, other});
         }
-        m_touching = std::move(now);
+        m_touching.swap(*now);
         return m_events;
     }
 
@@ -446,7 +447,8 @@ namespace mge {
         const float unit =
             scene.tiles ? std::max(std::min(scene.tiles->tileSize.x, scene.tiles->tileSize.y), kTiny) : 1.0f;
         const float skin = std::max(options.skin, 0.0f) * unit;
-        std::vector<CollisionWorld2D::SolidBox> solids;
+        ScratchVector<CollisionWorld2D::SolidBox> scratchSolids;
+        std::vector<CollisionWorld2D::SolidBox>& solids = *scratchSolids;
         if (scene.colliders) {
             const float reach =
                 std::max(options.stepHeight, 0.0f) + std::max(options.snapDistance, 0.0f) + unit;

@@ -22,6 +22,7 @@ add_executable(mge_core_tests
     core/test_application.cpp
     core/test_frame_limiter.cpp
     core/test_system.cpp
+    core/test_allocations.cpp
     core/test_inspect.cpp
     core/test_assets.cpp
     core/test_camera.cpp
@@ -157,6 +158,7 @@ add_executable(mge_physics_tests
     physics/test_tile_collision2d.cpp
     physics/test_kinematic2d.cpp
     physics/test_collision2d.cpp
+    physics/test_steady_state.cpp
 )
 target_link_libraries(mge_physics_tests PRIVATE mge_physics doctest_header)
 mge_set_warnings(mge_physics_tests)

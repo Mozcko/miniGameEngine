@@ -34,6 +34,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with prediction and interpolation) and Jolt Physics (`JoltWorld`, joints, raycast; `mge.jolt_available()`); parity
   304 → 367 of 367, now enforced in CI like Rust and C# (#383).
 - `PointLight` and `SpotLight` are saved in scenes and prefabs (`registerCoreComponents`, scene schema) (#383).
+- Heap allocation counter: `-DMGE_COUNT_ALLOCATIONS=ON` (on in the `dev` and `ci` presets, free when off) counts them per
+  frame and per profiler scope, shown by the overlay and `mge inspect`. A frame of core systems, physics (3D and 2D),
+  navigation, animation, particles, tweens and events now makes none after warm-up; `ScratchVector<T>` gives games the
+  same reusable temporary lists (#494).
 - Rust and C# bindings: rendering setup – textures (sync/async/RGBA), textured draws and UI images, post-processing,
   point/spot lights, shadows, sky and day/night, asset packs and load progress, with headless tests; parity 94 → 128 (Rust)
   and 93 → 127 (C#) of 367 (#383).
