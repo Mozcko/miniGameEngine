@@ -831,6 +831,35 @@ impl App {
         unsafe { sys::mge_ui_command_count(self.raw) }
     }
 
+    // --- Camera component (#383) ---
+    pub fn set_camera_component(&mut self, entity: Entity, camera: &Camera) -> Result<()> {
+        let raw = sys::mge_camera {
+            fov_y: camera.fov_y,
+            near_plane: camera.near_plane,
+            far_plane: camera.far_plane,
+            is_orthographic: camera.orthographic,
+            ortho_size: camera.ortho_size,
+        };
+        check(unsafe { sys::mge_camera_set(self.raw, entity.0, &raw) })
+    }
+    pub fn camera_component(&self, entity: Entity) -> Option<Camera> {
+        let mut raw: sys::mge_camera = unsafe { std::mem::zeroed() };
+        let r = unsafe { sys::mge_camera_get(self.raw, entity.0, &mut raw) };
+        (r == sys::MGE_OK).then_some(Camera {
+            fov_y: raw.fov_y,
+            near_plane: raw.near_plane,
+            far_plane: raw.far_plane,
+            orthographic: raw.is_orthographic,
+            ortho_size: raw.ortho_size,
+        })
+    }
+    pub fn has_camera_component(&self, entity: Entity) -> bool {
+        unsafe { sys::mge_camera_has(self.raw, entity.0) }
+    }
+    pub fn remove_camera_component(&mut self, entity: Entity) {
+        unsafe { sys::mge_camera_remove(self.raw, entity.0) }
+    }
+
     // --- glTF models and animation (#377) ---
     /// The entity of a named node in the model instance rooted at `root`.
     pub fn find_node(&self, root: Entity, name: &str) -> Option<Entity> {
@@ -1685,4 +1714,387 @@ pub enum UiAnchor {
     BottomLeft,
     Bottom,
     BottomRight,
+}
+
+/// A camera component (projection only; the view comes from the entity's Transform).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Camera {
+    /// Radians
+    pub fov_y: f32,
+    pub near_plane: f32,
+    pub far_plane: f32,
+    pub orthographic: bool,
+    /// Half the view height in orthographic mode
+    pub ortho_size: f32,
+}
+
+impl Default for Camera {
+    fn default() -> Self {
+        Self {
+            fov_y: 60f32.to_radians(),
+            near_plane: 0.1,
+            far_plane: 1000.0,
+            orthographic: false,
+            ortho_size: 10.0,
+        }
+    }
+}
+
+/// Built-in particle effects.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(u32)]
+pub enum ParticlePreset {
+    Sparks = 0,
+    Fire = 1,
+    Smoke = 2,
+    Explosion = 3,
+    Rain = 4,
+}
+
+/// Where particles are born.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(u32)]
+pub enum ParticleShape {
+    Point = 0,
+    Sphere = 1,
+    Cone = 2,
+    Box = 3,
+}
+
+/// Emitter settings; start from [`ParticleParams::preset`] and tweak.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ParticleParams {
+    /// Pool size
+    pub capacity: u32,
+    /// Particles per second
+    pub rate: f32,
+    pub burst_count: i32,
+    /// 0 = burst once
+    pub burst_interval: f32,
+    /// <= 0 = forever
+    pub duration: f32,
+    pub looping: bool,
+    pub shape: ParticleShape,
+    pub direction: [f32; 3],
+    /// Degrees
+    pub cone_angle: f32,
+    pub radius: f32,
+    pub box_half_extents: [f32; 3],
+    pub life: (f32, f32),
+    pub speed: (f32, f32),
+    pub size: (f32, f32),
+    pub gravity: [f32; 3],
+    /// Fraction of velocity lost per second
+    pub drag: f32,
+    pub color_start: [f32; 4],
+    pub color_end: [f32; 4],
+    /// Size multiplier at the end of life
+    pub size_end: f32,
+    pub additive: bool,
+    pub seed: u64,
+}
+
+impl ParticleParams {
+    pub fn preset(preset: ParticlePreset) -> Self {
+        let mut r: sys::mge_particle_params = unsafe { std::mem::zeroed() };
+        unsafe { sys::mge_particle_params_preset(&mut r, preset as _) };
+        Self {
+            capacity: r.capacity,
+            rate: r.rate,
+            burst_count: r.burst_count,
+            burst_interval: r.burst_interval,
+            duration: r.duration,
+            looping: r.loop_,
+            shape: match r.shape {
+                sys::MGE_PARTICLE_SHAPE_SPHERE => ParticleShape::Sphere,
+                sys::MGE_PARTICLE_SHAPE_CONE => ParticleShape::Cone,
+                sys::MGE_PARTICLE_SHAPE_BOX => ParticleShape::Box,
+                _ => ParticleShape::Point,
+            },
+            direction: r.direction,
+            cone_angle: r.cone_angle,
+            radius: r.radius,
+            box_half_extents: r.box_half_extents,
+            life: (r.life_min, r.life_max),
+            speed: (r.speed_min, r.speed_max),
+            size: (r.size_min, r.size_max),
+            gravity: r.gravity,
+            drag: r.drag,
+            color_start: r.color_start,
+            color_end: r.color_end,
+            size_end: r.size_end,
+            additive: r.additive,
+            seed: r.seed,
+        }
+    }
+    fn to_raw(self) -> sys::mge_particle_params {
+        sys::mge_particle_params {
+            struct_size: std::mem::size_of::<sys::mge_particle_params>(),
+            capacity: self.capacity,
+            rate: self.rate,
+            burst_count: self.burst_count,
+            burst_interval: self.burst_interval,
+            duration: self.duration,
+            loop_: self.looping,
+            shape: self.shape as _,
+            direction: self.direction,
+            cone_angle: self.cone_angle,
+            radius: self.radius,
+            box_half_extents: self.box_half_extents,
+            life_min: self.life.0,
+            life_max: self.life.1,
+            speed_min: self.speed.0,
+            speed_max: self.speed.1,
+            size_min: self.size.0,
+            size_max: self.size.1,
+            gravity: self.gravity,
+            drag: self.drag,
+            color_start: self.color_start,
+            color_end: self.color_end,
+            size_end: self.size_end,
+            additive: self.additive,
+            seed: self.seed,
+        }
+    }
+}
+
+/// A particle emitter stepped and drawn by the app; destroyed on drop. After the app shuts down it is inert.
+pub struct ParticleEmitter {
+    raw: *mut sys::mge_particle_emitter,
+}
+
+impl ParticleEmitter {
+    pub fn new(app: &mut App, params: &ParticleParams) -> Option<Self> {
+        let raw_params = params.to_raw();
+        let raw = unsafe { sys::mge_particles_create(app.raw, &raw_params) };
+        (!raw.is_null()).then_some(Self { raw })
+    }
+    pub fn preset(app: &mut App, preset: ParticlePreset) -> Option<Self> {
+        let raw = unsafe { sys::mge_particles_create_preset(app.raw, preset as _) };
+        (!raw.is_null()).then_some(Self { raw })
+    }
+    /// Emits from a fixed position (detaches from an entity).
+    pub fn set_position(&mut self, position: [f32; 3]) {
+        unsafe { sys::mge_particles_set_position(self.raw, position.as_ptr()) }
+    }
+    /// Follows an entity's Transform (`None` detaches).
+    pub fn attach(&mut self, entity: Option<Entity>) {
+        let e = entity.unwrap_or(Entity::NULL).0;
+        unsafe { sys::mge_particles_attach(self.raw, e) }
+    }
+    pub fn burst(&mut self, count: i32) {
+        unsafe { sys::mge_particles_burst(self.raw, count) }
+    }
+    pub fn play(&mut self) {
+        unsafe { sys::mge_particles_play(self.raw) }
+    }
+    /// Stops emitting; living particles finish.
+    pub fn stop(&mut self) {
+        unsafe { sys::mge_particles_stop(self.raw) }
+    }
+    pub fn alive(&self) -> usize {
+        unsafe { sys::mge_particles_alive(self.raw) }
+    }
+    /// Emission over and every particle dead.
+    pub fn finished(&self) -> bool {
+        unsafe { sys::mge_particles_finished(self.raw) }
+    }
+}
+
+impl Drop for ParticleEmitter {
+    fn drop(&mut self) {
+        unsafe { sys::mge_particles_destroy(self.raw) }
+    }
+}
+
+/// Orbit/follow camera settings; `Default` = the engine defaults.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ThirdPersonConfig {
+    pub pivot_offset: [f32; 3],
+    pub distance: f32,
+    pub min_distance: f32,
+    pub max_distance: f32,
+    /// Degrees
+    pub min_pitch: f32,
+    pub max_pitch: f32,
+    /// Degrees per look unit
+    pub sensitivity: f32,
+    /// 1/s; <= 0 snaps
+    pub follow_smoothing: f32,
+    pub rotation_smoothing: f32,
+    pub invert_y: bool,
+}
+
+impl Default for ThirdPersonConfig {
+    fn default() -> Self {
+        let mut r: sys::mge_third_person_config = unsafe { std::mem::zeroed() };
+        unsafe { sys::mge_third_person_config_default(&mut r) };
+        Self {
+            pivot_offset: r.pivot_offset,
+            distance: r.distance,
+            min_distance: r.min_distance,
+            max_distance: r.max_distance,
+            min_pitch: r.min_pitch,
+            max_pitch: r.max_pitch,
+            sensitivity: r.sensitivity,
+            follow_smoothing: r.follow_smoothing,
+            rotation_smoothing: r.rotation_smoothing,
+            invert_y: r.invert_y,
+        }
+    }
+}
+
+/// A third-person camera rig (headless math); drive the app camera with [`ThirdPersonCamera::apply`].
+pub struct ThirdPersonCamera {
+    raw: *mut sys::mge_third_person_camera,
+}
+
+impl ThirdPersonCamera {
+    /// yaw -90 looks towards -Z.
+    pub fn new(config: &ThirdPersonConfig, yaw_degrees: f32, pitch_degrees: f32) -> Self {
+        let c = config;
+        let raw_config = sys::mge_third_person_config {
+            struct_size: std::mem::size_of::<sys::mge_third_person_config>(),
+            pivot_offset: c.pivot_offset,
+            distance: c.distance,
+            min_distance: c.min_distance,
+            max_distance: c.max_distance,
+            min_pitch: c.min_pitch,
+            max_pitch: c.max_pitch,
+            sensitivity: c.sensitivity,
+            follow_smoothing: c.follow_smoothing,
+            rotation_smoothing: c.rotation_smoothing,
+            invert_y: c.invert_y,
+        };
+        let raw =
+            unsafe { sys::mge_third_person_camera_create(&raw_config, yaw_degrees, pitch_degrees) };
+        assert!(!raw.is_null(), "mge_third_person_camera_create failed");
+        Self { raw }
+    }
+    /// Follows `target` with look deltas (e.g. mouse pixels) and zoom (+ in). dt <= 0 freezes it.
+    pub fn update(&mut self, dt: f32, target: [f32; 3], look: [f32; 2], zoom: f32) {
+        unsafe {
+            sys::mge_third_person_camera_update(
+                self.raw,
+                dt,
+                target.as_ptr(),
+                look[0],
+                look[1],
+                zoom,
+            )
+        }
+    }
+    pub fn snap(&mut self, target: [f32; 3]) {
+        unsafe { sys::mge_third_person_camera_snap(self.raw, target.as_ptr()) }
+    }
+    pub fn position(&self) -> [f32; 3] {
+        let mut out = [0.0; 3];
+        unsafe { sys::mge_third_person_camera_position(self.raw, out.as_mut_ptr()) };
+        out
+    }
+    /// Horizontal forward on XZ (move the character relative to the view).
+    pub fn flat_forward(&self) -> [f32; 3] {
+        let mut out = [0.0; 3];
+        unsafe { sys::mge_third_person_camera_flat_forward(self.raw, out.as_mut_ptr()) };
+        out
+    }
+    pub fn right(&self) -> [f32; 3] {
+        let mut out = [0.0; 3];
+        unsafe { sys::mge_third_person_camera_right(self.raw, out.as_mut_ptr()) };
+        out
+    }
+    /// Column-major view matrix.
+    pub fn view(&self) -> [f32; 16] {
+        let mut out = [0.0; 16];
+        unsafe { sys::mge_third_person_camera_view(self.raw, out.as_mut_ptr()) };
+        out
+    }
+    /// Sets the app's view matrix and optionally an entity's Transform.
+    pub fn apply(&self, app: &mut App, entity: Option<Entity>) {
+        let e = entity.unwrap_or(Entity::NULL).0;
+        unsafe { sys::mge_third_person_camera_apply(self.raw, app.raw, e) }
+    }
+}
+
+impl Drop for ThirdPersonCamera {
+    fn drop(&mut self) {
+        unsafe { sys::mge_third_person_camera_destroy(self.raw) }
+    }
+}
+
+/// A 2D camera in world units: position at the view centre, zoom = screen pixels per unit, y down.
+pub struct Camera2D {
+    raw: *mut sys::mge_camera2d,
+}
+
+impl Camera2D {
+    pub fn new(viewport_width: f32, viewport_height: f32) -> Self {
+        let raw = unsafe { sys::mge_camera2d_create(viewport_width, viewport_height) };
+        assert!(!raw.is_null(), "mge_camera2d_create failed");
+        Self { raw }
+    }
+    pub fn set_viewport(&mut self, width: f32, height: f32) {
+        unsafe { sys::mge_camera2d_set_viewport(self.raw, width, height) }
+    }
+    pub fn set_position(&mut self, x: f32, y: f32) {
+        unsafe { sys::mge_camera2d_set_position(self.raw, x, y) }
+    }
+    pub fn position(&self) -> (f32, f32) {
+        let (mut x, mut y) = (0.0, 0.0);
+        unsafe { sys::mge_camera2d_get_position(self.raw, &mut x, &mut y) };
+        (x, y)
+    }
+    pub fn set_zoom(&mut self, zoom: f32) {
+        unsafe { sys::mge_camera2d_set_zoom(self.raw, zoom) }
+    }
+    /// [`Camera2D::follow`] moves only when the target leaves the deadzone, then catches up (half-life seconds, 0 = snap).
+    pub fn set_follow(
+        &mut self,
+        deadzone_half_width: f32,
+        deadzone_half_height: f32,
+        half_life: f32,
+    ) {
+        unsafe {
+            sys::mge_camera2d_set_follow(
+                self.raw,
+                deadzone_half_width,
+                deadzone_half_height,
+                half_life,
+            )
+        }
+    }
+    /// Keeps the view inside these world bounds (`None` = unbounded).
+    pub fn set_bounds(&mut self, bounds: Option<([f32; 2], [f32; 2])>) {
+        let (on, (min, max)) = match bounds {
+            Some(b) => (true, b),
+            None => (false, ([0.0; 2], [0.0; 2])),
+        };
+        unsafe { sys::mge_camera2d_set_bounds(self.raw, on, min[0], min[1], max[0], max[1]) }
+    }
+    pub fn follow(&mut self, target_x: f32, target_y: f32, dt: f32) {
+        unsafe { sys::mge_camera2d_follow(self.raw, target_x, target_y, dt) }
+    }
+    pub fn shake(&mut self, intensity: f32, duration: f32, seed: u32) {
+        unsafe { sys::mge_camera2d_shake(self.raw, intensity, duration, seed) }
+    }
+    /// Advances the shake.
+    pub fn update(&mut self, dt: f32) {
+        unsafe { sys::mge_camera2d_update(self.raw, dt) }
+    }
+    pub fn world_to_screen(&self, x: f32, y: f32) -> (f32, f32) {
+        let (mut sx, mut sy) = (0.0, 0.0);
+        unsafe { sys::mge_camera2d_world_to_screen(self.raw, x, y, &mut sx, &mut sy) };
+        (sx, sy)
+    }
+    pub fn screen_to_world(&self, x: f32, y: f32) -> (f32, f32) {
+        let (mut wx, mut wy) = (0.0, 0.0);
+        unsafe { sys::mge_camera2d_screen_to_world(self.raw, x, y, &mut wx, &mut wy) };
+        (wx, wy)
+    }
+}
+
+impl Drop for Camera2D {
+    fn drop(&mut self) {
+        unsafe { sys::mge_camera2d_destroy(self.raw) }
+    }
 }
