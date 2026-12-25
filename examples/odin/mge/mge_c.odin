@@ -283,6 +283,39 @@ Soft_Body_Desc :: struct {
 	can_sleep:     bool,
 }
 
+Modifier_Op :: enum c.int {
+	ADD       = 0,
+	PERCENT   = 1,
+	MULTIPLY  = 2,
+	OVERRIDE  = 3,
+}
+
+Modifier_Id :: distinct u32
+INVALID_MODIFIER :: Modifier_Id(0)
+
+Attribute :: struct {
+	struct_size: c.size_t,
+	name:        cstring,
+	base:        f32,
+	min:         f32,
+	max:         f32,
+	max_from:    cstring,
+}
+
+Modifier :: struct {
+	struct_size: c.size_t,
+	attribute:   cstring,
+	op:          Modifier_Op,
+	value:       f32,
+	duration:    f32,
+	source:      cstring,
+	priority:    i32,
+	remaining:   f32,
+	id:          Modifier_Id,
+}
+
+Attribute_Proc :: #type proc "c" (entity: Entity, attribute: cstring, before, after: f32, user_data: rawptr)
+
 Soft_Body_State :: struct {
 	struct_size: c.size_t,
 	columns:     i32,
@@ -660,6 +693,25 @@ foreign lib {
 	soft_body_positions :: proc(app: ^App, entity: Entity, out_positions: [^]f32, max_particles: i32) -> i32 ---
 	soft_mesh_options_default :: proc(options: ^Soft_Mesh_Options) ---
 	soft_body_update_mesh :: proc(app: ^App, entity: Entity, mesh: ^Mesh, alpha: f32, options: ^Soft_Mesh_Options) -> Result ---
+
+	/* --- Attributes and modifiers --- */
+	attribute_default :: proc(attribute: ^Attribute) ---
+	modifier_default :: proc(modifier: ^Modifier) ---
+	attributes_define :: proc(app: ^App, entity: Entity, attribute: ^Attribute) -> Result ---
+	attributes_remove :: proc(app: ^App, entity: Entity, name: cstring) -> Result ---
+	attributes_count :: proc(app: ^App, entity: Entity) -> i32 ---
+	attributes_get :: proc(app: ^App, entity: Entity, index: i32, out_attribute: ^Attribute) -> Result ---
+	attributes_value :: proc(app: ^App, entity: Entity, name: cstring, missing: f32) -> f32 ---
+	attributes_base :: proc(app: ^App, entity: Entity, name: cstring, missing: f32) -> f32 ---
+	attributes_set_base :: proc(app: ^App, entity: Entity, name: cstring, base: f32) -> Result ---
+	attributes_change :: proc(app: ^App, entity: Entity, name: cstring, by: f32, out_changed: ^f32) -> Result ---
+	attributes_add_modifier :: proc(app: ^App, entity: Entity, modifier: ^Modifier) -> Modifier_Id ---
+	attributes_remove_modifier :: proc(app: ^App, entity: Entity, id: Modifier_Id) -> Result ---
+	attributes_remove_modifiers :: proc(app: ^App, entity: Entity, source: cstring) -> i32 ---
+	attributes_update_modifier :: proc(app: ^App, entity: Entity, id: Modifier_Id, value, remaining: f32) -> Result ---
+	attributes_modifier_count :: proc(app: ^App, entity: Entity) -> i32 ---
+	attributes_get_modifier :: proc(app: ^App, entity: Entity, index: i32, out_modifier: ^Modifier) -> Result ---
+	attributes_on_change :: proc(app: ^App, fn: Attribute_Proc, user_data: rawptr) -> u64 ---
 	mesh_create_dynamic :: proc(app: ^App) -> ^Mesh ---
 
 	/* Joints (#509): b = NULL_ENTITY attaches a to the world */

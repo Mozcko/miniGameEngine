@@ -12,6 +12,7 @@ add_library(mge_c STATIC
     Net.cpp
     Physics.cpp
     Physics2D.cpp
+    Attributes.cpp
     SoftBodies.cpp
     Vehicles.cpp
     Render.cpp
@@ -35,6 +36,7 @@ target_link_libraries(mge_c PUBLIC
     mge_voxel
     mge_synth
     mge_physics
+    mge_gameplay
     mge_ui
     mge_net
 )
@@ -81,6 +83,7 @@ if(MGE_BUILD_C_SHARED)
         Net.cpp
         Physics.cpp
         Physics2D.cpp
+        Attributes.cpp
         SoftBodies.cpp
         Vehicles.cpp
         Render.cpp
@@ -105,6 +108,7 @@ if(MGE_BUILD_C_SHARED)
         mge_voxel
         mge_synth
         mge_physics
+        mge_gameplay
         mge_ui
         mge_net
     )

@@ -13,6 +13,7 @@ namespace mge::python {
         initPhysics2D(m);
         initVehicles(m);
         initSoftBodies(m);
+        initAttributes(m);
         initEcs(m);
         initRenderSetup(m);
         initRender(m);

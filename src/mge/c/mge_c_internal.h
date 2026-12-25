@@ -71,6 +71,8 @@ namespace mge::c_impl {
     glm::vec3 cameraPosition(const mge_app& app);
     // Fx.cpp (#379): particle emitters and sequences owned by the game but stepped and drawn by the app
     void updateEffects(mge_app& app, float dt);
+    // Attributes.cpp (#513): time off the modifiers, changes to the event bus
+    void stepAttributes(mge_app& app, float dt);
     void drawEffects(mge_app& app);
     void shutdownEffects(mge_app& app);
     // Models.cpp (#377): animators and poses step and joints upload before on_render; models draw at its end
@@ -248,6 +250,7 @@ namespace mge::c_impl {
         }
 
         void onFixedUpdate(float fixedDt) override {
+            stepAttributes(m_cApp, fixedDt);
             if (m_callbacks.on_fixed_update) {
                 m_callbacks.on_fixed_update(&m_cApp, fixedDt, m_callbacks.user_data);
             }

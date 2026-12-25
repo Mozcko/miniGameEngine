@@ -6,6 +6,7 @@
 #   mge_physics   -> physics (headless): swept collisions, spatial queries
 #   mge_ui        -> immediate-mode UI (headless): layout, widgets, focus navigation, draw list
 #   mge_net       -> networking (headless): UDP / simulated transports, reliable connections, sessions
+#   mge_gameplay  -> gameplay building blocks (headless): attributes and modifiers
 #   mge_narrative -> narrative toolkit (headless, opt-in, ADR 0014): room cameras, shots, hotspots, clues, chapter saves
 #   mge_jolt      -> optional (MGE_WITH_JOLT): full rigid-body dynamics and joints on Jolt Physics (headless)
 #   mge_lua       -> optional (MGE_LUA): Lua 5.4 gameplay scripting with hot reload (headless)
@@ -42,6 +43,7 @@ add_subdirectory(synth)
 add_subdirectory(physics)
 add_subdirectory(ui)
 add_subdirectory(net)
+add_subdirectory(gameplay)
 add_subdirectory(narrative)
 if(MGE_WITH_JOLT)
     add_subdirectory(jolt)
@@ -87,6 +89,7 @@ if(MGE_INSTALL)
         mge_physics
         mge_ui
         mge_net
+        mge_gameplay
         mge_narrative
     )
     if(MGE_BUILD_MODULES)

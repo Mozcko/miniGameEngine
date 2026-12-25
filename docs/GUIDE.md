@@ -28,6 +28,7 @@ MGE is designed around three architectural pillars:
 12. [Assets: Code vs Files](#12-assets-code-vs-files)
 13. [Step-by-Step Tutorial: Building a Code-Only Game](#13-step-by-step-tutorial-building-a-code-only-game)
 14. [Networking](#14-networking)
+15. [Gameplay: Stats and Modifiers](#15-gameplay-stats-and-modifiers)
 
 ---
 
@@ -1154,3 +1155,32 @@ NET_ARENA=server ./build/net_arena                         # Dedicated UDP serve
 NET_ARENA=bot NET_ARENA_HOST=127.0.0.1:27960 ./build/net_arena   # A bot joins it
 NET_ARENA_HOST=127.0.0.1:27960 ./build/net_arena_view            # Play in a window (alone: in-process server + bot)
 ```
+
+---
+
+## 15. Gameplay: Stats and Modifiers
+
+The headless `mge_gameplay` module (`MODULES … gameplay` in `mge_add_game`) has parts that most games write again and again.
+
+**`Attributes`** is a component with health, strength, speed… and what changes them for a while or until it is taken off:
+```cpp
+mge::Attributes& stats = registry.add<mge::Attributes>(hero);
+stats.define({"maxHealth", 100.0f});
+stats.define({"health", 100.0f, 0.0f, mge::Attribute::kNoLimit, "maxHealth"}); // From 0 to maxHealth
+stats.define({"strength", 10.0f});
+
+stats.addModifier({"strength", mge::ModifierOp::Add, 5.0f, 0.0f, "sword"});       // Until it is taken off
+stats.addModifier({"strength", mge::ModifierOp::Percent, 0.2f, 10.0f, "potion"}); // +20 % for 10 seconds
+stats.removeModifiers("sword");
+stats.change("health", -30.0f); // Damage
+```
+- A value is (base + every `Add`) × (1 + every `Percent`) × each `Multiply`. An `Override` replaces it, and the limits come last.
+- `addAttributeSystem(world(), &events())` in `onInit` makes time go by for the modifiers, and tells what changed:
+```cpp
+events().subscribe<mge::AttributeChanged>([&](const mge::AttributeChanged& change) {
+    if (change.attribute == "health" && change.after <= 0.0f) die(change.entity);
+});
+```
+- `registerGameplayComponents(reflection)` puts them in scenes and saves.
+
+More in [src/mge/gameplay/README.md](../src/mge/gameplay/README.md).

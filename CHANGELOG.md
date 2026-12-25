@@ -57,6 +57,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Ropes and cloths: a `SoftBody` component that `PhysicsWorld::step` moves, with pins to the world or to entities, wind, bending,
   friction and sleep, on voxels, bodies and characters. `buildSoftBodyMesh` and the new `DynamicMesh` draw them, and
   `examples/windy_yard` shows them. In C (`mge_soft_body_*`), Python, Rust and C# (#512).
+- Attributes and modifiers in the new headless module `mge_gameplay`: an `Attributes` component with health, strength, speed…,
+  their limits, and modifiers that add, multiply or override for a while or until their source is removed, in a documented
+  order. `AttributeChanged` events, scenes and saves, and C (`mge_attributes_*`), Python, Rust and C# (#513).
 - `PointLight` and `SpotLight` are saved in scenes and prefabs (`registerCoreComponents`, scene schema) (#383).
 - Heap allocation counter: `-DMGE_COUNT_ALLOCATIONS=ON` (on in the `dev` and `ci` presets, free when off) counts them per
   frame and per profiler scope, shown by the overlay and `mge inspect`. A frame of core systems, physics (3D and 2D),

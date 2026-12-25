@@ -6,6 +6,7 @@
 #include <mge/core/dialogue/Dialogue.h>
 #include <mge/core/ecs/Registry.h>
 #include <mge/core/serial/Reflection.h>
+#include <mge/gameplay/GameplayReflection.h>
 #include <mge/physics/PhysicsReflection.h>
 
 #include <algorithm>
@@ -470,6 +471,7 @@ namespace mge::cli {
             Reflection r;
             registerCoreComponents(r);
             registerPhysicsComponents(r);
+            registerGameplayComponents(r);
             return r;
         }();
         return kReflection;

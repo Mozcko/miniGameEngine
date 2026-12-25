@@ -1605,6 +1605,134 @@ class SoftBody:
     @property
     def sleeping(self) -> bool: ...
 
+class ModifierOp(enum.Enum):
+    """
+    A value is (base + every ADD) * (1 + every PERCENT) * each MULTIPLY; an OVERRIDE replaces all of that; then come the limits.
+    """
+
+    ADD = 0
+
+    PERCENT = 1
+    """0.2 = +20 %. Two of them make +40 %."""
+
+    MULTIPLY = 2
+
+    OVERRIDE = 3
+    """
+    The one with the highest priority wins, and of those the last one added.
+    """
+
+class Attribute:
+    """See Attributes.attributes."""
+
+    @property
+    def name(self) -> str: ...
+
+    @property
+    def base(self) -> float: ...
+
+    @property
+    def min(self) -> float:
+        """-inf = none."""
+
+    @property
+    def max(self) -> float:
+        """inf = none."""
+
+    @property
+    def max_from(self) -> str:
+        """The value of this other attribute is also a maximum. "" = none."""
+
+class AttributeModifier:
+    """See Attributes.modifiers."""
+
+    @property
+    def id(self) -> int: ...
+
+    @property
+    def attribute(self) -> str: ...
+
+    @property
+    def op(self) -> ModifierOp: ...
+
+    @property
+    def value(self) -> float: ...
+
+    @property
+    def duration(self) -> float:
+        """Seconds. 0 = until it is removed."""
+
+    @property
+    def remaining(self) -> float:
+        """Seconds."""
+
+    @property
+    def source(self) -> str: ...
+
+    @property
+    def priority(self) -> int: ...
+
+class Attributes:
+    """
+    Component: health, strength, speed... as numbers with a name, and what changes them for a while or until it is taken off. The application takes time off the modifiers in each fixed step, before on_fixed_update; without one, call update.
+    """
+
+    def __init__(self) -> None: ...
+
+    def define(self, name: str, base: float = 0.0, min: float | None = None, max: float | None = None, max_from: str = '') -> None:
+        """
+        Adds an attribute, or replaces the one of that name. max_from: the value of that other attribute is also a maximum.
+        """
+
+    def remove(self, name: str) -> bool: ...
+
+    def __contains__(self, name: str) -> bool: ...
+
+    def __len__(self) -> int: ...
+
+    def __getitem__(self, name: str) -> float:
+        """Its value, with the modifiers."""
+
+    def value(self, name: str, missing: float = 0.0) -> float:
+        """With the modifiers; `missing` if there is no such attribute."""
+
+    def base(self, name: str) -> float:
+        """Without the modifiers."""
+
+    def set_base(self, name: str, base: float) -> None:
+        """The base stays within the limits."""
+
+    def change(self, name: str, by: float) -> float:
+        """
+        Damage, healing, experience... Moves the base, and returns how much of `by` there was room for.
+        """
+
+    def add_modifier(self, attribute: str, op: ModifierOp, value: float, duration: float = 0.0, source: str = '', priority: int = 0) -> int:
+        """
+        Returns its id. The attribute may be one that is defined later, or never. duration in seconds, 0 = until it is removed. source = what it comes from, to remove all of its modifiers at once. priority: between overrides.
+        """
+
+    def remove_modifier(self, id: int) -> bool: ...
+
+    def remove_modifiers(self, source: str) -> int:
+        """Returns how many came from that source."""
+
+    def update_modifier(self, id: int, value: float, remaining: float) -> bool:
+        """
+        Its value, and how long it still lasts (0 = until it is removed). False if there is no such modifier.
+        """
+
+    def update(self, dt: float) -> None:
+        """Time goes by."""
+
+    @property
+    def attributes(self) -> list[Attribute]:
+        """As defined."""
+
+    @property
+    def modifiers(self) -> list[AttributeModifier]:
+        """As added."""
+
 class SystemPhase(enum.Enum):
     FIXED = 0
 
@@ -4510,6 +4638,11 @@ class Application:
 
     def publish(self, type: int, payload: object | None = None) -> None:
         """Delivers an event to subscribers right away."""
+
+    def on_attribute_change(self, callback: object) -> int:
+        """
+        Calls callback(entity, attribute, before, after) after on_update for each value that changed, once however often it did; returns the subscription id, for unsubscribe.
+        """
 
     @property
     def assets_progress(self) -> AssetProgress:

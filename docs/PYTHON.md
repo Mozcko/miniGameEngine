@@ -542,6 +542,25 @@ hit = physics.raycast(mge.Vec3(0, 10, 0), mge.Vec3(0, -1, 0))  # JoltRayHit (bod
 - An exception raised in any of these callbacks stops the app, and `app.run()` raises it. Tweens, subscriptions and
   sequence steps are dropped when the app shuts down, so bound methods of the app don't keep it alive.
 
+### Attributes & Modifiers (headless)
+```python
+stats = mge.Attributes()
+stats.define("maxHealth", 100)
+stats.define("health", 100, min=0, max_from="maxHealth")
+stats.define("strength", 10)
+world.add(hero, stats)
+
+stats = world.get(hero, mge.Attributes)
+stats.add_modifier("strength", mge.ModifierOp.ADD, 5, source="sword")                 # Until remove_modifiers("sword")
+stats.add_modifier("strength", mge.ModifierOp.PERCENT, 0.2, duration=10, source="potion")
+stats["strength"]           # (10 + 5) * 1.2 = 18
+stats.change("health", -30) # Damage; returns how much there was room for
+app.on_attribute_change(lambda entity, name, before, after: ...)
+```
+- A value is (base + every `ADD`) × (1 + every `PERCENT`) × each `MULTIPLY`; an `OVERRIDE` replaces it; then come the limits.
+- The application makes time go by in each fixed step. Without one, call `stats.update(dt)`.
+- `world.save_scene` keeps all of it. `stats.attributes` and `stats.modifiers` list what there is.
+
 ### Camera Rigs
 - **`mge.ThirdPersonCamera(config=ThirdPersonConfig(), yaw_degrees=-90, pitch_degrees=-15)`**: orbit camera (yaw -90 looks
   towards -Z). `ThirdPersonConfig` fields: `pivot_offset`, `shoulder_offset`, `distance`, `min_/max_distance`,
