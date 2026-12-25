@@ -581,3 +581,86 @@ fn particles_and_camera_components_work_headless() {
     }
     assert_eq!(mge::run(&Config::headless(0), Fx::default()), 0);
 }
+
+#[test]
+fn time_input_components_and_sounds_work_headless() {
+    let _guard = serial();
+    use mge::{CharacterController, MoveMode, RigidBody, SfxParams, Sound};
+    #[derive(Default)]
+    struct Basics {
+        frame: u64,
+        released: bool,
+    }
+    impl Game for Basics {
+        fn init(&mut self, app: &mut App) -> bool {
+            assert!(app.fixed_delta() > 0.0);
+            app.set_time_scale(1.0);
+            let e = app.create_entity();
+            app.set_transform(e, &mge::Transform::default()).unwrap();
+            assert!(app.has_transform(e));
+            app.remove_transform(e);
+            assert!(!app.has_transform(e));
+
+            let cc = CharacterController {
+                mode: MoveMode::Fly,
+                speed: 7.0,
+                ..Default::default()
+            };
+            app.set_character_controller(e, &cc).unwrap();
+            assert!(app.has_character_controller(e));
+            let back = app.character_controller(e).unwrap();
+            assert_eq!(back.mode, MoveMode::Fly);
+            assert_eq!(back.speed, 7.0);
+            app.remove_character_controller(e);
+            assert!(app.character_controller(e).is_none());
+
+            let body = RigidBody {
+                velocity: [1.0, 2.0, 3.0],
+                ..Default::default()
+            };
+            app.set_rigid_body(e, &body).unwrap();
+            assert!(app.has_rigid_body(e));
+            assert_eq!(app.rigid_body(e).unwrap().velocity, [1.0, 2.0, 3.0]);
+            app.remove_rigid_body(e);
+            assert!(!app.has_rigid_body(e));
+
+            // Headless meshes may be inert handles; uploading must not crash
+            let _ = mge::Mesh::upload(
+                app,
+                &[[0.0; 3], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]],
+                &[0, 1, 2],
+            );
+
+            let blip = SfxParams {
+                wave_type: 0,
+                sustain_time: 0.1,
+                decay_time: 0.1,
+                start_frequency: 0.4,
+                square_duty: 0.5,
+                lp_filter_cutoff: 1.0,
+                ..Default::default()
+            };
+            if let Some(sound) = Sound::custom(app, &blip) {
+                assert!(sound.rms() > 0.0);
+            }
+            assert!(Sound::load_wav(app, "does/not/exist.wav").is_none());
+
+            app.bind_action("jump", "Space").unwrap();
+            true
+        }
+        fn update(&mut self, app: &mut App, _dt: f32) {
+            self.frame = app.frame_count();
+            app.inject_key("Space", self.frame == 1);
+            if app.action_released("jump") {
+                self.released = true;
+            }
+            let _ = (app.alpha(), app.elapsed());
+        }
+        fn shutdown(&mut self, _app: &mut App) {
+            // Headless apps have no platform module, so injected keys don't reach actions (gamepads do)
+            assert!(!self.released);
+            assert!(self.frame >= 5);
+        }
+    }
+    assert_eq!(mge::run(&Config::headless(6), Basics::default()), 0);
+}

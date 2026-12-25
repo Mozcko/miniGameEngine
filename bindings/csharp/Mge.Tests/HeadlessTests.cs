@@ -512,4 +512,59 @@ public class HeadlessTests
         fx.Sparks!.Dispose();
         fx.Custom.Dispose();
     }
+
+    private sealed class Basics : Game
+    {
+        public ulong Frame;
+        public bool Released;
+
+        public override bool Init(App app)
+        {
+            Assert.True(app.FixedDelta > 0);
+            app.SetTimeScale(1);
+            var e = app.CreateEntity();
+            app.SetTransform(e, Transform.Identity);
+            Assert.True(app.HasTransform(e));
+            app.RemoveTransform(e);
+            Assert.False(app.HasTransform(e));
+
+            app.SetCharacterController(e, CharacterController.Default with { Mode = MoveMode.Fly, Speed = 7 });
+            Assert.True(app.HasCharacterController(e));
+            var cc = app.GetCharacterController(e)!.Value;
+            Assert.Equal(MoveMode.Fly, cc.Mode);
+            Assert.Equal(7f, cc.Speed);
+            app.RemoveCharacterController(e);
+            Assert.Null(app.GetCharacterController(e));
+
+            app.SetRigidBody(e, RigidBody.Default with { Velocity = (1, 2, 3) });
+            Assert.True(app.HasRigidBody(e));
+            Assert.Equal((1f, 2f, 3f), app.GetRigidBody(e)!.Value.Velocity);
+            app.RemoveRigidBody(e);
+            Assert.False(app.HasRigidBody(e));
+
+            Mesh.Upload(app, new float[] { 0, 0, 0, 1, 0, 0, 0, 1, 0 }, new uint[] { 0, 1, 2 })?.Dispose();
+            using (var blip = Sound.Custom(app, new SfxParams { SustainTime = 0.1f, DecayTime = 0.1f, StartFrequency = 0.4f, SquareDuty = 0.5f, LpFilterCutoff = 1 }))
+                if (blip != null) Assert.True(blip.Rms > 0);
+            Assert.Null(Sound.LoadWav(app, "does/not/exist.wav"));
+            app.BindAction("jump", "Space");
+            return true;
+        }
+
+        public override void Update(App app, float dt)
+        {
+            Frame = app.FrameCount;
+            app.InjectKey("Space", Frame == 1);
+            if (app.ActionReleased("jump")) Released = true;
+            _ = app.Alpha + app.Elapsed;
+        }
+    }
+
+    [Fact]
+    public void TimeInputComponentsAndSoundsWorkHeadless()
+    {
+        var game = new Basics();
+        Assert.Equal(0, App.Run(Config.HeadlessFrames(6), game));
+        Assert.True(game.Frame >= 5);
+        Assert.False(game.Released); // Headless apps have no platform module, so injected keys don't reach actions
+    }
 }

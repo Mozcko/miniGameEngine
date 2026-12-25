@@ -209,12 +209,24 @@ public sealed unsafe class App
 
     public void RequestStop() => Native.RequestStop(Live);
     public float Delta => Native.TimeDelta(Live);
+    /// <summary>The fixed step (1 / tick rate).</summary>
+    public float FixedDelta => Native.TimeFixedDelta(Live);
+    /// <summary>Interpolation factor between the last two fixed steps (for rendering).</summary>
+    public float Alpha => Native.TimeAlpha(Live);
+    /// <summary>Scaled seconds since the start.</summary>
+    public double Elapsed => Native.TimeElapsed(Live);
+    public ulong FrameCount => Native.TimeFrameCount(Live);
+    /// <summary>0 pauses, 1 = normal speed.</summary>
+    public void SetTimeScale(float scale) => Native.TimeSetScale(Live, scale);
 
     // ---- Input ----
     public void BindAction(string action, string key) => Check(Native.BindAction(Live, action, key));
     public void BindAxis(string axis, string negativeKey, string positiveKey) => Check(Native.BindAxis(Live, axis, negativeKey, positiveKey));
     public bool ActionPressed(string action) => Native.ActionPressed(Live, action);
     public bool ActionDown(string action) => Native.ActionDown(Live, action);
+    public bool ActionReleased(string action) => Native.ActionReleased(Live, action);
+    /// <summary>Test helper: presses or releases a key by name (needs the platform module; headless apps ignore it).</summary>
+    public void InjectKey(string key, bool down) => Native.InjectKey(Live, key, down);
     public float Axis(string axis) => Native.Axis(Live, axis);
     /// <summary>Mouse movement since the last frame, in pixels (x right, y down).</summary>
     public (float X, float Y) MouseDelta
@@ -571,6 +583,48 @@ public sealed unsafe class App
     public bool HasCameraComponent(Entity e) => Native.CameraHas(Live, e.Value);
     public void RemoveCameraComponent(Entity e) => Native.CameraRemove(Live, e.Value);
 
+    // ---- More components (#383) ----
+    public bool HasTransform(Entity e) => Native.TransformHas(Live, e.Value);
+    public void RemoveTransform(Entity e) => Native.TransformRemove(Live, e.Value);
+
+    public void SetCharacterController(Entity e, CharacterController c)
+    {
+        var n = new NativeCharacterController
+        {
+            Mode = (int)c.Mode, Speed = c.Speed, JumpSpeed = c.JumpSpeed, Gravity = c.Gravity, IsGrounded = (byte)(c.Grounded ? 1 : 0),
+        };
+        Check(Native.CharacterSet(Live, e.Value, &n));
+    }
+    public CharacterController? GetCharacterController(Entity e)
+    {
+        NativeCharacterController n;
+        if (Native.CharacterGet(Live, e.Value, &n) != 0) return null;
+        return new CharacterController { Mode = (MoveMode)n.Mode, Speed = n.Speed, JumpSpeed = n.JumpSpeed, Gravity = n.Gravity, Grounded = n.IsGrounded != 0 };
+    }
+    public bool HasCharacterController(Entity e) => Native.CharacterHas(Live, e.Value);
+    public void RemoveCharacterController(Entity e) => Native.CharacterRemove(Live, e.Value);
+
+    public void SetRigidBody(Entity e, RigidBody b)
+    {
+        NativeRigidBody n = default;
+        n.Velocity[0] = b.Velocity.X; n.Velocity[1] = b.Velocity.Y; n.Velocity[2] = b.Velocity.Z;
+        n.Mass = b.Mass; n.Restitution = b.Restitution; n.GravityScale = b.GravityScale;
+        n.UseGravity = (byte)(b.UseGravity ? 1 : 0); n.IsKinematic = (byte)(b.Kinematic ? 1 : 0);
+        Check(Native.RigidBodySet(Live, e.Value, &n));
+    }
+    public RigidBody? GetRigidBody(Entity e)
+    {
+        NativeRigidBody n;
+        if (Native.RigidBodyGet(Live, e.Value, &n) != 0) return null;
+        return new RigidBody
+        {
+            Velocity = (n.Velocity[0], n.Velocity[1], n.Velocity[2]), Mass = n.Mass, Restitution = n.Restitution,
+            GravityScale = n.GravityScale, UseGravity = n.UseGravity != 0, Kinematic = n.IsKinematic != 0,
+        };
+    }
+    public bool HasRigidBody(Entity e) => Native.RigidBodyHas(Live, e.Value);
+    public void RemoveRigidBody(Entity e) => Native.RigidBodyRemove(Live, e.Value);
+
     // ---- glTF models and animation (#377) ----
     /// <summary>The entity of a named node in the model instance rooted at <paramref name="root"/>, or null.</summary>
     public Entity? FindNode(Entity root, string name)
@@ -640,6 +694,14 @@ public sealed class Mesh : SafeHandle
     public static Mesh? Plane(App app, float width, float depth) => Wrap(Native.MeshCreatePlane(app.Raw, width, depth));
     public static Mesh? Cylinder(App app, float radius, float height, int sectors = 24) =>
         Wrap(Native.MeshCreateCylinder(app.Raw, radius, height, sectors));
+    /// <summary>A mesh from positions (xyz per vertex) and triangle indices.</summary>
+    public static unsafe Mesh? Upload(App app, ReadOnlySpan<float> positions, ReadOnlySpan<uint> indices)
+    {
+        if (positions.Length % 3 != 0) throw new ArgumentException("xyz per vertex expected", nameof(positions));
+        fixed (float* v = positions)
+        fixed (uint* i = indices)
+            return Wrap(Native.MeshUpload(app.Raw, v, (nuint)(positions.Length / 3), i, (nuint)indices.Length));
+    }
     private static Mesh? Wrap(nint raw) => raw == 0 ? null : new Mesh(raw);
 }
 
@@ -660,6 +722,21 @@ public sealed class Sound : SafeHandle
         nint raw = Native.SfxCreatePreset(app.Raw, (int)preset, seed);
         return raw == 0 ? null : new Sound(raw);
     }
+    /// <summary>Synthesizes a sound from sfxr-style parameters.</summary>
+    public static unsafe Sound? Custom(App app, SfxParams p)
+    {
+        NativeSfxParams n = p.ToNative();
+        nint raw = Native.SfxCreateCustom(app.Raw, &n);
+        return raw == 0 ? null : new Sound(raw);
+    }
+    /// <summary>A WAV file relative to the asset root (or absolute).</summary>
+    public static Sound? LoadWav(App app, string path)
+    {
+        nint raw = Native.SampleLoadWav(app.Raw, path);
+        return raw == 0 ? null : new Sound(raw);
+    }
+    /// <summary>Root mean square level of the samples (0 = silence).</summary>
+    public float Rms => Native.SampleRms(handle);
 }
 
 /// <summary>A glTF model (.gltf / .glb), destroyed with its instances by Dispose (or the finalizer). Headless apps
@@ -1351,5 +1428,148 @@ public sealed unsafe class Camera2D : SafeHandle
         float wx, wy;
         Native.Camera2DScreenToWorld(handle, x, y, &wx, &wy);
         return (wx, wy);
+    }
+}
+
+public enum MoveMode { Walk = 0, Fly = 1 }
+
+/// <summary>A character controller component (movement settings; Grounded is read back).</summary>
+public record struct CharacterController
+{
+    public MoveMode Mode;
+    public float Speed, JumpSpeed, Gravity;
+    public bool Grounded;
+    public static CharacterController Default => new() { Speed = 4.3f, JumpSpeed = 8f, Gravity = 28f };
+}
+
+/// <summary>A rigid body component (Mass 0 = static).</summary>
+public record struct RigidBody
+{
+    public (float X, float Y, float Z) Velocity;
+    public float Mass, Restitution, GravityScale;
+    public bool UseGravity, Kinematic;
+    public static RigidBody Default => new() { Mass = 1f, Restitution = 0.2f, GravityScale = 1f, UseGravity = true };
+}
+
+public enum Ease
+{
+    Linear = 0, InQuad, OutQuad, InOutQuad, InCubic, OutCubic, InOutCubic, InSine, OutSine, InOutSine, InExpo, OutExpo,
+    InOutExpo, InBack, OutBack, InOutBack, InElastic, OutElastic, InBounce, OutBounce, InOutBounce,
+}
+
+public static class Easing
+{
+    /// <summary>The curve at t (clamped to [0, 1]), as the engine's tweens use it.</summary>
+    public static float Apply(this Ease ease, float t) => Native.EaseApply((int)ease, t);
+}
+
+/// <summary>sfxr-style synthesis parameters for Sound.Custom.</summary>
+public record struct SfxParams
+{
+    /// <summary>0 square, 1 saw, 2 sine, 3 noise, 4 triangle.</summary>
+    public int WaveType;
+    public float AttackTime, SustainTime, SustainPunch, DecayTime, StartFrequency, MinFrequency, Slide, DeltaSlide,
+        SquareDuty, DutySweep, VibratoDepth, VibratoSpeed, ChangeAmount, ChangeSpeed, LpFilterCutoff, LpFilterSweep,
+        LpFilterResonance, HpFilterCutoff, HpFilterSweep, PhaserOffset, PhaserSweep, RepeatSpeed;
+
+    internal readonly NativeSfxParams ToNative() => new()
+    {
+        WaveType = WaveType, AttackTime = AttackTime, SustainTime = SustainTime, SustainPunch = SustainPunch,
+        DecayTime = DecayTime, StartFrequency = StartFrequency, MinFrequency = MinFrequency, Slide = Slide,
+        DeltaSlide = DeltaSlide, SquareDuty = SquareDuty, DutySweep = DutySweep, VibratoDepth = VibratoDepth,
+        VibratoSpeed = VibratoSpeed, ChangeAmount = ChangeAmount, ChangeSpeed = ChangeSpeed, LpFilterCutoff = LpFilterCutoff,
+        LpFilterSweep = LpFilterSweep, LpFilterResonance = LpFilterResonance, HpFilterCutoff = HpFilterCutoff,
+        HpFilterSweep = HpFilterSweep, PhaserOffset = PhaserOffset, PhaserSweep = PhaserSweep, RepeatSpeed = RepeatSpeed,
+    };
+}
+
+/// <summary>A voxel block type.</summary>
+public record struct BlockDesc(string Name, bool Solid, bool Opaque, (float R, float G, float B, float A) Color);
+
+/// <summary>Block types for a VoxelWorld; headless.</summary>
+public sealed class BlockRegistry : SafeHandle
+{
+    public BlockRegistry() : base(0, true) => SetHandle(Native.BlockRegistryCreate(0));
+    public override bool IsInvalid => handle == 0;
+    public nint Handle => handle;
+    protected override bool ReleaseHandle()
+    {
+        Native.BlockRegistryDestroy(handle);
+        return true;
+    }
+    /// <summary>Returns the new block's id (1, 2, …; 0 = air).</summary>
+    public unsafe ushort Register(BlockDesc desc)
+    {
+        nint name = Marshal.StringToCoTaskMemUTF8(desc.Name);
+        try
+        {
+            NativeBlockDesc n = default;
+            n.Name = name;
+            n.IsSolid = (byte)(desc.Solid ? 1 : 0);
+            n.IsOpaque = (byte)(desc.Opaque ? 1 : 0);
+            n.Color[0] = desc.Color.R; n.Color[1] = desc.Color.G; n.Color[2] = desc.Color.B; n.Color[3] = desc.Color.A;
+            return Native.BlockRegister(handle, &n);
+        }
+        finally
+        {
+            Marshal.FreeCoTaskMem(name);
+        }
+    }
+}
+
+/// <summary>What VoxelWorld.Raycast hit.</summary>
+public readonly record struct VoxelHit((int X, int Y, int Z) Block, (int X, int Y, int Z) Normal, float Distance, ushort BlockId,
+                                       (float X, float Y, float Z) Point);
+
+/// <summary>A chunked voxel world generated on demand by a stateless function. Keeps its registry alive.</summary>
+public sealed unsafe class VoxelWorld : SafeHandle
+{
+    private readonly BlockRegistry _registry;
+    private GCHandle _generator;
+
+    /// <summary>generator(x, y, z) returns the block at each position (called when chunks load); null = empty.</summary>
+    public VoxelWorld(BlockRegistry registry, Func<int, int, int, ushort>? generator) : base(0, true)
+    {
+        _registry = registry;
+        if (generator != null)
+        {
+            _generator = GCHandle.Alloc(generator);
+            SetHandle(Native.VoxelWorldCreate(0, registry.Handle, &Generate, GCHandle.ToIntPtr(_generator)));
+        }
+        else SetHandle(Native.VoxelWorldCreate(0, registry.Handle, null, 0));
+    }
+
+    [UnmanagedCallersOnly]
+    private static ushort Generate(int x, int y, int z, nint userData)
+    {
+        try
+        {
+            return ((Func<int, int, int, ushort>)GCHandle.FromIntPtr(userData).Target!)(x, y, z);
+        }
+        catch
+        {
+            return 0; // Exceptions can't cross into native code
+        }
+    }
+
+    public override bool IsInvalid => handle == 0;
+    protected override bool ReleaseHandle()
+    {
+        Native.VoxelWorldDestroy(handle);
+        if (_generator.IsAllocated) _generator.Free();
+        GC.KeepAlive(_registry);
+        return true;
+    }
+
+    public ushort GetBlock(int x, int y, int z) => Native.VoxelWorldGetBlock(handle, x, y, z);
+    public bool SetBlock(int x, int y, int z, ushort block) => Native.VoxelWorldSetBlock(handle, x, y, z, block);
+    public VoxelHit? Raycast((float X, float Y, float Z) origin, (float X, float Y, float Z) dir, float maxDistance)
+    {
+        float* o = stackalloc float[3] { origin.X, origin.Y, origin.Z };
+        float* d = stackalloc float[3] { dir.X, dir.Y, dir.Z };
+        NativeVoxelHit h;
+        if (!Native.VoxelWorldRaycast(handle, o, d, maxDistance, &h)) return null;
+        return new VoxelHit((h.Block[0], h.Block[1], h.Block[2]), (h.Normal[0], h.Normal[1], h.Normal[2]), h.Distance, h.BlockId,
+                            (h.Point[0], h.Point[1], h.Point[2]));
     }
 }

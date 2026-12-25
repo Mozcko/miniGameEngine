@@ -133,6 +133,49 @@ public unsafe struct NativeThirdPersonConfig
     public byte InvertY;
 }
 
+[StructLayout(LayoutKind.Sequential)]
+public struct NativeCharacterController
+{
+    public int Mode;
+    public float Speed, JumpSpeed, Gravity;
+    public byte IsGrounded;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+public unsafe struct NativeRigidBody
+{
+    public fixed float Velocity[3];
+    public float Mass, Restitution, GravityScale;
+    public byte UseGravity, IsKinematic;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+public struct NativeSfxParams
+{
+    public int WaveType;
+    public float AttackTime, SustainTime, SustainPunch, DecayTime, StartFrequency, MinFrequency, Slide, DeltaSlide,
+        SquareDuty, DutySweep, VibratoDepth, VibratoSpeed, ChangeAmount, ChangeSpeed, LpFilterCutoff, LpFilterSweep,
+        LpFilterResonance, HpFilterCutoff, HpFilterSweep, PhaserOffset, PhaserSweep, RepeatSpeed;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+public unsafe struct NativeBlockDesc
+{
+    public nint Name;
+    public byte IsSolid, IsOpaque;
+    public fixed float Color[4];
+}
+
+[StructLayout(LayoutKind.Sequential)]
+public unsafe struct NativeVoxelHit
+{
+    public fixed int Block[3];
+    public fixed int Normal[3];
+    public float Distance;
+    public ushort BlockId;
+    public fixed float Point[3];
+}
+
 public static unsafe partial class Native
 {
     public const string Library = "mge_c";
@@ -434,4 +477,42 @@ public static unsafe partial class Native
     [LibraryImport(Library, EntryPoint = "mge_camera2d_update")] public static partial void Camera2DUpdate(nint c, float dt);
     [LibraryImport(Library, EntryPoint = "mge_camera2d_world_to_screen")] public static partial void Camera2DWorldToScreen(nint c, float x, float y, float* ox, float* oy);
     [LibraryImport(Library, EntryPoint = "mge_camera2d_screen_to_world")] public static partial void Camera2DScreenToWorld(nint c, float x, float y, float* ox, float* oy);
+
+    // Time, input, components, audio, voxel (#383)
+    [LibraryImport(Library, EntryPoint = "mge_time_fixed_delta")] public static partial float TimeFixedDelta(nint app);
+    [LibraryImport(Library, EntryPoint = "mge_time_alpha")] public static partial float TimeAlpha(nint app);
+    [LibraryImport(Library, EntryPoint = "mge_time_elapsed")] public static partial double TimeElapsed(nint app);
+    [LibraryImport(Library, EntryPoint = "mge_time_frame_count")] public static partial ulong TimeFrameCount(nint app);
+    [LibraryImport(Library, EntryPoint = "mge_time_set_scale")] public static partial void TimeSetScale(nint app, float scale);
+    [LibraryImport(Library, EntryPoint = "mge_input_is_action_released", StringMarshalling = StringMarshalling.Utf8)]
+    [return: MarshalAs(UnmanagedType.U1)] public static partial bool ActionReleased(nint app, string action);
+    [LibraryImport(Library, EntryPoint = "mge_test_inject_key", StringMarshalling = StringMarshalling.Utf8)] public static partial void InjectKey(nint app, string key, [MarshalAs(UnmanagedType.U1)] bool down);
+    [LibraryImport(Library, EntryPoint = "mge_transform_has")]
+    [return: MarshalAs(UnmanagedType.U1)] public static partial bool TransformHas(nint app, ulong entity);
+    [LibraryImport(Library, EntryPoint = "mge_transform_remove")] public static partial void TransformRemove(nint app, ulong entity);
+    [LibraryImport(Library, EntryPoint = "mge_character_controller_set")] public static partial int CharacterSet(nint app, ulong entity, NativeCharacterController* c);
+    [LibraryImport(Library, EntryPoint = "mge_character_controller_get")] public static partial int CharacterGet(nint app, ulong entity, NativeCharacterController* c);
+    [LibraryImport(Library, EntryPoint = "mge_character_controller_has")]
+    [return: MarshalAs(UnmanagedType.U1)] public static partial bool CharacterHas(nint app, ulong entity);
+    [LibraryImport(Library, EntryPoint = "mge_character_controller_remove")] public static partial void CharacterRemove(nint app, ulong entity);
+    [LibraryImport(Library, EntryPoint = "mge_rigid_body_set")] public static partial int RigidBodySet(nint app, ulong entity, NativeRigidBody* b);
+    [LibraryImport(Library, EntryPoint = "mge_rigid_body_get")] public static partial int RigidBodyGet(nint app, ulong entity, NativeRigidBody* b);
+    [LibraryImport(Library, EntryPoint = "mge_rigid_body_has")]
+    [return: MarshalAs(UnmanagedType.U1)] public static partial bool RigidBodyHas(nint app, ulong entity);
+    [LibraryImport(Library, EntryPoint = "mge_rigid_body_remove")] public static partial void RigidBodyRemove(nint app, ulong entity);
+    [LibraryImport(Library, EntryPoint = "mge_mesh_upload")] public static partial nint MeshUpload(nint app, float* vertices, nuint vertexCount, uint* indices, nuint indexCount);
+    [LibraryImport(Library, EntryPoint = "mge_ease_apply")] public static partial float EaseApply(int ease, float t);
+    [LibraryImport(Library, EntryPoint = "mge_audio_sfx_create_custom")] public static partial nint SfxCreateCustom(nint app, NativeSfxParams* p);
+    [LibraryImport(Library, EntryPoint = "mge_audio_sample_load_wav", StringMarshalling = StringMarshalling.Utf8)] public static partial nint SampleLoadWav(nint app, string path);
+    [LibraryImport(Library, EntryPoint = "mge_audio_sample_rms")] public static partial float SampleRms(nint sample);
+    [LibraryImport(Library, EntryPoint = "mge_block_registry_create")] public static partial nint BlockRegistryCreate(nint app);
+    [LibraryImport(Library, EntryPoint = "mge_block_register")] public static partial ushort BlockRegister(nint reg, NativeBlockDesc* desc);
+    [LibraryImport(Library, EntryPoint = "mge_block_registry_destroy")] public static partial void BlockRegistryDestroy(nint reg);
+    [LibraryImport(Library, EntryPoint = "mge_voxel_world_create")] public static partial nint VoxelWorldCreate(nint app, nint reg, delegate* unmanaged<int, int, int, nint, ushort> generator, nint userData);
+    [LibraryImport(Library, EntryPoint = "mge_voxel_world_destroy")] public static partial void VoxelWorldDestroy(nint world);
+    [LibraryImport(Library, EntryPoint = "mge_voxel_world_get_block")] public static partial ushort VoxelWorldGetBlock(nint world, int x, int y, int z);
+    [LibraryImport(Library, EntryPoint = "mge_voxel_world_set_block")]
+    [return: MarshalAs(UnmanagedType.U1)] public static partial bool VoxelWorldSetBlock(nint world, int x, int y, int z, ushort block);
+    [LibraryImport(Library, EntryPoint = "mge_voxel_world_raycast")]
+    [return: MarshalAs(UnmanagedType.U1)] public static partial bool VoxelWorldRaycast(nint world, float* origin, float* dir, float maxDist, NativeVoxelHit* hit);
 }
