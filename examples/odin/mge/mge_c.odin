@@ -207,6 +207,14 @@ Voxel_Raycast_Hit :: struct {
 	point:    [3]f32,
 }
 
+/* --- Navigation (#380) --- */
+Grid_Path_Options :: struct {
+	struct_size:    c.size_t,
+	allow_diagonal: bool, // default true
+	cut_corners:    bool, // Diagonals need one free orthogonal neighbour instead of two (default false)
+	max_expanded:   i32, // default 100000
+}
+
 @(default_calling_convention = "c", link_prefix = "mge_")
 foreign lib {
 	/* Versioning & Logging */
@@ -327,4 +335,10 @@ foreign lib {
 	voxel_world_get_block :: proc(world: ^Voxel_World, x, y, z: i32) -> Block_Id ---
 	voxel_world_set_block :: proc(world: ^Voxel_World, x, y, z: i32, block: Block_Id) -> bool ---
 	voxel_world_raycast :: proc(world: ^Voxel_World, origin, dir: ^[3]f32, max_dist: f32, out_hit: ^Voxel_Raycast_Hit) -> bool ---
+
+	/* Navigation (#380): A* on width × height costs (row-major, <= 0 blocked). out_cells gets x, y per cell,
+	 * start and goal included (capacity × 2 ints). Returns the cell count (only `capacity` written when it is
+	 * larger), 0 when there is no path, -1 on invalid arguments. options may be nil (defaults). */
+	grid_path_options_default :: proc(options: ^Grid_Path_Options) ---
+	grid_find_path :: proc(width, height: i32, costs: [^]f32, start_x, start_y, goal_x, goal_y: i32, options: ^Grid_Path_Options, out_cells: [^]i32, capacity: c.size_t) -> i32 ---
 }

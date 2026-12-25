@@ -12,12 +12,88 @@ Spin :: struct {
 
 SCENE_PATH :: "odin_scene.json"
 
+// A small maze behind the cube, solved with grid A* (#380): '#' walls, 'S' start, 'G' goal
+GRID_W :: 10
+GRID_H :: 6
+GRID_CELL :: f32(0.32)
+GRID := [GRID_H]string{
+	"S...#.....",
+	"..#.#.##..",
+	"..#...#...",
+	"..####..#.",
+	"......#.#.",
+	"####....#G",
+}
+
 Game_State :: struct {
 	cube:       ^mge.Mesh,
 	coin_sound: ^mge.Audio_Sample,
 	spin_id:    mge.Component_Id,
 	spinner:    mge.Entity,
 	headless:   bool,
+	path:       [GRID_W * GRID_H][2]i32,
+	path_len:   i32,
+}
+
+// Finds the maze path once at start-up; the cells are drawn as small cubes every frame
+solve_maze :: proc "c" (state: ^Game_State) {
+	costs: [GRID_W * GRID_H]f32
+	start, goal: [2]i32
+	for row, y in GRID {
+		for x in 0 ..< GRID_W {
+			ch := row[x]
+			costs[y * GRID_W + x] = ch == '#' ? 0.0 : 1.0
+			switch ch {
+			case 'S':
+				start = {i32(x), i32(y)}
+			case 'G':
+				goal = {i32(x), i32(y)}
+			}
+		}
+	}
+	options := grid_options_default()
+	options.allow_diagonal = false // Walk like a board game piece
+	state.path_len = mge.grid_find_path(
+		GRID_W,
+		GRID_H,
+		&costs[0],
+		start.x,
+		start.y,
+		goal.x,
+		goal.y,
+		&options,
+		&state.path[0][0],
+		len(state.path),
+	)
+}
+
+grid_options_default :: proc "c" () -> mge.Grid_Path_Options {
+	options := mge.Grid_Path_Options {
+		struct_size = size_of(mge.Grid_Path_Options),
+	}
+	mge.grid_path_options_default(&options)
+	return options
+}
+
+// World position of a maze cell: the maze stands upright behind the cube like a board, row 0 at the top
+cell_position :: proc "c" (x, y: i32) -> [3]f32 {
+	return {
+		(f32(x) - f32(GRID_W - 1) * 0.5) * GRID_CELL,
+		(f32(GRID_H - 1) * 0.5 - f32(y)) * GRID_CELL + 3.4,
+		-3.0,
+	}
+}
+
+draw_cell :: proc "c" (app: ^mge.App, cube: ^mge.Mesh, x, y: i32, size: f32, color: [4]f32) {
+	p := cell_position(x, y)
+	model := [16]f32{
+		size, 0.0,  0.0,  0.0,
+		0.0,  size, 0.0,  0.0,
+		0.0,  0.0,  size, 0.0,
+		p.x,  p.y,  p.z,  1.0,
+	}
+	color := color
+	mge.renderer_draw_mesh(app, cube, &model, &color)
 }
 
 find_spinner :: proc "c" (entity: mge.Entity, components: [^]rawptr, user_data: rawptr) {
@@ -106,6 +182,12 @@ on_init :: proc "c" (app: ^mge.App, user_data: rawptr) -> bool {
 	proj[14] = (near_plane * far_plane) / (near_plane - far_plane)
 
 	mge.renderer_set_camera(app, &view, &proj)
+
+	solve_maze(state)
+	if state.path_len <= 0 {
+		mge.log_error("OdinExample", "The maze has no path")
+		return false
+	}
 	return true
 }
 
@@ -156,6 +238,19 @@ on_render :: proc "c" (app: ^mge.App, user_data: rawptr) {
 
 	color := [4]f32{0.2, 0.8, 0.5, 1.0}
 	mge.renderer_draw_mesh(app, state.cube, &model, &color)
+
+	// The maze: walls, then the A* path from S to G
+	for row, y in GRID {
+		for x in 0 ..< GRID_W {
+			if row[x] == '#' {
+				draw_cell(app, state.cube, i32(x), i32(y), GRID_CELL, {0.35, 0.3, 0.45, 1.0})
+			}
+		}
+	}
+	for i in 0 ..< int(state.path_len) {
+		cell := state.path[i]
+		draw_cell(app, state.cube, cell.x, cell.y, GRID_CELL * 0.4, {1.0, 0.8, 0.2, 1.0})
+	}
 
 	text_color := [4]f32{1.0, 1.0, 1.0, 1.0}
 	mge.ui_text(app, 20.0, 20.0, "Hello from Odin", 2.0, &text_color)

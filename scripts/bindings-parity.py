@@ -142,11 +142,131 @@ PYTHON_MAP = {
     "mge_audio_set_mute": "Audio.set_mute",
     # Voxel: creation/destruction is the class constructor / GC in Python.
     "mge_block_registry_create": "BlockRegistry.__init__",
+    "mge_block_registry_destroy": "BlockRegistry.__init__",
     "mge_block_register": "BlockRegistry.register_block",
     "mge_voxel_world_create": "VoxelWorld.__init__",
+    "mge_voxel_world_destroy": "VoxelWorld.__init__",
     "mge_voxel_world_get_block": "VoxelWorld.get_block",
     "mge_voxel_world_set_block": "VoxelWorld.set_block",
     "mge_voxel_world_raycast": "VoxelWorld.raycast",
+    # Localization and dialogue: lifetime is the object's (constructor / garbage collection).
+    "mge_localization_create": "Localization.__init__",
+    "mge_localization_destroy": "Localization.__init__",
+    "mge_localization_load_csv": "Localization.load_csv",
+    "mge_localization_load_csv_file": "Localization.load_csv_file",
+    "mge_localization_set_language": "Localization.set_language",
+    "mge_localization_language": "Localization.language",
+    "mge_tr": "Localization.tr",
+    "mge_tr_plural": "Localization.tr_plural",
+    "mge_dialogue_create": "Dialogue.__init__",
+    "mge_dialogue_load": "Dialogue.load",
+    "mge_dialogue_destroy": "Dialogue.__init__",
+    "mge_dialogue_has_node": "Dialogue.has_node",
+    "mge_dialogue_start": "Dialogue.start",
+    "mge_dialogue_advance": "Dialogue.advance",
+    "mge_dialogue_current_step": "Dialogue.current_step",
+    "mge_dialogue_line_text": "Dialogue.line_text",
+    "mge_dialogue_line_speaker": "Dialogue.line_speaker",
+    "mge_dialogue_line_id": "Dialogue.line_id",
+    "mge_dialogue_option_count": "Dialogue.option_count",
+    "mge_dialogue_option_text": "Dialogue.option_text",
+    "mge_dialogue_option_available": "Dialogue.option_available",
+    "mge_dialogue_choose": "Dialogue.choose",
+    "mge_dialogue_command_name": "Dialogue.command_name",
+    "mge_dialogue_command_arg_count": "Dialogue.command_arg_count",
+    "mge_dialogue_command_arg": "Dialogue.command_arg",
+    "mge_dialogue_set_number": "Dialogue.set_number",
+    "mge_dialogue_set_bool": "Dialogue.set_bool",
+    "mge_dialogue_set_string": "Dialogue.set_string",
+    "mge_dialogue_get_number": "Dialogue.get_number",
+    "mge_dialogue_get_bool": "Dialogue.get_bool",
+    "mge_dialogue_get_string": "Dialogue.get_string",
+    "mge_dialogue_visit_count": "Dialogue.visit_count",
+    "mge_dialogue_set_localization": "Dialogue.set_localization",
+    "mge_dialogue_save": "Dialogue.save",
+    "mge_dialogue_restore": "Dialogue.restore",
+    # Tweens, sequences and events: tweens and the event bus are Application methods.
+    "mge_ease_apply": "ease",
+    "mge_tween_play": "Application.tween",
+    "mge_tween_cancel": "Application.cancel_tween",
+    "mge_tween_is_active": "Application.tween_active",
+    "mge_tween_count": "Application.tween_count",
+    "mge_sequence_create": "Sequence.__init__",
+    "mge_sequence_destroy": "Sequence.__init__",
+    "mge_sequence_wait": "Sequence.wait",
+    "mge_sequence_call": "Sequence.call",
+    "mge_sequence_during": "Sequence.during",
+    "mge_sequence_wait_until": "Sequence.wait_until",
+    "mge_sequence_set_loop": "Sequence.set_loop",
+    "mge_sequence_play": "Sequence.play",
+    "mge_sequence_stop": "Sequence.stop",
+    "mge_sequence_finished": "Sequence.finished",
+    "mge_event_subscribe": "Application.subscribe",
+    "mge_event_unsubscribe": "Application.unsubscribe",
+    "mge_event_emit": "Application.emit",
+    "mge_event_publish": "Application.publish",
+    # Camera rigs: config structs are ThirdPersonConfig objects, lifetime is the object's.
+    "mge_third_person_config_default": "ThirdPersonConfig.__init__",
+    "mge_third_person_camera_create": "ThirdPersonCamera.__init__",
+    "mge_third_person_camera_destroy": "ThirdPersonCamera.__init__",
+    "mge_third_person_camera_update": "ThirdPersonCamera.update",
+    "mge_third_person_camera_snap": "ThirdPersonCamera.snap",
+    "mge_third_person_camera_position": "ThirdPersonCamera.position",
+    "mge_third_person_camera_flat_forward": "ThirdPersonCamera.flat_forward",
+    "mge_third_person_camera_right": "ThirdPersonCamera.right",
+    "mge_third_person_camera_view": "ThirdPersonCamera.view",
+    "mge_third_person_camera_apply": "ThirdPersonCamera.apply",
+    "mge_camera2d_create": "Camera2D.__init__",
+    "mge_camera2d_destroy": "Camera2D.__init__",
+    "mge_camera2d_set_viewport": "Camera2D.set_viewport",
+    "mge_camera2d_set_position": "Camera2D.position",
+    "mge_camera2d_get_position": "Camera2D.position",
+    "mge_camera2d_set_zoom": "Camera2D.zoom",
+    "mge_camera2d_set_follow": "Camera2D.set_follow",
+    "mge_camera2d_set_bounds": "Camera2D.set_bounds",
+    "mge_camera2d_follow": "Camera2D.follow",
+    "mge_camera2d_shake": "Camera2D.shake",
+    "mge_camera2d_update": "Camera2D.update",
+    "mge_camera2d_world_to_screen": "Camera2D.world_to_screen",
+    "mge_camera2d_screen_to_world": "Camera2D.screen_to_world",
+    # Navigation: option structs are keyword arguments with the same defaults.
+    "mge_nav_query_options_default": "NavMesh.find_path",
+    "mge_grid_path_options_default": "find_grid_path",
+    "mge_navmesh_build": "NavMesh.__init__",
+    "mge_navmesh_destroy": "NavMesh.__init__",
+    "mge_navmesh_triangle_count": "NavMesh.triangle_count",
+    "mge_navmesh_region_count": "NavMesh.region_count",
+    "mge_navmesh_add_link": "NavMesh.add_link",
+    "mge_navmesh_find_path": "NavMesh.find_path",
+    "mge_navmesh_raycast": "NavMesh.raycast",
+    "mge_navmesh_find_nearest": "NavMesh.find_nearest",
+    "mge_grid_find_path": "find_grid_path",
+    "mge_flow_field_build": "FlowField.__init__",
+    "mge_flow_field_destroy": "FlowField.__init__",
+    "mge_flow_field_distance": "FlowField.distance",
+    "mge_flow_field_next": "FlowField.next",
+    "mge_flow_field_direction": "FlowField.direction",
+    "mge_flow_field_sample": "FlowField.sample",
+    # Scenes: register_component names the fields of a Python component class.
+    "mge_component_add_field": "World.register_component",
+    "mge_scene_save": "World.save_scene",
+    "mge_scene_load": "World.load_scene",
+    # Large worlds: partition settings are keyword arguments with the same defaults.
+    "mge_floating_origin_create": "FloatingOrigin.__init__",
+    "mge_floating_origin_destroy": "FloatingOrigin.__init__",
+    "mge_floating_origin_update": "FloatingOrigin.update",
+    "mge_floating_origin_get": "FloatingOrigin.origin",
+    "mge_floating_origin_to_world": "FloatingOrigin.to_world",
+    "mge_floating_origin_to_local": "FloatingOrigin.to_local",
+    "mge_floating_origin_rebase_count": "FloatingOrigin.rebase_count",
+    "mge_partition_settings_default": "CellStreamer.__init__",
+    "mge_cell_streamer_create": "CellStreamer.__init__",
+    "mge_cell_streamer_destroy": "CellStreamer.__init__",
+    "mge_cell_streamer_update": "CellStreamer.update",
+    "mge_cell_streamer_flush": "CellStreamer.flush",
+    "mge_cell_streamer_resident_count": "CellStreamer.resident_count",
+    "mge_cell_streamer_entity_count": "CellStreamer.entity_count",
+    "mge_cell_streamer_cell_entities": "CellStreamer.cell_entities",
 }
 
 
@@ -180,13 +300,18 @@ def read_names(pattern: re.Pattern, paths: list[Path]) -> set[str]:
 
 
 def parse_python_methods(stub_path: Path) -> set[str]:
-    """Return ``Class.method`` names declared in the ``_mge`` stub."""
+    """Return ``Class.method`` names (and bare module-level function names) declared in the ``_mge`` stub."""
     methods: set[str] = set()
     current_class = ""
     for line in stub_path.read_text(encoding="utf-8").splitlines():
         class_match = re.match(r"class (\w+)", line)
         if class_match:
             current_class = class_match.group(1)
+            continue
+        function_match = re.match(r"def (\w+)", line)
+        if function_match:
+            current_class = ""
+            methods.add(function_match.group(1))
             continue
         def_match = re.match(r"    def (\w+)", line)
         if def_match and current_class:

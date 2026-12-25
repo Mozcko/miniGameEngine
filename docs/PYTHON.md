@@ -277,6 +277,84 @@ Lightweight sparse-set ECS supporting built-in and pure Python components:
   - `world.load_chunk(cx, cy, cz)`
   - `hit = world.raycast(origin, direction, max_dist=50.0)` -> `RaycastResult` (`hit`, `point`, `block_pos`, `normal`, `distance`, `block_id`).
 
+### Localization & Dialogue (headless)
+- **`mge.Localization()`**: CSV tables (`key,en,es,…`).
+  - `loc.load_csv(text)`, `loc.load_csv_file("text/strings.csv")` (asset root, packs first; `EngineError` when malformed)
+  - `loc.set_language("es")`, `loc.language()`, `loc.tr(key)`, `loc.tr_plural(key, count)` (`key.one/.few/.other`, `{n}`)
+- **`mge.Dialogue(script)`** / **`Dialogue.load("dialogue/intro.yarn")`**: the Yarn subset of ADR 0009 (`EngineError` with
+  "line N: …" on a syntax error).
+  - `d.start(node)`, `d.advance()` → `mge.DialogueStep` (`Line`, `Options`, `Command`, `End`), `d.current_step()`,
+    `d.running`, `d.current_node`, `d.has_node(node)`, `d.visit_count(node)`
+  - Lines: `d.line_text()`, `d.line_speaker()` (empty for narration), `d.line_id()`, `d.line_tags()`
+  - Options: `d.option_count()`, `d.option_text(i)`, `d.option_available(i)`, `d.options()`, `d.choose(i)` then `advance()`
+  - Commands (`<<name args>>`, the game's): `d.command_name()`, `d.command_arg_count()`, `d.command_arg(i)`, `d.command_args()`
+  - Variables: `set_number/set_bool/set_string`, `get_number/get_bool/get_string` (`$name` without the `$`)
+  - `d.set_localization(loc)` (kept alive by the dialogue; `None` turns it off), `state = d.save()`, `d.restore(state)`
+
+### Tweens, Sequences & Events
+- **Easing**: `mge.ease(mge.Ease.OUT_QUAD, t)` (`LINEAR`, `IN_/OUT_/IN_OUT_` + `QUAD`, `CUBIC`, `SINE`, `EXPO`, `BACK`,
+  `BOUNCE`; `IN_ELASTIC`, `OUT_ELASTIC`).
+- **Tweens** (app clock): `id = app.tween(from_, to, duration, on_update=None, on_complete=None, ease=Ease.LINEAR,
+  delay=0, plays=1, yoyo=False, unscaled=False)`; `on_update(value)` runs every frame and `on_complete()` once, after the
+  final value (`plays=-1` = forever, never completes). `app.cancel_tween(id)`, `app.tween_active(id)`, `app.tween_count`.
+- **`mge.Sequence(app=None)`**: chain `wait(s)`, `call(fn)`, `during(s, fn(t))`, `wait_until(cond)`, `set_loop(bool)`, then
+  `play()` / `stop()`; `finished`, `playing`. With an app it advances every frame after `on_update`; without one, call
+  `update(dt)` yourself.
+- **Events**: `sub = app.subscribe(type, fn(type, payload: bytes))`, `app.unsubscribe(sub)`, `app.emit(type, payload=b"")`
+  (queued, delivered after `on_update`), `app.publish(type, payload)` (right away). Payloads are bytes (use `struct`).
+- An exception raised in any of these callbacks stops the app, and `app.run()` raises it. Tweens, subscriptions and
+  sequence steps are dropped when the app shuts down, so bound methods of the app don't keep it alive.
+
+### Camera Rigs
+- **`mge.ThirdPersonCamera(config=ThirdPersonConfig(), yaw_degrees=-90, pitch_degrees=-15)`**: orbit camera (yaw -90 looks
+  towards -Z). `ThirdPersonConfig` fields: `pivot_offset`, `shoulder_offset`, `distance`, `min_/max_distance`,
+  `min_/max_pitch`, `sensitivity`, `zoom_speed`, `invert_y`, `follow_/rotation_/zoom_smoothing` (<= 0 snaps).
+  - `cam.update(dt, target, look_x=0, look_y=0, zoom=0)` (mouse deltas; `zoom` + = in), `cam.snap(target)`
+  - `cam.position`, `cam.look_direction`, `cam.yaw`, `cam.pitch`, `cam.flat_forward()`, `cam.right()` (XZ, for moving the
+    character relative to the view), `cam.view()`, `cam.set_angles(yaw, pitch)`, `cam.set_distance(d)`, `cam.config`
+  - `cam.apply(app, entity=None)`: sets the app's view (and a 60° projection if none was set); optionally writes the
+    entity's `Transform`.
+- **`mge.Camera2D(viewport_width=1280, viewport_height=720)`**: world units, `position` = view centre, `zoom` = screen
+  pixels per unit, y down. Fields `position`, `zoom`, `rotation`, `viewport`, `pixel_perfect`;
+  `set_follow(dead_w, dead_h, half_life)` + `follow(target, dt)`, `set_bounds(enabled, min_x, min_y, max_x, max_y)`,
+  `shake(intensity, duration, seed=1)` + `update(dt)`, `shaking`, `world_to_screen(p)`, `screen_to_world(p)`.
+
+### Navigation (headless)
+- **`mge.NavMesh(positions: list[Vec3], indices: list[int], max_slope_degrees=45)`** (Y up, CCW triangles):
+  `triangle_count`, `region_count`, `add_link(start, end, bidirectional=False, cost=-1, user_id=0, max_snap_distance=1)`
+  (index or -1), `find_path(start, end, max_snap_distance=2, max_expanded=65536, shortcut=True)` → `NavPath` (`points`,
+  `links` (-1 or the link taken), `found`, `length`), `raycast(start, end, max_snap_distance=1)` → `NavRaycastHit`
+  (`hit`, `fraction`, `position`), `find_nearest(point, max_distance)` → `Vec3 | None`.
+- **`mge.find_grid_path(width, height, costs, start, goal, allow_diagonal=True, cut_corners=False, max_expanded=100000)`**:
+  A* over row-major `costs` (`<= 0` = blocked) → `[(x, y), …]` (start and goal included; `[]` when there is no path).
+- **`mge.FlowField(width, height, costs, goals, …same options)`**: `distance(x, y)` (`inf` when unreachable),
+  `next(x, y)` → `(x, y) | None`, `direction(x, y)`, `sample(x, y)` (smooth, in cell units).
+
+### Scenes & Large Worlds
+- **Scenes** (`mge-scene` JSON, ADR 0007): `world.save_scene(path)`, `world.load_scene(path)` → the new entities in file
+  order, and `world.scene_to_json()` / `world.scene_from_json(text)`. Entities are added; nothing is removed.
+- **Python components in scenes**: `world.register_component(cls, name=None, factory=None)`. A default instance (`cls()`, or
+  `factory()`) names the fields: its public attributes. Their values give the types: `bool`, `int`, `float`, `str`,
+  `Vec2/3/4`, `Quat`, `Entity` (remapped on load), and lists / dicts of plain values. Give an entity field the default
+  `mge.Entity()`, not `None`. Unregistered classes aren't saved.
+  ```python
+  @dataclass
+  class Health:
+      current: float = 100.0
+      last_attacker: mge.Entity = field(default_factory=mge.Entity)
+
+  world.register_component(Health)
+  world.save_scene("save.json")
+  ```
+- **`mge.FloatingOrigin(threshold=512, granularity=64)`**: world position = `origin` (doubles) + local (float).
+  `update(focus, world=None)` → the shift it applied to the world's root `Transform`s (subtract it from your own local
+  positions) or `None`; `to_world(local)` → `(x, y, z)`, `to_local((x, y, z))` → `Vec3`, `origin`, `rebase_count`.
+- **`mge.CellStreamer(world, origin, loader, cell_size=256, load_radius=512, unload_radius=640, vertical=False,
+  max_loads_per_update=4)`**: `loader(x, y, z)` returns the cell's scene (text or dict, positions relative to the cell's
+  minimum corner) or `None` when it is empty. `update(focus)` every frame, `flush(focus)` to load everything now,
+  `resident_count`, `entity_count`, `cell_entities(x, y, z)`. `update()` raises an exception of the loader; the streamer
+  does nothing once its world is gone.
+
 ---
 
 ## 5. Development & Testing

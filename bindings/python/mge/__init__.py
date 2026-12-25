@@ -40,4 +40,25 @@ __all__ = [
     "BlockRegistry",
     "RaycastResult",
     "VoxelWorld",
+    # Localization & dialogue
+    "Localization",
+    "Dialogue",
+    "DialogueStep",
+    # Tweens, sequences & events
+    "Ease",
+    "ease",
+    "Sequence",
+    # Camera rigs
+    "ThirdPersonConfig",
+    "ThirdPersonCamera",
+    "Camera2D",
+    # Navigation
+    "NavMesh",
+    "NavPath",
+    "NavRaycastHit",
+    "FlowField",
+    "find_grid_path",
+    # Large worlds
+    "FloatingOrigin",
+    "CellStreamer",
 ]

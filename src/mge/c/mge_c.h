@@ -435,6 +435,7 @@ typedef struct mge_lighting {
     float fog_density;
 } mge_lighting;
 
+/* color multiplies the mesh's vertex colours (RGB; alpha is ignored, the draw is opaque); NULL = white. */
 MGE_C_API void mge_renderer_draw_mesh(mge_app* app, mge_mesh* mesh, const float model[16],
                                       const float color[4]);
 MGE_C_API void mge_renderer_set_lighting(mge_app* app, const mge_lighting* lighting);
@@ -1170,7 +1171,8 @@ typedef struct mge_tween_desc {
     void (*on_complete)(void* user_data);
     void* user_data;
 } mge_tween_desc;
-/* Starts a tween driven by the app clock (on_update gets the eased value every frame). */
+/* Starts a tween driven by the app clock (on_update gets the eased value every frame; on_complete runs once,
+   after the final on_update with the end value). */
 MGE_C_API mge_tween_id mge_tween_play(mge_app* app, const mge_tween_desc* desc);
 MGE_C_API bool mge_tween_cancel(mge_app* app, mge_tween_id tween);
 MGE_C_API bool mge_tween_is_active(mge_app* app, mge_tween_id tween);
