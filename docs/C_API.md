@@ -217,6 +217,7 @@ mge_add_c_game(my_c_game
 | `mge_time_elapsed(app)` | Returns total elapsed simulation time. |
 | `mge_time_frame_count(app)` | Returns total number of rendered frames. |
 | `mge_time_set_scale(app, scale)` | Sets time scale multiplier (1.0 = normal, 0.0 = pause). |
+| `mge_parallel_for(app, count, grain, fn, user_data)` | Calls `fn(first, last, user_data)` for blocks of `grain` items on this thread and on workers, and returns when all are done. Each block should only write what belongs to its items, and not call the API. |
 
 ### Input
 | Function | Description |

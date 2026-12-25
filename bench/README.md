@@ -58,6 +58,12 @@ A microbenchmark says what one function costs; these say what a frame costs. Eac
   every thread; the others only the main thread.
 - `ctest -R "bench: frame scenes"` runs them for a few frames, small, to see that they still work.
 
+## Job System
+
+`--filter jobs:` measures a loop on 1 and on 4 threads, and what a loop, a job or a task costs by itself. The same loop with plain
+`std::thread`s stands beside it, because it says how much 4 threads can do at most on that machine: those of a virtual one often
+share 2 cores.
+
 ## Comparing Benchmark Results
 
 Use `scripts/bench-compare.sh` to compare a current JSON run against a baseline:

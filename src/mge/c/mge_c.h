@@ -152,6 +152,16 @@ MGE_C_API double mge_time_elapsed(mge_app* app);
 MGE_C_API uint64_t mge_time_frame_count(mge_app* app);
 MGE_C_API void mge_time_set_scale(mge_app* app, float scale);
 
+/* --- Loops on several threads ---
+ * Calls fn(first, last, user_data) for blocks of `grain` items (fewer in the last one) from 0 to count, on
+ * this thread and on worker threads, and returns when all are done. The blocks are the same however many
+ * threads there are, but not their order. Several run at once: each one should only write what belongs to its
+ * items, and not call other functions of this API. A good block takes from some 5 microseconds to a tenth of
+ * the loop. */
+typedef void (*mge_loop_fn)(size_t first, size_t last, void* user_data);
+MGE_C_API mge_result mge_parallel_for(mge_app* app, size_t count, size_t grain, mge_loop_fn fn,
+                                      void* user_data);
+
 /* --- Input ---
  * Key names (case and underscores don't matter): A-Z, 0-9, F1-F12, Space, Enter, Escape, Tab, Backspace, Up,
  * Down, Left, Right, LeftShift, RightShift, LeftCtrl, RightCtrl, LeftAlt, RightAlt (also Esc, Return, Shift,

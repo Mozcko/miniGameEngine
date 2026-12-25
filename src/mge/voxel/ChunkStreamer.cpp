@@ -35,7 +35,7 @@ namespace mge {
         // of the JobSystem's queue, behind the jobs of other systems. There are as many as threads while
         // tasks are waiting.
         static void submitWorker(const std::shared_ptr<Work>& work) {
-            work->jobs.submit([work] {
+            work->jobs.run([work] {
                 if (work->doNext()) submitWorker(work);
             });
         }

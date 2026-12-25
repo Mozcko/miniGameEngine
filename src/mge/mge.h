@@ -33,6 +33,7 @@
 #include <mge/core/Random.h>
 #include <mge/core/Sequence.h>
 #include <mge/core/SpscQueue.h>
+#include <mge/core/TaskGraph.h>
 #include <mge/core/ThirdPersonCamera.h>
 #include <mge/core/Time.h>
 #include <mge/core/Timer.h>

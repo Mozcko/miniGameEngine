@@ -6,13 +6,21 @@ typedef struct LifecycleState {
     int updateCount;
     int renderCount;
     bool shutdownCalled;
+    mge_result loopResult;
+    int loopItems[1000];
 } LifecycleState;
+
+/* Runs on several threads: it only writes the items of its block */
+static void count_items(size_t first, size_t last, void* user_data) {
+    LifecycleState* s = (LifecycleState*)user_data;
+    for (size_t i = first; i < last; ++i) s->loopItems[i]++;
+}
 
 static bool on_init(mge_app* app, void* user_data) {
     LifecycleState* s = (LifecycleState*)user_data;
     s->initCalled = true;
     mge_log_info("TestC", "on_init executed successfully");
-    (void)app;
+    s->loopResult = mge_parallel_for(app, 999, 10, count_items, s);
     return true;
 }
 
@@ -54,7 +62,9 @@ int test_c_lifecycle(void) {
     config.max_frames = 10;
     config.tick_rate = 60;
 
-    LifecycleState state = {false, 0, 0, 0, false};
+    LifecycleState state;
+    memset(&state, 0, sizeof(state));
+    state.loopResult = MGE_ERROR_INVALID_ARGUMENT;
 
     mge_app_callbacks callbacks;
     memset(&callbacks, 0, sizeof(callbacks));
@@ -72,6 +82,12 @@ int test_c_lifecycle(void) {
     TEST_ASSERT(state.updateCount >= 5);
     TEST_ASSERT(state.renderCount >= 5);
     TEST_ASSERT(state.shutdownCalled);
+
+    // Every item once, on whatever thread, and no others
+    TEST_ASSERT_EQ(state.loopResult, MGE_OK);
+    for (int i = 0; i < 999; ++i) TEST_ASSERT_EQ(state.loopItems[i], 1);
+    TEST_ASSERT_EQ(state.loopItems[999], 0);
+    TEST_ASSERT_EQ(mge_parallel_for(NULL, 1, 1, count_items, &state), MGE_ERROR_INVALID_ARGUMENT);
 
     // Version check
     TEST_ASSERT_EQ(mge_c_api_version(), MGE_C_API_VERSION);

@@ -38,6 +38,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   frame and per profiler scope, shown by the overlay and `mge inspect`. A frame of core systems, physics (3D and 2D),
   navigation, animation, particles, tweens and events now makes none after warm-up; `ScratchVector<T>` gives games the
   same reusable temporary lists (#494).
+- `JobSystem::parallelFor`, `JobGroup` and `TaskGraph` spread the work of a frame over the worker threads: a loop in
+  blocks, different things at once, or things that wait for others. Whoever waits takes part, so they can be nested, and
+  the blocks don't depend on the number of threads. `JobSystem::run` starts a background job without a future. None of
+  them allocates for callables of up to 64 bytes. C games have `mge_parallel_for` (#495).
 - `mge_bench` measures whole frames too: voxel streaming, 1k skinned characters, a 2D level with 2k sprites and 10k
   bodies, with the time of every phase and system and the allocations per frame. CI compares them with main (#493).
 - Rust and C# bindings: rendering setup – textures (sync/async/RGBA), textured draws and UI images, post-processing,
@@ -140,6 +144,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   3.9 ms. It keeps its working memory between searches (`GridPathScratch`, or one per thread by default) and takes the
   costs from an array as well. `GridPathOptions::uniformCost` finds paths with Jump Point Search on maps where every free
   cell costs 1, about 50 times faster around large obstacles; `uniform_cost` in the C API and the bindings (#498).
+- `JobSystem` has a queue for each thread instead of one for all, and idle workers look for work a little before they
+  sleep: starting a small job takes about 1 µs instead of 15. `waitIdle()` runs jobs while it waits (#495).
 - `buildChunkMesh` is about ten times as fast, with the same meshes: it finds the visible faces of 16 blocks at a time,
   as bits, instead of looking at every block. New `BlockRegistry::traits` and `ChunkSnapshot::blocks` (#499).
 - `ChunkStreamer` costs the main thread about a third of what it did per frame, and keeps the threads busy: each one takes

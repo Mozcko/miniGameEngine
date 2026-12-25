@@ -26,6 +26,7 @@ add_library(mge_core STATIC
     Input.h Input.cpp
     InputMath.h
     Jobs.h Jobs.cpp
+    TaskGraph.h TaskGraph.cpp
     Particles.h Particles.cpp
     LocalLights.h LocalLights.cpp
     ShadowAtlas.h ShadowAtlas.cpp
@@ -151,6 +152,7 @@ mge_install_headers(core
     Inspect.h
     Random.h
     SpscQueue.h
+    TaskGraph.h
     Clock.h
     FrameLimiter.h
     EventBus.h
