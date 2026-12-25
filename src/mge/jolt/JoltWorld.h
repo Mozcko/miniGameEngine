@@ -1,6 +1,7 @@
 #pragma once
 
 #include <mge/core/math/Geometry.h>
+#include <mge/core/physics/JointDesc.h>
 #include <mge/procgen/MeshData.h>
 
 #include <glm/glm.hpp>
@@ -77,50 +78,8 @@ namespace mge {
         bool operator!=(const BodyId& o) const { return value != o.value; }
     };
 
-    struct JointId {
-        std::uint32_t value = 0xffffffffu;
-        bool valid() const { return value != 0xffffffffu; }
-        bool operator==(const JointId& o) const { return value == o.value; }
-    };
-
-    // Joints. Anchors and axes are in world space at creation (as in an editor); `b` may be invalid to pin
-    // `a` to the world. breakForce > 0: the joint is removed when its constraint force (N) exceeds it in a
-    // step (brokenJoints() lists it once).
-    struct JointCommon {
-        float breakForce = 0.0f;
-    };
-    struct FixedJointDesc : JointCommon {};
-    struct HingeJointDesc : JointCommon {
-        glm::vec3 anchor{0.0f};
-        glm::vec3 axis{0.0f, 0.0f, 1.0f};
-        float minAngle = -3.14159265f, maxAngle = 3.14159265f; // Radians; the full range = no limits
-        bool motor = false;
-        float motorSpeed = 0.0f;     // rad/s (around axis)
-        float maxMotorTorque = 1e4f; // N·m
-    };
-    struct SliderJointDesc : JointCommon {
-        glm::vec3 anchor{0.0f};
-        glm::vec3 axis{1.0f, 0.0f, 0.0f};
-        float minDistance = -1e6f, maxDistance = 1e6f;
-        bool motor = false;
-        float motorSpeed = 0.0f;    // m/s
-        float maxMotorForce = 1e4f; // N
-    };
-    struct BallJointDesc : JointCommon {
-        glm::vec3 anchor{0.0f};
-    };
-    struct ConeJointDesc : JointCommon { // Ball joint whose swing is limited to a cone around twistAxis
-        glm::vec3 anchor{0.0f};
-        glm::vec3 twistAxis{0.0f, 1.0f, 0.0f};
-        float coneAngle = 0.785398f; // Half angle, radians
-        float twistMin = -0.785398f, twistMax = 0.785398f;
-    };
-    struct DistanceJointDesc : JointCommon {
-        glm::vec3 anchorA{0.0f}, anchorB{0.0f};
-        float minDistance = -1.0f, maxDistance = -1.0f; // < 0: the distance at creation
-        float frequency = 0.0f;                         // Hz; > 0 makes the limits a spring
-        float damping = 0.0f;                           // 0..1
-    };
+    // JointId and the joint descriptions are in <mge/core/physics/JointDesc.h>, shared with PhysicsWorld. An
+    // invalid `b` pins `a` to the world.
 
     struct JoltSettings {
         glm::vec3 gravity{0.0f, -9.81f, 0.0f};

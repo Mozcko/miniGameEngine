@@ -3,6 +3,7 @@
 #include <mge/core/ecs/Registry.h>
 #include <mge/core/ecs/Transform.h>
 #include <mge/core/ecs/World.h>
+#include <mge/core/physics/JointDesc.h>
 #include <mge/physics/GridQuery.h>
 #include <mge/physics/RigidBody.h>
 #include <mge/physics/SpatialHash.h>
@@ -29,6 +30,7 @@ namespace mge {
         float cellSize = 2.0f; // For SpatialHash
     };
 
+    class Joints;
     class RotatingBodies;
 
     class PhysicsWorld {
@@ -58,7 +60,31 @@ namespace mge {
         // Rotating bodies that are at rest, after the last step
         std::size_t sleepingCount() const;
 
+        // Joints (#509), as those of JoltWorld. They hold two bodies together where they are now, or one to
+        // the world if `b` is kNullEntity: put the bodies in place first. Invalid if one isn't a body. The
+        // bodies may be of either kind, but those that don't rotate only follow. A joint goes away with its
+        // bodies, and isn't saved in scenes.
+        JointId addFixedJoint(Registry& registry, Entity a, Entity b, const FixedJointDesc& desc = {});
+        JointId addHingeJoint(Registry& registry, Entity a, Entity b, const HingeJointDesc& desc);
+        JointId addSliderJoint(Registry& registry, Entity a, Entity b, const SliderJointDesc& desc);
+        JointId addBallJoint(Registry& registry, Entity a, Entity b, const BallJointDesc& desc);
+        JointId addConeJoint(Registry& registry, Entity a, Entity b, const ConeJointDesc& desc);
+        JointId addDistanceJoint(Registry& registry, Entity a, Entity b, const DistanceJointDesc& desc);
+        void removeJoint(JointId joint);
+        bool contains(JointId joint) const;
+        std::size_t jointCount() const;
+        // Hinge / slider motors: speed in rad/s or m/s
+        void setMotor(JointId joint, bool enabled, float speed);
+        float hingeAngle(JointId joint) const;     // Radians, 0 at creation, after the last step
+        float sliderPosition(JointId joint) const; // Metres, 0 at creation, after the last step
+        // Joints that broke during the last step (already removed)
+        const std::vector<JointId>& brokenJoints() const;
+
+        // Floating origin: call it along with rebasePhysics, for the joints that hold a body to the world
+        void shiftOrigin(const glm::vec3& shift);
+
     private:
+        friend class Joints;
         friend class RotatingBodies;
         friend class SleepingBodies;
 
@@ -87,6 +113,8 @@ namespace mge {
             glm::vec3 tangentImpulse{0.0f};
         };
 
+        Joints& joints();
+
         PhysicsSettings m_settings;
         SolidQuery m_voxels;
         std::size_t m_lastPairCount = 0;
@@ -97,6 +125,7 @@ namespace mge {
         std::vector<std::pair<std::uint32_t, std::uint32_t>> m_pairs;
         std::vector<SolverContact> m_contacts;
         std::unique_ptr<RotatingBodies> m_rotating; // Made when the first one appears
+        std::unique_ptr<Joints> m_joints;           // As well
     };
 
     // Registers the system in SystemPhase::Fixed; physics must outlive the World

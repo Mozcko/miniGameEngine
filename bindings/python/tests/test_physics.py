@@ -89,6 +89,44 @@ def test_bodies_at_rest_sleep_until_something_disturbs_them():
     body.wake()
 
 
+def test_joints():
+    world = mge.Application(headless=True).world
+    physics = mge.PhysicsWorld()
+    door = spawn(world, mge.RigidBody.box(mge.Vec3(0.5, 0.5, 0.5)), (1, 0, 0))
+    hinge = physics.add_joint(
+        world,
+        door,
+        None,
+        mge.JointDesc(mge.JointType.HINGE, axis=mge.Vec3(0, 1, 0), min_limit=0, max_limit=1.5),
+    )
+    assert physics.joint_exists(hinge) and physics.joint_position(hinge) == 0
+    physics.set_motor(hinge, True, 2)
+    link = spawn(world, mge.RigidBody.sphere(0.2), (0, 20, 0))
+    weight = spawn(world, mge.RigidBody.sphere(0.2, 50), (0, 18, 0))
+    physics.add_joint(world, link, None, mge.JointDesc())
+    weld = physics.add_joint(world, weight, link, mge.JointDesc(break_force=500))
+    broken = []
+    for _ in range(120):
+        physics.step(world, DT)
+        broken += physics.broken_joints
+    assert broken == [weld] and not physics.joint_exists(weld) and physics.joint_count == 2
+    assert physics.joint_position(hinge) == pytest.approx(1.5, abs=0.01)
+    assert world.get(link, mge.Transform).position.y == pytest.approx(20, abs=0.01)
+    assert world.get(weight, mge.Transform).position.y < 0
+
+    for kind in mge.JointType:
+        joint = physics.add_joint(world, link, door, mge.JointDesc(kind))
+        physics.remove_joint(joint)
+        assert not physics.joint_exists(joint)
+    desc = mge.JointDesc(mge.JointType.DISTANCE, frequency=2, damping=0.5, collide_connected=True)
+    assert desc.min_limit is None and desc.axis is None and desc.frequency == 2 and desc.collide_connected
+    physics.shift_origin(mge.Vec3(100, 0, 0))
+    with pytest.raises(ValueError):
+        physics.add_joint(world, link, link, mge.JointDesc())
+    with pytest.raises(KeyError):
+        physics.set_motor(weld, True)
+
+
 def test_errors():
     with pytest.raises(ValueError):
         mge.CollisionMesh([], [])

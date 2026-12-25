@@ -16,6 +16,8 @@ add_library(mge_physics STATIC
     Narrowphase.h Narrowphase.cpp
     RotatingBodies.h RotatingBodies.cpp
     SleepingBodies.h SleepingBodies.cpp
+    SolverBody.h
+    Joints.h Joints.cpp
     PhysicsWorld.h PhysicsWorld.cpp
     TileCollision2D.h TileCollision2D.cpp
     KinematicController2D.h KinematicController2D.cpp

@@ -5,8 +5,10 @@
 #include <mge/physics/MeshCollider.h>
 
 #include <algorithm>
+#include <cstddef>
 #include <cstring>
 #include <memory>
+#include <vector>
 
 struct mge_physics_world {
     mge::PhysicsWorld world;
@@ -26,6 +28,54 @@ namespace {
         out[0] = v.x;
         out[1] = v.y;
         out[2] = v.z;
+    }
+
+    // C lets any value into an enum, but C++ may not even read one that it doesn't have
+    template <typename Enum> int enumValue(const Enum& value) {
+        int number = 0;
+        static_assert(sizeof(number) == sizeof(value), "C enums are ints");
+        std::memcpy(&number, &value, sizeof(number));
+        return number;
+    }
+
+    void jointDefaults(mge_joint_desc& desc, int type) {
+        std::memset(&desc, 0, sizeof(desc));
+        desc.struct_size = sizeof(desc);
+        std::memcpy(&desc.type, &type, sizeof(type));
+        desc.axis[1] = 1.0f;
+        switch (type) {
+        case MGE_JOINT_HINGE: {
+            const mge::HingeJointDesc joint;
+            store(joint.axis, desc.axis);
+            desc.min_limit = joint.minAngle;
+            desc.max_limit = joint.maxAngle;
+            desc.max_motor_force = joint.maxMotorTorque;
+            break;
+        }
+        case MGE_JOINT_SLIDER: {
+            const mge::SliderJointDesc joint;
+            store(joint.axis, desc.axis);
+            desc.min_limit = joint.minDistance;
+            desc.max_limit = joint.maxDistance;
+            desc.max_motor_force = joint.maxMotorForce;
+            break;
+        }
+        case MGE_JOINT_DISTANCE: {
+            const mge::DistanceJointDesc joint;
+            desc.min_limit = joint.minDistance;
+            desc.max_limit = joint.maxDistance;
+            break;
+        }
+        case MGE_JOINT_CONE: {
+            const mge::ConeJointDesc joint;
+            store(joint.twistAxis, desc.axis);
+            desc.min_limit = joint.twistMin;
+            desc.max_limit = joint.twistMax;
+            desc.cone_angle = joint.coneAngle;
+            break;
+        }
+        default: break;
+        }
     }
 
     mge::RigidBody* bodyOf(mge_app* app, mge_entity entity) {
@@ -71,13 +121,8 @@ mge_result mge_rigid_body_set_desc(mge_app* app, mge_entity entity, const mge_ri
     mge_rigid_body_desc_default(&full, MGE_BODY_BOX);
     std::memcpy(&full, desc, std::min(desc->struct_size, sizeof(full)));
 
-    // As an int: C lets any value into an enum, but C++ may not even read one that it doesn't have
-    int shape = 0;
-    static_assert(sizeof(shape) == sizeof(full.shape), "mge_body_shape is an int");
-    std::memcpy(&shape, &full.shape, sizeof(shape));
-
     mge::RigidBody body;
-    switch (shape) {
+    switch (enumValue(full.shape)) {
     case MGE_BODY_BOX: body.shape = mge::ShapeType::Box; break;
     case MGE_BODY_SPHERE: body.shape = mge::ShapeType::Sphere; break;
     case MGE_BODY_CAPSULE: body.shape = mge::ShapeType::Capsule; break;
@@ -239,6 +284,135 @@ mge_result mge_physics_world_step(mge_physics_world* world, mge_app* app, mge_vo
     world->world.step(app->world->registry(), dt);
     world->world.setVoxels({}); // Nothing keeps `voxels` after the call
     return MGE_OK;
+}
+
+void mge_joint_desc_default(mge_joint_desc* desc, mge_joint_type type) {
+    if (desc) jointDefaults(*desc, enumValue(type));
+}
+
+mge_joint mge_joint_add(mge_physics_world* world, mge_app* app, mge_entity a, mge_entity b,
+                        const mge_joint_desc* desc) {
+    if (!world || !app || !app->world || !desc || desc->struct_size < sizeof(size_t)) {
+        mge::c_impl::setLastError(
+            "mge_joint_add: a world, an app and a desc with its struct_size are needed");
+        return MGE_JOINT_INVALID;
+    }
+    // The type comes right after the size: without it, the first one
+    int type = MGE_JOINT_FIXED;
+    if (desc->struct_size >= offsetof(mge_joint_desc, type) + sizeof(type)) {
+        std::memcpy(&type, &desc->type, sizeof(type));
+    }
+    mge_joint_desc full;
+    jointDefaults(full, type);
+    std::memcpy(&full, desc, std::min(desc->struct_size, sizeof(full)));
+
+    mge::Registry& registry = app->world->registry();
+    const mge::Entity bodyA = mge::c_impl::toEngineEntity(a);
+    const mge::Entity bodyB = b == MGE_NULL_ENTITY ? mge::kNullEntity : mge::c_impl::toEngineEntity(b);
+    const auto common = [&](auto joint) {
+        joint.breakForce = full.break_force;
+        joint.collideConnected = full.collide_connected;
+        return joint;
+    };
+    mge::JointId id;
+    switch (type) {
+    case MGE_JOINT_FIXED:
+        id = world->world.addFixedJoint(registry, bodyA, bodyB, common(mge::FixedJointDesc{}));
+        break;
+    case MGE_JOINT_HINGE: {
+        auto joint = common(mge::HingeJointDesc{});
+        joint.anchor = toVec3(full.anchor);
+        joint.axis = toVec3(full.axis);
+        joint.minAngle = full.min_limit;
+        joint.maxAngle = full.max_limit;
+        joint.motor = full.motor;
+        joint.motorSpeed = full.motor_speed;
+        joint.maxMotorTorque = full.max_motor_force;
+        id = world->world.addHingeJoint(registry, bodyA, bodyB, joint);
+        break;
+    }
+    case MGE_JOINT_SLIDER: {
+        auto joint = common(mge::SliderJointDesc{});
+        joint.anchor = toVec3(full.anchor);
+        joint.axis = toVec3(full.axis);
+        joint.minDistance = full.min_limit;
+        joint.maxDistance = full.max_limit;
+        joint.motor = full.motor;
+        joint.motorSpeed = full.motor_speed;
+        joint.maxMotorForce = full.max_motor_force;
+        id = world->world.addSliderJoint(registry, bodyA, bodyB, joint);
+        break;
+    }
+    case MGE_JOINT_BALL: {
+        auto joint = common(mge::BallJointDesc{});
+        joint.anchor = toVec3(full.anchor);
+        id = world->world.addBallJoint(registry, bodyA, bodyB, joint);
+        break;
+    }
+    case MGE_JOINT_DISTANCE: {
+        auto joint = common(mge::DistanceJointDesc{});
+        joint.anchorA = toVec3(full.anchor);
+        joint.anchorB = toVec3(full.anchor_b);
+        joint.minDistance = full.min_limit;
+        joint.maxDistance = full.max_limit;
+        joint.frequency = full.frequency;
+        joint.damping = full.damping;
+        id = world->world.addDistanceJoint(registry, bodyA, bodyB, joint);
+        break;
+    }
+    case MGE_JOINT_CONE: {
+        auto joint = common(mge::ConeJointDesc{});
+        joint.anchor = toVec3(full.anchor);
+        joint.twistAxis = toVec3(full.axis);
+        joint.coneAngle = full.cone_angle;
+        joint.twistMin = full.min_limit;
+        joint.twistMax = full.max_limit;
+        id = world->world.addConeJoint(registry, bodyA, bodyB, joint);
+        break;
+    }
+    default: mge::c_impl::setLastError("Invalid mge_joint_desc.type"); return MGE_JOINT_INVALID;
+    }
+    if (!id.valid()) {
+        mge::c_impl::setLastError(
+            "mge_joint_add: needs two different entities with a Transform and a rigid body, and an axis");
+    }
+    return id.value;
+}
+
+void mge_joint_remove(mge_physics_world* world, mge_joint joint) {
+    if (world) world->world.removeJoint(mge::JointId{joint});
+}
+
+bool mge_joint_exists(const mge_physics_world* world, mge_joint joint) {
+    return world && world->world.contains(mge::JointId{joint});
+}
+
+mge_result mge_joint_set_motor(mge_physics_world* world, mge_joint joint, bool enabled, float speed) {
+    if (!world) return MGE_ERROR_INVALID_ARGUMENT;
+    if (!mge_joint_exists(world, joint)) return MGE_ERROR_NOT_FOUND;
+    world->world.setMotor(mge::JointId{joint}, enabled, speed);
+    return MGE_OK;
+}
+
+float mge_joint_position(const mge_physics_world* world, mge_joint joint) {
+    // The one that it isn't gives 0
+    return world ? world->world.hingeAngle(mge::JointId{joint}) +
+                       world->world.sliderPosition(mge::JointId{joint})
+                 : 0.0f;
+}
+
+int32_t mge_physics_world_broken_joints(const mge_physics_world* world, mge_joint* out_joints,
+                                        int32_t capacity) {
+    if (!world) return 0;
+    const std::vector<mge::JointId>& broken = world->world.brokenJoints();
+    for (std::size_t i = 0; out_joints && i < broken.size() && static_cast<int32_t>(i) < capacity; ++i) {
+        out_joints[i] = broken[i].value;
+    }
+    return static_cast<int32_t>(broken.size());
+}
+
+void mge_physics_world_shift_origin(mge_physics_world* world, const float shift[3]) {
+    if (world && shift) world->world.shiftOrigin(toVec3(shift));
 }
 
 } // extern "C"

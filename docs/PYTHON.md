@@ -406,6 +406,15 @@ body.apply_impulse(mge.Vec3(50, 0, 0), point=hit, transform=world.get(crate, mge
 - Also `velocity`, `angular_velocity`, `friction`, `restitution`, `linear_damping`, `angular_damping`, `grounded`.
 - Bodies at rest sleep (`sleeping`, `physics.sleeping_count`) and cost almost nothing until something disturbs them. Tune it with
   `physics.sleep_velocity` (0 = never) and `sleep_delay`, or per body with `can_sleep`; `wake()` is rarely needed.
+- Joints hold two bodies together where they are, or one to the world (`None`):
+  ```python
+  hinge = mge.JointDesc(mge.JointType.HINGE)  # Also FIXED, SLIDER, BALL, CONE, DISTANCE
+  hinge.anchor, hinge.axis = mge.Vec3(0, 1, 0), mge.Vec3(0, 1, 0)  # World space
+  hinge.min_limit, hinge.max_limit = 0.0, 1.6
+  joint = physics.add_joint(world, door, None, hinge)
+  physics.set_motor(joint, True, 2.0)
+  ```
+  See also `joint_position`, `broken_joints` (with `break_force`), `remove_joint` and `shift_origin` (floating origin).
 
 ### Jolt Physics (optional)
 Rigid bodies with joints, and ragdolls. Only in builds with the module: `pip install . -C cmake.define.MGE_WITH_JOLT=ON`;

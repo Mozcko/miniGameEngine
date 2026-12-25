@@ -1,6 +1,7 @@
 #include <mge/physics/PhysicsWorld.h>
 
 #include <mge/core/ecs/Transform.h>
+#include <mge/physics/Joints.h>
 #include <mge/physics/RotatingBodies.h>
 #include <mge/physics/VoxelCollision.h>
 
@@ -270,7 +271,8 @@ namespace mge {
     PhysicsWorld::PhysicsWorld(const PhysicsWorld& other)
         : m_settings(other.m_settings), m_voxels(other.m_voxels), m_lastPairCount(other.m_lastPairCount),
           m_spatialHash(other.m_settings.cellSize),
-          m_rotating(other.m_rotating ? std::make_unique<RotatingBodies>(*other.m_rotating) : nullptr) {}
+          m_rotating(other.m_rotating ? std::make_unique<RotatingBodies>(*other.m_rotating) : nullptr),
+          m_joints(other.m_joints ? std::make_unique<Joints>(*other.m_joints) : nullptr) {}
 
     PhysicsWorld& PhysicsWorld::operator=(const PhysicsWorld& other) {
         if (this != &other) {
@@ -281,6 +283,78 @@ namespace mge {
 
     std::size_t PhysicsWorld::sleepingCount() const {
         return m_rotating ? m_rotating->sleepingCount() : 0;
+    }
+
+    Joints& PhysicsWorld::joints() {
+        if (!m_joints) {
+            m_joints = std::make_unique<Joints>();
+        }
+        return *m_joints;
+    }
+
+    JointId PhysicsWorld::addFixedJoint(Registry& registry, Entity a, Entity b, const FixedJointDesc& desc) {
+        return joints().add(registry, a, b, desc);
+    }
+
+    JointId PhysicsWorld::addHingeJoint(Registry& registry, Entity a, Entity b, const HingeJointDesc& desc) {
+        return joints().add(registry, a, b, desc);
+    }
+
+    JointId PhysicsWorld::addSliderJoint(Registry& registry, Entity a, Entity b,
+                                         const SliderJointDesc& desc) {
+        return joints().add(registry, a, b, desc);
+    }
+
+    JointId PhysicsWorld::addBallJoint(Registry& registry, Entity a, Entity b, const BallJointDesc& desc) {
+        return joints().add(registry, a, b, desc);
+    }
+
+    JointId PhysicsWorld::addConeJoint(Registry& registry, Entity a, Entity b, const ConeJointDesc& desc) {
+        return joints().add(registry, a, b, desc);
+    }
+
+    JointId PhysicsWorld::addDistanceJoint(Registry& registry, Entity a, Entity b,
+                                           const DistanceJointDesc& desc) {
+        return joints().add(registry, a, b, desc);
+    }
+
+    void PhysicsWorld::removeJoint(JointId joint) {
+        if (m_joints) {
+            m_joints->remove(joint);
+        }
+    }
+
+    bool PhysicsWorld::contains(JointId joint) const {
+        return m_joints && m_joints->contains(joint);
+    }
+
+    std::size_t PhysicsWorld::jointCount() const {
+        return m_joints ? m_joints->size() : 0;
+    }
+
+    void PhysicsWorld::setMotor(JointId joint, bool enabled, float speed) {
+        if (m_joints) {
+            m_joints->setMotor(joint, enabled, speed);
+        }
+    }
+
+    float PhysicsWorld::hingeAngle(JointId joint) const {
+        return m_joints ? m_joints->hingeAngle(joint) : 0.0f;
+    }
+
+    float PhysicsWorld::sliderPosition(JointId joint) const {
+        return m_joints ? m_joints->sliderPosition(joint) : 0.0f;
+    }
+
+    const std::vector<JointId>& PhysicsWorld::brokenJoints() const {
+        static const std::vector<JointId> kNone;
+        return m_joints ? m_joints->broken() : kNone;
+    }
+
+    void PhysicsWorld::shiftOrigin(const glm::vec3& shift) {
+        if (m_joints) {
+            m_joints->shiftOrigin(shift);
+        }
     }
 
     void PhysicsWorld::step(Registry& registry, float dt, JobSystem* jobs) {
@@ -315,12 +389,15 @@ namespace mge {
             anyOriented = anyOriented || entry.body->oriented();
         }
 
+        if (m_joints) {
+            m_joints->begin(m_bodies);
+        }
         m_lastPairCount = 0;
-        if (anyOriented || sleepingCount() > 0) {
+        if (anyOriented || sleepingCount() > 0 || jointCount() > 0) {
             if (!m_rotating) {
                 m_rotating = std::make_unique<RotatingBodies>();
             }
-            m_rotating->step(m_bodies, m_settings, m_voxels, dt);
+            m_rotating->step(m_bodies, m_settings, m_voxels, dt, jointCount() > 0 ? m_joints.get() : nullptr);
             m_lastPairCount = m_rotating->pairCount();
         }
 
@@ -426,6 +503,9 @@ namespace mge {
                                  entry.body->bounds(entry.transform->position));
         }
         m_spatialHash.computePairs(m_pairs, jobs);
+        if (m_joints) {
+            m_joints->separate(m_bodies, m_pairs);
+        }
         m_lastPairCount += m_pairs.size();
 
         // 5) Narrowphase + Sequential impulse solver with accumulated impulses

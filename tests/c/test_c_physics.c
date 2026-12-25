@@ -1,6 +1,6 @@
 #include "test_c.h"
 
-/* Rigid bodies on the engine's own solver (#507) */
+/* Rigid bodies and joints on the engine's own solver (#507, #509) */
 
 #define CHECK(cond, code)                                                                                    \
     do {                                                                                                     \
@@ -125,6 +125,78 @@ static bool on_init_physics(mge_app* app, void* user_data) {
     }
     CHECK(mge_physics_world_sleeping_count(physics) == 0, 35);
     CHECK(mge_rigid_body_wake(app, 0) != MGE_OK && mge_physics_world_sleeping_count(NULL) == 0, 36);
+
+    /* Joints: a door that a motor opens, a weight on a chain that breaks, and a spring */
+    mge_joint_desc hinge;
+    mge_joint_desc_default(&hinge, MGE_JOINT_HINGE);
+    CHECK(hinge.struct_size == sizeof(hinge) && hinge.max_limit > 3.0f && !hinge.motor, 40);
+    hinge.anchor[0] = -20.0f;
+    hinge.axis[1] = 1.0f;
+    hinge.axis[2] = 0.0f;
+    hinge.min_limit = 0.0f;
+    hinge.max_limit = 1.5f;
+    mge_rigid_body_desc_default(&box, MGE_BODY_BOX);
+    mge_entity door = spawn(app, &box, -19.0f, 3.0f, 0.0f);
+    mge_joint door_hinge = mge_joint_add(physics, app, door, MGE_NULL_ENTITY, &hinge);
+    CHECK(door_hinge != MGE_JOINT_INVALID && mge_joint_exists(physics, door_hinge), 41);
+    CHECK(mge_joint_set_motor(physics, door_hinge, true, 2.0f) == MGE_OK, 42);
+    CHECK(mge_joint_set_motor(physics, 999, true, 2.0f) == MGE_ERROR_NOT_FOUND, 43);
+
+    mge_rigid_body_desc heavy = ball;
+    heavy.mass = 50.0f;
+    heavy.velocity[0] = 0.0f;
+    mge_entity link = spawn(app, &ball, 0.0f, 20.0f, -30.0f);
+    mge_entity weight = spawn(app, &heavy, 0.0f, 18.0f, -30.0f);
+    mge_joint_desc fixed;
+    mge_joint_desc_default(&fixed, MGE_JOINT_FIXED);
+    CHECK(mge_joint_add(physics, app, link, MGE_NULL_ENTITY, &fixed) != MGE_JOINT_INVALID, 44);
+    fixed.break_force = 500.0f; /* 50 kg at 28 m/s^2 are 1400 N */
+    mge_joint weld = mge_joint_add(physics, app, weight, link, &fixed);
+    mge_joint_desc spring;
+    mge_joint_desc_default(&spring, MGE_JOINT_DISTANCE);
+    CHECK(spring.min_limit < 0.0f && spring.max_limit < 0.0f, 45);
+    spring.anchor[1] = 20.0f;
+    spring.anchor_b[1] = 22.0f;
+    spring.frequency = 1.0f;
+    spring.damping = 1.0f;
+    mge_entity bob = spawn(app, &heavy, 0.0f, 20.0f, 0.0f);
+    CHECK(mge_joint_add(physics, app, bob, MGE_NULL_ENTITY, &spring) != MGE_JOINT_INVALID, 46);
+
+    mge_joint broken[2] = {0, 0};
+    int steps = 0;
+    while (mge_physics_world_broken_joints(physics, broken, 2) == 0) {
+        CHECK(mge_physics_world_step(physics, app, NULL, 1.0f / 60.0f) == MGE_OK && ++steps < 30, 47);
+    }
+    CHECK(mge_physics_world_broken_joints(physics, broken, 2) == 1 && broken[0] == weld, 48);
+    CHECK(!mge_joint_exists(physics, weld), 49);
+    for (int i = 0; i < 120; ++i) {
+        mge_physics_world_step(physics, app, NULL, 1.0f / 60.0f);
+    }
+    CHECK(mge_physics_world_broken_joints(physics, NULL, 0) == 0, 50);
+    CHECK(fabsf(mge_joint_position(physics, door_hinge) - 1.5f) < 0.01f, 51);
+    CHECK(mge_transform_get(app, door, &transform) == MGE_OK && transform.position[2] < -0.9f, 52);
+    CHECK(mge_transform_get(app, weight, &transform) == MGE_OK && transform.position[1] < -20.0f, 53);
+    CHECK(mge_transform_get(app, bob, &transform) == MGE_OK, 54);
+    CHECK(fabsf(transform.position[1] - (20.0f - 28.0f / 39.478f)) < 0.05f, 55);
+
+    /* Each type can be made; an unknown one, or without bodies, can't */
+    for (int type = MGE_JOINT_FIXED; type <= MGE_JOINT_CONE; ++type) {
+        mge_joint_desc any;
+        mge_joint_desc_default(&any, (mge_joint_type)type);
+        mge_joint made = mge_joint_add(physics, app, link, bob, &any);
+        CHECK(made != MGE_JOINT_INVALID, 56);
+        mge_joint_remove(physics, made);
+        CHECK(!mge_joint_exists(physics, made), 57);
+    }
+    mge_joint_desc unknown;
+    mge_joint_desc_default(&unknown, (mge_joint_type)99);
+    CHECK(mge_joint_add(physics, app, link, bob, &unknown) == MGE_JOINT_INVALID, 58);
+    CHECK(mge_joint_add(physics, app, empty, bob, &fixed) == MGE_JOINT_INVALID, 59);
+    CHECK(mge_joint_add(physics, app, bob, bob, &fixed) == MGE_JOINT_INVALID, 60);
+    CHECK(mge_joint_add(physics, app, bob, link, NULL) == MGE_JOINT_INVALID, 61);
+    const float shift[3] = {100.0f, 0.0f, 0.0f};
+    mge_physics_world_shift_origin(physics, shift);
+    mge_physics_world_shift_origin(NULL, shift);
 
     mge_physics_world_destroy(physics);
     mge_voxel_world_destroy(voxels);

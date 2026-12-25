@@ -651,7 +651,26 @@ world().registry().add<mge::RigidBody>(crate, mge::RigidBody::box({0.5f, 0.5f, 0
 - Mass 0 makes a static body: a ramp, a wall or, if it has a velocity, a moving platform.
 - `RigidBody{}` on its own **doesn't rotate** (`rotates = false`). It is much cheaper, for debris, thrown blocks and arcade games.
 
-Joints, ragdolls and vehicles are in the optional `mge_jolt` module.
+**Joints** hold two bodies together where they are, or one to the world with `kNullEntity`. Anchors are in world space:
+```cpp
+// A chain: each link hangs from the one before
+mge::Entity previous = mge::kNullEntity;
+for (int i = 0; i < 10; ++i) {
+    const glm::vec3 top(0.4f * float(i), 6.0f, 0.0f);
+    const mge::Entity link = world().registry().create();
+    world().registry().add<mge::Transform>(link).position = top + glm::vec3(0.2f, 0.0f, 0.0f);
+    world().registry().add<mge::RigidBody>(link, mge::RigidBody::sphere(0.1f));
+    mge::BallJointDesc joint;
+    joint.anchor = top;
+    m_physics.addBallJoint(world().registry(), link, previous, joint);
+    previous = link;
+}
+```
+- `addHingeJoint` (doors, wheels) and `addSliderJoint` (lifts, pistons) have limits and a motor; `addConeJoint` makes shoulders and hips; `addDistanceJoint` is a rod, a rope or a spring; `addFixedJoint` welds.
+- `breakForce` makes a joint that breaks; `brokenJoints()` tells which did in the last step.
+- `examples/joints` builds a rope bridge, a wrecking ball and **ragdolls** of nine bodies held by cones.
+
+The optional `mge_jolt` module has the same joints on Jolt Physics.
 
 ---
 

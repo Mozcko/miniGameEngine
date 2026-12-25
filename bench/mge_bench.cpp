@@ -714,6 +714,31 @@ namespace {
                        });
         }
 
+        // c3) Chains of ten links that swing (#509)
+        const int linkCount = runner.isQuick() ? 100 : 1000;
+        PhysicsSettings swinging;
+        swinging.sleepVelocity = 0.0f;
+        auto hanging = std::make_shared<PhysicsWorld>(swinging);
+        auto links = std::make_shared<Registry>();
+        Entity previous = kNullEntity;
+        for (int i = 0; i < linkCount; ++i) {
+            const glm::vec3 top(static_cast<float>(i % 10), 0.0f, static_cast<float>(i / 10) * 2.0f);
+            const Entity e = links->create();
+            links->add<Transform>(e).position = top + glm::vec3(0.5f, 0.0f, 0.0f);
+            links->add<RigidBody>(e, RigidBody::capsule(0.1f, 0.8f));
+            BallJointDesc joint;
+            joint.anchor = top;
+            hanging->addBallJoint(*links, e, i % 10 == 0 ? kNullEntity : previous, joint);
+            previous = e;
+        }
+        runner.add("physics: PhysicsWorld::step " + std::to_string(linkCount) + " links of chains", "ns/link",
+                   static_cast<std::uint64_t>(linkCount) * 10, [hanging, links] {
+                       for (int s = 0; s < 10; ++s) {
+                           hanging->step(*links, 1.0f / 60.0f);
+                       }
+                       doNotOptimize(*links);
+                   });
+
         // d) SpatialHash computePairs with boxes
         const int boxCount = runner.isQuick() ? 200 : 2000;
         auto hash = std::make_shared<SpatialHash>(2.0f);

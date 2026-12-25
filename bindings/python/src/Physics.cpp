@@ -1,5 +1,6 @@
 // The engine's own rigid bodies for Python (#507, headless), mirroring the C API's Physics functions
 #include "Common.h"
+#include "Ecs.h"
 
 #include <mge/physics/MeshCollider.h>
 
@@ -36,6 +37,163 @@ namespace mge::python {
             }
             collider->build();
             return collider;
+        }
+
+        enum class JointType {
+            Fixed,
+            Hinge,
+            Slider,
+            Ball,
+            Distance,
+            Cone
+        };
+
+        struct JointSettings {
+            JointType type = JointType::Fixed;
+            glm::vec3 anchor{0.0f};
+            std::optional<glm::vec3> axis; // Without a value, as the rest: the default of the type
+            glm::vec3 anchorB{0.0f};
+            std::optional<float> minLimit;
+            std::optional<float> maxLimit;
+            bool motor = false;
+            float motorSpeed = 0.0f;
+            float maxMotorForce = 1e4f;
+            float breakForce = 0.0f;
+            float coneAngle = mge::ConeJointDesc{}.coneAngle;
+            float frequency = 0.0f;
+            float damping = 0.0f;
+            bool collideConnected = false;
+        };
+
+        mge::Entity entityOf(mge::Registry& registry, const PyEntity& entity) {
+            const mge::Entity e = idToEntity(entity.id);
+            if (!registry.valid(e)) throw nb::key_error("PhysicsWorld.add_joint: no such entity");
+            return e;
+        }
+
+        std::uint32_t addJoint(mge::PhysicsWorld& physics, nb::handle world, const PyEntity& a,
+                               std::optional<PyEntity> b, const JointSettings& s) {
+            mge::Registry& registry = registryOf(world);
+            const mge::Entity bodyA = entityOf(registry, a);
+            const mge::Entity bodyB = b ? entityOf(registry, *b) : mge::kNullEntity;
+            const auto common = [&](auto joint) {
+                joint.breakForce = s.breakForce;
+                joint.collideConnected = s.collideConnected;
+                return joint;
+            };
+            mge::JointId id;
+            switch (s.type) {
+            case JointType::Fixed:
+                id = physics.addFixedJoint(registry, bodyA, bodyB, common(mge::FixedJointDesc{}));
+                break;
+            case JointType::Hinge: {
+                auto joint = common(mge::HingeJointDesc{});
+                joint.anchor = s.anchor;
+                joint.axis = s.axis.value_or(joint.axis);
+                joint.minAngle = s.minLimit.value_or(joint.minAngle);
+                joint.maxAngle = s.maxLimit.value_or(joint.maxAngle);
+                joint.motor = s.motor;
+                joint.motorSpeed = s.motorSpeed;
+                joint.maxMotorTorque = s.maxMotorForce;
+                id = physics.addHingeJoint(registry, bodyA, bodyB, joint);
+                break;
+            }
+            case JointType::Slider: {
+                auto joint = common(mge::SliderJointDesc{});
+                joint.anchor = s.anchor;
+                joint.axis = s.axis.value_or(joint.axis);
+                joint.minDistance = s.minLimit.value_or(joint.minDistance);
+                joint.maxDistance = s.maxLimit.value_or(joint.maxDistance);
+                joint.motor = s.motor;
+                joint.motorSpeed = s.motorSpeed;
+                joint.maxMotorForce = s.maxMotorForce;
+                id = physics.addSliderJoint(registry, bodyA, bodyB, joint);
+                break;
+            }
+            case JointType::Ball: {
+                auto joint = common(mge::BallJointDesc{});
+                joint.anchor = s.anchor;
+                id = physics.addBallJoint(registry, bodyA, bodyB, joint);
+                break;
+            }
+            case JointType::Distance: {
+                auto joint = common(mge::DistanceJointDesc{});
+                joint.anchorA = s.anchor;
+                joint.anchorB = s.anchorB;
+                joint.minDistance = s.minLimit.value_or(joint.minDistance);
+                joint.maxDistance = s.maxLimit.value_or(joint.maxDistance);
+                joint.frequency = s.frequency;
+                joint.damping = s.damping;
+                id = physics.addDistanceJoint(registry, bodyA, bodyB, joint);
+                break;
+            }
+            case JointType::Cone: {
+                auto joint = common(mge::ConeJointDesc{});
+                joint.anchor = s.anchor;
+                joint.twistAxis = s.axis.value_or(joint.twistAxis);
+                joint.coneAngle = s.coneAngle;
+                joint.twistMin = s.minLimit.value_or(joint.twistMin);
+                joint.twistMax = s.maxLimit.value_or(joint.twistMax);
+                id = physics.addConeJoint(registry, bodyA, bodyB, joint);
+                break;
+            }
+            }
+            if (!id.valid()) {
+                throw nb::value_error("PhysicsWorld.add_joint: it needs two different entities with a "
+                                      "RigidBody and a Transform, and an axis that isn't zero");
+            }
+            return id.value;
+        }
+
+        void initJoints(nb::module_& m) {
+            nb::enum_<JointType>(m, "JointType")
+                .value("FIXED", JointType::Fixed)
+                .value("HINGE", JointType::Hinge, "Around axis through anchor; limits in radians.")
+                .value("SLIDER", JointType::Slider, "Along axis; limits in metres.")
+                .value("BALL", JointType::Ball, "At anchor.")
+                .value("DISTANCE", JointType::Distance,
+                       "Between anchor (on a) and anchor_b (on b); limits in metres, by default the distance "
+                       "now.")
+                .value("CONE", JointType::Cone,
+                       "A ball that leans up to cone_angle from axis; the limits are of its twist.");
+
+            using Joint = JointSettings;
+            const Joint joint;
+            nb::class_<Joint>(m, "JointDesc")
+                .def(
+                    "__init__",
+                    [](Joint* self, JointType type, const glm::vec3& anchor, std::optional<glm::vec3> axis,
+                       const glm::vec3& anchorB, std::optional<float> minLimit, std::optional<float> maxLimit,
+                       bool motor, float motorSpeed, float maxMotorForce, float breakForce, float coneAngle,
+                       float frequency, float damping, bool collideConnected) {
+                        new (self) Joint{type,      anchor,    axis,       anchorB,         minLimit,
+                                         maxLimit,  motor,     motorSpeed, maxMotorForce,   breakForce,
+                                         coneAngle, frequency, damping,    collideConnected};
+                    },
+                    nb::arg("type") = joint.type, nb::arg("anchor") = joint.anchor,
+                    nb::arg("axis") = nb::none(), nb::arg("anchor_b") = joint.anchorB,
+                    nb::arg("min_limit") = nb::none(), nb::arg("max_limit") = nb::none(),
+                    nb::arg("motor") = joint.motor, nb::arg("motor_speed") = joint.motorSpeed,
+                    nb::arg("max_motor_force") = joint.maxMotorForce,
+                    nb::arg("break_force") = joint.breakForce, nb::arg("cone_angle") = joint.coneAngle,
+                    nb::arg("frequency") = joint.frequency, nb::arg("damping") = joint.damping,
+                    nb::arg("collide_connected") = joint.collideConnected,
+                    "Anchors and axes are in world space.")
+                .def_rw("type", &Joint::type)
+                .def_rw("anchor", &Joint::anchor)
+                .def_rw("axis", &Joint::axis, nb::arg().none(), "None = the default of the type.")
+                .def_rw("anchor_b", &Joint::anchorB)
+                .def_rw("min_limit", &Joint::minLimit, nb::arg().none(), "None = the default of the type.")
+                .def_rw("max_limit", &Joint::maxLimit, nb::arg().none(), "None = the default of the type.")
+                .def_rw("motor", &Joint::motor, "Hinge, slider.")
+                .def_rw("motor_speed", &Joint::motorSpeed, "rad/s or m/s.")
+                .def_rw("max_motor_force", &Joint::maxMotorForce, "N·m or N.")
+                .def_rw("break_force", &Joint::breakForce, "N; 0 = unbreakable.")
+                .def_rw("cone_angle", &Joint::coneAngle, "Radians.")
+                .def_rw("frequency", &Joint::frequency, "Distance, in Hz: above 0 it is a spring.")
+                .def_rw("damping", &Joint::damping, "Distance: 0 to 1.")
+                .def_rw("collide_connected", &Joint::collideConnected,
+                        "Whether the two bodies also collide with each other.");
         }
 
         void stepPhysics(mge::PhysicsWorld& physics, nb::handle world, float dt, nb::handle voxels) {
@@ -160,6 +318,7 @@ namespace mge::python {
                 return std::string(buf);
             });
 
+        initJoints(m);
         nb::class_<mge::PhysicsWorld>(m, "PhysicsWorld",
                                       "Moves the entities with a RigidBody and a Transform. Step it from the "
                                       "Fixed phase; headless and deterministic.")
@@ -188,6 +347,45 @@ namespace mge::python {
                 "sleep_delay", [](const mge::PhysicsWorld& w) { return w.settings().sleepDelay; },
                 [](mge::PhysicsWorld& w, float delay) { w.settings().sleepDelay = delay; })
             .def_prop_ro("sleeping_count", &mge::PhysicsWorld::sleepingCount)
+            .def("add_joint", &addJoint, nb::arg("world"), nb::arg("a"), nb::arg("b").none(), nb::arg("desc"),
+                 "Holds a and b together where they are now, or a to the world if b is None. Returns the "
+                 "joint, an int.")
+            .def("remove_joint",
+                 [](mge::PhysicsWorld& w, std::uint32_t joint) { w.removeJoint(mge::JointId{joint}); })
+            .def(
+                "joint_exists",
+                [](const mge::PhysicsWorld& w, std::uint32_t joint) {
+                    return w.contains(mge::JointId{joint});
+                },
+                "False once it was removed, broke or lost one of its bodies.")
+            .def(
+                "set_motor",
+                [](mge::PhysicsWorld& w, std::uint32_t joint, bool enabled, float speed) {
+                    if (!w.contains(mge::JointId{joint})) {
+                        throw nb::key_error("PhysicsWorld.set_motor: no such joint");
+                    }
+                    w.setMotor(mge::JointId{joint}, enabled, speed);
+                },
+                nb::arg("joint"), nb::arg("enabled"), nb::arg("speed") = 0.0f, "rad/s or m/s")
+            .def(
+                "joint_position",
+                [](const mge::PhysicsWorld& w, std::uint32_t joint) {
+                    return w.hingeAngle(mge::JointId{joint}) + w.sliderPosition(mge::JointId{joint});
+                },
+                "Hinge angle (radians) or slider position (metres) since creation; 0 for other joints.")
+            .def_prop_ro("joint_count", &mge::PhysicsWorld::jointCount)
+            .def_prop_ro(
+                "broken_joints",
+                [](const mge::PhysicsWorld& w) {
+                    std::vector<std::uint32_t> joints;
+                    for (const mge::JointId joint : w.brokenJoints()) {
+                        joints.push_back(joint.value);
+                    }
+                    return joints;
+                },
+                "Those that broke in the last step.")
+            .def("shift_origin", &mge::PhysicsWorld::shiftOrigin, nb::arg("shift"),
+                 "After a rebase of a floating origin: moves what holds bodies to the world.")
             .def("step", &stepPhysics, nb::arg("world"), nb::arg("dt"), nb::arg("voxels") = nb::none(),
                  "Bodies also collide with the solid blocks of `voxels` (a VoxelWorld).");
     }

@@ -113,4 +113,7 @@ __all__ = [
     "BodyShape",
     "CollisionMesh",
     "PhysicsWorld",
+    # Joints (#509)
+    "JointDesc",
+    "JointType",
 ]

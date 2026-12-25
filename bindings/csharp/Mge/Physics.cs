@@ -99,6 +99,52 @@ public record struct BodyDesc
     }
 }
 
+public enum JointType { Fixed = 0, Hinge = 1, Slider = 2, Ball = 3, Distance = 4, Cone = 5 }
+
+/// <summary>A joint of a PhysicsWorld.</summary>
+public readonly record struct Joint(uint Value);
+
+/// <summary>How a joint is built (anchors in world space); start from JointDesc.For(type). Hinge and Cone limits are
+/// in radians (a cone's are of its twist), Slider and Distance ones in metres. BreakForce 0 = unbreakable, and a
+/// Distance with a Frequency above 0 (Hz) is a spring.</summary>
+public record struct JointDesc
+{
+    public JointType Type;
+    public (float X, float Y, float Z) Anchor, Axis, AnchorB;
+    public float MinLimit, MaxLimit;
+    public bool Motor;
+    public float MotorSpeed, MaxMotorForce, BreakForce, ConeAngle, Frequency, Damping;
+    /// <summary>Whether the two bodies also collide with each other.</summary>
+    public bool CollideConnected;
+
+    public static unsafe JointDesc For(JointType type)
+    {
+        NativeJointDesc r;
+        Native.JointDescDefault(&r, (int)type);
+        return new JointDesc
+        {
+            Type = type, Anchor = (r.Anchor[0], r.Anchor[1], r.Anchor[2]), Axis = (r.Axis[0], r.Axis[1], r.Axis[2]),
+            AnchorB = (r.AnchorB[0], r.AnchorB[1], r.AnchorB[2]), MinLimit = r.MinLimit, MaxLimit = r.MaxLimit,
+            Motor = r.Motor != 0, MotorSpeed = r.MotorSpeed, MaxMotorForce = r.MaxMotorForce, BreakForce = r.BreakForce,
+            ConeAngle = r.ConeAngle, Frequency = r.Frequency, Damping = r.Damping, CollideConnected = r.CollideConnected != 0,
+        };
+    }
+
+    internal readonly unsafe NativeJointDesc ToNative()
+    {
+        var r = new NativeJointDesc
+        {
+            StructSize = (nuint)sizeof(NativeJointDesc), Type = (int)Type, MinLimit = MinLimit, MaxLimit = MaxLimit,
+            Motor = (byte)(Motor ? 1 : 0), MotorSpeed = MotorSpeed, MaxMotorForce = MaxMotorForce, BreakForce = BreakForce,
+            ConeAngle = ConeAngle, Frequency = Frequency, Damping = Damping, CollideConnected = (byte)(CollideConnected ? 1 : 0),
+        };
+        r.Anchor[0] = Anchor.X; r.Anchor[1] = Anchor.Y; r.Anchor[2] = Anchor.Z;
+        r.Axis[0] = Axis.X; r.Axis[1] = Axis.Y; r.Axis[2] = Axis.Z;
+        r.AnchorB[0] = AnchorB.X; r.AnchorB[1] = AnchorB.Y; r.AnchorB[2] = AnchorB.Z;
+        return r;
+    }
+}
+
 /// <summary>Moves the entities of an app that have a rigid body and a Transform (the center of the body).</summary>
 public sealed unsafe class PhysicsWorld : SafeHandle
 {
@@ -130,6 +176,38 @@ public sealed unsafe class PhysicsWorld : SafeHandle
     {
         App.Check(Native.PhysicsWorldStep(handle, app.Raw, voxels?.DangerousGetHandle() ?? 0, dt));
         GC.KeepAlive(voxels);
+    }
+
+    /// <summary>Holds a and b together where they are now, or a to the world if b is null. Null if one of them isn't a
+    /// body or has no Transform.</summary>
+    public Joint? AddJoint(App app, Entity a, Entity? b, JointDesc desc)
+    {
+        var d = desc.ToNative();
+        uint id = Native.JointAdd(handle, app.Raw, a.Value, (b ?? Entity.Null).Value, &d);
+        return id == Native.JointInvalid ? null : new Joint(id);
+    }
+    public void RemoveJoint(Joint joint) => Native.JointRemove(handle, joint.Value);
+    /// <summary>False once it was removed, broke or lost one of its bodies.</summary>
+    public bool JointExists(Joint joint) => Native.JointExists(handle, joint.Value);
+    /// <summary>speed in rad/s or m/s.</summary>
+    public void SetMotor(Joint joint, bool enabled, float speed = 0) => App.Check(Native.JointSetMotor(handle, joint.Value, enabled, speed));
+    /// <summary>Hinge angle (radians) or slider position (metres) since creation; 0 for other joints.</summary>
+    public float JointPosition(Joint joint) => Native.JointPosition(handle, joint.Value);
+    /// <summary>Those that broke in the last step.</summary>
+    public Joint[] BrokenJoints
+    {
+        get
+        {
+            var ids = new uint[Native.PhysicsWorldBrokenJoints(handle, null, 0)];
+            fixed (uint* p = ids) Native.PhysicsWorldBrokenJoints(handle, p, ids.Length);
+            return Array.ConvertAll(ids, id => new Joint(id));
+        }
+    }
+    /// <summary>After a rebase of a floating origin, with its shift: moves what holds bodies to the world.</summary>
+    public void ShiftOrigin((float X, float Y, float Z) shift)
+    {
+        float* p = stackalloc float[] { shift.X, shift.Y, shift.Z };
+        Native.PhysicsWorldShiftOrigin(handle, p);
     }
 
     /// <summary>Adds or replaces the entity's rigid body.</summary>
