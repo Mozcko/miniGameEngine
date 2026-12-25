@@ -1,32 +1,24 @@
-// Audio thread does not allocate memory (#47): replace operator new in this test binary and count
-// allocations made while Mixer::render runs
+// The audio thread does not allocate memory (#47). Needs a build that counts allocations (#494)
 #include <doctest/doctest.h>
+#include <mge/core/Allocations.h>
 #include <mge/synth/Mixer.h>
 #include <mge/synth/Reverb.h>
 
-#include <atomic>
-#include <cstdlib>
-#include <new>
+#include <cstdint>
+#include <utility>
 #include <vector>
 
 namespace {
-    thread_local bool tCounting = false;
-    std::atomic<int> gAllocations{0};
+    // Heap allocations of this thread while `run` runs
+    template <typename Fn> std::uint64_t allocationsOf(Fn&& run) {
+        const std::uint64_t before = mge::threadAllocations().count;
+        run();
+        return mge::threadAllocations().count - before;
+    }
 }
 
-void* operator new(std::size_t size) {
-    if (tCounting) gAllocations.fetch_add(1);
-    if (void* p = std::malloc(size == 0 ? 1 : size)) return p;
-    throw std::bad_alloc();
-}
-void operator delete(void* p) noexcept {
-    std::free(p);
-}
-void operator delete(void* p, std::size_t) noexcept {
-    std::free(p);
-}
-
-TEST_CASE("Mixer::render does not allocate memory (notes, samples, tones, delay, voice stealing, music)") {
+TEST_CASE("Mixer::render does not allocate memory (notes, samples, tones, delay, voice stealing, music)" *
+          doctest::skip(!mge::countsAllocations())) {
     using namespace mge;
     Mixer mixer(48000);
     Sample s;
@@ -45,23 +37,19 @@ TEST_CASE("Mixer::render does not allocate memory (notes, samples, tones, delay,
     mixer.playSong(theme);
     std::vector<float> out(4096 * 2);
 
-    gAllocations = 0;
-    tCounting = true;
-    for (int i = 0; i < 20; i++) mixer.render(out.data(), 4096);
-    tCounting = false;
-    mixer.playSong(theme); // Restart from the beginning, then crossfade to the other song
-    tCounting = true;
-    for (int i = 0; i < 100; i++) mixer.render(out.data(), 4096); // ~8.5 s: crosses the song's loop point
-    tCounting = false;
-    mixer.playSong(ambient, 0.5f);
-    tCounting = true;
-    for (int i = 0; i < 100; i++) mixer.render(out.data(), 4096); // ~8.5 s: crosses the song's loop point
-    tCounting = false;
-    CHECK(gAllocations.load() == 0);
+    const auto render = [&](int blocks) {
+        for (int i = 0; i < blocks; i++) mixer.render(out.data(), 4096);
+    };
+    CHECK(allocationsOf([&] { render(20); }) == 0);
+    mixer.playSong(theme);                           // Restart from the beginning
+    CHECK(allocationsOf([&] { render(100); }) == 0); // ~8.5 s: crosses the song's loop point
+    mixer.playSong(ambient, 0.5f);                   // Crossfade
+    CHECK(allocationsOf([&] { render(100); }) == 0);
 }
 
 TEST_CASE(
-    "Mixer::render does not allocate with sample voices (loop, low-pass, live params, priorities) (#218)") {
+    "Mixer::render does not allocate with sample voices (loop, low-pass, live params, priorities) (#218)" *
+    doctest::skip(!mge::countsAllocations())) {
     using namespace mge;
     Mixer mixer(48000);
     Sample s;
@@ -77,30 +65,27 @@ TEST_CASE(
         voices.push_back(mixer.playSampleVoice(id, desc));
     }
     std::vector<float> out(4096 * 2);
-    gAllocations = 0;
+    std::uint64_t allocations = 0;
     for (int frame = 0; frame < 50; frame++) {
         for (std::size_t v = 0; v < voices.size(); v++)
             mixer.setVoiceParams(voices[v], 0.5f, float(frame % 5) * 0.4f - 0.8f, float(frame * 50));
-        tCounting = true;
-        mixer.render(out.data(), 1024);
-        tCounting = false;
+        allocations += allocationsOf([&] { mixer.render(out.data(), 1024); });
     }
-    CHECK(gAllocations.load() == 0);
+    CHECK(allocations == 0);
 }
 
-TEST_CASE("Reverb::process does not allocate memory (#352)") {
+TEST_CASE("Reverb::process does not allocate memory (#352)" * doctest::skip(!mge::countsAllocations())) {
     mge::Reverb reverb(48000);
     reverb.setSettings({0.8f, 0.3f, 0.5f, 1.0f, 0.7f});
     std::vector<float> block(1024, 0.0f);
     block[0] = 1.0f;
-    gAllocations = 0;
-    tCounting = true;
-    for (int i = 0; i < 100; i++) reverb.process(block.data(), block.size() / 2);
-    tCounting = false;
-    CHECK(gAllocations.load() == 0);
+    CHECK(allocationsOf([&] {
+              for (int i = 0; i < 100; i++) reverb.process(block.data(), block.size() / 2);
+          }) == 0);
 }
 
-TEST_CASE("Mixer::render does not allocate with bus effects and pitched voices (#373)") {
+TEST_CASE("Mixer::render does not allocate with bus effects and pitched voices (#373)" *
+          doctest::skip(!mge::countsAllocations())) {
     using namespace mge;
     Mixer mixer(48000);
     Sample s;
@@ -129,16 +114,14 @@ TEST_CASE("Mixer::render does not allocate with bus effects and pitched voices (
         voices.push_back(mixer.playSampleVoice(id, desc));
     }
     std::vector<float> out(4096 * 2);
-    gAllocations = 0;
+    std::uint64_t allocations = 0;
     for (int frame = 0; frame < 50; frame++) {
         for (std::size_t v = 0; v < voices.size(); v++)
             mixer.setVoiceParams(voices[v], 0.5f, 0.0f, 0.0f, 0.8f + float(frame % 5) * 0.1f);
         reverb.reverb.roomSize = float(frame % 10) * 0.1f;
         mixer.setBusEffect(reverbBus, reverb);
         mixer.setBusMuted(lowBus, frame % 2 == 0);
-        tCounting = true;
-        mixer.render(out.data(), 1024);
-        tCounting = false;
+        allocations += allocationsOf([&] { mixer.render(out.data(), 1024); });
     }
-    CHECK(gAllocations.load() == 0);
+    CHECK(allocations == 0);
 }
