@@ -16,7 +16,7 @@ and a `README.md` inside every folder of `src/` and `assets/`.
 - **GPU API: SDL3 GPU API (Vulkan/Metal/D3D12). Never add OpenGL** – the GL renderer was deleted in #40. Platform is SDL3.
 - Workflow & conventions: `CONTRIBUTING.md` (branch `type/<issue>-slug`, conventional commits, one issue
   per PR with "Closes #N", merge only when CI is green). Decisions: `docs/adr/` (0001 SDL3 GPU,
-  0003 headless core, 0004 procedural‑first/assets optional – supersedes 0002, 0005 wizard TUI, 0006 language bindings, 0007 scene/save formats, 0008 immediate-mode UI, 0009 dialogue, 0013 PBR materials) – supersede with a new ADR, never edit accepted ones.
+  0003 headless core, 0004 procedural‑first/assets optional – supersedes 0002, 0005 wizard TUI, 0006 language bindings, 0007 scene/save formats, 0008 immediate-mode UI, 0009 dialogue, 0013 PBR materials, 0014 narrative module) – supersede with a new ADR, never edit accepted ones.
 
 ## What this is (current state)
 - C++17 mini game engine: **SDL3** (window/input/events/audio), **SDL3 GPU API** (Vulkan today; Metal/D3D12 later) for
@@ -233,6 +233,7 @@ synth core) and adds `run-<name>` and a smoke test (runs from `<build>/smoke-cwd
 New project: `mge new` (wizard) or `mge new <name> --template 3d|2d|headless [--dir …] [--no-audio] [--license mit|apache|none]
 [--no-git] [--no-vscode] [-y]` → standalone project from `templates/<t>/` (`*.in`; placeholders `@GAME_NAME@ @GAME_CLASS@ @GAME_TITLE@
 @MGE_VERSION@`; `mge.project` marks it). Then `mge build|run|test|check|clean|pack|texture|inspect|capture|snapshot|validate|doctor` (`docs/CLI.md`). `scripts/new-game.sh` wraps
+@MGE_VERSION@`; `mge.project` marks it). Then `mge build|run|test|check|clean|pack|inspect|capture|snapshot|validate|mesh|doctor` (`docs/CLI.md`). `scripts/new-game.sh` wraps
 `mge new`. CI jobs `templates` and `cli` generate and build every template outside the repo.
 
 ## Procgen
@@ -411,7 +412,7 @@ Sandbox: **F6/F9** quick save/load (`game/SandboxSave`), `SANDBOX_SAVE_SMOKE=1` 
 `Speaker: text #line:id`, `->` options (indented bodies, `<<if cond>>`), `<<if/elseif/else/endif>>`, `<<set $v to e>>`, `<<declare>>`,
 `<<jump N>>`, `<<stop>>`, other `<<cmd args>>` → game, `{expr}`), `stringTable()`. `DialogueRunner r(program)`: `start(node)`, `advance()` →
 `Step::Line/Options/Command/End`, `line()/options()/command()`, `choose(i)`, `set/get` variables, `visited()`, `setLocalization(&loc)`
-(`#line:id` keys), `save()/load(json)`. UI: `ui::DialogueBox` (typewriter, options). Built-in font has Latin-1 letters. Example `examples/dialogue`.
+(`#line:id` keys), `save()/load(json)`, `stepCount()`. UI: `ui::DialogueBox` (rich-text typewriter with `{p=s}` pauses, options, timed choices, portrait, transcript; #410). Built-in font has Latin-1 letters. Example `examples/dialogue`.
 
 ## Networking (#223, ADR 0011)
 `mge_net` (headless): `Transport` (`UdpTransport::open(port)`, or `NetSimulator::createEndpoint(port)` for deterministic tests with
