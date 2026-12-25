@@ -113,6 +113,12 @@ namespace mge {
         m_sleeping.reserve(bodies.capacity());
         m_awake.reserve(bodies.capacity());
         m_awakeIndices.reserve(bodies.capacity());
+        // As well for what many bodies in a heap need, though those of one step rarely do
+        m_nearFixed.reserve(2 * bodies.capacity());
+        m_pairs.reserve(4 * bodies.capacity());
+        m_contacts.reserve(4 * bodies.capacity());
+        m_found.reserve(64);
+        m_points.reserve(16);
         m_remembered.reserve(m_contacts.capacity());
         m_newlyRemembered.reserve(m_contacts.capacity());
         m_asleepContacts.reserve(m_contacts.capacity());

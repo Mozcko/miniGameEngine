@@ -414,6 +414,10 @@ namespace mge {
             return a.entity.generation < b.entity.generation;
         });
 
+        // Room for the usual number of contacts, so that it isn't allocated little by little
+        m_pairs.reserve(m_bodies.capacity());
+        m_contacts.reserve(m_bodies.capacity());
+
         bool anyOriented = false;
         for (auto& entry : m_bodies) {
             entry.body->previousPosition = entry.transform->position;
