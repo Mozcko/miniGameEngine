@@ -160,6 +160,9 @@ TEST_CASE(
     "Steady state: the loop, ECS, physics, particles, animation and navigation allocate nothing (#494)" *
     doctest::skip(!countsAllocations())) {
     SteadyGame game;
+    // On one thread: with several, a system may run on one for the first time long after the warm-up, and
+    // then its temporary lists grow once more (tests/core/test_parallel_systems.cpp counts those)
+    game.world().setDeterministic(true);
     REQUIRE(game.run() == 0);
     CHECK(game.steps > 0);
     CHECK(game.lights.size() == 5);
