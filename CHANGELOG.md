@@ -138,6 +138,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Odin example solves a maze with grid A* (`mge.grid_find_path`, new foreign declarations) (#383).
 
 ### Changed
+- Noise for many points at once is about four times as fast with the same results bit by bit: `Noise::sample` for arrays uses
+  the SIMD instructions of the CPU (SSE2, NEON; AVX2 where the build allows it; `-DMGE_SIMD=OFF` for none), and so do the
+  new `fbmBatch`, `ridgedBatch` and `billowBatch`. The sandbox's chunks take half the time, with the same world (#501).
 - Skinned characters no longer allocate memory every frame: with 1000 of them, that was 4000 allocations (#497).
 - Profiler scopes cost less than half: each `MGE_PROFILE_SCOPE` looks its name up once and reads the CPU's counter instead
   of `steady_clock`. For a name built at run time there is `MGE_PROFILE_SCOPE_AT(profiler, name, site)` (#500).

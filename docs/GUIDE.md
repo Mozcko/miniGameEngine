@@ -402,10 +402,14 @@ mge::Noise noise(1337);
 // Basic coherent noise [-1, 1]
 float v = noise.perlin(x * 0.05f, z * 0.05f);
 float s = noise.simplex(x, y, z);
-float w = noise.worley(x, z); // Cellular / Voronoi distance
+float w = noise.worley(x, z).f1; // Cellular / Voronoi distance
 
 // Fractal Brownian Motion (fBm)
-float elevation = noise.fbm(x * 0.01f, z * 0.01f, /*octaves=*/5, /*gain=*/0.5f, /*lacunarity=*/2.0f);
+mge::FractalSettings settings{/*octaves=*/5, /*frequency=*/0.01f};
+float elevation = noise.fbm(mge::NoiseType::Simplex, x, z, settings);
+
+// A whole row at once: the same values, about four times as fast
+noise.fbmBatch(mge::NoiseType::Simplex, xs.data(), zs.data(), heights.data(), heights.size(), settings);
 ```
 
 ### Signed Distance Fields (`<mge/procgen/Sdf.h>`)

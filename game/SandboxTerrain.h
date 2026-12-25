@@ -54,7 +54,17 @@ namespace sandbox {
             mge::BlockId surface; // Block at y == height
             mge::BlockId filler;  // Layers beneath the surface (dirt, sand, stone)
         };
+        // The noise of a column, one value per field
+        struct Fields {
+            float hills, mountains, ridges, temperature, moisture;
+        };
+        static constexpr int kMaxRow = mge::kChunkSize + 2 * kTreeRadius;
         Column column(int worldX, int worldZ) const;
+        // Columns (worldX, firstZ .. firstZ + count - 1), at most kMaxRow: noise is much faster in batches
+        void columnRow(int worldX, int firstZ, int count, Column* out) const;
+        Column makeColumn(int worldX, int worldZ, const Fields& fields) const;
+        // Bit i: isCave at firstY + i. At most kChunkSize blocks
+        std::uint32_t caveBits(int worldX, int firstY, int count, int worldZ, int surfaceHeight) const;
 
         void placeTree(mge::ChunkData& chunk, const glm::ivec3& origin, const glm::ivec3& base,
                        mge::Pcg32& rng) const;

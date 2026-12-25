@@ -4,6 +4,7 @@
 #include <mge/core/Random.h>
 
 #include <cmath>
+#include <cstring>
 #include <vector>
 
 using namespace mge;
@@ -166,4 +167,103 @@ TEST_CASE("Batch sampling matches point-by-point sampling") {
             CHECK(out3[i] == noise.sample(type, xs[i], ys[i], zs[i]));
         }
     }
+}
+
+TEST_CASE("Batch noise is the noise of each point, bit by bit (#501)") {
+    const Noise noise(501);
+    std::vector<float> xs, ys, zs;
+    const auto add = [&](float x, float y, float z) {
+        xs.push_back(x);
+        ys.push_back(y);
+        zs.push_back(z);
+    };
+    // Where branches change: whole numbers, equal coordinates, just beside them, far away
+    for (const float x : {-2.0f, -1.0f, -0.0f, 0.0f, 1.0f, 255.0f, 256.0f, -256.0f})
+        for (const float y : {-1.0f, 0.0f, 0.5f, 3.0f})
+            for (const float z : {-0.5f, 0.0f, 2.0f}) add(x, y, z);
+    for (int i = -20; i < 20; ++i) {
+        const float v = static_cast<float>(i) * 0.37f;
+        add(v, v, v);
+        add(std::nextafter(v, 100.0f), v, v);
+        add(v, v, std::nextafter(v, -100.0f));
+        add(v, std::nextafter(v, 100.0f), 0.0f);
+        add(v * 1000.0f, -v * 3000.0f, v * 500.0f);
+    }
+    Pcg32 rng(501);
+    const auto coordinate = [&rng](float size) { return (rng.nextFloat01() - 0.5f) * size; };
+    for (int i = 0; i < 4000; ++i) add(coordinate(20.0f), coordinate(20.0f), coordinate(20.0f));
+
+    FractalSettings settings;
+    settings.octaves = 4;
+    settings.frequency = 0.7f;
+    settings.gain = 0.45f;
+    FractalSettings none; // As one octave
+    none.octaves = 0;
+    const std::size_t count = xs.size();
+    std::vector<float> out(count);
+    const auto check = [&](auto&& single) {
+        std::size_t wrong = 0;
+        for (std::size_t i = 0; i < count; ++i) {
+            const float expected = single(i);
+            if (std::memcmp(&expected, &out[i], sizeof(float)) != 0) wrong++;
+        }
+        CHECK(wrong == 0);
+    };
+    for (const NoiseType type : kTypes) {
+        CAPTURE(static_cast<int>(type));
+        noise.sample(type, xs.data(), ys.data(), out.data(), count);
+        check([&](std::size_t i) { return noise.sample(type, xs[i], ys[i]); });
+        noise.sample(type, xs.data(), ys.data(), zs.data(), out.data(), count);
+        check([&](std::size_t i) { return noise.sample(type, xs[i], ys[i], zs[i]); });
+        noise.fbmBatch(type, xs.data(), ys.data(), out.data(), count, settings);
+        check([&](std::size_t i) { return noise.fbm(type, xs[i], ys[i], settings); });
+        noise.fbmBatch(type, xs.data(), ys.data(), zs.data(), out.data(), count, settings);
+        check([&](std::size_t i) { return noise.fbm(type, xs[i], ys[i], zs[i], settings); });
+        noise.fbmBatch(type, xs.data(), ys.data(), out.data(), count, none);
+        check([&](std::size_t i) { return noise.fbm(type, xs[i], ys[i], none); });
+        noise.ridgedBatch(type, xs.data(), ys.data(), out.data(), count, settings);
+        check([&](std::size_t i) { return noise.ridged(type, xs[i], ys[i], settings); });
+        noise.billowBatch(type, xs.data(), ys.data(), out.data(), count, settings);
+        check([&](std::size_t i) { return noise.billow(type, xs[i], ys[i], settings); });
+    }
+}
+
+TEST_CASE("Batch noise: any number of points, and into one of its inputs (#501)") {
+    const Noise noise(7);
+    for (std::size_t count = 0; count <= 20; ++count) {
+        std::vector<float> xs, ys, zs;
+        for (std::size_t i = 0; i < count; ++i) {
+            xs.push_back(static_cast<float>(i) * 0.31f);
+            ys.push_back(static_cast<float>(i) * -0.17f);
+            zs.push_back(static_cast<float>(i) * 0.53f + 2.0f);
+        }
+        std::vector<float> out(count + 3, 9.0f);
+        noise.fbmBatch(NoiseType::Simplex, xs.data(), ys.data(), zs.data(), out.data(), count);
+        for (std::size_t i = 0; i < count; ++i)
+            CHECK(out[i] == noise.fbm(NoiseType::Simplex, xs[i], ys[i], zs[i]));
+        for (std::size_t i = count; i < out.size(); ++i) CHECK(out[i] == 9.0f); // Nothing beyond
+        noise.sample(NoiseType::Perlin, xs.data(), ys.data(), zs.data(), ys.data(), count);
+        for (std::size_t i = 0; i < count; ++i)
+            CHECK(ys[i] == noise.perlin(xs[i], static_cast<float>(i) * -0.17f, zs[i]));
+    }
+}
+
+TEST_CASE("Noise is the same on every CPU and compiler (#501)") {
+    const Noise noise(1337);
+    std::uint32_t hash = 2166136261u;
+    std::vector<float> xs, ys, zs, out(1000);
+    for (int i = 0; i < 1000; ++i) {
+        xs.push_back(static_cast<float>(i) * 0.137f - 40.0f);
+        ys.push_back(static_cast<float>(i % 37) * 0.31f);
+        zs.push_back(static_cast<float>(i) * -0.071f);
+    }
+    for (const NoiseType type : kTypes) {
+        noise.fbmBatch(type, xs.data(), ys.data(), zs.data(), out.data(), out.size());
+        for (const float value : out) {
+            std::uint32_t bits = 0;
+            std::memcpy(&bits, &value, sizeof(bits));
+            hash = (hash ^ bits) * 16777619u;
+        }
+    }
+    CHECK(hash == 3907547359u);
 }

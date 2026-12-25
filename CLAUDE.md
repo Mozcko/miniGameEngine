@@ -257,6 +257,8 @@ New project: `mge new` (wizard) or `mge new <name> --template 3d|2d|headless [--
 ## Procgen
 `mge_procgen` (headless, always built): `MeshData` (SoA, all attributes same length, `validate()`, `writeObj`).
 GPU upload: `device.uploadMesh(meshData)` (mge_gpu). Visual checks: `examples/procgen_gallery` → `<build>/gallery/*.obj`.
+Noise of many points: `noise.fbmBatch/ridgedBatch/billowBatch/sample(type, xs, ys[, zs], out, n)` (#501, SIMD, about 4×; bit by bit the
+same as one by one: change `Noise.cpp` and `NoiseBatch.cpp` together).
 
 ## Voxel
 `mge_voxel` (headless, always built): `BlockRegistry` (id 0 = air; `BlockDesc` colour and/or atlas tiles), 16³ chunks stacked in

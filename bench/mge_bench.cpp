@@ -234,6 +234,47 @@ namespace {
             doNotOptimize(data.data());
         });
 
+        // The same field a row at a time (#501)
+        runner.add("noise: CPU fbm 64^3, fbmBatch", "ns/field", 1, [=] {
+            std::vector<float> data(static_cast<std::size_t>(kTotalSamples));
+            std::array<float, kDim> xs{}, ys{}, zs{};
+            for (int x = 0; x < kDim; ++x)
+                xs[static_cast<std::size_t>(x)] = origin.x + static_cast<float>(x) * scale.x;
+            for (int z = 0; z < kDim; ++z) {
+                zs.fill(origin.z + static_cast<float>(z) * scale.z);
+                for (int y = 0; y < kDim; ++y) {
+                    ys.fill(origin.y + static_cast<float>(y) * scale.y);
+                    noise.fbmBatch(NoiseType::Simplex, xs.data(), ys.data(), zs.data(),
+                                   data.data() + static_cast<std::size_t>(y * kDim + z * (kDim * kDim)), kDim,
+                                   fractal);
+                }
+            }
+            doNotOptimize(data.data());
+        });
+        const std::vector<float> batchX = [] {
+            std::vector<float> xs(4096);
+            for (std::size_t i = 0; i < xs.size(); ++i) xs[i] = static_cast<float>(i) * 0.13f;
+            return xs;
+        }();
+        const std::vector<float> batchY(batchX.rbegin(), batchX.rend());
+        for (const auto& [name, type] :
+             {std::pair("value", NoiseType::Value), std::pair("perlin", NoiseType::Perlin),
+              std::pair("simplex", NoiseType::Simplex)}) {
+            runner.add(std::string("noise: ") + name + " 2D, batch", "ns/sample", batchX.size(),
+                       [noise, batchX, batchY, noiseType = type] {
+                           std::array<float, 4096> out;
+                           noise.sample(noiseType, batchX.data(), batchY.data(), out.data(), out.size());
+                           doNotOptimize(out);
+                       });
+            runner.add(std::string("noise: ") + name + " 3D, batch", "ns/sample", batchX.size(),
+                       [noise, batchX, batchY, noiseType = type] {
+                           std::array<float, 4096> out;
+                           noise.sample(noiseType, batchX.data(), batchY.data(), batchX.data(), out.data(),
+                                        out.size());
+                           doNotOptimize(out);
+                       });
+        }
+
 #if defined(MGE_BENCH_HAS_GPU)
         const char* const gpuName = "noise: GPU fbm 64^3 incl. download";
         if (!runner.selects(gpuName)) return; // Without the time it takes to create a GPU device

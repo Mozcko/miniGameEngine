@@ -173,7 +173,7 @@ seed, so the same seed gives the same world on every machine.
 
 Each column's height, biome and blocks come from a pure function, `column(wx, wz)`, so any chunk
 can recompute any column. Within one `generate()` call they are computed once for the chunk plus
-the tree margin.
+the tree margin, a row at a time (`columnRow`), and caves a column at a time (`caveBits`): noise in batches (#501).
 
 **Height** (`surfaceHeight(wx, wz)`, `kWaterLevel = 20`):
 - `24 + hills * 10 + mask * ridges * 30`, clamped to [1, `kMaxSurfaceHeight` = 56]:

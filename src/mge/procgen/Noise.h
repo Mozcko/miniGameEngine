@@ -63,10 +63,21 @@ namespace mge {
         float domainWarp(NoiseType type, float x, float y, float z, float strength,
                          const FractalSettings& settings = {}) const;
 
-        // --- Batch sampling (simple loops, compiler-vectorizable) ---
+        // --- Many points at once (#501) ---
+        // The same results as one by one, several times faster where the CPU has SIMD (4 points at a time on
+        // x86-64 and ARM64, 8 in a build with AVX2). `out` may be one of the inputs. Worth it from some 4
+        // points.
         void sample(NoiseType type, const float* xs, const float* ys, float* out, std::size_t count) const;
         void sample(NoiseType type, const float* xs, const float* ys, const float* zs, float* out,
                     std::size_t count) const;
+        void fbmBatch(NoiseType type, const float* xs, const float* ys, float* out, std::size_t count,
+                      const FractalSettings& settings = {}) const;
+        void fbmBatch(NoiseType type, const float* xs, const float* ys, const float* zs, float* out,
+                      std::size_t count, const FractalSettings& settings = {}) const;
+        void ridgedBatch(NoiseType type, const float* xs, const float* ys, float* out, std::size_t count,
+                         const FractalSettings& settings = {}) const;
+        void billowBatch(NoiseType type, const float* xs, const float* ys, float* out, std::size_t count,
+                         const FractalSettings& settings = {}) const;
 
     private:
         int hash(int x) const { return m_perm[static_cast<std::size_t>(x & 255)]; }

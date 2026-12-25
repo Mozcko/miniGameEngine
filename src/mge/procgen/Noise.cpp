@@ -1,3 +1,4 @@
+// One point at a time. NoiseBatch.cpp has the same for many at once: change both together
 #include <mge/procgen/Noise.h>
 
 #include <mge/core/Random.h>
@@ -297,17 +298,5 @@ namespace mge {
         const float wy = fbm(type, x - 1.7f, y + 9.2f, z + 2.8f, settings);
         const float wz = fbm(type, x + 8.3f, y - 2.8f, z + 7.1f, settings);
         return fbm(type, x + wx * strength, y + wy * strength, z + wz * strength, settings);
-    }
-
-    // --- Batch sampling ---
-
-    void Noise::sample(NoiseType type, const float* xs, const float* ys, float* out,
-                       std::size_t count) const {
-        for (std::size_t i = 0; i < count; i++) out[i] = sample(type, xs[i], ys[i]);
-    }
-
-    void Noise::sample(NoiseType type, const float* xs, const float* ys, const float* zs, float* out,
-                       std::size_t count) const {
-        for (std::size_t i = 0; i < count; i++) out[i] = sample(type, xs[i], ys[i], zs[i]);
     }
 }

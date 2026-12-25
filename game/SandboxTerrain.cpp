@@ -32,27 +32,45 @@ namespace sandbox {
           m_caveB(settings.seed + 5) {}
 
     SandboxTerrain::Column SandboxTerrain::column(int worldX, int worldZ) const {
-        const float x = static_cast<float>(worldX);
-        const float z = static_cast<float>(worldZ);
+        Column result{};
+        columnRow(worldX, worldZ, 1, &result);
+        return result;
+    }
 
+    void SandboxTerrain::columnRow(int worldX, int firstZ, int count, Column* out) const {
+        using Row = std::array<float, kMaxRow>;
+        Row x{}, z{}, hills{}, mountains{}, ridges{}, temperature{}, moisture{};
+        const auto size = static_cast<std::size_t>(count);
+        for (int i = 0; i < count; i++) {
+            x[i] = static_cast<float>(worldX);
+            z[i] = static_cast<float>(firstZ + i);
+        }
+        constexpr NoiseType kType = NoiseType::Simplex;
+        m_height.fbmBatch(kType, x.data(), z.data(), hills.data(), size, fractal(5, 0.008f));
+        m_mountains.fbmBatch(kType, x.data(), z.data(), mountains.data(), size, fractal(3, 0.0025f));
+        m_mountains.ridgedBatch(kType, x.data(), z.data(), ridges.data(), size, fractal(4, 0.012f));
+        m_temperature.fbmBatch(kType, x.data(), z.data(), temperature.data(), size, fractal(3, 0.003f));
+        m_moisture.fbmBatch(kType, x.data(), z.data(), moisture.data(), size, fractal(3, 0.003f));
+        for (int i = 0; i < count; i++) {
+            out[i] = makeColumn(worldX, firstZ + i,
+                                {hills[i], mountains[i], ridges[i], temperature[i], moisture[i]});
+        }
+    }
+
+    SandboxTerrain::Column SandboxTerrain::makeColumn(int worldX, int worldZ, const Fields& fields) const {
         // Height: gentle hills (fbm) + mountains (ridges) where the mask allows
-        const float hills = m_height.fbm(NoiseType::Simplex, x, z, fractal(5, 0.008f));
-        const float mask =
-            smoothstep(0.1f, 0.5f, m_mountains.fbm(NoiseType::Simplex, x, z, fractal(3, 0.0025f)));
-        const float ridges = m_mountains.ridged(NoiseType::Simplex, x, z, fractal(4, 0.012f));
-        const float h = 24.0f + hills * 10.0f + mask * ridges * 30.0f;
+        const float mask = smoothstep(0.1f, 0.5f, fields.mountains);
+        const float h = 24.0f + fields.hills * 10.0f + mask * fields.ridges * 30.0f;
 
         Column col{};
         col.height = std::clamp(static_cast<int>(std::floor(h)), 1, kMaxSurfaceHeight);
 
         // Biome: shore next to water; mountain if high and inside the mask; otherwise climate
-        const float temperature = m_temperature.fbm(NoiseType::Simplex, x, z, fractal(3, 0.003f));
-        const float moisture = m_moisture.fbm(NoiseType::Simplex, x, z, fractal(3, 0.003f));
         if (col.height <= kWaterLevel + 1)
             col.biome = Biome::Shore;
         else if (mask > 0.3f && col.height > kWaterLevel + 14)
             col.biome = Biome::Mountains;
-        else if (temperature > 0.1f && moisture < 0.0f)
+        else if (fields.temperature > 0.1f && fields.moisture < 0.0f)
             col.biome = Biome::Desert;
         else
             col.biome = Biome::Plains;
@@ -76,15 +94,30 @@ namespace sandbox {
     }
 
     bool SandboxTerrain::isCave(int worldX, int worldY, int worldZ, int surfaceHeight) const {
+        return (caveBits(worldX, worldY, 1, worldZ, surfaceHeight) & 1u) != 0;
+    }
+
+    std::uint32_t SandboxTerrain::caveBits(int worldX, int firstY, int count, int worldZ,
+                                           int surfaceHeight) const {
         // The floor (y = 0) and the top 3 layers remain intact: no holes to the void or to the surface
-        if (!m_settings.caves || worldY < 1 || worldY > surfaceHeight - 4) return false;
+        const int first = std::max(firstY, 1);
+        const int last = std::min(firstY + count - 1, surfaceHeight - 4);
+        if (!m_settings.caves || first > last) return 0;
+
         // Tunnels: where two 3D noise fields are both near 0 (intersection of two "sheets")
-        const float x = static_cast<float>(worldX) * 0.045f;
-        const float y = static_cast<float>(worldY) * 0.07f;
-        const float z = static_cast<float>(worldZ) * 0.045f;
-        const float a = m_caveA.simplex(x, y, z);
-        if (std::abs(a) > 0.09f) return false;
-        return std::abs(m_caveB.simplex(x, y, z)) < 0.09f;
+        std::array<float, kChunkSize> x{}, y{}, z{}, a{};
+        x.fill(static_cast<float>(worldX) * 0.045f);
+        z.fill(static_cast<float>(worldZ) * 0.045f);
+        const int blocks = last - first + 1;
+        for (int i = 0; i < blocks; i++) y[i] = static_cast<float>(first + i) * 0.07f;
+        m_caveA.sample(NoiseType::Simplex, x.data(), y.data(), z.data(), a.data(),
+                       static_cast<std::size_t>(blocks));
+        std::uint32_t bits = 0;
+        for (int i = 0; i < blocks; i++) {
+            if (std::abs(a[i]) > 0.09f) continue; // Most blocks: the second field only for the rest
+            if (std::abs(m_caveB.simplex(x[i], y[i], z[i])) < 0.09f) bits |= 1u << (first + i - firstY);
+        }
+        return bits;
     }
 
     void SandboxTerrain::generate(const mge::ChunkCoord& coord, ChunkData& chunk) const {
@@ -93,9 +126,9 @@ namespace sandbox {
         // Chunk columns plus tree margin, computed once (noise is the expensive part)
         constexpr int kSpan = kChunkSize + 2 * kTreeRadius;
         std::array<Column, kSpan * kSpan> columns;
+        static_assert(kSpan <= kMaxRow);
         for (int i = 0; i < kSpan; i++)
-            for (int k = 0; k < kSpan; k++)
-                columns[i * kSpan + k] = column(origin.x - kTreeRadius + i, origin.z - kTreeRadius + k);
+            columnRow(origin.x - kTreeRadius + i, origin.z - kTreeRadius, kSpan, &columns[i * kSpan]);
         auto columnAt = [&](int wx, int wz) -> const Column& {
             return columns[(wx - origin.x + kTreeRadius) * kSpan + (wz - origin.z + kTreeRadius)];
         };
@@ -106,6 +139,7 @@ namespace sandbox {
                 const int wx = origin.x + x;
                 const int wz = origin.z + z;
                 const Column& col = columnAt(wx, wz);
+                const std::uint32_t caves = caveBits(wx, origin.y, kChunkSize, wz, col.height);
                 for (int y = 0; y < kChunkSize; y++) {
                     const int wy = origin.y + y;
                     BlockId id = mge::kAir;
@@ -113,7 +147,7 @@ namespace sandbox {
                         id = m_blocks.stone; // World floor (and below): solid stone
                     } else if (wy > col.height) {
                         if (wy <= kWaterLevel) id = m_blocks.water;
-                    } else if (isCave(wx, wy, wz, col.height)) {
+                    } else if ((caves >> y) & 1u) {
                         id = mge::kAir;
                     } else if (wy == col.height) {
                         id = col.surface;

@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <vector>
 
 namespace mge::texgen {
 
@@ -43,10 +44,17 @@ namespace mge::texgen {
         FractalSettings settings;
         settings.octaves = octaves;
         settings.frequency = scale / float(std::max(rect.width, 1));
-        each(rect, [&](int u, int v, int x, int y) {
-            const float value = n.fbm(NoiseType::Value, float(u), float(v), settings) * 0.5f + 0.5f;
-            image.set(x, y, palette.sample(value));
-        });
+        const auto width = static_cast<std::size_t>(std::max(rect.width, 0));
+        std::vector<float> us(width), vs(width), values(width);
+        for (std::size_t u = 0; u < width; u++) us[u] = float(u);
+        for (int v = 0; v < rect.height; v++) {
+            std::fill(vs.begin(), vs.end(), float(v));
+            n.fbmBatch(NoiseType::Value, us.data(), vs.data(), values.data(), width, settings);
+            for (int u = 0; u < rect.width; u++) {
+                const float value = values[static_cast<std::size_t>(u)] * 0.5f + 0.5f;
+                image.set(rect.x + u, rect.y + v, palette.sample(value));
+            }
+        }
     }
 
     void speckle(Image& image, const Rect& rect, const glm::vec4& color, float density, std::uint32_t seed) {

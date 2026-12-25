@@ -199,7 +199,10 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends cmake ninja-build libglm-dev
 
       - name: Configure (core only, warnings as errors)
-        run: cmake -S . -B build-core -G Ninja -DCMAKE_BUILD_TYPE=Debug -DMGE_WERROR=ON -DMGE_BUILD_MODULES=OFF
+        # Also the job that builds and tests the noise without SIMD (#501)
+        run: >
+          cmake -S . -B build-core -G Ninja -DCMAKE_BUILD_TYPE=Debug -DMGE_WERROR=ON -DMGE_BUILD_MODULES=OFF
+          -DMGE_SIMD=OFF
 
       - name: Build
         run: cmake --build build-core
