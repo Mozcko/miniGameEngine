@@ -10,6 +10,7 @@
 
 #include <mge/gameplay/Abilities.h>
 #include <mge/gameplay/Inventory.h>
+#include <mge/gameplay/Quests.h>
 
 #include <cstdint>
 #include <memory>
@@ -163,6 +164,10 @@ namespace mge::python {
             if (!m_items) m_items = std::make_unique<PyItems>(this);
             return *m_items;
         }
+        mge::QuestLog& quests() { // The same (#516, Quests.cpp)
+            if (!m_quests) m_quests = std::make_unique<mge::QuestLog>(&events());
+            return *m_quests;
+        }
 
         static PyApplication* activeApp();
 
@@ -187,6 +192,7 @@ namespace mge::python {
         PyUi m_ui{this};
         std::unique_ptr<PyAbilities> m_abilities;
         std::unique_ptr<PyItems> m_items;
+        std::unique_ptr<mge::QuestLog> m_quests;
 
         PyRenderer m_renderer{this};
         InputState m_input{this};

@@ -10,6 +10,7 @@
 #include <mge/core/serial/Scene.h>
 #include <mge/gameplay/AbilityData.h>
 #include <mge/gameplay/ItemData.h>
+#include <mge/gameplay/QuestData.h>
 #include <mge/narrative/ShotDirector.h>
 #include <mge/physics/PhysicsReflection.h>
 #include <mge/physics/RigidBody.h>
@@ -355,5 +356,46 @@ TEST_CASE("validate: items – schema file, detection and errors (#515)") {
     REQUIRE(d.size() == 1);
     CHECK(d[0].code == "items.invalid");
     CHECK(d[0].path == "/items/ring/equip");
+    CHECK(d[0].line == 3);
+}
+
+TEST_CASE("validate: quests – schema file, detection and errors (#516)") {
+    const fs::path schemaFile = fs::path(MGE_SOURCE_DIR) / "docs" / "schemas" / "quests.schema.json";
+    const std::string generated = mge::json::write(mge::questSchema(), 2) + "\n";
+    if (updateGolden()) {
+        std::ofstream(schemaFile, std::ios::binary) << generated;
+    } else {
+        CHECK_MESSAGE(generated == readFile(schemaFile),
+                      "regenerate with MGE_UPDATE_GOLDEN=1 or `mge validate --print-schema quests`");
+    }
+    CHECK(detectFileKind("game.quests.json", "{}") == FileKind::Quests);
+    CHECK(detectFileKind("x.json", R"({"format": "mge-quests"})") == FileKind::Quests);
+    const auto check = [](const std::string& text) {
+        return validateGameplayText(text, "a.quests.json", FileKind::Quests);
+    };
+    // Every member that there is
+    CHECK(check(R"({"$schema": "quests.schema.json", "format": "mge-quests", "version": 1, "quests": {
+        "wolves": {"title": "Wolves", "description": "They took three sheep", "after": ["sheep"],
+                   "when": [{"variable": "level", "atLeast": 3}], "automatic": true,
+                   "failWhen": [{"variable": "war"}], "data": {"gold": 50}, "objectives": [
+            {"name": "hunt", "title": "Kill the wolves", "description": "In the forest", "optional": false,
+             "count": {"event": "killed", "of": "wolf", "times": 3}, "when": [{"variable": "$a", "is": "b"}],
+             "failCount": {"event": "missed"}, "failWhen": [{"variable": "x", "isNot": 0},
+             {"variable": "y", "atMost": -1}], "timeLimit": 60.5, "data": 1},
+            {"name": "trap", "cancels": ["hunt"]},
+            {"name": "reward", "after": ["hunt", "trap"], "any": true},
+            {"name": "revenge", "afterFailed": ["hunt"]}]}}})")
+              .empty());
+    std::vector<Diagnostic> d = check("{\"format\": \"mge-quests\", \"quests\": {\n"
+                                      " \"a\": {\"objectives\": [{\"title\": \"?\"}]},\n"
+                                      " \"b\": {}}}");
+    REQUIRE(d.size() >= 2);
+    CHECK(d[0].line == 2);
+    CHECK(d.back().line == 3);
+    d = check("{\"format\": \"mge-quests\", \"quests\": {\n"
+              " \"a\": {\"objectives\": [{\"name\": \"o\"},\n {\"name\": \"p\", \"after\": [\"q\"]}]}}}");
+    REQUIRE(d.size() == 1);
+    CHECK(d[0].code == "quests.invalid");
+    CHECK(d[0].path == "/quests/a/objectives/1/after/0");
     CHECK(d[0].line == 3);
 }

@@ -28,7 +28,7 @@ MGE is designed around three architectural pillars:
 12. [Assets: Code vs Files](#12-assets-code-vs-files)
 13. [Step-by-Step Tutorial: Building a Code-Only Game](#13-step-by-step-tutorial-building-a-code-only-game)
 14. [Networking](#14-networking)
-15. [Gameplay: Stats, Abilities and Items](#15-gameplay-stats-abilities-and-items)
+15. [Gameplay: Stats, Abilities, Items and Quests](#15-gameplay-stats-abilities-items-and-quests)
 
 ---
 
@@ -1158,7 +1158,7 @@ NET_ARENA_HOST=127.0.0.1:27960 ./build/net_arena_view            # Play in a win
 
 ---
 
-## 15. Gameplay: Stats, Abilities and Items
+## 15. Gameplay: Stats, Abilities, Items and Quests
 
 The headless `mge_gameplay` module (`MODULES … gameplay` in `mge_add_game`) has parts that most games write again and again.
 
@@ -1243,5 +1243,39 @@ m_items.move(registry, chest, 0, hero, 5);       // Puts, joins stacks or swaps
 - `mge::ui::InventoryUi` draws the slots with drag & drop between bags, equipment and chests. The bag of `examples/spell_arena`
   is made with it (Tab).
 - `ItemEvent`s tell what was added, removed, equipped or used: for sounds, messages, quests.
+
+**Quests** say what there is to do, and what comes after it. This is `game.quests.json`:
+```json
+{
+  "format": "mge-quests", "version": 1,
+  "quests": {
+    "wolves": {
+      "title": "Wolves at the gate",
+      "objectives": [
+        {"name": "hunt", "title": "Kill the wolves",
+         "count": {"event": "killed", "of": "wolf", "times": 3},
+         "failWhen": [{"variable": "shepherd_dead"}]},
+        {"name": "reward", "title": "Talk to the shepherd", "after": ["hunt"]},
+        {"name": "revenge", "title": "Find who let them in", "afterFailed": ["hunt"]}
+      ],
+      "data": {"gold": 50}
+    }
+  }
+}
+```
+```cpp
+mge::registerQuestLoader(assets());
+m_quests.use(assets().load<mge::QuestLibrary>("game.quests.json")); // mge::QuestLog m_quests{&events()};
+mge::addQuestSystem(world(), m_quests);
+
+m_quests.start("wolves");
+m_quests.report("killed", "wolf");        // What happens: after three, "reward" begins
+m_quests.set("shepherd_dead", true);      // How things are: "hunt" fails, and "revenge" begins
+m_quests.complete("wolves", "revenge");   // What only the game knows
+```
+- `QuestEvent`s tell what started, counted, was done or failed. `m_quests.quests()` is the list for the screen.
+- A dialogue does all of that with commands such as `<<quest start wolves>>`, and asks with `<<if $quest_wolves == "done">>`:
+  `mge::runQuestCommand(m_quests, runner)`. The conversation of `examples/dialogue` has a quest.
+- `m_quests.save()` is JSON for the save file of the game.
 
 More in [src/mge/gameplay/README.md](../src/mge/gameplay/README.md).

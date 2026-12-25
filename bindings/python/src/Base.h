@@ -56,6 +56,7 @@ namespace mge::python {
     void initSoftBodies(nanobind::module_& m);
     void initAbilities(nanobind::module_& m);
     void initItems(nanobind::module_& m);
+    void initQuests(nanobind::module_& m);
     void initAttributes(nanobind::module_& m);
 
     // The registry of a Python World and the engine entity of a Python Entity (TypeError for anything else)

@@ -155,4 +155,11 @@ __all__ = [
     "ItemEvent",
     "ItemEventKind",
     "ItemSystem",
+    # Quests (#516)
+    "Quest",
+    "QuestEvent",
+    "QuestEventKind",
+    "QuestLog",
+    "QuestObjective",
+    "QuestState",
 ]

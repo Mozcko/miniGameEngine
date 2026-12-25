@@ -406,6 +406,54 @@ Item_Event :: struct {
 
 Item_Proc :: #type proc "c" (event: ^Item_Event, user_data: rawptr)
 
+Quest_State :: enum c.int {
+	INACTIVE = 0,
+	ACTIVE   = 1,
+	DONE     = 2,
+	FAILED   = 3,
+	SKIPPED  = 4,
+}
+
+Quest_Info :: struct {
+	struct_size:     c.size_t,
+	title:           cstring,
+	description:     cstring,
+	data:            cstring,
+	state:           Quest_State,
+	objective_count: i32,
+}
+
+Quest_Objective :: struct {
+	struct_size: c.size_t,
+	name:        cstring,
+	title:       cstring,
+	description: cstring,
+	data:        cstring,
+	state:       Quest_State,
+	count:       i32,
+	times:       i32,
+	left:        f32,
+	optional:    bool,
+}
+
+Quest_Event_Kind :: enum c.int {
+	STARTED  = 0,
+	PROGRESS = 1,
+	DONE     = 2,
+	FAILED   = 3,
+	SKIPPED  = 4,
+}
+
+Quest_Event :: struct {
+	kind:      Quest_Event_Kind,
+	quest:     cstring,
+	objective: cstring,
+	count:     i32,
+	times:     i32,
+}
+
+Quest_Proc :: #type proc "c" (event: ^Quest_Event, user_data: rawptr)
+
 Soft_Body_State :: struct {
 	struct_size: c.size_t,
 	columns:     i32,
@@ -849,6 +897,30 @@ foreign lib {
 	inventory_sort :: proc(app: ^App, entity: Entity) ---
 	inventory_weight :: proc(app: ^App, entity: Entity) -> f32 ---
 	items_on_event :: proc(app: ^App, fn: Item_Proc, user_data: rawptr) -> u64 ---
+
+	/* --- Quests --- */
+	quests_load :: proc(app: ^App, path: cstring) -> Result ---
+	quests_add :: proc(app: ^App, json: cstring) -> Result ---
+	quest_can_start :: proc(app: ^App, quest: cstring) -> bool ---
+	quest_start :: proc(app: ^App, quest: cstring) -> bool ---
+	quest_complete :: proc(app: ^App, quest: cstring, objective: cstring) -> bool ---
+	quest_fail :: proc(app: ^App, quest: cstring, objective: cstring) -> bool ---
+	quest_reset :: proc(app: ^App, quest: cstring) -> bool ---
+	quests_report :: proc(app: ^App, event: cstring, subject: cstring, times: i32) -> i32 ---
+	quests_set_number :: proc(app: ^App, variable: cstring, value: f64) ---
+	quests_set_bool :: proc(app: ^App, variable: cstring, value: bool) ---
+	quests_set_string :: proc(app: ^App, variable: cstring, value: cstring) ---
+	quests_get_number :: proc(app: ^App, variable: cstring) -> f64 ---
+	quests_get_bool :: proc(app: ^App, variable: cstring) -> bool ---
+	quests_get_string :: proc(app: ^App, variable: cstring) -> cstring ---
+	quest_get_state :: proc(app: ^App, quest: cstring, objective: cstring) -> Quest_State ---
+	quests_count :: proc(app: ^App) -> i32 ---
+	quests_name :: proc(app: ^App, index: i32) -> cstring ---
+	quest_get_info :: proc(app: ^App, quest: cstring, out_info: ^Quest_Info) -> Result ---
+	quest_get_objective :: proc(app: ^App, quest: cstring, index: i32, out_objective: ^Quest_Objective) -> Result ---
+	quests_save :: proc(app: ^App) -> cstring ---
+	quests_restore :: proc(app: ^App, json: cstring) -> bool ---
+	quests_on_event :: proc(app: ^App, fn: Quest_Proc, user_data: rawptr) -> u64 ---
 	mesh_create_dynamic :: proc(app: ^App) -> ^Mesh ---
 
 	/* Joints (#509): b = NULL_ENTITY attaches a to the world */

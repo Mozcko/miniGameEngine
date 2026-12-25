@@ -17,6 +17,12 @@ struct mge_dialogue {
     std::string text; // The last string returned by value
 };
 
+namespace mge::c_impl {
+    mge::DialogueRunner& dialogueRunner(mge_dialogue& dialogue) {
+        return *dialogue.runner;
+    }
+} // namespace mge::c_impl
+
 namespace {
 
     mge_dialogue* createDialogue(std::string_view script, const char* origin) {

@@ -7,6 +7,10 @@ Dialogue demo (#221), zero assets: a gate guard conversation written in the Yarn
 - **L** (or Back) switches the language, even mid-line; **F6 / F9** save and restore the conversation;
   **Enter** restarts at the end, **Esc** quits.
 - `<<give_gold -10>>` and `<<mood happy>>` are commands handled by the game (gold counter, guard colour).
+- The quest in the corner (#516, `mge::QuestLog`, data in `kQuests`) belongs to the script: `<<quest report entered
+  city>>` in it counts for an objective, and `<<if $quest_brother_tavern == "active">>` starts the next conversation
+  somewhere else. Be rude twice, and the guard never lets you in: the quest goes on another way.
+- `DIALOGUE_DEMO=01` plays by itself and takes those options in turn (a smoke test uses it).
 - `DIALOGUE_LANG=es` starts in Spanish (a smoke test uses it).
 - `DIALOGUE_FILE=path/to/script.yarn` plays that script (starting at `Gate`, else its first node) and reloads it
   live when the file is saved: the current node restarts at its first line, variables are kept (#362).

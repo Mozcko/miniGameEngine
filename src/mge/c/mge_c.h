@@ -1935,6 +1935,104 @@ MGE_C_API float mge_inventory_weight(mge_app* app, mge_entity entity);
 typedef void (*mge_item_fn)(const mge_item_event* event, void* user_data);
 MGE_C_API mge_subscription mge_items_on_event(mge_app* app, mge_item_fn fn, void* user_data);
 
+/* --- Quests (#516) ---
+ * What quests there are is data: JSON with "format": "mge-quests" (docs/schemas/quests.schema.json, checked
+ * by `mge validate`). The game says what happens (mge_quests_report), how things are (mge_quests_set_*), or
+ * that an objective is done; the log finds out what that means and tells it in events. Time limits pass while
+ * the app runs. */
+typedef enum mge_quest_state {
+    MGE_QUEST_INACTIVE = 0, /* Not started, or there is no such quest */
+    MGE_QUEST_ACTIVE = 1,
+    MGE_QUEST_DONE = 2,
+    MGE_QUEST_FAILED = 3,
+    MGE_QUEST_SKIPPED = 4 /* Objectives only: another way was taken, or the quest ended without it */
+} mge_quest_state;
+
+/* The strings are good until the next call that changes quests, or gets information. data = what the game
+ * wrote in the file, as JSON; "null" if there is none. */
+typedef struct mge_quest_info {
+    size_t struct_size;
+    const char* title; /* For the player */
+    const char* description;
+    const char* data;
+    mge_quest_state state;
+    int32_t objective_count;
+} mge_quest_info;
+
+typedef struct mge_quest_objective {
+    size_t struct_size;
+    const char* name;
+    const char* title; /* For the player */
+    const char* description;
+    const char* data;
+    mge_quest_state state;
+    int32_t count; /* Of times; 0 of 0 if it doesn't count */
+    int32_t times;
+    float left; /* Seconds until it fails, with a time limit */
+    bool optional;
+} mge_quest_objective;
+
+typedef enum mge_quest_event_kind {
+    MGE_QUEST_EVENT_STARTED = 0,
+    MGE_QUEST_EVENT_PROGRESS = 1, /* It counted. Objectives only */
+    MGE_QUEST_EVENT_DONE = 2,
+    MGE_QUEST_EVENT_FAILED = 3,
+    MGE_QUEST_EVENT_SKIPPED = 4 /* Objectives only */
+} mge_quest_event_kind;
+
+typedef struct mge_quest_event {
+    mge_quest_event_kind kind;
+    const char* quest;     /* Good during the call */
+    const char* objective; /* "" = the quest itself */
+    int32_t count;         /* Of times, with a count */
+    int32_t times;
+} mge_quest_event;
+
+/* As mge_items_load and mge_items_add. Quests that are active go on with the new data. */
+MGE_C_API mge_result mge_quests_load(mge_app* app, const char* path);
+MGE_C_API mge_result mge_quests_add(mge_app* app, const char* json);
+MGE_C_API bool mge_quest_can_start(mge_app* app, const char* quest);
+MGE_C_API bool mge_quest_start(mge_app* app, const char* quest); /* False if it can't */
+/* An active one, or false. objective NULL = the whole quest, whatever is left of it. */
+MGE_C_API bool mge_quest_complete(mge_app* app, const char* quest, const char* objective);
+MGE_C_API bool mge_quest_fail(mge_app* app, const char* quest, const char* objective);
+MGE_C_API bool mge_quest_reset(mge_app* app, const char* quest); /* As if it had never started */
+/* Something happened, so many times: ("killed", "wolf", 1). subject may be NULL. Returns how many objectives
+ * counted it. */
+MGE_C_API int32_t mge_quests_report(mge_app* app, const char* event, const char* subject, int32_t times);
+/* What the "when" and "failWhen" of the data look at. Those that nobody has set are 0, false and "". */
+MGE_C_API void mge_quests_set_number(mge_app* app, const char* variable, double value);
+MGE_C_API void mge_quests_set_bool(mge_app* app, const char* variable, bool value);
+MGE_C_API void mge_quests_set_string(mge_app* app, const char* variable, const char* value);
+MGE_C_API double mge_quests_get_number(mge_app* app, const char* variable);
+MGE_C_API bool mge_quests_get_bool(mge_app* app, const char* variable);
+MGE_C_API const char* mge_quests_get_string(mge_app* app, const char* variable);
+/* objective NULL = the quest. */
+MGE_C_API mge_quest_state mge_quest_get_state(mge_app* app, const char* quest, const char* objective);
+/* For a list on screen: those that have started, in that order, and their objectives, as in the file. Set
+ * struct_size first. */
+MGE_C_API int32_t mge_quests_count(mge_app* app);
+MGE_C_API const char* mge_quests_name(mge_app* app, int32_t index); /* NULL if there is none */
+MGE_C_API mge_result mge_quest_get_info(mge_app* app, const char* quest, mge_quest_info* out_info);
+MGE_C_API mge_result mge_quest_get_objective(mge_app* app, const char* quest, int32_t index,
+                                             mge_quest_objective* out_objective);
+/* How far the player is, and the variables, as JSON. NULL without an app that runs. mge_quests_restore
+ * returns false, and changes nothing, if it isn't one of those. */
+MGE_C_API const char* mge_quests_save(mge_app* app);
+MGE_C_API bool mge_quests_restore(mge_app* app, const char* json);
+/* fn is called after on_update for each event. Stop it with mge_event_unsubscribe. */
+typedef void (*mge_quest_fn)(const mge_quest_event* event, void* user_data);
+MGE_C_API mge_subscription mge_quests_on_event(mge_app* app, mge_quest_fn fn, void* user_data);
+typedef struct mge_dialogue mge_dialogue; /* See dialogues below */
+/* Before a dialogue goes on: the quests get its variables, and it gets "active", "done"… in $quest_wolves and
+ * $quest_wolves_hunt, for its <<if>>s. */
+MGE_C_API void mge_quests_share_with_dialogue(mge_app* app, mge_dialogue* dialogue);
+/* <<quest start wolves>>, <<quest complete wolves [reward]>>, <<quest fail wolves [hunt]>>, <<quest reset
+ * wolves>>,
+ * <<quest report talked shepherd [3]>>. Call it at MGE_DIALOGUE_COMMAND: false if it's another command. It
+ * shares before and after that. */
+MGE_C_API bool mge_quests_run_command(mge_app* app, mge_dialogue* dialogue);
+
 /* --- Camera rigs (#379) --- */
 typedef struct mge_third_person_camera mge_third_person_camera;
 typedef struct mge_camera2d mge_camera2d;
@@ -2042,8 +2140,6 @@ MGE_C_API const char* mge_tr_plural(mge_localization* loc, const char* key, int6
 /* --- Dialogue (#378, ADR 0009: a Yarn Spinner subset, headless) ---
  * Load a script, start a node and call mge_dialogue_advance until MGE_DIALOGUE_END; on OPTIONS pick one with
  * mge_dialogue_choose, then advance. Strings returned are valid until the next call on the same dialogue. */
-typedef struct mge_dialogue mge_dialogue;
-
 typedef enum mge_dialogue_step {
     MGE_DIALOGUE_LINE = 0,
     MGE_DIALOGUE_OPTIONS = 1,

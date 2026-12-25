@@ -597,6 +597,24 @@ app.on_item_event(lambda event: print(event.kind, event.item, event.count))
 - `items.take`, `discard`, `split`, `unequip`, `sort`, `room`, `weight`; `give(..., instance=entity)` for one that isn't like the others.
 - `Inventory` has `slots` (item, count, instance, name, accepts, equips), `count`, `find`, `len(bag)` and `bag[i]`.
 
+### Quests (headless)
+What quests there are is JSON (see [the module](../src/mge/gameplay/README.md) and `mge validate`):
+```python
+quests = app.quests
+quests.load("game.quests.json")          # Or quests.add(json_text), on top of the file
+quests.start("wolves")
+quests.report("killed", "wolf")          # Something happened
+quests.set("shepherd_dead", True)        # How something is
+quests.complete("wolves", "revenge")     # What only the game knows
+for name in quests.started:
+    quest = quests.quest(name)
+    print(quest.title, [(o.title, o.state, o.count, o.times) for o in quest.objectives])
+app.on_quest_event(lambda event: print(event.kind, event.quest, event.objective))
+```
+- `can_start`, `fail`, `reset`, `state(quest, objective="")`, `get`, and `save()` / `restore(text)`.
+- In a `Dialogue`: `quests.share_with_dialogue(talk)` before it starts, and `quests.run_command(talk)` at `DialogueStep.Command`, for
+  `<<quest start wolves>>` and `<<if $quest_wolves == "done">>`.
+
 ### Camera Rigs
 - **`mge.ThirdPersonCamera(config=ThirdPersonConfig(), yaw_degrees=-90, pitch_degrees=-15)`**: orbit camera (yaw -90 looks
   towards -Z). `ThirdPersonConfig` fields: `pivot_offset`, `shoulder_offset`, `distance`, `min_/max_distance`,

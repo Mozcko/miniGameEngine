@@ -593,6 +593,30 @@ mge_inventory_move(app, chest, 0, hero, 5, MGE_ALL_ITEMS);           /* What a d
 
 There is no inventory screen in C: `ui::InventoryUi` needs the drag & drop of the C++ toolkit, which `mge_ui_*` doesn't have.
 
+### Quests (#516)
+What quests there are is JSON (`"format": "mge-quests"`, see [the module](../src/mge/gameplay/README.md) and `mge validate`):
+
+```c
+mge_quests_load(app, "game.quests.json");
+mge_quest_start(app, "wolves");
+mge_quests_report(app, "killed", "wolf", 1);           /* Something happened */
+mge_quests_set_bool(app, "shepherd_dead", true);       /* How something is */
+mge_quest_complete(app, "wolves", "revenge");          /* What only the game knows */
+```
+
+| Function | Description |
+| :--- | :--- |
+| `mge_quests_load(app, path)`, `mge_quests_add(app, json)` | The file, and more on top of it. With mistakes, nothing changes (`mge_last_error`). |
+| `mge_quest_{can_start,start,reset}` | `false` if it can't. |
+| `mge_quest_{complete,fail}(app, quest, objective)` | An active one, or `false`. `NULL` = the whole quest. |
+| `mge_quests_report(app, event, subject, times)` | Returns how many objectives counted it. |
+| `mge_quests_{set,get}_{number,bool,string}` | The variables that `when` and `failWhen` look at. |
+| `mge_quest_get_state(app, quest, objective)` | Inactive, active, done, failed or skipped. |
+| `mge_quests_{count,name}`, `mge_quest_{get_info,get_objective}` | For a list on screen: what has started, titles, counts, the time left and the game's own `data`. |
+| `mge_quests_{save,restore}` | As JSON. |
+| `mge_quests_{share_with_dialogue,run_command}` | `<<quest start wolves>>` and `$quest_wolves` in the script of an `mge_dialogue`. |
+| `mge_quests_on_event(app, fn, user_data)` | `fn(event, user_data)` after `on_update`: started, progress, done, failed, skipped. |
+
 ### 2D rigid bodies (#510)
 Boxes, circles, capsules and convex polygons in the xy plane, y down, that roll, stack and hang from joints. Angles are around z,
 clockwise on screen:

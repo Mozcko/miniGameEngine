@@ -35,6 +35,7 @@ pub mod math;
 pub mod net;
 pub mod physics;
 pub mod physics2d;
+pub mod quests;
 pub mod soft_body;
 pub mod vehicle;
 pub mod worlds;
@@ -3109,6 +3110,7 @@ pub(crate) mod callbacks {
 
     type EventHandler = Box<dyn FnMut(u32, &[u8])>;
     type AbilityHandler = Box<dyn FnMut(&super::abilities::AbilityEvent)>;
+    type QuestHandler = Box<dyn FnMut(&super::quests::QuestEvent)>;
     type ItemHandler = Box<dyn FnMut(&super::items::ItemEvent)>;
     type AttributeHandler = Box<dyn FnMut(super::Entity, &str, f32, f32)>;
 
@@ -3121,6 +3123,7 @@ pub(crate) mod callbacks {
         Event(EventHandler),
         Ability(AbilityHandler),
         Item(ItemHandler),
+        Quest(QuestHandler),
         Attribute(AttributeHandler),
     }
 
@@ -3271,6 +3274,19 @@ pub(crate) mod callbacks {
         let event = super::abilities::event_from(unsafe { &*event });
         call(user as usize as u32, |c| {
             if let Callback::Ability(f) = c {
+                f(&event)
+            }
+        });
+    }
+
+    pub unsafe extern "C" fn quest(
+        event: *const super::sys::mge_quest_event,
+        user: *mut std::ffi::c_void,
+    ) {
+        // SAFETY: the C API passes an event valid during the call
+        let event = super::quests::event_from(unsafe { &*event });
+        call(user as usize as u32, |c| {
+            if let Callback::Quest(f) = c {
                 f(&event)
             }
         });
