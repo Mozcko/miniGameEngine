@@ -253,9 +253,10 @@ TEST_CASE("Noise is the same on every CPU and compiler (#501)") {
     std::uint32_t hash = 2166136261u;
     std::vector<float> xs, ys, zs, out(1000);
     for (int i = 0; i < 1000; ++i) {
-        xs.push_back(static_cast<float>(i) * 0.137f - 40.0f);
-        ys.push_back(static_cast<float>(i % 37) * 0.31f);
-        zs.push_back(static_cast<float>(i) * -0.071f);
+        // Exact, however the compiler rounds: this file may fuse a * b + c, unlike those of the noise
+        xs.push_back(static_cast<float>(i * 35 - 10240) / 256.0f);
+        ys.push_back(static_cast<float>(i % 37 * 79) / 256.0f);
+        zs.push_back(static_cast<float>(i * -18) / 256.0f);
     }
     for (const NoiseType type : kTypes) {
         noise.fbmBatch(type, xs.data(), ys.data(), zs.data(), out.data(), out.size());
@@ -265,5 +266,5 @@ TEST_CASE("Noise is the same on every CPU and compiler (#501)") {
             hash = (hash ^ bits) * 16777619u;
         }
     }
-    CHECK(hash == 3907547359u);
+    CHECK(hash == 3950251060u);
 }
