@@ -125,6 +125,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - C API: `mge_renderer_draw_mesh` ignored its `color`, so every mesh drew in its vertex colours (grey for the
   procedural cubes of the C, Zig and Odin examples); the colour now tints the draw through a cached 1×1 texture.
+- C API: a tween's `on_complete` now runs after its final `on_update` (the end value); the C# binding released its
+  callbacks in `on_complete` and dropped that value, so `TweenTests` failed when a frame overshot the end.
 - Python bindings: the 2D UI (`draw_rect`, `draw_text`, …) was never drawn: the flush waited for vertices of a previous
   flush (#383).
 - C API: `mge_texture_load_async` crashed on KTX2 files (it uploaded an empty pixel buffer); new

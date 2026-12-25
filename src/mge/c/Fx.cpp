@@ -14,6 +14,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <memory>
 
 struct mge_particle_emitter {
     mge_app* app = nullptr; // nullptr once the app shut down
@@ -288,14 +289,21 @@ MGE_C_API mge_tween_id mge_tween_play(mge_app* app, const mge_tween_desc* desc) 
     tween.setDelay(d.delay);
     tween.setLoops(d.plays == 0 ? 1 : d.plays, d.yoyo ? mge::TweenLoop::Yoyo : mge::TweenLoop::Restart);
     void* userData = d.user_data;
-    if (d.on_complete) {
-        auto* onComplete = d.on_complete;
-        tween.onComplete([onComplete, userData] { onComplete(userData); });
-    }
+    // on_complete runs after the final on_update (the core calls onComplete inside update(), before the value
+    // is applied): bindings release their callbacks in on_complete, which used to drop the final value
+    auto completed = std::make_shared<bool>(false);
+    if (d.on_complete) tween.onComplete([completed] { *completed = true; });
     std::function<void(const float&)> apply;
-    if (d.on_update) {
+    if (d.on_update || d.on_complete) {
         auto* onUpdate = d.on_update;
-        apply = [onUpdate, userData](const float& value) { onUpdate(value, userData); };
+        auto* onComplete = d.on_complete;
+        apply = [onUpdate, onComplete, userData, completed](const float& value) {
+            if (onUpdate) onUpdate(value, userData);
+            if (onComplete && *completed) {
+                *completed = false;
+                onComplete(userData);
+            }
+        };
     }
     return app->app->tweens().play(std::move(tween), std::move(apply),
                                    d.unscaled ? mge::TimeChannel::Unscaled : mge::TimeChannel::Scaled);
