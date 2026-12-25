@@ -489,6 +489,69 @@ public sealed unsafe class App
     /// <summary>In a mounted pack or under the asset root.</summary>
     public static bool AssetExists(string path) => Native.AssetExists(path);
 
+    // ---- Immediate-mode UI toolkit (#378) ----
+    /// <summary>Starts the UI for this frame (in Render); sizes &lt;= 0 use the window's logical size.</summary>
+    public void UiBegin(float width = 0, float height = 0) => Native.UiBegin(Live, width, height);
+    /// <summary>Ends and draws the UI.</summary>
+    public void UiEnd() => Native.UiEnd(Live);
+    public void UiSetScale(float scale) => Native.UiSetScale(Live, scale);
+    /// <summary>A panel with a background; children stack vertically. 0 width/height fits the content.</summary>
+    public void UiBeginPanel(string id, float x, float y, float width = 0, float height = 0) =>
+        Native.UiBeginPanel(Live, id, x, y, width, height);
+    public void UiBeginPanelAnchored(string id, UiAnchor anchor, float width = 0, float height = 0) =>
+        Native.UiBeginPanelAnchored(Live, id, (int)anchor, width, height);
+    public void UiEndPanel() => Native.UiEndPanel(Live);
+    public void UiBeginRow() => Native.UiBeginRow(Live);
+    public void UiBeginColumn() => Native.UiBeginColumn(Live);
+    public void UiEndLayout() => Native.UiEndLayout(Live);
+    public void UiSpacer(float pixels) => Native.UiSpacer(Live, pixels);
+    public void UiLabel(string text) => Native.UiLabel(Live, text);
+    /// <summary>True on the frame it is clicked or confirmed. "Play##menu" shows "Play" with its own id.</summary>
+    public bool UiButton(string label) => Native.UiButton(Live, label);
+    /// <summary>True when it changed value.</summary>
+    public bool UiToggle(string label, ref bool value)
+    {
+        byte b = (byte)(value ? 1 : 0);
+        bool changed = Native.UiToggle(Live, label, &b);
+        value = b != 0;
+        return changed;
+    }
+    /// <summary>True when it changed value.</summary>
+    public bool UiSlider(string label, ref float value, float min, float max, float step = 0)
+    {
+        float v = value;
+        bool changed = Native.UiSlider(Live, label, &v, min, max, step);
+        value = v;
+        return changed;
+    }
+    /// <summary>Single-line input of at most maxBytes UTF-8 bytes; true when it changed text.</summary>
+    public bool UiTextField(string label, ref string text, int maxBytes = 255)
+    {
+        if (maxBytes <= 0) throw new ArgumentOutOfRangeException(nameof(maxBytes));
+        var buffer = new byte[maxBytes + 1];
+        var bytes = System.Text.Encoding.UTF8.GetBytes(text);
+        int n = Math.Min(bytes.Length, maxBytes);
+        while (n > 0 && n < bytes.Length && (bytes[n] & 0xC0) == 0x80) --n; // Keep whole characters
+        Array.Copy(bytes, buffer, n);
+        bool changed;
+        fixed (byte* p = buffer) changed = Native.UiTextField(Live, label, p, (nuint)buffer.Length);
+        if (changed)
+        {
+            int end = Array.IndexOf(buffer, (byte)0);
+            text = System.Text.Encoding.UTF8.GetString(buffer, 0, end < 0 ? buffer.Length : end);
+        }
+        return changed;
+    }
+    public void UiProgressBar(float fraction, string? overlay = null) => Native.UiProgressBar(Live, fraction, overlay);
+    /// <summary>Escape / gamepad East this frame.</summary>
+    public bool UiBackPressed() => Native.UiBackPressed(Live);
+    /// <summary>The mouse is over a panel (ignore the click in the game).</summary>
+    public bool UiWantsMouse => Native.UiWantsMouse(Live);
+    /// <summary>A text field has the focus.</summary>
+    public bool UiWantsTextInput => Native.UiWantsTextInput(Live);
+    /// <summary>Draw commands of the last UI frame (for tests).</summary>
+    public int UiCommandCount => (int)Native.UiCommandCount(Live);
+
     // ---- glTF models and animation (#377) ----
     /// <summary>The entity of a named node in the model instance rooted at <paramref name="root"/>, or null.</summary>
     public Entity? FindNode(Entity root, string name)
@@ -1023,3 +1086,6 @@ public sealed class Dialogue : SafeHandle
     /// <summary>Re-presents the saved line or options; false (state unchanged) when it doesn't match the script.</summary>
     public bool Restore(string json) => Native.DialogueRestore(handle, json);
 }
+
+/// <summary>Where an anchored UI panel sits on the screen.</summary>
+public enum UiAnchor { TopLeft = 0, Top, TopRight, Left, Center, Right, BottomLeft, Bottom, BottomRight }
