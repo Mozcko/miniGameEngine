@@ -382,3 +382,29 @@ TEST_CASE("AudioModule: loadMusicStream decodes on its worker thread (#218)") {
     std::filesystem::remove(path);
     audio.onShutdown(app); // Joins the worker
 }
+
+TEST_CASE("AudioModule: voice-over lines stream on the Voice bus and replace each other (#409)") {
+    SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
+    Application app(ApplicationConfig{});
+    AudioModule audio;
+    REQUIRE(audio.onInit(app));
+    const std::filesystem::path path = std::filesystem::temp_directory_path() / "mge_test_voice440.ogg";
+    {
+        std::ofstream out(path, std::ios::binary);
+        out.write(reinterpret_cast<const char*>(kTone440Ogg), sizeof(kTone440Ogg));
+    }
+    const std::size_t samples = audio.mixer().sampleCount();
+    for (int line = 0; line < 50; ++line) // Many lines: no sample or stream slots are used up
+        REQUIRE(audio.playVoiceStream(path, 0.8f));
+    CHECK(audio.voiceStreamPlaying());
+    CHECK(audio.mixer().sampleCount() == samples);
+    CHECK(audio.loadMusicStream(path) != kInvalidStream); // Music streams still have every slot
+    CHECK(audio.stopVoiceStream());
+    CHECK_FALSE(audio.voiceStreamPlaying());
+    Log::setSink([](const LogRecord&) {});
+    CHECK_FALSE(audio.playVoiceStream("does/not/exist.ogg"));
+    Log::setSink(nullptr);
+    CHECK_FALSE(audio.voiceStreamPlaying());
+    std::filesystem::remove(path);
+    audio.onShutdown(app);
+}

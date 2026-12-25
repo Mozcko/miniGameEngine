@@ -188,6 +188,13 @@ m_spatial.update(world.registry(), audio->mixer(), dt);
 - Streaming: `AudioStream` wraps a `StreamDecoder` in a lock-free stereo ring buffer. A worker calls `pump()`; the audio
   thread only copies (`Mixer::addStream` + `playStream(id, fade)`, which shares the music players with songs, so they
   crossfade). `restart()` skips stale audio. Underruns are counted. `AudioModule::loadMusicStream` does all of this for OGG.
+- Voice-over (#409): `Mixer::playVoiceStream(stream, gain, bus)` plays one non-owned stream on the Voice bus in its own
+  slot (not a music player, not a stream id); another call replaces it. `voiceStreamInUse()` and
+  `voiceStreamCommandsApplied()` tell the owner when a replaced stream can be freed (`AudioModule::playVoiceStream` does
+  this). `voiceStreamLevel()` is the line's block RMS for lip sync; `busLevel(bus)` the RMS of any bus's mix;
+  `analysis::amplitudeEnvelope` precomputes an envelope offline. `setDucking(DuckingSettings)` turns `target` (Music) down
+  to `gain` while `source` (Voice) is above `threshold`, with attack/release time constants, ramped per block and on top
+  of the bus volume (`duckingGain()`).
 - Doppler pitch (#373): `dopplerPitch` gives the `(c + vl) / (c - vs)` shift along the source → listener axis, clamped to
   [0.5, 2.0]. `SpatialAudio` applies it to every voice from the velocities of the listener and sources (world position
   changes between updates; `AudioSource::velocity`); `settings.dopplerFactor` (0 = off) and `speedOfSound`. Voices take

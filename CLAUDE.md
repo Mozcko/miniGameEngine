@@ -195,6 +195,9 @@ Streaming (#218): `AudioStream(decoder, capacityFrames, loop)` = SPSC ring fille
 `mixer.addStream(&stream)` + `playStream(id, fade)` share the two music players with songs (crossfades both ways). `AudioModule::
 loadMusicStream("music/x.ogg")` (`VorbisStreamDecoder`: stb_vorbis block decode + linear resample; module-owned worker thread),
 `playStream`, `restartStream`.
+Voice-over (#409): `AudioModule::playVoiceStream("vo/line.ogg", gain)` / `stopVoiceStream` / `voiceStreamPlaying` / `voiceLevel()` (lip
+sync) – one replaceable stream on the Voice bus (`Mixer::playVoiceStream(stream*)`), no sample/stream slots; `setDucking(DuckingSettings)`
+ducks Music under Voice (`duckingGain()`, on top of bus volumes); `Mixer::busLevel(bus)`; `analysis::amplitudeEnvelope`.
 
 ## UI toolkit (#207, `mge_ui`, headless, ADR 0008)
 `<mge/ui/Ui.h>`: `ui::Context ui;` per frame `ui.begin(screen, ui::uiInputFrom(platform->input()), safeArea)` → widgets →
@@ -354,6 +357,7 @@ lights like meshes and writes `gl_FragDepth`, so SDFs intersect rasterized geome
 ## C API (M10)
 `mge_c` (`<mge/c/mge_c.h>`, pure C99) is the stable ABI for plain C games and foreign language bindings (ADR 0006, #161).
 - **Target**: `mge::c` (STATIC always; SHARED when `-DMGE_BUILD_C_SHARED=ON`). Exported and installable.
+- **Jolt / net / large worlds (#382)**: `Jolt.cpp` must not include `mge_c_internal.h` (mge_physics' `mge::ShapeType` clashes with Jolt's); it links `mge_jolt` only in-tree (`MGE_C_HAS_JOLT`). App-owned handles register `c_impl::addShutdownHook` so they go inert when the app shuts down.
 - **`main()`**: C games own `main()` and call `mge_app_run(&config, &callbacks)`. Build helper: `mge_add_c_game(name SOURCES ... [SMOKE_FRAMES n])`.
 - **Runtime ECS**: `mge_component_register(app, name, size, align)` allocates type-erased aligned pools in `Registry`; built-in components (Transform, Camera, CharacterController, RigidBody) are exposed directly.
   Scenes (#208): `mge_component_add_field(app, id, name, MGE_FIELD_*, offsetof(...))` → `mge_scene_save/load(app, path)`

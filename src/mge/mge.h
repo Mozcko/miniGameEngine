@@ -160,8 +160,10 @@
 #include <mge/narrative/ActionPrompt.h>
 #include <mge/narrative/CameraZone.h>
 #include <mge/narrative/ClueJournal.h>
+#include <mge/narrative/Hotspot.h>
 #include <mge/narrative/MovementLatch.h>
 #include <mge/narrative/Narrative.h>
+#include <mge/narrative/PropInspect.h>
 #include <mge/narrative/ShotDirector.h>
 #endif
 
@@ -207,6 +209,7 @@
 #include <mge/graphics/InstanceBuffer.h>
 #include <mge/graphics/JointPalette.h>
 #include <mge/graphics/Lighting.h>
+#include <mge/graphics/InspectRenderer.h>
 #include <mge/graphics/MeshRenderer.h>
 #include <mge/graphics/ParticleDraw.h>
 #include <mge/graphics/PostProcess.h>

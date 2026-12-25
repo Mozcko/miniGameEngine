@@ -269,6 +269,41 @@ pub enum SfxPreset {
     Click,
 }
 
+/// Which device had the last real input (for button prompts).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InputDevice {
+    KeyboardMouse,
+    Gamepad,
+}
+
+/// Sun, hemisphere ambient and fog for the mesh renderer (`mge_lighting`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Lighting {
+    /// Direction the sunlight travels (normalized by the engine)
+    pub sun_direction: [f32; 3],
+    pub sun_color: [f32; 3],
+    pub sun_intensity: f32,
+    pub sky_ambient: [f32; 3],
+    pub ground_ambient: [f32; 3],
+    pub fog_color: [f32; 3],
+    /// 0 = no fog
+    pub fog_density: f32,
+}
+
+impl Default for Lighting {
+    fn default() -> Self {
+        Self {
+            sun_direction: [-0.4, -1.0, -0.3],
+            sun_color: [1.0, 0.95, 0.85],
+            sun_intensity: 1.0,
+            sky_ambient: [0.35, 0.4, 0.5],
+            ground_ambient: [0.2, 0.18, 0.15],
+            fog_color: [0.6, 0.7, 0.8],
+            fog_density: 0.0,
+        }
+    }
+}
+
 /// The running application, handed to every [`Game`] callback. Not `Send`: main thread only.
 pub struct App {
     raw: *mut sys::mge_app,
@@ -308,6 +343,105 @@ impl App {
     pub fn axis(&self, axis: &str) -> f32 {
         let a = cstring(axis);
         unsafe { sys::mge_input_get_axis(self.raw, a.as_ptr()) }
+    }
+    /// Mouse movement since the last frame, in pixels (x right, y down).
+    pub fn mouse_delta(&self) -> (f32, f32) {
+        let (mut dx, mut dy) = (0.0f32, 0.0f32);
+        unsafe { sys::mge_input_mouse_delta(self.raw, &mut dx, &mut dy) };
+        (dx, dy)
+    }
+    pub fn set_cursor_locked(&mut self, locked: bool) {
+        unsafe { sys::mge_input_set_cursor_lock(self.raw, locked) }
+    }
+
+    // --- Gamepads (slots 0..3; names as in mge_c.h: "South", "DpadUp", "LeftX", "LeftTrigger"…) ---
+    pub fn gamepad_count(&self) -> i32 {
+        unsafe { sys::mge_input_gamepad_count(self.raw) }
+    }
+    pub fn gamepad_connected(&self, gamepad: i32) -> bool {
+        unsafe { sys::mge_input_gamepad_connected(self.raw, gamepad) }
+    }
+    /// Device name ("" when the slot is empty).
+    pub fn gamepad_name(&self, gamepad: i32) -> String {
+        // SAFETY: a valid NUL-terminated string until the next frame; copied out at once
+        unsafe { CStr::from_ptr(sys::mge_input_gamepad_name(self.raw, gamepad)) }
+            .to_string_lossy()
+            .into_owned()
+    }
+    pub fn gamepad_button_down(&self, gamepad: i32, button: &str) -> bool {
+        let b = cstring(button);
+        unsafe { sys::mge_input_gamepad_button_down(self.raw, gamepad, b.as_ptr()) }
+    }
+    pub fn gamepad_button_pressed(&self, gamepad: i32, button: &str) -> bool {
+        let b = cstring(button);
+        unsafe { sys::mge_input_gamepad_button_pressed(self.raw, gamepad, b.as_ptr()) }
+    }
+    pub fn gamepad_button_released(&self, gamepad: i32, button: &str) -> bool {
+        let b = cstring(button);
+        unsafe { sys::mge_input_gamepad_button_released(self.raw, gamepad, b.as_ptr()) }
+    }
+    /// Axis value with deadzone: sticks -1..1 (y down), triggers 0..1.
+    pub fn gamepad_axis(&self, gamepad: i32, axis: &str) -> f32 {
+        let a = cstring(axis);
+        unsafe { sys::mge_input_gamepad_axis(self.raw, gamepad, a.as_ptr()) }
+    }
+    /// Left or right stick with a radial deadzone.
+    pub fn gamepad_stick(&self, gamepad: i32, left: bool) -> (f32, f32) {
+        let (mut x, mut y) = (0.0f32, 0.0f32);
+        unsafe { sys::mge_input_gamepad_stick(self.raw, gamepad, left, &mut x, &mut y) };
+        (x, y)
+    }
+    /// Rumble with intensities in [0, 1]; false without a platform or when the slot is empty.
+    pub fn gamepad_rumble(&mut self, gamepad: i32, low: f32, high: f32, duration_ms: u32) -> bool {
+        unsafe { sys::mge_input_gamepad_rumble(self.raw, gamepad, low, high, duration_ms) }
+    }
+    pub fn last_input_device(&self) -> InputDevice {
+        if unsafe { sys::mge_input_last_device(self.raw) } as i32
+            == sys::MGE_INPUT_DEVICE_GAMEPAD as i32
+        {
+            InputDevice::Gamepad
+        } else {
+            InputDevice::KeyboardMouse
+        }
+    }
+    /// Slot of the gamepad with the last input.
+    pub fn last_gamepad(&self) -> i32 {
+        unsafe { sys::mge_input_last_gamepad(self.raw) }
+    }
+    /// Adds a gamepad button to an action (alongside its key).
+    pub fn bind_action_gamepad(&mut self, action: &str, gamepad: i32, button: &str) -> Result<()> {
+        let (a, b) = (cstring(action), cstring(button));
+        check(unsafe {
+            sys::mge_input_bind_action_gamepad(self.raw, a.as_ptr(), gamepad, b.as_ptr())
+        })
+    }
+    /// Adds a gamepad axis (× scale) to an axis binding.
+    pub fn bind_axis_gamepad(
+        &mut self,
+        axis: &str,
+        gamepad: i32,
+        gamepad_axis: &str,
+        scale: f32,
+    ) -> Result<()> {
+        let (a, g) = (cstring(axis), cstring(gamepad_axis));
+        check(unsafe {
+            sys::mge_input_bind_axis_gamepad(self.raw, a.as_ptr(), gamepad, g.as_ptr(), scale)
+        })
+    }
+    /// Test helper: plugs or unplugs a virtual gamepad (headless tests, replays).
+    pub fn inject_gamepad(&mut self, gamepad: i32, connected: bool, name: &str) {
+        let n = cstring(name);
+        unsafe { sys::mge_test_inject_gamepad(self.raw, gamepad, connected, n.as_ptr()) }
+    }
+    /// Test helper: sets a virtual gamepad button.
+    pub fn inject_gamepad_button(&mut self, gamepad: i32, button: &str, down: bool) {
+        let b = cstring(button);
+        unsafe { sys::mge_test_inject_gamepad_button(self.raw, gamepad, b.as_ptr(), down) }
+    }
+    /// Test helper: sets a virtual gamepad axis (raw value, before the deadzone).
+    pub fn inject_gamepad_axis(&mut self, gamepad: i32, axis: &str, value: f32) {
+        let a = cstring(axis);
+        unsafe { sys::mge_test_inject_gamepad_axis(self.raw, gamepad, a.as_ptr(), value) }
     }
 
     // --- Entities and components ---
@@ -426,6 +560,22 @@ impl App {
     pub fn advance_sky(&mut self, hours: f32) {
         unsafe { sys::mge_sky_advance_time(self.raw, hours) }
     }
+    /// Sky time of day in hours (0..24).
+    pub fn set_time_of_day(&mut self, hour: f32) {
+        unsafe { sys::mge_sky_set_time_of_day(self.raw, hour) }
+    }
+    pub fn set_lighting(&mut self, lighting: &Lighting) {
+        let raw = sys::mge_lighting {
+            sun_dir: lighting.sun_direction,
+            sun_color: lighting.sun_color,
+            sun_intensity: lighting.sun_intensity,
+            sky_ambient: lighting.sky_ambient,
+            ground_ambient: lighting.ground_ambient,
+            fog_color: lighting.fog_color,
+            fog_density: lighting.fog_density,
+        };
+        unsafe { sys::mge_renderer_set_lighting(self.raw, &raw) }
+    }
     pub fn text(&mut self, x: f32, y: f32, text: &str, scale: f32, color: [f32; 4]) {
         let t = cstring(text);
         unsafe { sys::mge_ui_text(self.raw, x, y, t.as_ptr(), scale, color.as_ptr()) }
@@ -433,10 +583,55 @@ impl App {
     pub fn rect(&mut self, x: f32, y: f32, w: f32, h: f32, color: [f32; 4]) {
         unsafe { sys::mge_ui_rect(self.raw, x, y, w, h, color.as_ptr()) }
     }
+    pub fn rect_outline(
+        &mut self,
+        x: f32,
+        y: f32,
+        w: f32,
+        h: f32,
+        color: [f32; 4],
+        thickness: f32,
+    ) {
+        unsafe { sys::mge_ui_rect_outline(self.raw, x, y, w, h, color.as_ptr(), thickness) }
+    }
+    pub fn line(&mut self, from: [f32; 2], to: [f32; 2], color: [f32; 4], thickness: f32) {
+        unsafe {
+            sys::mge_ui_line(
+                self.raw,
+                from[0],
+                from[1],
+                to[0],
+                to[1],
+                color.as_ptr(),
+                thickness,
+            )
+        }
+    }
 
     // --- Audio ---
     pub fn play(&mut self, sound: &Sound, gain: f32, pan: f32) {
         unsafe { sys::mge_audio_play(self.raw, sound.raw, gain, pan) };
+    }
+    /// Plays a built-in song: "platformer", "night" or anything else for the sandbox ambient theme, crossfading
+    /// over `fade_seconds` (no-op without audio).
+    pub fn play_song(&mut self, name: &str, fade_seconds: f32) {
+        let n = cstring(name);
+        unsafe { sys::mge_audio_song_play(self.raw, n.as_ptr(), fade_seconds) }
+    }
+    pub fn stop_song(&mut self, fade_seconds: f32) {
+        unsafe { sys::mge_audio_song_stop(self.raw, fade_seconds) }
+    }
+    pub fn set_master_volume(&mut self, volume: f32) {
+        unsafe { sys::mge_audio_set_master_volume(self.raw, volume) }
+    }
+    pub fn set_sfx_volume(&mut self, volume: f32) {
+        unsafe { sys::mge_audio_set_sfx_volume(self.raw, volume) }
+    }
+    pub fn set_music_volume(&mut self, volume: f32) {
+        unsafe { sys::mge_audio_set_music_volume(self.raw, volume) }
+    }
+    pub fn set_muted(&mut self, muted: bool) {
+        unsafe { sys::mge_audio_set_mute(self.raw, muted) }
     }
 }
 
@@ -456,6 +651,10 @@ impl Mesh {
     }
     pub fn plane(app: &mut App, width: f32, depth: f32) -> Option<Mesh> {
         let raw = unsafe { sys::mge_mesh_create_plane(app.raw, width, depth) };
+        (!raw.is_null()).then_some(Mesh { raw })
+    }
+    pub fn cylinder(app: &mut App, radius: f32, height: f32, sectors: i32) -> Option<Mesh> {
+        let raw = unsafe { sys::mge_mesh_create_cylinder(app.raw, radius, height, sectors) };
         (!raw.is_null()).then_some(Mesh { raw })
     }
 }

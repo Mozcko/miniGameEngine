@@ -51,6 +51,8 @@ namespace mge {
         std::vector<GpuModelPrimitive> primitives;
         std::vector<float> morphWeights;      // Default morph weights (#368; one per target)
         std::vector<std::string> targetNames; // Morph target names (glTF extras.targetNames)
+        bool skinned =
+            false; // A primitive has JOINTS_0/WEIGHTS_0 (set by modelStructure too, without GPU data)
         std::size_t morphTargetCount() const; // Largest target count of the primitives
     };
 
@@ -104,6 +106,11 @@ namespace mge {
     // doubleSided. Draws combine them with the component's material (modelMaterial()).
     GpuModel uploadModel(GpuDevice& device, const GltfModel& model, const std::filesystem::path& baseDir = {},
                          TextureCache* cache = nullptr);
+
+    // The model without GPU data (#377): nodes, root nodes, skins and clips, morph clips, and meshes with
+    // names, morph defaults and `skinned` but no primitives. Headless apps instantiate and animate it like an
+    // uploaded model; draws of it draw nothing.
+    GpuModel modelStructure(const GltfModel& model);
 
     // The material a model primitive is drawn with: the primitive's glTF material (#363), with the procedural
     // detail and flash of `entity` (the component's MeshMaterial); useModelMaterial = false → `entity` alone
