@@ -126,9 +126,12 @@ namespace mge::narrative {
                                                                                     : s.rejectedColor;
                 out.push_back({query->cameraPosition, c.anchor, color});
                 constexpr float kCross = 0.08f;
-                out.push_back({c.anchor - glm::vec3(kCross, 0, 0), c.anchor + glm::vec3(kCross, 0, 0), color});
-                out.push_back({c.anchor - glm::vec3(0, kCross, 0), c.anchor + glm::vec3(0, kCross, 0), color});
-                out.push_back({c.anchor - glm::vec3(0, 0, kCross), c.anchor + glm::vec3(0, 0, kCross), color});
+                out.push_back(
+                    {c.anchor - glm::vec3(kCross, 0, 0), c.anchor + glm::vec3(kCross, 0, 0), color});
+                out.push_back(
+                    {c.anchor - glm::vec3(0, kCross, 0), c.anchor + glm::vec3(0, kCross, 0), color});
+                out.push_back(
+                    {c.anchor - glm::vec3(0, 0, kCross), c.anchor + glm::vec3(0, 0, kCross), color});
             }
         }
         return out;
