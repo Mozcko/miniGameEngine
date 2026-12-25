@@ -41,7 +41,7 @@ namespace mge::python {
 
     PyWorld::~PyWorld() {
         nanobind::gil_scoped_acquire gil;
-        closeStreamers();
+        closeUsers();
         m_reflection.reset();
         m_pyComponents.clear();
         m_pySystems.clear();
@@ -267,7 +267,7 @@ namespace mge::python {
 
     void PyWorld::clear() {
         nanobind::gil_scoped_acquire gil;
-        closeStreamers();
+        closeUsers();
         m_pyComponents.clear();
         m_pySystems.clear();
     }

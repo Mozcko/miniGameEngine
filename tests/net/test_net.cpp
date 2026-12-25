@@ -708,6 +708,24 @@ TEST_CASE("net replication: interest management sends nearby entities within a b
     CHECK(repServer.clientStats(kNoClient).relevant == 0);
 }
 
+TEST_CASE("net replication: a remote entity that stops ends exactly where the server has it") {
+    // No latency: acks return before interpolation catches up, so later snapshots leave the Transform out
+    Game game(LinkConditions{});
+    for (int i = 0; i < 60; ++i) game.tick({0, 0}, {0, 0});
+    const ClientId idA = game.netA->id();
+    REQUIRE(idA != kNoClient);
+    for (int i = 0; i < 45; ++i) game.tick({1, 0}, {0, 0});
+    for (int i = 0; i < 45; ++i) game.tick({0, 0}, {0, 0});
+
+    glm::vec3 seen(0.0f); // Player A, as B sees it
+    game.b.registry.each<NetworkId, mge::Transform>([&](mge::Entity, NetworkId& id, mge::Transform& t) {
+        if (id.owner == idA) seen = t.position;
+    });
+    const glm::vec3 there = game.serverPosition(idA);
+    CHECK(there.x == doctest::Approx(float(idA) * 10.0f + 45.0f * kSpeed * kDt));
+    CHECK(seen.x == doctest::Approx(there.x).epsilon(1e-6));
+}
+
 // ---- Compact snapshots (#375) ----
 TEST_CASE("net replication: compact Transforms round-trip within the quantization step") {
     mge::Transform t;

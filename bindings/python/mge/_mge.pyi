@@ -2379,6 +2379,472 @@ class Ui:
     def command_count(self) -> int:
         """Draw commands of the last frame (for tests)."""
 
+class NetChannel(enum.Enum):
+    UNRELIABLE = 0
+    """May be lost or arrive out of order (state)."""
+
+    RELIABLE = 1
+    """Delivered once, in order (events, chat)."""
+
+class NetEventType(enum.Enum):
+    CONNECTED = 0
+
+    DISCONNECTED = 1
+
+    MESSAGE = 2
+
+class DisconnectReason(enum.Enum):
+    NONE = 0
+
+    REQUESTED = 1
+
+    TIMED_OUT = 2
+
+    REJECTED = 3
+
+    SERVER_FULL = 4
+
+    KICKED = 5
+
+class NetClientState(enum.Enum):
+    DISCONNECTED = 0
+
+    CONNECTING = 1
+
+    CONNECTED = 2
+
+class NetEvent:
+    @property
+    def type(self) -> NetEventType: ...
+
+    @property
+    def client(self) -> int | None: ...
+
+    @property
+    def reason(self) -> DisconnectReason:
+        """Of a disconnect."""
+
+    @property
+    def channel(self) -> NetChannel: ...
+
+    @property
+    def data(self) -> bytes: ...
+
+class NetTransport:
+    """Sends and receives datagrams."""
+
+    @staticmethod
+    def udp(port: int = 0) -> NetTransport:
+        """A UDP socket on all interfaces (0 = any free port)."""
+
+    @property
+    def port(self) -> int: ...
+
+class NetSimulator:
+    """
+    A deterministic network inside the process, on a clock you advance: for tests with latency and loss.
+    """
+
+    def __init__(self, seed: int = 1) -> None: ...
+
+    def endpoint(self, port: int) -> NetTransport:
+        """A transport at 127.0.0.1:port."""
+
+    def set_conditions(self, latency_ms: float = 0.0, jitter_ms: float = 0.0, loss: float = 0.0, duplicate: float = 0.0) -> None:
+        """One-way latency; loss and duplicate from 0 to 1."""
+
+    def advance(self, seconds: float) -> None: ...
+
+    @property
+    def now(self) -> float:
+        """Seconds."""
+
+class NetServer:
+    """Accepts clients on a transport. Call update() every tick."""
+
+    def __init__(self, transport: NetTransport, protocol_id: int = 1296516401, timeout: float = 5.0, max_clients: int = 16) -> None:
+        """
+        protocol_id must be the same on both sides; timeout: seconds of silence before a disconnect.
+        """
+
+    def update(self, now: float) -> None:
+        """Seconds, from any clock that only goes forward."""
+
+    def events(self) -> list[NetEvent]:
+        """The NetEvents since the last call."""
+
+    def send(self, client: int, data: object, channel: NetChannel = NetChannel.RELIABLE) -> bool:
+        """
+        False: unknown client, more than 1024 bytes, or too many unacknowledged messages.
+        """
+
+    def broadcast(self, data: object, channel: NetChannel = NetChannel.RELIABLE) -> None: ...
+
+    def kick(self, client: int) -> None: ...
+
+    @property
+    def clients(self) -> list[int]: ...
+
+    @property
+    def client_count(self) -> int: ...
+
+class NetClient:
+    """Connects to one NetServer. Call update() every tick."""
+
+    def __init__(self, transport: NetTransport, protocol_id: int = 1296516401, timeout: float = 5.0) -> None: ...
+
+    def connect(self, address: str, now: float) -> None:
+        """address: "127.0.0.1:7777"."""
+
+    def disconnect(self) -> None: ...
+
+    def update(self, now: float) -> None: ...
+
+    def events(self) -> list[NetEvent]:
+        """The NetEvents since the last call."""
+
+    def send(self, data: object, channel: NetChannel = NetChannel.RELIABLE) -> bool: ...
+
+    @property
+    def state(self) -> NetClientState: ...
+
+    @property
+    def id(self) -> int | None:
+        """The server's id for this client, or None."""
+
+    @property
+    def rtt_ms(self) -> float:
+        """Smoothed round trip."""
+
+class ReplicationServer:
+    """Sends the replicated entities of a world to every client."""
+
+    def __init__(self, world: World, server: NetServer, components: _Sequence[str] | None = None) -> None:
+        """
+        components: names of the replicated components (default: Transform), the same on both sides. Python classes need World.register_component.
+        """
+
+    def replicate(self, entity: Entity, owner: int | None = None) -> None:
+        """owner: the client whose inputs control it (None = the server's)."""
+
+    def set_input(self, fn: object | None) -> None:
+        """
+        fn(entity, input: bytes, dt) applies one input to its entity. The same function runs on the server and on the client that owns the entity (prediction).
+        """
+
+    def update(self, now: float, dt: float) -> None:
+        """
+        Every fixed step: updates the session too (its events() has the connects), applies the inputs and sends snapshots.
+        """
+
+class ReplicationClient:
+    """Mirrors the server's replicated entities in a world."""
+
+    def __init__(self, world: World, client: NetClient, components: _Sequence[str] | None = None) -> None:
+        """
+        components: names of the replicated components (default: Transform), the same on both sides. Python classes need World.register_component.
+        """
+
+    def set_input(self, fn: object | None) -> None:
+        """
+        fn(entity, input: bytes, dt) applies one input to its entity. The same function runs on the server and on the client that owns the entity (prediction).
+        """
+
+    def update(self, now: float, dt: float, input: object = ...) -> None:
+        """
+        Every fixed step: sends this step's input, predicts the owned entity and applies snapshots. Updates the session too.
+        """
+
+    def interpolate(self, now: float) -> None:
+        """Before drawing: places the remote entities between two snapshots."""
+
+    @property
+    def owned_entity(self) -> Entity | None:
+        """The entity this client controls, or None."""
+
+    @property
+    def entity_count(self) -> int: ...
+
+def jolt_available() -> bool:
+    """
+    Whether this build has Jolt physics (-DMGE_WITH_JOLT=ON). Without it JoltWorld() raises.
+    """
+
+class JoltShape(enum.Enum):
+    BOX = 0
+
+    SPHERE = 1
+
+    CAPSULE = 2
+    """Along local y: radius + half_height of the cylinder part."""
+
+    CYLINDER = 3
+    """Along local y."""
+
+class JoltMotion(enum.Enum):
+    STATIC = 0
+
+    KINEMATIC = 1
+
+    DYNAMIC = 2
+
+class JoltJointType(enum.Enum):
+    FIXED = 0
+
+    HINGE = 1
+    """Around axis through anchor; limits in radians."""
+
+    SLIDER = 2
+    """Along axis; limits in metres."""
+
+    BALL = 3
+
+    DISTANCE = 4
+    """
+    Between anchor (on a) and anchor_b (on b); limits in metres, by default the distance now.
+    """
+
+class JoltBodyDesc:
+    def __init__(self, shape: JoltShape = JoltShape.BOX, motion: JoltMotion = JoltMotion.DYNAMIC, half_extents: Vec3 = ..., radius: float = 0.5, half_height: float = 0.5, mass: float = 0.0, friction: float = 0.5, restitution: float = 0.0, linear_damping: float = 0.05000000074505806, angular_damping: float = 0.05000000074505806, gravity_factor: float = 1.0, sensor: bool = False, continuous: bool = False, user_data: int = 0, collision_group: int = 0) -> None:
+        """By default, a dynamic 1 m box."""
+
+    @property
+    def shape(self) -> JoltShape: ...
+
+    @shape.setter
+    def shape(self, arg: JoltShape, /) -> None: ...
+
+    @property
+    def motion(self) -> JoltMotion: ...
+
+    @motion.setter
+    def motion(self, arg: JoltMotion, /) -> None: ...
+
+    @property
+    def half_extents(self) -> Vec3:
+        """Box."""
+
+    @half_extents.setter
+    def half_extents(self, arg: Vec3, /) -> None: ...
+
+    @property
+    def radius(self) -> float:
+        """Sphere, capsule, cylinder."""
+
+    @radius.setter
+    def radius(self, arg: float, /) -> None: ...
+
+    @property
+    def half_height(self) -> float:
+        """Capsule, cylinder."""
+
+    @half_height.setter
+    def half_height(self, arg: float, /) -> None: ...
+
+    @property
+    def mass(self) -> float:
+        """kg; 0 = from the volume at 1000 kg/m^3."""
+
+    @mass.setter
+    def mass(self, arg: float, /) -> None: ...
+
+    @property
+    def friction(self) -> float: ...
+
+    @friction.setter
+    def friction(self, arg: float, /) -> None: ...
+
+    @property
+    def restitution(self) -> float: ...
+
+    @restitution.setter
+    def restitution(self, arg: float, /) -> None: ...
+
+    @property
+    def linear_damping(self) -> float: ...
+
+    @linear_damping.setter
+    def linear_damping(self, arg: float, /) -> None: ...
+
+    @property
+    def angular_damping(self) -> float: ...
+
+    @angular_damping.setter
+    def angular_damping(self, arg: float, /) -> None: ...
+
+    @property
+    def gravity_factor(self) -> float: ...
+
+    @gravity_factor.setter
+    def gravity_factor(self, arg: float, /) -> None: ...
+
+    @property
+    def sensor(self) -> bool:
+        """Doesn't collide."""
+
+    @sensor.setter
+    def sensor(self, arg: bool, /) -> None: ...
+
+    @property
+    def continuous(self) -> bool:
+        """Against tunnelling (fast projectiles)."""
+
+    @continuous.setter
+    def continuous(self, arg: bool, /) -> None: ...
+
+    @property
+    def user_data(self) -> int: ...
+
+    @user_data.setter
+    def user_data(self, arg: int, /) -> None: ...
+
+    @property
+    def collision_group(self) -> int:
+        """Bodies sharing a non-zero group never collide."""
+
+    @collision_group.setter
+    def collision_group(self, arg: int, /) -> None: ...
+
+class JoltJointDesc:
+    def __init__(self, type: JoltJointType = JoltJointType.FIXED, anchor: Vec3 = ..., axis: Vec3 = ..., anchor_b: Vec3 = ..., min_limit: float | None = None, max_limit: float | None = None, motor: bool = False, motor_speed: float = 0.0, max_motor_force: float = 10000.0, break_force: float = 0.0) -> None:
+        """Anchors and axes are in world space."""
+
+    @property
+    def type(self) -> JoltJointType: ...
+
+    @type.setter
+    def type(self, arg: JoltJointType, /) -> None: ...
+
+    @property
+    def anchor(self) -> Vec3: ...
+
+    @anchor.setter
+    def anchor(self, arg: Vec3, /) -> None: ...
+
+    @property
+    def axis(self) -> Vec3: ...
+
+    @axis.setter
+    def axis(self, arg: Vec3, /) -> None: ...
+
+    @property
+    def anchor_b(self) -> Vec3: ...
+
+    @anchor_b.setter
+    def anchor_b(self, arg: Vec3, /) -> None: ...
+
+    @property
+    def min_limit(self) -> float | None:
+        """None = no limit."""
+
+    @min_limit.setter
+    def min_limit(self, arg: float | None, /) -> None: ...
+
+    @property
+    def max_limit(self) -> float | None:
+        """None = no limit."""
+
+    @max_limit.setter
+    def max_limit(self, arg: float | None, /) -> None: ...
+
+    @property
+    def motor(self) -> bool: ...
+
+    @motor.setter
+    def motor(self, arg: bool, /) -> None: ...
+
+    @property
+    def motor_speed(self) -> float:
+        """rad/s or m/s."""
+
+    @motor_speed.setter
+    def motor_speed(self, arg: float, /) -> None: ...
+
+    @property
+    def max_motor_force(self) -> float:
+        """N·m or N."""
+
+    @max_motor_force.setter
+    def max_motor_force(self, arg: float, /) -> None: ...
+
+    @property
+    def break_force(self) -> float:
+        """N; 0 = unbreakable."""
+
+    @break_force.setter
+    def break_force(self, arg: float, /) -> None: ...
+
+class JoltRayHit:
+    @property
+    def body(self) -> int: ...
+
+    @property
+    def distance(self) -> float: ...
+
+    @property
+    def point(self) -> Vec3: ...
+
+    @property
+    def normal(self) -> Vec3: ...
+
+class JoltWorld:
+    """
+    Rigid bodies that rotate and joints, on Jolt Physics. Deterministic. Bodies and joints are ints; an unknown one raises KeyError.
+    """
+
+    def __init__(self, gravity: Vec3 = ...) -> None: ...
+
+    def step(self, dt: float) -> None: ...
+
+    @property
+    def body_count(self) -> int: ...
+
+    def add_body(self, desc: JoltBodyDesc, position: Vec3, rotation: Quat = ...) -> int: ...
+
+    def remove_body(self, body: int) -> None: ...
+
+    def transform(self, body: int) -> tuple[Vec3, Quat]:
+        """(position, rotation)"""
+
+    def set_transform(self, body: int, position: Vec3 | None = None, rotation: Quat | None = None) -> None:
+        """Teleports it; None keeps the current value."""
+
+    def velocity(self, body: int) -> Vec3: ...
+
+    def set_velocity(self, body: int, velocity: Vec3) -> None: ...
+
+    def add_impulse(self, body: int, impulse: Vec3) -> None: ...
+
+    def add_force(self, body: int, force: Vec3) -> None:
+        """Until the next step."""
+
+    def add_joint(self, a: int, b: int | None, desc: JoltJointDesc) -> int:
+        """b=None attaches a to the world."""
+
+    def remove_joint(self, joint: int) -> None: ...
+
+    def joint_position(self, joint: int) -> float:
+        """
+        Hinge angle (radians) or slider position (metres) since creation; 0 for other joints.
+        """
+
+    def joint_is_broken(self, joint: int) -> bool: ...
+
+    def raycast(self, origin: Vec3, direction: Vec3, max_distance: float = 1000.0) -> JoltRayHit | None: ...
+
+    def set_body(self, world: World, entity: Entity, desc: JoltBodyDesc) -> None:
+        """
+        Gives an entity a body, created at its Transform by the next step_world().
+        """
+
+    def body_of(self, world: World, entity: Entity) -> int | None:
+        """The body of an entity, or None before the first step_world()."""
+
+    def step_world(self, world: World, dt: float) -> None:
+        """
+        step() for entities: creates and removes their bodies, moves the kinematic ones to their Transform and writes the dynamic ones back to it. Call it in on_fixed_update.
+        """
+
 class ModuleFlags(enum.Enum):
     NONE = 0
 

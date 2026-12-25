@@ -351,6 +351,57 @@ def on_render(self):
   clicks / letter keys), `command_count`. In headless tests, drive it with `input.inject_gamepad_button` and
   `input.inject_text`.
 
+### Networking (headless)
+```python
+server = mge.NetServer(mge.NetTransport.udp(7777), max_clients=4)
+client = mge.NetClient(mge.NetTransport.udp())
+client.connect("127.0.0.1:7777", now)
+
+# Every step, with any clock that only goes forward
+server.update(now)
+for event in server.events():  # Since the last call: CONNECTED, DISCONNECTED (reason), MESSAGE (data: bytes)
+    if event.type == mge.NetEventType.MESSAGE:
+        server.send(event.client, b"got " + event.data)  # Up to 1024 bytes; RELIABLE unless told otherwise
+client.update(now)
+client.send(b"hello", mge.NetChannel.UNRELIABLE)
+```
+- `server.broadcast(data)`, `kick(client)`, `clients`; `client.state`, `id`, `rtt_ms`, `disconnect()`. Both sides need the same
+  `protocol_id`.
+- **`mge.NetSimulator(seed)`**: `endpoint(port)` instead of UDP, `set_conditions(latency_ms, jitter_ms, loss, duplicate)`,
+  `advance(dt)`, `now`. Deterministic: use it in tests.
+- **Replication** mirrors entities of the server's world in each client's:
+  ```python
+  # Both sides: the same components and the same input function
+  replication = mge.ReplicationServer(self.world, server, ["Transform", "Health"])  # Default: Transform
+  replication.set_input(lambda entity, data, dt: move(entity, data, dt))
+  replication.replicate(player, owner=event.client)  # None: nobody predicts it
+  replication.update(now, dt)  # In on_fixed_update. Updates the server too; then read server.events()
+
+  mirror = mge.ReplicationClient(self.world, client, ["Transform", "Health"])
+  mirror.set_input(...)
+  mirror.update(now, dt, input_bytes)  # Sends the input and predicts mirror.owned_entity
+  mirror.interpolate(now)  # In on_update, before drawing: smooths everyone else
+  ```
+  Python component classes need `world.register_component` (see Scenes). An empty input sends nothing. An exception in the
+  input function is raised by `update()`.
+
+### Jolt Physics (optional)
+Rigid bodies that rotate, and joints. Only in builds with the module: `pip install . -C cmake.define.MGE_WITH_JOLT=ON`;
+elsewhere `mge.jolt_available()` is `False` and `JoltWorld()` raises `EngineError`.
+```python
+physics = mge.JoltWorld(gravity=mge.Vec3(0, -9.81, 0))
+physics.add_body(mge.JoltBodyDesc(motion=mge.JoltMotion.STATIC, half_extents=mge.Vec3(20, 0.5, 20)), mge.Vec3(0, -0.5, 0))
+ball = physics.add_body(mge.JoltBodyDesc(mge.JoltShape.SPHERE, radius=0.25, mass=2), mge.Vec3(0, 5, 0))
+hinge = physics.add_joint(ball, None, mge.JoltJointDesc(mge.JoltJointType.HINGE, anchor=mge.Vec3(0, 6, 0), axis=mge.Vec3(0, 0, 1)))
+physics.step(dt)
+position, rotation = physics.transform(ball)
+hit = physics.raycast(mge.Vec3(0, 10, 0), mge.Vec3(0, -1, 0))  # JoltRayHit (body, distance, point, normal) or None
+```
+- Bodies and joints are `int`s. Also `velocity`, `set_velocity`, `set_transform`, `add_impulse`, `add_force`, `joint_position`,
+  `joint_is_broken` (with `break_force`), `remove_body`, `remove_joint`.
+- **On entities**: `physics.set_body(world, entity, desc)`, then `physics.step_world(world, dt)` in `on_fixed_update` creates
+  the body, steps and writes the `Transform`; destroying the entity removes it. `body_of(world, entity)` → `int | None`.
+
 ### Procedural Audio & SFX
 - **`mge.Sample`**:
   - `Sample.create_sfx(mge.SfxPreset.COIN, seed=0)`

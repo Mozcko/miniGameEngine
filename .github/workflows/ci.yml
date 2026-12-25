@@ -349,8 +349,8 @@ jobs:
       - name: clang-format + clang-tidy naming
         run: scripts/lint.sh
 
-      - name: Bindings parity report (Rust and C# must cover the whole C API)
-        run: python3 scripts/bindings-parity.py --fail-under 100 --binding rust --binding csharp
+      - name: Bindings parity report (Rust, C# and Python must cover the whole C API)
+        run: python3 scripts/bindings-parity.py --fail-under 100
 
   # Binary size report (#60). Budgets are soft: over-budget binaries produce warnings and a
   # summary table, never a failed job. Use `scripts/check-size.sh --strict` to enforce them.

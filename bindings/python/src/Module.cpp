@@ -22,6 +22,8 @@ namespace mge::python {
         initModels(m);
         initParticles(m);
         initUi(m);
+        initNet(m);
+        initJolt(m);
         initApp(m);
     }
 

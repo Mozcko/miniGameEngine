@@ -45,9 +45,11 @@ nanobind_add_module(_mge NB_STATIC STABLE_ABI NB_SUPPRESS_WARNINGS
     src/Cameras.cpp
     src/Fx.cpp
     src/Ecs.cpp
+    src/Jolt.cpp
     src/Math.cpp
     src/Models.cpp
     src/Nav.cpp
+    src/Net.cpp
     src/Module.cpp
     src/Particles.cpp
     src/Render.cpp
@@ -68,7 +70,16 @@ target_link_libraries(_mge PRIVATE
     mge_voxel
     mge_synth
     mge_physics
+    mge_net
 )
+
+# Optional, like the C API: without -DMGE_WITH_JOLT=ON, mge.jolt_available() is False and JoltWorld() raises
+if(TARGET mge_jolt)
+    target_link_libraries(_mge PRIVATE mge_jolt)
+    target_compile_definitions(_mge PRIVATE MGE_PYTHON_HAS_JOLT=1)
+else()
+    target_compile_definitions(_mge PRIVATE MGE_PYTHON_HAS_JOLT=0)
+endif()
 
 if(MGE_BUILD_MODULES)
     target_link_libraries(_mge PRIVATE

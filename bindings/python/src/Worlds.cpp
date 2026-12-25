@@ -25,10 +25,8 @@ namespace mge::python {
 
     namespace nb = nanobind;
 
-    // Loads scene cells around a focus through a Python loader and destroys the distant ones. Holds the world
-    // by raw pointer (closed when the world goes away): a reference kept in C++ would be a cycle that the
-    // garbage collector can't see.
-    class PyCellStreamer {
+    // Loads scene cells around a focus through a Python loader and destroys the distant ones
+    class PyCellStreamer : public WorldUser {
     public:
         PyCellStreamer(PyWorld& world, std::shared_ptr<mge::FloatingOrigin> origin, nb::object loader,
                        const mge::PartitionSettings& settings)
@@ -37,10 +35,10 @@ namespace mge::python {
             m_streamer = std::make_unique<mge::CellStreamer>(
                 world.registry(), world.reflection(), *m_origin, settings,
                 [this](const mge::CellCoord& cell) { return loadCell(cell); });
-            world.addStreamer(this);
+            world.addUser(this);
         }
-        ~PyCellStreamer() {
-            if (m_world) m_world->removeStreamer(this);
+        ~PyCellStreamer() override {
+            if (m_world) m_world->removeUser(this);
         }
         PyCellStreamer(const PyCellStreamer&) = delete;
         PyCellStreamer& operator=(const PyCellStreamer&) = delete;
@@ -62,7 +60,7 @@ namespace mge::python {
         }
 
         // The world is gone (or was cleared): nothing left to stream into
-        void close() {
+        void close() override {
             m_world = nullptr;
             if (m_busy) return; // Cleared from the loader: step() finishes the job
             m_streamer.reset();
@@ -386,12 +384,19 @@ namespace mge::python {
         return out;
     }
 
-    void PyWorld::removeStreamer(PyCellStreamer* streamer) {
-        m_streamers.erase(std::remove(m_streamers.begin(), m_streamers.end(), streamer), m_streamers.end());
+    void PyWorld::removeUser(WorldUser* user) {
+        m_users.erase(std::remove(m_users.begin(), m_users.end(), user), m_users.end());
     }
 
-    void PyWorld::closeStreamers() {
-        for (PyCellStreamer* streamer : std::exchange(m_streamers, {})) streamer->close();
+    void PyWorld::closeUsers() {
+        for (WorldUser* user : std::exchange(m_users, {})) user->close();
+    }
+
+    mge::Registry& registryOf(nb::handle world) {
+        return nb::cast<PyWorld&>(world).registry();
+    }
+    mge::Entity entityOf(nb::handle entity) {
+        return nb::cast<PyEntity>(entity).toEngine();
     }
 
     void PyWorld::purgeDead() {

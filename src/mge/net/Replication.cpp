@@ -7,9 +7,10 @@
 #include <mge/net/BitStream.h>
 
 #include <algorithm>
-#include <unordered_map>
 #include <cmath>
 #include <cstring>
+#include <set>
+#include <unordered_map>
 
 namespace mge::net {
 
@@ -740,6 +741,7 @@ namespace mge::net {
                 m_samples.erase(id);
             }
         }
+        std::set<std::uint32_t> moved; // Entities whose Transform came in this snapshot
         for (const auto& [key, entry] : snapshot["e"].asObject()) {
             const auto id = std::uint32_t(std::stoul(key));
             const Entity e = m_entities[id];
@@ -750,6 +752,7 @@ namespace mge::net {
                     continue;
                 }
                 baseline[name] = value;
+                if (name == "Transform") moved.insert(id);
                 // Remote Transforms go through interpolation; everything else applies at once
                 loadComponent(e, name, value, ctx);
             }
@@ -760,7 +763,12 @@ namespace mge::net {
             if (e == owned) continue;
             if (const Transform* t = m_registry.tryGet<Transform>(e)) {
                 std::deque<Sample>& samples = m_samples[id];
-                samples.push_back(Sample{serverTime, t->position, t->rotation});
+                // Unchanged since the last snapshot: repeat that state. The Transform itself holds what
+                // interpolate() last drew, a bit behind, and the entity would never quite arrive
+                if (samples.empty() || moved.count(id))
+                    samples.push_back(Sample{serverTime, t->position, t->rotation});
+                else
+                    samples.push_back(Sample{serverTime, samples.back().position, samples.back().rotation});
                 while (samples.size() > 32) samples.pop_front();
             }
         }
