@@ -139,7 +139,7 @@ namespace mge::python {
     }
 
     // Before the 3D pass opens: the frame's point/spot lights and the shadow map
-    void PyScenePass::prepareLights() {
+    void PyScenePass::prepareLights(const mge::RenderQueue& models) {
         m_localLights.clear();
         mge::gatherLocalLights(m_app->world().registry(), m_localLights);
         m_meshRenderer->setLocalLights(m_localLights);
@@ -156,17 +156,19 @@ namespace mge::python {
             m_view, fovY, aspect, nearPlane, frameLighting().sunDirection, m_shadowSettings);
         m_shadowMap->render(
             *m_app->gpu()->frame()->cmd, cascades,
-            [this](mge::ShadowPass& pass) {
+            [&](mge::ShadowPass& pass) {
                 for (const DrawItem& item : m_draws)
                     if (item.mesh->isAlive()) pass.draw(item.mesh->gpuMesh(), item.model);
+                pass.submit(models);
+                m_app->models().castSkinned(pass);
             },
             m_localLights, cameraPosition());
         m_meshRenderer->setShadows(m_shadowMap.get());
     }
 
-    bool PyScenePass::beginPass() {
+    bool PyScenePass::beginPass(const mge::RenderQueue& models) {
         const auto* frame = m_app->gpu()->frame();
-        prepareLights();
+        prepareLights(models);
         SDL_GPUTexture* target = frame->swapchain;
         std::uint32_t width = frame->width, height = frame->height;
         if (m_post) {
@@ -188,14 +190,22 @@ namespace mge::python {
 
     void PyScenePass::endFrame() {
         const auto* frame = m_app->gpu() ? m_app->gpu()->frame() : nullptr;
+        mge::RenderQueue models;
+        const bool anyModel = frame && m_app->models().any();
+        if (anyModel) m_app->models().enqueue(models);
         // Nothing drawn: the pass only opens when post-processing needs a scene
-        if (frame && m_meshRenderer && (!m_draws.empty() || m_post) && beginPass()) {
+        if (frame && m_meshRenderer && (!m_draws.empty() || anyModel || m_post) && beginPass(models)) {
             for (const DrawItem& item : m_draws) {
                 if (!item.mesh->isAlive()) continue; // Destroyed after the draw call
                 const bool textured = item.texture && item.texture->isAlive();
                 m_meshRenderer->draw(item.mesh->gpuMesh(), item.model,
                                      textured ? &item.texture->texture() : item.tint, mge::MeshPass::Opaque,
                                      mge::MeshMaterial{});
+            }
+            if (anyModel) {
+                models.sort(cameraPosition(), -glm::vec3(glm::inverse(m_view)[2]));
+                m_meshRenderer->submit(models);
+                m_app->models().drawSkinned(*m_meshRenderer);
             }
             m_meshRenderer->end();
             if (m_post) {

@@ -73,4 +73,10 @@ __all__ = [
     "mount_asset_pack",
     "unmount_asset_packs",
     "asset_exists",
+    # Models and animation
+    "Model",
+    "ModelInstance",
+    "AnimatorController",
+    "AnimatorParameter",
+    "AnimatorCondition",
 ]

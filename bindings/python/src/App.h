@@ -2,6 +2,7 @@
 
 #include "Common.h"
 #include "Ecs.h"
+#include "Models.h"
 #include "Render.h"
 #include "RenderSetup.h"
 
@@ -127,6 +128,7 @@ namespace mge::python {
 
         mge::Renderer2D* uiRenderer() const { return m_uiRenderer.get(); }
         PyScenePass& scene() { return m_scene; } // Camera, lighting, draws of the 3D pass
+        PyModels& models() { return m_models; }
 
         static PyApplication* activeApp();
 
@@ -146,6 +148,7 @@ namespace mge::python {
 
         std::unique_ptr<mge::Renderer2D> m_uiRenderer;
         PyScenePass m_scene{this};
+        PyModels m_models{this};
 
         PyRenderer m_renderer{this};
         InputState m_input{this};

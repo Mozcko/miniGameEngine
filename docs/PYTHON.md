@@ -283,6 +283,35 @@ def on_render(self):
 nothing until its `state` is `AssetState.READY`; a failed one stays `FAILED`. `app.finish_assets()` waits for all
 pending loads. `renderer.sky_enabled = False` clears to the fog colour instead of drawing the sky.
 
+### glTF Models & Animation
+```python
+def on_init(self):
+    model = mge.Model.load("models/hero.glb")  # Raises EngineError; also Model.load_memory(bytes)
+    self.hero = model.instantiate()  # Drawn every frame, with shadows, until its root entity is destroyed
+    self.world.get(self.hero.entity, mge.Transform).position = mge.Vec3(0, 0, -3)
+    self.world.get(self.hero.find_node("Hand"), mge.Transform)  # Any node by name
+    # One clip: self.hero.play("Walk", loop=True, speed=1.2); self.hero.stop()
+
+    # Or a state machine of clips, shared by any number of instances
+    a = mge.AnimatorController()
+    a.add_parameter("speed")
+    a.add_parameter("hit", mge.AnimatorParameter.TRIGGER)
+    idle = a.add_state("Idle", model.find_clip("Idle"), model.clip_duration("Idle"))
+    run = a.add_state("Run", model.find_clip("Run"), model.clip_duration("Run"))
+    a.add_event(run, 0.25, "step")
+    a.add_condition(a.add_transition(idle, run, duration=0.2), "speed", mge.AnimatorCondition.GREATER, 0.1)
+    a.add_condition(a.add_transition(run, idle, duration=0.2), "speed", mge.AnimatorCondition.LESS, 0.1)
+    self.hero.attach(a)
+
+def on_update(self, dt):
+    self.hero.set_float("speed", self.speed)
+    if "step" in self.hero.events:  # Of the last step
+        self.audio.play(self.footstep)
+```
+
+A model stays loaded while it has instances, so the game may drop its `Model`; `model.destroy()` releases it and
+destroys them. Headless apps get the node tree and clips, so animation logic can be tested without a GPU.
+
 ### Procedural Audio & SFX
 - **`mge.Sample`**:
   - `Sample.create_sfx(mge.SfxPreset.COIN, seed=0)`

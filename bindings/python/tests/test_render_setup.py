@@ -191,6 +191,7 @@ class SceneApp(mge.Application):
         r.draw_mesh(self.floor, mge.Mat4.identity())
         r.draw_mesh(self.cube, mge.Transform(position=mge.Vec3(0, 0.5, 0)), mge.Vec4(1, 0, 0, 1))
         r.draw_mesh(self.cube, mge.Transform(position=mge.Vec3(-1.6, 0.5, 0)), texture=self.good)
+        r.draw_rect(0, 0, 8, 8, mge.Vec4(0, 1, 0, 1))  # 2D, over the scene
 
     def on_shutdown(self):
         self.cube.destroy()
@@ -233,6 +234,7 @@ def test_scene_on_the_gpu(tmp_path, monkeypatch):
     assert red[0] > 80 and red[1] < 10 and red[2] < 10
     blue = pictures[False](16, 48)
     assert blue[2] > 80 and blue[0] < 10 and blue[1] < 10
+    assert pictures[False](4, 4) == (0, 255, 0)
     # The sun shines towards +X: the floor right of the cube is in its shadow, the front of it isn't
     lit, shadowed = pictures[False](66, 48), pictures[True](66, 48)
     assert sum(shadowed) < 0.6 * sum(lit)

@@ -22,6 +22,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Python bindings: rendering setup – `PointLight`/`SpotLight` components, `set_shadows`, `set_post`, sky and day/night
   properties, `Texture2D.load`/`load_async`, textured `draw_mesh`, asset packs and load progress; parity 210 → 241 of
   367 (#383). `draw_mesh`'s `tint` now works, and `advance_time` takes hours as documented.
+- Python bindings: glTF models (`Model`, `ModelInstance` with clips and node lookup) and `AnimatorController`; parity
+  241 → 272 of 367 (#383).
 - `PointLight` and `SpotLight` are saved in scenes and prefabs (`registerCoreComponents`, scene schema) (#383).
 - Rust and C# bindings: rendering setup – textures (sync/async/RGBA), textured draws and UI images, post-processing,
   point/spot lights, shadows, sky and day/night, asset packs and load progress, with headless tests; parity 94 → 128 (Rust)
@@ -121,6 +123,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - C API: `mge_renderer_draw_mesh` ignored its `color`, so every mesh drew in its vertex colours (grey for the
   procedural cubes of the C, Zig and Odin examples); the colour now tints the draw through a cached 1×1 texture.
+- Python bindings: the 2D UI (`draw_rect`, `draw_text`, …) was never drawn: the flush waited for vertices of a previous
+  flush (#383).
 - C API: `mge_texture_load_async` crashed on KTX2 files (it uploaded an empty pixel buffer); new
   `Texture2D::fromDecoded` uploads whatever `decodeImageFile` read. `mge_sky_advance_time` took its hours as seconds,
   so the sun barely moved. glTF models now cast shadows, and destroying an instance's root entity removes its nodes

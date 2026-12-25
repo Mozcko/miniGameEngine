@@ -456,6 +456,8 @@ namespace mge::python {
     }
 
     void PyApplication::onRender() {
+        m_models.prepare(time().delta());
+
         if (m_gpu) {
             const auto* frame = m_gpu->frame();
             if (frame && m_uiRenderer) {
@@ -485,7 +487,8 @@ namespace mge::python {
 
         if (m_gpu) {
             const auto* frame = m_gpu->frame();
-            if (frame && m_uiRenderer && m_uiRenderer->vertexCount() > 0) {
+            // vertexCount() is that of the last flush: flush skips an empty batch itself
+            if (frame && m_uiRenderer) {
                 m_uiRenderer->flush(*frame->cmd, frame->swapchain);
             }
         }
@@ -519,6 +522,7 @@ namespace mge::python {
             for (PySequence* sequence : m_sequences) sequence->clear();
         }
 
+        m_models.shutdown();
         m_scene.shutdown();
         if (m_gpu) {
             m_gpu->device().tracker().releaseAll();

@@ -74,5 +74,6 @@ namespace mge::python {
     void initNav(nanobind::module_& m);
     void initWorlds(nanobind::module_& m);
     void initRenderSetup(nanobind::module_& m);
+    void initModels(nanobind::module_& m);
 
 } // namespace mge::python

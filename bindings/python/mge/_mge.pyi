@@ -1895,6 +1895,147 @@ class CellStreamer:
     @property
     def entity_count(self) -> int: ...
 
+class ModelInstance:
+    """
+    One copy of a Model in the world. Its nodes follow the Transform of `entity`; destroying that entity removes the instance.
+    """
+
+    @property
+    def entity(self) -> Entity:
+        """The root entity: move its Transform."""
+
+    @property
+    def is_alive(self) -> bool: ...
+
+    def find_node(self, name: str) -> Entity | None:
+        """The entity of a named node, or None."""
+
+    def play(self, clip: int | str, loop: bool = True, speed: float = 1.0) -> None:
+        """
+        Plays a clip (index or name) on every skinned or morphed node; replaces an animator.
+        """
+
+    def stop(self) -> None:
+        """Stops the clip and keeps the current pose."""
+
+    @property
+    def animation_time(self) -> float:
+        """Seconds played by play()."""
+
+    def attach(self, controller: AnimatorController) -> None:
+        """
+        Runs a copy of the controller on the instance; replaces a playing clip.
+        """
+
+    def set_float(self, name: str, value: float) -> None: ...
+
+    def set_bool(self, name: str, value: bool) -> None: ...
+
+    def set_trigger(self, name: str) -> None: ...
+
+    @property
+    def state(self) -> int:
+        """Index of the animator's current state, -1 without an animator."""
+
+    @property
+    def state_name(self) -> str | None: ...
+
+    @property
+    def normalized_time(self) -> float:
+        """0 to 1 within the state."""
+
+    @property
+    def events(self) -> list[str]:
+        """Names of the events of the last step (valid until the next frame)."""
+
+    def destroy(self) -> None: ...
+
+class Model:
+    """
+    A glTF model. Without a GPU it has its nodes, skins and clips but draws nothing.
+    """
+
+    @staticmethod
+    def load(path: str, app: Application | None = None) -> Model:
+        """
+        .gltf or .glb, relative to the asset root (packs first). Raises EngineError.
+        """
+
+    @staticmethod
+    def load_memory(data: bytes, app: Application | None = None) -> Model: ...
+
+    @property
+    def is_alive(self) -> bool: ...
+
+    @property
+    def node_count(self) -> int: ...
+
+    @property
+    def mesh_count(self) -> int: ...
+
+    @property
+    def clip_count(self) -> int: ...
+
+    @property
+    def clip_names(self) -> list[str]:
+        """The file's animations, in file order."""
+
+    def clip_duration(self, clip: int | str) -> float:
+        """Seconds of a clip (index or name)."""
+
+    def find_clip(self, name: str) -> int:
+        """Index of a clip, -1 if unknown."""
+
+    def instantiate(self) -> ModelInstance:
+        """Adds the model's entities to the app's world."""
+
+    def destroy(self) -> None:
+        """Releases it and destroys its instances."""
+
+class AnimatorParameter(enum.Enum):
+    FLOAT = 0
+
+    BOOL = 1
+
+    TRIGGER = 2
+    """Reset by the transition that uses it."""
+
+class AnimatorCondition(enum.Enum):
+    GREATER = 0
+
+    LESS = 1
+
+    IS_TRUE = 2
+
+    IS_FALSE = 3
+
+class AnimatorController:
+    """A state machine of clips, built once and attached to model instances."""
+
+    def __init__(self) -> None: ...
+
+    def add_parameter(self, name: str, type: AnimatorParameter = AnimatorParameter.FLOAT) -> None: ...
+
+    def add_state(self, name: str, clip: int, duration: float, speed: float = 1.0, loop: bool = True) -> int:
+        """
+        Returns the state's index (the first is the default). duration: Model.clip_duration(clip).
+        """
+
+    def add_event(self, state: int, time: float, name: str) -> None:
+        """
+        A named event `time` seconds into the state, reported once per crossing.
+        """
+
+    def set_default_state(self, state: int) -> None: ...
+
+    def add_transition(self, from_state: int, to_state: int, duration: float = 0.10000000149011612, exit_time: float = -1.0) -> int:
+        """
+        from_state -1 = any state; duration = crossfade seconds; exit_time = normalized time to wait for (below 0: none). Returns the transition's index.
+        """
+
+    def add_condition(self, transition: int, parameter: str, op: AnimatorCondition = AnimatorCondition.IS_TRUE, threshold: float = 0.0) -> None:
+        """Every condition of a transition must hold."""
+
 class ModuleFlags(enum.Enum):
     NONE = 0
 

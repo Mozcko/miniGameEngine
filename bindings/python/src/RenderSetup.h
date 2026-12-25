@@ -5,6 +5,7 @@
 
 #include <mge/core/LocalLights.h>
 #include <mge/graphics/PostProcess.h>
+#include <mge/graphics/RenderQueue.h>
 #include <mge/graphics/ShadowMap.h>
 
 #include <cstdint>
@@ -76,8 +77,8 @@ namespace mge::python {
 
         void createRenderers();
         glm::vec3 cameraPosition() const;
-        void prepareLights();
-        bool beginPass();
+        void prepareLights(const mge::RenderQueue& models);
+        bool beginPass(const mge::RenderQueue& models);
         const mge::Texture2D* tintTexture(const glm::vec4& color);
         void pumpTextures(bool wait);
 

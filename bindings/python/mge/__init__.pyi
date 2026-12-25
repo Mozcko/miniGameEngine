@@ -1,4 +1,7 @@
 from mge._mge import (
+    AnimatorCondition,
+    AnimatorController,
+    AnimatorParameter,
     Antialiasing,
     Application,
     AssetProgress,
@@ -23,6 +26,8 @@ from mge._mge import (
     Localization,
     Mat4,
     Mesh,
+    Model,
+    ModelInstance,
     ModuleFlags,
     MouseButton,
     NavMesh,
@@ -60,6 +65,9 @@ from mge._mge import (
 )
 
 __all__ = [
+    "AnimatorCondition",
+    "AnimatorController",
+    "AnimatorParameter",
     "Antialiasing",
     "Application",
     "AssetProgress",
@@ -84,6 +92,8 @@ __all__ = [
     "Localization",
     "Mat4",
     "Mesh",
+    "Model",
+    "ModelInstance",
     "ModuleFlags",
     "MouseButton",
     "NavMesh",
