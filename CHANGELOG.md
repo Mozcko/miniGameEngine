@@ -92,6 +92,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   parenting the model's nodes, drawn by the built-in renderer), clips by name, `mge_animation_play`, and an
   Animator controller (parameters, states, transitions, events) attached to instances. Headless apps load the
   node tree, skins and clips without GPU data: `modelStructure(gltf)` (mge_graphics) and `GpuModelMesh::skinned`.
+- Zig and Odin examples use a feature from the new C API groups: the Zig cube pops with a tween on `Space`, and the
+  Odin example solves a maze with grid A* (`mge.grid_find_path`, new foreign declarations) (#383).
 
 ### Changed
 - The Zig and Odin examples show scenes (#355): a runtime `Spin` component described with `mge_component_add_field`,
