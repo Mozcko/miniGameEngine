@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Rust and C# bindings: rendering setup – textures (sync/async/RGBA), textured draws and UI images, post-processing,
+  point/spot lights, shadows, sky and day/night, asset packs and load progress, with headless tests; parity 94 → 128 (Rust)
+  and 93 → 127 (C#) of 367 (#383).
 - Rust and C# bindings: glTF models, animation players and the Animator (`Model`, `AnimatorController`), with
   headless tests on a shared `bindings/testdata/skinned.gltf`; parity 63 → 94 (Rust) and 62 → 93 (C#) of 367 (#383).
 - Rust and C# wrappers for more C API functions (#354): gamepads (queries, bindings, rumble, last device, test injection), mouse delta and cursor lock, lighting, sky time of day, UI outlines and lines, songs and audio volumes/mute, plane (C#) and cylinder meshes.
