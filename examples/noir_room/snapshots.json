@@ -1,0 +1,10 @@
+[
+  {"name": "opening", "frame": 40, "tolerance": 3, "maxDifferentFraction": 0.002,
+   "env": {"NOIR_ROOM_DEMO": "1"}},
+  {"name": "inspect_lamp", "frame": 640, "tolerance": 3, "maxDifferentFraction": 0.002,
+   "env": {"NOIR_ROOM_DEMO": "1"}},
+  {"name": "wide_16x10", "frame": 240, "tolerance": 3, "maxDifferentFraction": 0.002,
+   "env": {"NOIR_ROOM_DEMO": "1", "NOIR_ROOM_SIZE": "1280x800"}},
+  {"name": "screen_16x10", "frame": 480, "tolerance": 3, "maxDifferentFraction": 0.002,
+   "env": {"NOIR_ROOM_DEMO": "1", "NOIR_ROOM_SIZE": "1280x800"}}
+]

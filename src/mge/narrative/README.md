@@ -10,16 +10,9 @@ Link it with `mge_add_game(<name> ... MODULES ... narrative)` or `target_link_li
 | File | Contents |
 |---|---|
 | `Narrative.h/.cpp` | `kDataFormatVersion` (version of the module's JSON formats), `moduleName()` |
-Planned (epic #405): framed room camera zones (#411), `ClueJournal` / `AcousticStealth` / `ActionPrompt` (#412),
-hotspots and inspection (#414), `ChapterManifest`, `StorySave` and
-Planned (epic #405): `ClueJournal` / `AcousticStealth` / `ActionPrompt` (#412),
-`ShotDirector` and the Yarn command bridge (#413), hotspots and inspection (#414), `ChapterManifest`, `StorySave` and
-`NarrativeTrace` (#415), glTF node conventions (#416); vertical slice `examples/noir_room` (#417).
 | `ChapterManifest.h/.cpp` | `ChapterManifest` (`*.chapter.json`, format `mge-chapter`: id, order, protagonist, `entryRequires`/`exitProvides` flags, `canonicalDefaults`, beats, yarn/scene paths), `checkContinuity` (#415) |
 | `StorySave.h/.cpp` | `StorySave` over `SaveFile`: semantic `ChapterState` checkpoints (chapter, beat, flags, game data; missing flags backfilled from `canonicalDefaults`, game `SaveMigration`s) and `QuickSave`s tagged with `contentHash(parts)` that fall back to their checkpoint when the content changed (#415) |
 | `NarrativeTrace.h/.cpp` | `NarrativeTrace`: bounded ring of story events (Yarn variables/lines, camera cuts, hotspot rejections, audio cues) as JSON lines with the `MGE_LOG_FORMAT=json` keys (#415) |
-Planned (epic #405): framed room camera zones (#411), `ClueJournal` / `AcousticStealth` / `ActionPrompt` (#412),
-`ShotDirector` and the Yarn command bridge (#413), hotspots and inspection (#414), glTF node conventions (#416); vertical slice `examples/noir_room` (#417).
 | `Hotspot.h/.cpp` | `Hotspot` component, `selectHotspot` (dual gate: player proximity + facing cone, then the framed camera's line of sight; per-candidate rejection reasons), `projectToScreen` (#414) |
 | `PropInspect.h/.cpp` | Close-up inspection: clamped orbit/zoom, pages, sub-hotspots picked on the rotated prop's `MeshCollider` (#414). Drawn with `mge::InspectRenderer` (mge_graphics) |
 | `SceneConvention.h/.cpp` | glTF node conventions (#416): `CAM_<shot>`, `ZONE_CAM_<shot>`, `ZONE_REVERB_<preset>`, `HS_<id>`, `LIGHT_<name>`, `SPAWN_<name>` + `__option` suffixes → `parseSceneConvention`, `instantiateSceneConvention`, `addConventionShots` |
@@ -31,4 +24,5 @@ Planned (epic #405): framed room camera zones (#411), `ClueJournal` / `AcousticS
 | `AcousticStealth.h/.cpp` | `AcousticStealth`: noises (`emit`) vs masking sources (power sum, inverse-square, optional occlusion callback) at sensors with a dB margin; suspicion → `Heard`/`Alert`/`Calmed` events, `thresholdFor` (#412) |
 | `ActionPrompt.h/.cpp` | `ActionPrompt`: press / hold / mash QTEs on `StateMachine` + `Timer` (window, retries, retry delay) → `PromptOutcome` per `update(dt, input)` (#412) |
 
-Planned (epic #405): `ChapterManifest`, `StorySave` and `NarrativeTrace` (#415); vertical slice `examples/noir_room` (#417).
+Vertical slice: [`examples/noir_room`](../../../examples/noir_room) (#417) plays every piece together (hotspots, shot
+director, clue journal, acoustic stealth, prop inspection, timed choices, StorySave checkpoints).
