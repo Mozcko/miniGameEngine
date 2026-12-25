@@ -55,6 +55,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   break forces, raycasts, ECS bodies; `MGE_ERROR_UNSUPPORTED` without `-DMGE_WITH_JOLT=ON`), UDP and simulated
   transports with server/client sessions (`mge_net_*`), replication with client prediction (`mge_replication_*`), the
   floating origin and cell streaming through a C scene loader (`mge_floating_origin_*`, `mge_cell_streamer_*`).
+- C API glTF models and animation (#377): `mge_model_load` / `_load_memory`, `mge_model_instantiate` (a root entity
+  parenting the model's nodes, drawn by the built-in renderer), clips by name, `mge_animation_play`, and an
+  Animator controller (parameters, states, transitions, events) attached to instances. Headless apps load the
+  node tree, skins and clips without GPU data: `modelStructure(gltf)` (mge_graphics) and `GpuModelMesh::skinned`.
 
 ### Changed
 - The Zig and Odin examples show scenes (#355): a runtime `Spin` component described with `mge_component_add_field`,

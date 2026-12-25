@@ -430,6 +430,7 @@ if(MGE_BUILD_MODULES)
         c/test_c_fx.c
         c/test_c_ui.c
         c/test_c_voxel.c
+        c/test_c_model.c
         c/test_c_render.c
         c/test_c_safety.c
         c/test_c_nav.c
@@ -449,6 +450,7 @@ if(MGE_BUILD_MODULES)
     add_test(NAME "c:fx: particles, tweens, sequences, events and camera rigs" COMMAND mge_c_tests fx)
     add_test(NAME "c:ui: ui toolkit, dialogue and localization" COMMAND mge_c_tests ui)
     add_test(NAME "c:voxel: world, c generator and raycast" COMMAND mge_c_tests voxel)
+    add_test(NAME "c:model: gltf models, animation and the animator" COMMAND mge_c_tests model)
     add_test(NAME "c:render: post-processing, lights, shadows, sky and assets" COMMAND mge_c_tests render)
     add_test(NAME "c:safety: safe gpu resource release on shutdown" COMMAND mge_c_tests safety)
     add_test(NAME "c:nav: navmesh, grid paths and flow fields" COMMAND mge_c_tests nav)

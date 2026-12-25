@@ -17,6 +17,7 @@
 #include <mge/gpu/GpuMesh.h>
 #include <mge/gpu/GpuModule.h>
 #include <mge/graphics/DayNight.h>
+#include <mge/graphics/JointPalette.h>
 #include <mge/graphics/MeshRenderer.h>
 #include <mge/graphics/ParticleDraw.h>
 #include <mge/graphics/PostProcess.h>
@@ -71,6 +72,10 @@ namespace mge::c_impl {
     void updateEffects(mge_app& app, float dt);
     void drawEffects(mge_app& app);
     void shutdownEffects(mge_app& app);
+    // Models.cpp (#377): animators and poses step and joints upload before on_render; models draw at its end
+    void prepareModels(mge_app& app, float dt);
+    void drawModels(mge_app& app);
+    void shutdownModels(mge_app& app);
     // RenderSetup.cpp (#381): asset uploads, day/night and lighting before on_update; the 3D pass's end
     // (post- processing) after on_render; renderer format for the 3D pass (HDR when post-processing is on)
     void updateRenderSetup(mge_app& app, float dt);
@@ -196,6 +201,10 @@ struct mge_app {
     glm::vec2 mouseDelta{0.0f};
     glm::vec2 lastMousePos{0.0f};
     bool firstMouse = true;
+
+    // glTF models (#377): loaded models (detached, app = nullptr, at shutdown) and the skinning joints
+    std::vector<mge_model*> models;
+    std::unique_ptr<mge::JointPalette> palette;
 };
 
 namespace mge::c_impl {
@@ -260,6 +269,7 @@ namespace mge::c_impl {
 
         void onRender() override {
             m_cApp.inRenderPass = false;
+            prepareModels(m_cApp, time().delta());
 
             if (m_cApp.gpu) {
                 const auto* frame = m_cApp.gpu->frame();
@@ -276,7 +286,13 @@ namespace mge::c_impl {
             // exactly one frame
             if (!m_cApp.platform) m_cApp.headlessInput.beginFrame();
 
+            drawModels(m_cApp); // Opaque models first, then the blended particles
             drawEffects(m_cApp);
+
+            if (m_cApp.inRenderPass && m_cApp.meshRenderer) {
+                m_cApp.meshRenderer->end();
+                m_cApp.inRenderPass = false;
+            }
             endScenePass(m_cApp);
 
             if (m_cApp.gpu) {
@@ -299,6 +315,7 @@ namespace mge::c_impl {
                 m_cApp.shutdownHooks.clear();
                 for (const auto& hook : hooks) hook.second();
             }
+            shutdownModels(m_cApp);
             shutdownRenderSetup(m_cApp);
             // Destroy renderers before GpuModule destroys the device
             m_cApp.meshRenderer.reset();

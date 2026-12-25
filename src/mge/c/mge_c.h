@@ -348,6 +348,82 @@ MGE_C_API mge_mesh* mge_mesh_upload(mge_app* app, const float* vertices, size_t 
                                     const uint32_t* indices, size_t index_count);
 MGE_C_API void mge_mesh_destroy(mge_mesh* mesh);
 
+/* --- glTF models and animation (#377) ---
+ * Models load through the asset root and packs. With a GPU they are uploaded and drawn every frame by the
+ * built-in renderer (after on_render's own draws, in the same pass); headless apps get the node tree, skins
+ * and clips without GPU data, so instancing and animation still work. A model must outlive its instances:
+ * mge_model_destroy destroys them. Animators and animation players step once per frame, before on_render. */
+typedef struct mge_model mge_model;
+typedef struct mge_animator_controller mge_animator_controller;
+
+MGE_C_API mge_model* mge_model_load(mge_app* app, const char* path); /* .gltf or .glb; NULL on failure */
+MGE_C_API mge_model* mge_model_load_memory(mge_app* app, const void* data, size_t size);
+MGE_C_API void mge_model_destroy(mge_model* model);
+MGE_C_API size_t mge_model_node_count(const mge_model* model);
+MGE_C_API size_t mge_model_mesh_count(const mge_model* model);
+/* Clips = the file's animations, in file order. */
+MGE_C_API int32_t mge_model_clip_count(const mge_model* model);
+MGE_C_API const char* mge_model_clip_name(const mge_model* model, int32_t clip);
+MGE_C_API float mge_model_clip_duration(const mge_model* model, int32_t clip);
+MGE_C_API int32_t mge_model_find_clip(const mge_model* model, const char* name); /* -1 if unknown */
+/* Creates the model's entities under a new root entity (returned): move the root with mge_transform_set. */
+MGE_C_API mge_entity mge_model_instantiate(mge_app* app, mge_model* model);
+/* The entity of a named node in the instance rooted at `root` (MGE_NULL_ENTITY if none). */
+MGE_C_API mge_entity mge_model_find_node(mge_app* app, mge_entity root, const char* name);
+
+/* Plays one clip on every skinned or morphed node of an instance (pass its root) or on one node; replaces
+ * an attached animator. */
+MGE_C_API mge_result mge_animation_play(mge_app* app, mge_entity entity, int32_t clip, bool loop,
+                                        float speed);
+MGE_C_API void mge_animation_stop(mge_app* app, mge_entity entity);  /* Keeps the current pose */
+MGE_C_API float mge_animation_time(mge_app* app, mge_entity entity); /* Seconds played */
+
+/* Animator: a state machine of clips (one layer) built once, then attached to instances. */
+typedef enum mge_animator_parameter_type {
+    MGE_ANIMATOR_FLOAT = 0,
+    MGE_ANIMATOR_BOOL = 1,
+    MGE_ANIMATOR_TRIGGER = 2 /* A bool that the transition using it resets */
+} mge_animator_parameter_type;
+
+typedef enum mge_animator_condition {
+    MGE_ANIMATOR_GREATER = 0, /* float > threshold */
+    MGE_ANIMATOR_LESS = 1,    /* float < threshold */
+    MGE_ANIMATOR_IS_TRUE = 2, /* bool or trigger set */
+    MGE_ANIMATOR_IS_FALSE = 3
+} mge_animator_condition;
+
+MGE_C_API mge_animator_controller* mge_animator_controller_create(void);
+MGE_C_API void mge_animator_controller_destroy(mge_animator_controller* controller);
+MGE_C_API mge_result mge_animator_add_parameter(mge_animator_controller* controller, const char* name,
+                                                mge_animator_parameter_type type);
+/* Returns the state index (the first state is the default), or -1. duration = the clip's length
+ * (mge_model_clip_duration). */
+MGE_C_API int32_t mge_animator_add_state(mge_animator_controller* controller, const char* name, int32_t clip,
+                                         float duration, float speed, bool loop);
+/* A named event at `time` seconds into the state, reported once per crossing. */
+MGE_C_API mge_result mge_animator_add_event(mge_animator_controller* controller, int32_t state, float time,
+                                            const char* name);
+MGE_C_API mge_result mge_animator_set_default_state(mge_animator_controller* controller, int32_t state);
+/* from -1 = any state. duration = crossfade seconds; exit_time = normalized time to wait for (< 0 = none).
+ * Returns the transition index, or -1. */
+MGE_C_API int32_t mge_animator_add_transition(mge_animator_controller* controller, int32_t from, int32_t to,
+                                              float duration, float exit_time);
+MGE_C_API mge_result mge_animator_add_condition(mge_animator_controller* controller, int32_t transition,
+                                                const char* parameter, mge_animator_condition op,
+                                                float threshold);
+/* Attaches a copy of the controller to an instance (root) or node; replaces a playing clip. */
+MGE_C_API mge_result mge_animator_attach(mge_app* app, mge_entity entity,
+                                         const mge_animator_controller* controller);
+MGE_C_API void mge_animator_set_float(mge_app* app, mge_entity entity, const char* name, float value);
+MGE_C_API void mge_animator_set_bool(mge_app* app, mge_entity entity, const char* name, bool value);
+MGE_C_API void mge_animator_set_trigger(mge_app* app, mge_entity entity, const char* name);
+MGE_C_API int32_t mge_animator_current_state(mge_app* app, mge_entity entity); /* -1 without an animator */
+MGE_C_API const char* mge_animator_current_state_name(mge_app* app, mge_entity entity);
+MGE_C_API float mge_animator_normalized_time(mge_app* app, mge_entity entity);
+/* Events of the last step (valid until the next frame). */
+MGE_C_API size_t mge_animator_event_count(mge_app* app, mge_entity entity);
+MGE_C_API const char* mge_animator_event_name(mge_app* app, mge_entity entity, size_t index);
+
 /* --- Rendering --- */
 typedef struct mge_lighting {
     float sun_dir[3];

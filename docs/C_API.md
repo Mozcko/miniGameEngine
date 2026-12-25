@@ -301,8 +301,6 @@ The immediate-mode toolkit (ADR 0008) adds layout, focus and keyboard/gamepad na
 `on_render`; `mge_ui_end` draws it. Headless games pass the screen size to `mge_ui_begin`. Localization and dialogue are
 headless and need no app; strings they return stay valid until the next call on the same object.
 
-| Function | Description |
-| :--- | :--- |
 | `mge_ui_begin(app, w, h)` / `mge_ui_end(app)` | Opens / closes (and draws) a UI frame; `w, h <= 0` = window size. |
 | `mge_ui_begin_panel(app, id, x, y, w, h)` / `_anchored(app, id, anchor, w, h)` / `mge_ui_end_panel` | Panels (0 size = fit content). |
 | `mge_ui_begin_row` / `mge_ui_begin_column` / `mge_ui_end_layout` / `mge_ui_spacer` | Nested layouts. |
@@ -315,6 +313,16 @@ headless and need no app; strings they return stay valid until the next call on 
 | `mge_dialogue_line_text/speaker/id`, `_option_count/text/available`, `_choose`, `_command_name/arg_count/arg` | Current step. |
 | `mge_dialogue_set/get_number/bool/string`, `_visit_count` | Variables shared with the script. |
 | `mge_dialogue_set_localization(d, loc)`, `mge_dialogue_save(d)` / `mge_dialogue_restore(d, json)` | `#line:id` lookups; mid-conversation saves. |
+### glTF models and animation (#377)
+| Function | Description |
+| :--- | :--- |
+| `mge_model_load(app, path)` / `mge_model_load_memory(app, data, size)` | Loads a `.gltf`/`.glb` (asset root and packs). With a GPU it is uploaded and every instance is drawn by the built-in renderer after `on_render`'s own draws; headless apps get nodes, skins and clips without GPU data. |
+| `mge_model_instantiate(app, model)` | Creates the model's entities under a new root entity (returned): move it with `mge_transform_set`. `mge_model_find_node(app, root, name)` finds a node's entity. |
+| `mge_model_clip_count/clip_name/clip_duration/find_clip` | The file's animations, in file order. |
+| `mge_model_destroy(model)` | Destroys the model and its instances (also safe after the app ended). |
+| `mge_animation_play(app, root, clip, loop, speed)` | Plays a clip on every skinned or morphed node of an instance; `mge_animation_stop`, `mge_animation_time`. |
+| `mge_animator_controller_create()` | One-layer state machine: `_add_parameter` (float/bool/trigger), `_add_state(name, clip, duration, speed, loop)`, `_add_event`, `_add_transition(from, to, crossfade, exit_time)`, `_add_condition`, `_set_default_state`. |
+| `mge_animator_attach(app, root, controller)` | Attaches a copy to an instance; then `mge_animator_set_float/bool/trigger`, `_current_state(_name)`, `_normalized_time`, `_event_count/_event_name` (events of the last step, valid until the next frame). |
 
 ### Audio & Synthesis
 | Function | Description |
