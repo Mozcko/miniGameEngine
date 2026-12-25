@@ -53,6 +53,10 @@ public record struct BodyDesc
     public (float X, float Y, float Z) AngularVelocity;
     /// <summary>Only read: resting on something after the last step.</summary>
     public bool Grounded;
+    /// <summary>At rest, it costs nothing until something disturbs it (bodies that rotate).</summary>
+    public bool CanSleep;
+    /// <summary>Only read.</summary>
+    public bool Sleeping;
 
     /// <summary>The engine's defaults for a shape: 1 kg that rotates.</summary>
     public static unsafe BodyDesc For(BodyShape shape)
@@ -76,6 +80,7 @@ public record struct BodyDesc
         LinearDamping = r.LinearDamping, AngularDamping = r.AngularDamping, Rotates = r.Rotates != 0,
         Velocity = (r.Velocity[0], r.Velocity[1], r.Velocity[2]),
         AngularVelocity = (r.AngularVelocity[0], r.AngularVelocity[1], r.AngularVelocity[2]), Grounded = r.Grounded != 0,
+        CanSleep = r.CanSleep != 0, Sleeping = r.Sleeping != 0,
     };
 
     internal readonly unsafe NativeRigidBodyDesc ToNative()
@@ -85,6 +90,7 @@ public record struct BodyDesc
             StructSize = (nuint)sizeof(NativeRigidBodyDesc), Shape = (int)Shape, Radius = Radius, Height = Height,
             Mesh = Mesh?.Raw ?? 0, Mass = Mass, Friction = Friction, Restitution = Restitution, GravityScale = GravityScale,
             LinearDamping = LinearDamping, AngularDamping = AngularDamping, Rotates = (byte)(Rotates ? 1 : 0),
+            CanSleep = (byte)(CanSleep ? 1 : 0),
         };
         r.HalfExtents[0] = HalfExtents.X; r.HalfExtents[1] = HalfExtents.Y; r.HalfExtents[2] = HalfExtents.Z;
         r.Velocity[0] = Velocity.X; r.Velocity[1] = Velocity.Y; r.Velocity[2] = Velocity.Z;
@@ -112,6 +118,12 @@ public sealed unsafe class PhysicsWorld : SafeHandle
         Native.PhysicsWorldDestroy(handle);
         return true;
     }
+
+    /// <summary>Bodies that rotate sleep after delay seconds without going anywhere faster than velocity (m/s).
+    /// velocity 0 = never.</summary>
+    public void SetSleep(float velocity = 0.05f, float delay = 0.5f) => App.Check(Native.PhysicsWorldSetSleep(handle, velocity, delay));
+    /// <summary>How many sleep, after the last step.</summary>
+    public int SleepingCount => Native.PhysicsWorldSleepingCount(handle);
 
     /// <summary>Call it from FixedUpdate. Bodies also collide with the solid blocks of voxels.</summary>
     public void Step(App app, float dt, VoxelWorld? voxels = null)
@@ -142,6 +154,8 @@ public sealed unsafe class PhysicsWorld : SafeHandle
         float* pa = stackalloc float[] { a.X, a.Y, a.Z };
         App.Check(Native.RigidBodySetVelocity(app.Raw, e.Value, linear is null ? null : pl, angular is null ? null : pa));
     }
+    /// <summary>Hits, velocities, contacts and new positions wake a body by themselves: this is for anything else.</summary>
+    public static void Wake(App app, Entity e) => App.Check(Native.RigidBodyWake(app.Raw, e.Value));
     /// <summary>A hit, in kg·m/s, at a point in world space (null: at the center, without spin).</summary>
     public static void ApplyImpulse(App app, Entity e, (float X, float Y, float Z) impulse, (float X, float Y, float Z)? point = null)
     {

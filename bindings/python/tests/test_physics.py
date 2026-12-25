@@ -68,6 +68,27 @@ def test_a_ball_rolls_on_a_mesh():
     assert rolling.angular_velocity.z == pytest.approx(-rolling.velocity.x / 0.5, abs=0.1)
 
 
+def test_bodies_at_rest_sleep_until_something_disturbs_them():
+    world = mge.Application(headless=True).world
+    physics = mge.PhysicsWorld()
+    assert physics.sleep_velocity == pytest.approx(0.05) and physics.sleep_delay == 0.5
+    voxels = ground_world()
+    entity = spawn(world, mge.RigidBody.box(mge.Vec3(0.5, 0.5, 0.5)), (0, 0.5, 0))
+    for _ in range(60):
+        physics.step(world, DT, voxels)
+    body = world.get(entity, mge.RigidBody)
+    assert body.can_sleep and body.sleeping and physics.sleeping_count == 1
+    body.apply_impulse(mge.Vec3(0, 3, 0))
+    physics.step(world, DT, voxels)
+    body = world.get(entity, mge.RigidBody)
+    assert not body.sleeping and body.velocity.y > 1
+    physics.sleep_velocity = 0  # Never
+    for _ in range(120):
+        physics.step(world, DT, voxels)
+    assert physics.sleeping_count == 0
+    body.wake()
+
+
 def test_errors():
     with pytest.raises(ValueError):
         mge.CollisionMesh([], [])

@@ -724,3 +724,50 @@ TEST_CASE("MeshCollider: which edges are sharp") {
     CHECK_FALSE(mesh.isSharpEdge(1, 1, false)); // From below it is a corner that goes in
     CHECK_FALSE(mesh.isSharpEdge(2, 0, false));
 }
+
+TEST_CASE("Rotation: a box rests on a small bump in a flat mesh (#508)") {
+    auto mesh = std::make_shared<MeshCollider>();
+    const auto square = [&](float half, float y) {
+        mesh->addTriangle({-half, y, -half}, {half, y, half}, {half, y, -half});
+        mesh->addTriangle({-half, y, -half}, {-half, y, half}, {half, y, half});
+    };
+    square(5.0f, 0.0f);
+    square(0.4f, 0.015f); // So little that the flat part, wider, counts as touching too
+    mesh->build();
+    Registry registry;
+    PhysicsWorld physics;
+    put(registry, RigidBody::staticMesh(mesh), glm::vec3(0.0f));
+    const Entity box = put(registry, RigidBody::box(glm::vec3(1.0f, 0.25f, 1.0f)), {0.0f, 0.3f, 0.0f});
+    run(physics, registry, 120);
+    CHECK(registry.get<Transform>(box).position.y == doctest::Approx(0.265f).epsilon(0.01));
+}
+
+TEST_CASE("Rotation: a capsule that rocks on another doesn't gain energy (#508)") {
+    Registry registry;
+    PhysicsWorld physics;
+    const auto lying = [](float angle, const glm::vec3& axis) {
+        return glm::angleAxis(1.5708f + angle, axis);
+    };
+    const auto lossless = [](RigidBody body) {
+        body.angularDamping = body.linearDamping = 0.0f;
+        body.canSleep = false; // Nor what stops the slow ones
+        return body;
+    };
+    put(registry, lossless(RigidBody::capsule(0.6f, 3.0f, 0.0f)), glm::vec3(0.0f), lying(0.0f, {1, 0, 0}));
+    const Entity rocking = put(registry, lossless(RigidBody::capsule(0.25f, 1.2f)), {0.0f, 0.86f, 0.0f},
+                               lying(0.15f, {0, 0, 1}));
+    const auto widest = [&](int steps) {
+        float most = 0.0f;
+        for (int i = 0; i < steps; ++i) {
+            physics.step(registry, kDt);
+            most = std::max(most, std::abs(up(registry, rocking).y));
+        }
+        return most;
+    };
+    const float first = widest(120);
+    widest(360);
+    const float last = widest(120);
+    CHECK(first > 0.3f);
+    CHECK(last < first * 1.08f); // With normals from the start of the step it has fallen off by now
+    CHECK(last > first * 0.8f);
+}

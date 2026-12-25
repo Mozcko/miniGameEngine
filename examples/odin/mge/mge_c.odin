@@ -164,6 +164,8 @@ Rigid_Body_Desc :: struct {
 	velocity:         [3]f32,
 	angular_velocity: [3]f32,
 	grounded:         bool,
+	can_sleep:        bool,
+	sleeping:         bool, // Only read
 }
 
 System_Phase :: enum c.int {
@@ -374,11 +376,14 @@ foreign lib {
 	rigid_body_get_desc :: proc(app: ^App, entity: Entity, out_desc: ^Rigid_Body_Desc) -> Result ---
 	rigid_body_set_velocity :: proc(app: ^App, entity: Entity, linear, angular: ^[3]f32) -> Result ---
 	rigid_body_apply_impulse :: proc(app: ^App, entity: Entity, impulse, point: ^[3]f32) -> Result ---
+	rigid_body_wake :: proc(app: ^App, entity: Entity) -> Result ---
 	collision_mesh_create :: proc(positions: [^]f32, vertex_count: c.size_t, indices: [^]u32, index_count: c.size_t) -> ^Collision_Mesh ---
 	collision_mesh_destroy :: proc(mesh: ^Collision_Mesh) ---
 	physics_world_create :: proc(gravity: ^[3]f32) -> ^Physics_World ---
 	physics_world_destroy :: proc(world: ^Physics_World) ---
 	physics_world_set_substeps :: proc(world: ^Physics_World, substeps: i32) -> Result ---
+	physics_world_set_sleep :: proc(world: ^Physics_World, velocity, delay: f32) -> Result ---
+	physics_world_sleeping_count :: proc(world: ^Physics_World) -> i32 ---
 	physics_world_step :: proc(world: ^Physics_World, app: ^App, voxels: ^Voxel_World, dt: f32) -> Result ---
 
 	/* Navigation (#380): A* on width × height costs (row-major, <= 0 blocked). out_cells gets x, y per cell,

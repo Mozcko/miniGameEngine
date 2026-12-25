@@ -199,11 +199,15 @@ TEST_CASE("Steady state: bodies that rotate allocate nothing (#507)" * doctest::
                                                 : RigidBody{});
     }
     std::uint64_t before = 0;
-    for (std::uint64_t frame = 0; frame < kFrames; ++frame) {
-        if (frame == kWarmUpFrames) before = threadAllocations().count;
+    std::size_t mostAsleep = 0;
+    for (std::uint64_t frame = 0; frame < 5 * kFrames; ++frame) { // Longer: a heap takes time to settle
+        if (frame == 3 * kFrames) before = threadAllocations().count;
+        if (frame == 4 * kFrames) registry.get<RigidBody>(mixer).angularVelocity.y = 0.0f; // They fall asleep
         physics.step(registry, 1.0f / 60.0f);
+        mostAsleep = std::max(mostAsleep, physics.sleepingCount());
     }
     CHECK(threadAllocations().count - before == 0);
+    CHECK(mostAsleep > 20);
 }
 
 TEST_CASE("Steady state: 2D bodies, triggers and characters allocate nothing (#494)" *

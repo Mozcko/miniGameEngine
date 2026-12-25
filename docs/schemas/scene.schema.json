@@ -169,6 +169,9 @@
           "minItems": 3,
           "type": "array"
         },
+        "canSleep": {
+          "type": "boolean"
+        },
         "friction": {
           "type": "number"
         },

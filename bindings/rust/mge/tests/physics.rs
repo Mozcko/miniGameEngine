@@ -72,6 +72,14 @@ impl Game for Bodies {
         let body = physics::body(app, rolling).unwrap();
         assert!(body.velocity[0] > 1.0 && body.angular_velocity[2] == 0.0);
 
+        let body = physics::body(app, domino).unwrap();
+        assert!(body.can_sleep && body.sleeping && world.sleeping_count() >= 1);
+        physics::wake(app, domino).unwrap();
+        world.set_sleep(0.0, 0.5).unwrap();
+        world.step(app, Some(&mut voxels), 1.0 / 60.0).unwrap();
+        assert!(!physics::body(app, domino).unwrap().sleeping && world.sleeping_count() == 0);
+        assert!(world.set_sleep(-1.0, 0.5).is_err());
+
         let empty = app.create_entity();
         assert!(physics::body(app, empty).is_none());
         assert!(physics::apply_impulse(app, empty, [1.0; 3], None).is_err());

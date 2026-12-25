@@ -279,6 +279,10 @@ namespace mge {
         return *this;
     }
 
+    std::size_t PhysicsWorld::sleepingCount() const {
+        return m_rotating ? m_rotating->sleepingCount() : 0;
+    }
+
     void PhysicsWorld::step(Registry& registry, float dt, JobSystem* jobs) {
         if (dt <= 0.0f) {
             return;
@@ -288,7 +292,13 @@ namespace mge {
         m_bodies.clear();
         registry.view<RigidBody, Transform>().each(
             [this](Entity entity, RigidBody& body, Transform& transform) {
-                m_bodies.push_back({entity, &body, &transform, glm::vec3(0.0f), false, false});
+                BodyEntry entry;
+                entry.entity = entity;
+                entry.body = &body;
+                entry.transform = &transform;
+                entry.moved = transform.position != body.previousPosition ||
+                              transform.rotation != body.previousRotation;
+                m_bodies.push_back(entry);
             });
 
         std::sort(m_bodies.begin(), m_bodies.end(), [](const BodyEntry& a, const BodyEntry& b) {
@@ -306,7 +316,7 @@ namespace mge {
         }
 
         m_lastPairCount = 0;
-        if (anyOriented) {
+        if (anyOriented || sleepingCount() > 0) {
             if (!m_rotating) {
                 m_rotating = std::make_unique<RotatingBodies>();
             }

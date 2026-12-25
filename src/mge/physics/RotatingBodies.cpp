@@ -20,6 +20,13 @@ namespace mge {
         // Stiffness of the contacts (Hz) and damping (1 = critical)
         constexpr float kContactFrequency = 30.0f;
         constexpr float kContactDamping = 10.0f;
+        // Bodies that touch something and are slower than this many times sleepVelocity lose their spin
+        // faster the slower they are, up to this much (1/s), like when rolling in reality. Without it a ball
+        // twirls in place for a minute and a capsule rolls back and forth in a hollow for ever, and they keep
+        // awake everything that touches them.
+        constexpr float kSettlingSpeed = 40.0f;
+        constexpr float kRollingDamping = 2.0f;
+        constexpr float kRockingDamping = 8.0f; // Back and forth, or in place
         // A contact is the one of the last step if it moved less than this on one of the bodies (m)
         constexpr float kSamePoint = 0.03f;
         constexpr float kSameNormal = 0.95f;
@@ -30,6 +37,8 @@ namespace mge {
         // Turn per substep that the integration can follow (rad)
         constexpr float kMaxTurn = 0.7f;
         constexpr float kGroundNormal = 0.7f;
+        // Round bodies that pass each other faster than this for their size aren't rolling
+        constexpr float kMaxNormalSlope = 0.3f;
 
         bool precedes(Entity a, Entity b) {
             return a.index != b.index ? a.index < b.index : a.generation < b.generation;
@@ -82,6 +91,19 @@ namespace mge {
             return box;
         }
 
+        bool isStill(const RigidBody& body) {
+            return body.velocity == glm::vec3(0.0f) && body.angularVelocity == glm::vec3(0.0f);
+        }
+
+        template <typename Entry> bool isFixed(const Entry& entry) {
+            return entry.asleep || entry.body->inverseMass() <= 0.0f;
+        }
+
+        template <typename Entry> PlacedShape placed(const Entry& entry) {
+            return PlacedShape::of(*entry.body, entry.transform->position,
+                                   glm::normalize(entry.transform->rotation));
+        }
+
     } // namespace
 
     RotatingBodies::Softness RotatingBodies::softness(float frequency, float damping, float h) {
@@ -94,13 +116,47 @@ namespace mge {
 
     void RotatingBodies::step(std::vector<PhysicsWorld::BodyEntry>& bodies, const PhysicsSettings& settings,
                               const SolidQuery& voxels, float dt) {
+        // Room for the case in which all of them sleep, so that it isn't allocated little by little
+        m_sleeping.reserve(bodies.capacity());
+        m_awake.reserve(bodies.capacity());
+        m_awakeIndices.reserve(bodies.capacity());
+        m_remembered.reserve(m_contacts.capacity());
+        m_newlyRemembered.reserve(m_contacts.capacity());
+        m_asleepContacts.reserve(m_contacts.capacity());
+
+        m_sleeping.update(bodies, settings, voxels);
+        if (m_sleeping.size() > 0) {
+            touchSleeping(bodies, settings, dt);
+        }
+        recallWoken();
+        if (m_sleeping.size() == 0) {
+            solveAll(bodies, settings, voxels, dt);
+            return;
+        }
+
+        // The sleeping ones don't take part, except those that hold up something that doesn't sleep
+        m_awake.clear();
+        m_awakeIndices.clear();
+        for (std::uint32_t i = 0; i < bodies.size(); ++i) {
+            if (!bodies[i].asleep || bodies[i].solved) {
+                m_awake.push_back(bodies[i]);
+                m_awakeIndices.push_back(i);
+            }
+        }
+        solveAll(m_awake, settings, voxels, dt);
+        for (std::size_t i = 0; i < m_awake.size(); ++i) {
+            bodies[m_awakeIndices[i]] = m_awake[i];
+        }
+    }
+
+    void RotatingBodies::solveAll(std::vector<PhysicsWorld::BodyEntry>& bodies,
+                                  const PhysicsSettings& settings, const SolidQuery& voxels, float dt) {
         findPairs(bodies, settings, voxels, dt);
         prepareBodies(bodies, settings);
         findContacts(bodies, voxels, dt);
-        prepareContacts();
-
         const int substeps = std::max(settings.substeps, 1);
         const float h = dt / static_cast<float>(substeps);
+        prepareContacts(h);
         for (int i = 0; i < substeps; ++i) {
             integrateVelocities(h);
             warmStart();
@@ -110,8 +166,166 @@ namespace mge {
         }
         bounce();
 
-        remember(bodies);
         finish(bodies, settings, voxels, dt);
+        fallAsleep(bodies, settings, voxels, dt);
+        remember(bodies);
+    }
+
+    void RotatingBodies::touchSleeping(std::vector<PhysicsWorld::BodyEntry>& bodies,
+                                       const PhysicsSettings& settings, float dt) {
+        for (const PhysicsWorld::BodyEntry& entry : bodies) {
+            if (entry.asleep) {
+                continue;
+            }
+            const RigidBody& body = *entry.body;
+            bool disturbs = true;
+            if (isFixed(entry)) {
+                if (!entry.moved && isStill(body)) {
+                    continue; // As when they fell asleep
+                }
+            } else if (!body.oriented()) {
+                disturbs = glm::length(body.velocity) >= settings.sleepVelocity;
+            }
+            m_sleeping.query(sweptBounds(body, *entry.transform, dt), m_found);
+            for (const std::uint32_t i : m_found) {
+                collide(entry, bodies[i], dt);
+                if (m_points.empty()) {
+                    continue;
+                }
+                if (disturbs) {
+                    m_sleeping.mark(bodies[i]);
+                } else {
+                    bodies[i].solved = true;
+                }
+            }
+        }
+        m_sleeping.wakeMarked(bodies);
+    }
+
+    void RotatingBodies::recallWoken() {
+        const auto first = std::partition(m_asleepContacts.begin(), m_asleepContacts.end(),
+                                          [&](const Remembered& r) { return !m_sleeping.wokeUp(r.island); });
+        m_sleeping.clearWoken();
+        if (first == m_asleepContacts.end()) {
+            return;
+        }
+        m_remembered.insert(m_remembered.end(), first, m_asleepContacts.end());
+        m_asleepContacts.erase(first, m_asleepContacts.end());
+        std::sort(m_remembered.begin(), m_remembered.end(), [](const Remembered& x, const Remembered& y) {
+            if (x.a != y.a) {
+                return precedes(x.a, y.a);
+            }
+            // The voxels come after every body
+            return x.b != y.b && x.b != kNullEntity && (y.b == kNullEntity || precedes(x.b, y.b));
+        });
+    }
+
+    std::uint32_t RotatingBodies::rootOf(std::uint32_t body) {
+        while (m_islands[body].parent != body) {
+            m_islands[body].parent = m_islands[m_islands[body].parent].parent;
+            body = m_islands[body].parent;
+        }
+        return body;
+    }
+
+    void RotatingBodies::fallAsleep(std::vector<PhysicsWorld::BodyEntry>& bodies,
+                                    const PhysicsSettings& settings, const SolidQuery& voxels, float dt) {
+        m_islands.assign(bodies.size() + 1, Island{});
+        if (settings.sleepVelocity <= 0.0f) {
+            return;
+        }
+        for (const Contact& contact : m_contacts) {
+            if (contact.peakImpulse > 0.0f) {
+                m_islands[contact.a].touching = m_islands[contact.b].touching = true;
+            }
+        }
+        bool any = false;
+        for (std::uint32_t i = 0; i < bodies.size(); ++i) {
+            Island& island = m_islands[i];
+            RigidBody& body = *bodies[i].body;
+            island.parent = i;
+            island.member = body.oriented() && !isFixed(bodies[i]);
+            if (island.member) {
+                const float size = outerRadius(body);
+                const float speed = glm::length(body.velocity) + glm::length(body.angularVelocity) * size;
+                // At rest is staying in a place, rather than being slow: one that lies across others may rock
+                // on them for ever. The place is dragged along by what goes too far from it.
+                const Transform& transform = *bodies[i].transform;
+                const float turned = 2.0f * glm::length(transform.rotation - body.restRotation);
+                const float strayed = glm::length(transform.position - body.restPosition) + turned * size;
+                const float dragged = strayed - settings.sleepVelocity * settings.sleepDelay;
+                if (dragged > 0.0f) {
+                    const float part = dragged / strayed;
+                    body.restPosition = glm::mix(body.restPosition, transform.position, part);
+                    body.restRotation =
+                        glm::normalize(body.restRotation * (1.0f - part) + transform.rotation * part);
+                }
+                const float slowness = 1.0f - speed / (kSettlingSpeed * settings.sleepVelocity);
+                if (island.touching && body.canSleep && slowness > 0.0f) {
+                    const float damping = dragged > 0.0f ? kRollingDamping : kRockingDamping;
+                    body.angularVelocity /= 1.0f + dt * damping * slowness;
+                }
+                const bool leaves = dragged > settings.sleepVelocity * dt;
+                body.restTime = leaves ? 0.0f : body.restTime + dt;
+                island.restless = !body.canSleep || body.restTime < settings.sleepDelay;
+                any = any || !island.restless;
+            } else if (isFixed(bodies[i])) {
+                island.restless = !isStill(body);
+            } else {
+                // Without this step's gravity, which its velocity has until it moves
+                island.restless = glm::length(m_moving[i].velocity) >= settings.sleepVelocity;
+            }
+        }
+        if (!any) {
+            return;
+        }
+
+        for (const Contact& contact : m_contacts) {
+            const bool both = m_islands[contact.a].member && m_islands[contact.b].member;
+            const std::uint32_t member = m_islands[contact.a].member ? contact.a : contact.b;
+            if (!m_islands[member].member) {
+                continue;
+            }
+            Island& root = m_islands[rootOf(member)];
+            Island& other = m_islands[both ? rootOf(contact.b) : member == contact.a ? contact.b : contact.a];
+            root.restless = root.restless || other.restless;
+            if (both) {
+                root.supported = root.supported || other.supported;
+                other.parent = root.parent;
+            } else {
+                root.supported = root.supported || contact.peakImpulse > 0.0f;
+            }
+        }
+
+        any = false;
+        for (std::uint32_t i = 0; i < bodies.size(); ++i) {
+            if (!m_islands[i].member) {
+                continue;
+            }
+            Island& root = m_islands[rootOf(i)];
+            if (root.restless || !root.supported) {
+                continue;
+            }
+            if (root.id == 0) {
+                root.id = m_sleeping.newIsland();
+            }
+            m_islands[i].id = root.id;
+            m_sleeping.add(bodies[i], root.id, voxels);
+            any = true;
+        }
+        if (!any) {
+            return;
+        }
+        for (const Contact& contact : m_contacts) {
+            const Island& a = m_islands[contact.a];
+            const Island& b = m_islands[contact.b];
+            if (a.id != 0 && !b.member && contact.b < bodies.size()) {
+                m_sleeping.addSupport(bodies[contact.b], a.id);
+            } else if (b.id != 0 && !a.member) {
+                m_sleeping.addSupport(bodies[contact.a], b.id);
+            }
+        }
+        m_sleeping.end();
     }
 
     void RotatingBodies::findPairs(const std::vector<PhysicsWorld::BodyEntry>& bodies,
@@ -161,13 +375,12 @@ namespace mge {
         }
         m_pairs.erase(std::remove_if(m_pairs.begin(), m_pairs.end(),
                                      [&](const auto& pair) {
-                                         return bodies[pair.first].body->inverseMass() <= 0.0f &&
-                                                bodies[pair.second].body->inverseMass() <= 0.0f;
+                                         return isFixed(bodies[pair.first]) && isFixed(bodies[pair.second]);
                                      }),
                       m_pairs.end());
         if (voxels) {
             for (std::uint32_t i = 0; i < bodies.size(); ++i) {
-                if (bodies[i].body->oriented() && bodies[i].body->inverseMass() > 0.0f) {
+                if (bodies[i].body->oriented() && !isFixed(bodies[i])) {
                     m_pairs.emplace_back(i, kVoxels);
                 }
             }
@@ -182,13 +395,13 @@ namespace mge {
             const RigidBody& body = *bodies[i].body;
             Moving& moving = m_moving[i];
             moving.velocity = body.velocity;
-            moving.inverseMass = body.inverseMass();
+            moving.inverseMass = isFixed(bodies[i]) ? 0.0f : body.inverseMass();
             moving.linearDamping = body.linearDamping;
             if (body.oriented()) {
                 moving.rotation = glm::normalize(bodies[i].transform->rotation);
             }
             moving.coreRadius = innerRadius(body) * 0.5f;
-            if (body.rotates) {
+            if (body.rotates && !bodies[i].asleep) {
                 moving.turns = true;
                 moving.angularVelocity = body.angularVelocity;
                 moving.angularDamping = body.angularDamping;
@@ -204,6 +417,44 @@ namespace mge {
         }
     }
 
+    void RotatingBodies::collide(const PhysicsWorld::BodyEntry& a, const PhysicsWorld::BodyEntry& b,
+                                 float dt) {
+        const PlacedShape shapeA = placed(a);
+        const PlacedShape shapeB = placed(b);
+        const float margin = kSpeculativeDistance + reach(*a.body, dt) + reach(*b.body, dt);
+        const glm::vec3 velocity = b.body->velocity - a.body->velocity;
+        m_points.clear();
+        if (shapeB.type == ShapeType::Mesh) {
+            collideShapes(shapeB, shapeA, -velocity, margin, m_points, m_scratch);
+            for (ContactPoint& point : m_points) {
+                point.normal = -point.normal;
+            }
+        } else {
+            collideShapes(shapeA, shapeB, velocity, margin, m_points, m_scratch);
+        }
+        if (shapeA.radius <= 0.0f || shapeB.radius <= 0.0f) {
+            return;
+        }
+        // Between round shapes the normal turns as one rolls over the other. With the one of the middle of
+        // the step, rather than of its start, that doesn't add energy: a capsule in a hollow comes to rest.
+        const auto velocityAt = [](const PhysicsWorld::BodyEntry& entry, const glm::vec3& place) {
+            return entry.body->velocity +
+                   glm::cross(entry.body->angularVelocity, place - entry.transform->position);
+        };
+        for (ContactPoint& point : m_points) {
+            const float gap = point.separation * 0.5f;
+            const glm::vec3 coreA = point.position - point.normal * (shapeA.radius + gap);
+            const glm::vec3 coreB = point.position + point.normal * (shapeB.radius + gap);
+            const glm::vec3 between = velocityAt(b, coreB) - velocityAt(a, coreA);
+            const glm::vec3 slide = (between - point.normal * glm::dot(between, point.normal)) * (0.5f * dt);
+            const float distance = shapeA.radius + shapeB.radius + point.separation;
+            if (glm::length(slide) < kMaxNormalSlope * distance) {
+                point.normal = glm::normalize(point.normal * distance + slide);
+                point.position = coreA + point.normal * (shapeA.radius + gap);
+            }
+        }
+    }
+
     void RotatingBodies::findContacts(std::vector<PhysicsWorld::BodyEntry>& bodies, const SolidQuery& voxels,
                                       float dt) {
         m_contacts.clear();
@@ -211,10 +462,9 @@ namespace mge {
         m_nextRemembered = 0;
         for (const auto& [a, b] : m_pairs) {
             PhysicsWorld::BodyEntry& entryA = bodies[a];
-            const PlacedShape shapeA =
-                PlacedShape::of(*entryA.body, entryA.transform->position, m_moving[a].rotation);
-            m_points.clear();
             if (b == kVoxels) {
+                const PlacedShape shape = placed(entryA);
+                m_points.clear();
                 const float margin = kSpeculativeDistance + reach(*entryA.body, dt);
                 Aabb region = m_bounds[a];
                 const glm::vec3 blocks = region.size() + 3.0f;
@@ -222,7 +472,7 @@ namespace mge {
                 if (tooFar) {
                     region = entryA.body->bounds(entryA.transform->position, m_moving[a].rotation);
                 }
-                m_moving[a].nearVoxels = collideBlocks(voxels, region, shapeA, entryA.body->velocity, margin,
+                m_moving[a].nearVoxels = collideBlocks(voxels, region, shape, entryA.body->velocity, margin,
                                                        m_points, m_scratch) ||
                                          tooFar;
                 for (ContactPoint& point : m_points) {
@@ -230,21 +480,10 @@ namespace mge {
                 }
             } else {
                 PhysicsWorld::BodyEntry& entryB = bodies[b];
-                const PlacedShape shapeB =
-                    PlacedShape::of(*entryB.body, entryB.transform->position, m_moving[b].rotation);
-                const float margin = kSpeculativeDistance + reach(*entryA.body, dt) + reach(*entryB.body, dt);
-                const glm::vec3 velocity = entryB.body->velocity - entryA.body->velocity;
-                if (shapeB.type == ShapeType::Mesh) {
-                    collideShapes(shapeB, shapeA, -velocity, margin, m_points, m_scratch);
-                    for (ContactPoint& point : m_points) {
-                        point.normal = -point.normal;
-                    }
-                } else {
-                    collideShapes(shapeA, shapeB, velocity, margin, m_points, m_scratch);
-                }
-                if (entryB.body->inverseMass() <= 0.0f) {
+                collide(entryA, entryB, dt);
+                if (isFixed(entryB)) {
                     m_nearFixed.emplace_back(a, b);
-                } else if (entryA.body->inverseMass() <= 0.0f) {
+                } else if (isFixed(entryA)) {
                     m_nearFixed.emplace_back(b, a);
                 }
                 if (!m_points.empty()) {
@@ -285,7 +524,7 @@ namespace mge {
         recall(firstContact, bodies[a].entity, againstVoxels ? kNullEntity : bodies[b].entity);
     }
 
-    void RotatingBodies::prepareContacts() {
+    void RotatingBodies::prepareContacts(float h) {
         // A body that doesn't rotate and rests on the ground carries what is on top of it as if it was part
         // of the ground: it has no contacts of its own to pass the weight on, and the caller adds its
         // gravity. Not one that rests on a body that rotates.
@@ -320,6 +559,30 @@ namespace mge {
                 row->mass = inverse > 0.0f ? 1.0f / inverse : 0.0f;
             }
             contact.approach = relativeVelocity(contact, contact.normal);
+        }
+
+        // The points between two bodies that push the same way share the stiffness: each on its own would
+        // take the whole weight, and for a tall box, whose corners turn it little, four of them add up to
+        // three times too much, which keeps it trembling for ever.
+        const float frequency = std::min(kContactFrequency, 0.25f / h);
+        for (std::size_t first = 0, last = 0; first < m_contacts.size(); first = last) {
+            const Contact& pair = m_contacts[first];
+            while (last < m_contacts.size() && m_contacts[last].a == pair.a && m_contacts[last].b == pair.b) {
+                ++last;
+            }
+            const float inverseMass = pair.inverseMassA + pair.inverseMassB;
+            const float shared = pair.fixedSide ? 2.0f * frequency : frequency;
+            for (std::size_t i = first; i < last; ++i) {
+                float mass = 0.0f;
+                for (std::size_t j = first; j < last; ++j) {
+                    const float along =
+                        std::max(glm::dot(m_contacts[i].normal.axis, m_contacts[j].normal.axis), 0.0f);
+                    mass += along * along * m_contacts[j].normal.mass;
+                }
+                // 1 for a cube. What there is above that counts more: found by trying boxes of many sizes.
+                const float excess = std::max(mass * inverseMass - 1.0f, 0.0f);
+                m_contacts[i].soft = softness(shared / (1.0f + 1.5f * excess), kContactDamping, h);
+            }
         }
     }
 
@@ -440,10 +703,6 @@ namespace mge {
     }
 
     void RotatingBodies::solve(float h, bool pushOut) {
-        const float frequency = std::min(kContactFrequency, 0.25f / h);
-        const Softness betweenBodies = softness(frequency, kContactDamping, h);
-        const Softness againstFixed = softness(2.0f * frequency, kContactDamping, h);
-
         for (Contact& contact : m_contacts) {
             Moving& a = m_moving[contact.a];
             Moving& b = m_moving[contact.b];
@@ -472,10 +731,9 @@ namespace mge {
             if (separation > 0.0f) {
                 bias = separation / h; // May come closer, but not go through
             } else if (pushOut) {
-                const Softness& soft = contact.fixedSide ? againstFixed : betweenBodies;
-                bias = std::max(soft.biasRate * separation, -kMaxPushSpeed);
-                massScale = soft.massScale;
-                impulseScale = soft.impulseScale;
+                bias = std::max(contact.soft.biasRate * separation, -kMaxPushSpeed);
+                massScale = contact.soft.massScale;
+                impulseScale = contact.soft.impulseScale;
             }
             const float total = std::max(normal.impulse * (1.0f - impulseScale) -
                                              normal.mass * massScale * (approach(normal) + bias),
@@ -524,6 +782,7 @@ namespace mge {
     void RotatingBodies::remember(const std::vector<PhysicsWorld::BodyEntry>& bodies) {
         m_newlyRemembered.clear();
         for (const Contact& contact : m_contacts) {
+            const std::uint32_t island = std::max(m_islands[contact.a].id, m_islands[contact.b].id);
             if (contact.normal.impulse <= 0.0f) {
                 continue;
             }
@@ -532,12 +791,13 @@ namespace mge {
                 const Moving& moving = m_moving[body];
                 return glm::conjugate(glm::conjugate(moving.turned) * moving.rotation) * offset;
             };
-            m_newlyRemembered.push_back(
+            std::vector<Remembered>& list = island != 0 ? m_asleepContacts : m_newlyRemembered;
+            list.push_back(
                 {bodies[contact.a].entity, contact.b < bodies.size() ? bodies[contact.b].entity : kNullEntity,
                  local(contact.a, contact.offsetA), local(contact.b, contact.offsetB), contact.normal.axis,
                  contact.tangent.axis * contact.tangent.impulse +
                      contact.bitangent.axis * contact.bitangent.impulse,
-                 contact.normal.impulse});
+                 contact.normal.impulse, island});
         }
         std::swap(m_remembered, m_newlyRemembered);
     }
@@ -595,6 +855,9 @@ namespace mge {
                         entry.motion += fall * dt;
                     }
                 }
+                continue;
+            }
+            if (entry.asleep) {
                 continue;
             }
             body.velocity = moving.velocity;

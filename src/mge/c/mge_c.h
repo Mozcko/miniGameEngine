@@ -770,6 +770,8 @@ typedef struct mge_rigid_body_desc {
     float velocity[3];
     float angular_velocity[3]; /* rad/s around the world's axes */
     bool grounded;             /* Only read: resting on something after the last step */
+    bool can_sleep; /* At rest, it costs nothing until something disturbs it (bodies that rotate) */
+    bool sleeping;  /* Only read */
 } mge_rigid_body_desc;
 
 /* A body of 1 kg that rotates (static for MGE_BODY_MESH), with struct_size set. */
@@ -786,6 +788,10 @@ MGE_C_API mge_result mge_rigid_body_set_velocity(mge_app* app, mge_entity entity
 MGE_C_API mge_result mge_rigid_body_apply_impulse(mge_app* app, mge_entity entity, const float impulse[3],
                                                   const float point[3]);
 
+/* Hits, velocities, contacts, new positions and mge_rigid_body_set_desc wake a body by themselves: this is
+ * for anything else. */
+MGE_C_API mge_result mge_rigid_body_wake(mge_app* app, mge_entity entity);
+
 /* Triangles for bodies with MGE_BODY_MESH: xyz positions, 3 indices per triangle. NULL if none is usable. */
 MGE_C_API mge_collision_mesh* mge_collision_mesh_create(const float* positions, size_t vertex_count,
                                                         const uint32_t* indices, size_t index_count);
@@ -796,6 +802,11 @@ MGE_C_API mge_physics_world* mge_physics_world_create(const float gravity[3]);
 MGE_C_API void mge_physics_world_destroy(mge_physics_world* world);
 /* Small steps per step for bodies that rotate (4 by default): more for tall stacks and fast spins. */
 MGE_C_API mge_result mge_physics_world_set_substeps(mge_physics_world* world, int32_t substeps);
+/* Bodies that rotate sleep after `delay` seconds without going anywhere faster than `velocity` (0.05 m/s and
+ * 0.5 s by default). velocity 0 = never. */
+MGE_C_API mge_result mge_physics_world_set_sleep(mge_physics_world* world, float velocity, float delay);
+/* How many sleep, after the last step. */
+MGE_C_API int32_t mge_physics_world_sleeping_count(const mge_physics_world* world);
 /* Moves every body of the app (call it from on_fixed_update). voxels, which may be NULL, is solid ground. */
 MGE_C_API mge_result mge_physics_world_step(mge_physics_world* world, mge_app* app, mge_voxel_world* voxels,
                                             float dt);

@@ -22,6 +22,7 @@ and `<mge/mge.h>` exposes it automatically.
 | `Rebase.h/.cpp` | `rebasePhysics(registry, shift)`: moves the interpolation state of characters and rigid bodies with a `FloatingOrigin` rebase (#224) |
 | `PhysicsWorld.h/.cpp` | `PhysicsSettings`, `PhysicsWorld`, `addPhysicsSystem` |
 | `RotatingBodies.h/.cpp`, `Narrowphase.h/.cpp` | Internal: the solver of the bodies that rotate and its contacts (#507) |
+| `SleepingBodies.h/.cpp` | Internal: the rotating bodies at rest, and what wakes them (#508) |
 | `TileCollision2D.h/.cpp` | 2D tiles (y down): `TileShape` (solid, one-way, slopes, ladders), `TileCollisionMap`, `tileCollisionFromTilemap`, `moveBox2D`, `raycastTiles` (#217) |
 | `KinematicController2D.h/.cpp` | Platformer controller: variable jump, coyote time, jump buffer, wall slide/jump, dash, ladders (#217) |
 | `Collision2D.h/.cpp` | `Shape2D`, `overlaps`, `raycastShape`, `Collider2D`, `CollisionWorld2D` (layers/masks, triggers, queries, platform displacement), `moveBox2D(scene)` (#217) |
@@ -95,8 +96,26 @@ body.applyImpulse(impulse, hitPoint - transform.position, transform.rotation);  
 - **Deterministic**: same bodies and steps, same result on the same build.
 - **How it works**: contacts are found once per step, a little ahead of the movement. Each substep integrates velocities (with the
   gyroscopic term), starts from the impulses of the step before, solves contacts and friction with soft push-out, moves, and
-  solves again without the push-out. Restitution comes last.
-- **Not yet**: sleeping (#508) and joints (#509). For those today, use `mge_jolt`.
+  solves again without the push-out. Restitution comes last. A surface of many triangles or blocks gives at most four or five points per
+  direction, and points that push the same way share the stiffness. Between round shapes the normal is the one of the middle of the step.
+- **Not yet**: joints (#509). For those today, use `mge_jolt`.
+
+### Sleep (#508)
+
+Bodies that rotate and are at rest fall asleep together with those they touch (an island), and then cost almost nothing: 500 in a heap,
+about 200 times less than awake. `PhysicsWorld::sleepingCount()` tells how many sleep.
+
+- **At rest** is going nowhere faster than `PhysicsSettings::sleepVelocity` (0.05 m/s; 0 = nobody sleeps) for `sleepDelay` (0.5 s), and
+  resting on something. A body that only trembles in its place is at rest.
+- **What wakes an island**: a velocity or an impulse, a new `Transform`, contact with something that moves, what it rests on going away
+  or moving, blocks changing around it (noticed within 16 steps), or another gravity.
+- **`body.wake()`** is for changes that the solver can't see, such as `gravityScale` or a smaller shape. `canSleep = false` keeps a
+  body, and those it touches, awake.
+- Bodies that don't rotate never sleep, but they can rest on a sleeping one without waking it. A `FloatingOrigin` rebase wakes
+  everything for a moment.
+- Bodies in contact lose their spin faster than `angularDamping` says the slower they are (below about 1 m/s), as rolling does in
+  reality. Otherwise a ball could twirl in its place for a minute. `canSleep = false` or `sleepVelocity = 0` turns that off, for
+  example for billiards.
 
 ## Bodies that don't rotate – `<mge/physics/RigidBody.h>`, `<mge/physics/PhysicsWorld.h>` (#54)
 
