@@ -186,6 +186,9 @@ public sealed unsafe class App
                 UserData = GCHandle.ToIntPtr(handle),
             };
             int code = Native.AppRun(&raw, &callbacks);
+            var callbackError = AppCallbacksStore.Reset(); // Tween and event delegates die with the app
+            if (runner.Error == null && callbackError != null)
+                throw new InvalidOperationException("a tween or event callback threw", callbackError);
             if (runner.Error != null)
                 throw new InvalidOperationException("a game callback threw (the app was stopped)", runner.Error);
             return code;
@@ -624,6 +627,68 @@ public sealed unsafe class App
     }
     public bool HasRigidBody(Entity e) => Native.RigidBodyHas(Live, e.Value);
     public void RemoveRigidBody(Entity e) => Native.RigidBodyRemove(Live, e.Value);
+
+    // ---- Tweens and events (#379) ----
+    /// <summary>Starts a tween on the app clock: onUpdate gets the eased value every frame, onComplete runs once at the
+    /// end (never for endless tweens). Null when it can't start.</summary>
+    public TweenId? Tween(Tween tween, Action<float> onUpdate, Action? onComplete = null)
+    {
+        int key = AppCallbacksStore.Add(new TweenCallbacks(onUpdate, onComplete));
+        var desc = new NativeTweenDesc
+        {
+            StructSize = (nuint)sizeof(NativeTweenDesc), From = tween.From, To = tween.To, Duration = tween.Duration,
+            Delay = tween.Delay, Ease = (int)tween.Ease, Plays = tween.Plays, Yoyo = (byte)(tween.Yoyo ? 1 : 0),
+            Unscaled = (byte)(tween.Unscaled ? 1 : 0), OnUpdate = &AppCallbacksStore.TweenUpdate,
+            OnComplete = &AppCallbacksStore.TweenComplete, UserData = key,
+        };
+        uint id = Native.TweenPlay(Live, &desc);
+        if (id == 0)
+        {
+            AppCallbacksStore.Remove(key);
+            return null;
+        }
+        AppCallbacksStore.TrackTween(id, key);
+        return new TweenId(id);
+    }
+    /// <summary>Stops a tween without completing it; false when it already ended.</summary>
+    public bool CancelTween(TweenId tween)
+    {
+        bool cancelled = Native.TweenCancel(Live, tween.Value);
+        AppCallbacksStore.UntrackTween(tween.Value);
+        return cancelled;
+    }
+    public bool TweenActive(TweenId tween) => Native.TweenIsActive(Live, tween.Value);
+    public int TweenCount => (int)Native.TweenCount(Live);
+
+    /// <summary>Calls handler(type, payload) for events of eventType until Unsubscribe or the app ends.</summary>
+    public Subscription? Subscribe(uint eventType, EventListener handler)
+    {
+        int key = AppCallbacksStore.Add(new EventCallback(handler));
+        ulong sub = Native.EventSubscribe(Live, eventType, &AppCallbacksStore.Event, key);
+        if (sub == 0)
+        {
+            AppCallbacksStore.Remove(key);
+            return null;
+        }
+        AppCallbacksStore.TrackSubscription(sub, key);
+        return new Subscription(sub);
+    }
+    public bool Unsubscribe(Subscription subscription)
+    {
+        bool removed = Native.EventUnsubscribe(Live, subscription.Value);
+        AppCallbacksStore.UntrackSubscription(subscription.Value);
+        return removed;
+    }
+    /// <summary>Queues an event (payload copied); delivered after Update.</summary>
+    public void Emit(uint eventType, ReadOnlySpan<byte> payload = default)
+    {
+        fixed (byte* p = payload) Native.EventEmit(Live, eventType, p, (nuint)payload.Length);
+    }
+    /// <summary>Delivers an event at once.</summary>
+    public void Publish(uint eventType, ReadOnlySpan<byte> payload = default)
+    {
+        fixed (byte* p = payload) Native.EventPublish(Live, eventType, p, (nuint)payload.Length);
+    }
 
     // ---- glTF models and animation (#377) ----
     /// <summary>The entity of a named node in the model instance rooted at <paramref name="root"/>, or null.</summary>
@@ -1798,4 +1863,191 @@ public sealed unsafe class FlowField : SafeHandle
         Native.FlowFieldSample(handle, x, y, &dx, &dy);
         return (dx, dy);
     }
+}
+
+/// <summary>Receives an event's type and payload (valid only during the call).</summary>
+public delegate void EventListener(uint type, ReadOnlySpan<byte> payload);
+
+public readonly record struct TweenId(uint Value);
+public readonly record struct Subscription(ulong Value);
+
+/// <summary>A value animated from From to To (App.Tween).</summary>
+public record struct Tween(float From, float To, float Duration)
+{
+    public float Delay;
+    public Ease Ease;
+    /// <summary>1 = once, -1 = forever.</summary>
+    public int Plays = 1;
+    /// <summary>Every other play runs backwards.</summary>
+    public bool Yoyo;
+    /// <summary>Keeps running with a time scale of 0 (menus).</summary>
+    public bool Unscaled;
+}
+
+internal sealed record TweenCallbacks(Action<float> OnUpdate, Action? OnComplete);
+internal sealed record EventCallback(EventListener Handler);
+
+/// <summary>Delegates handed to the C API by key, kept on the main thread until they end or the app shuts down.</summary>
+internal static unsafe class AppCallbacksStore
+{
+    private static int s_next;
+    private static readonly Dictionary<int, object> s_callbacks = new();
+    private static readonly Dictionary<uint, int> s_tweens = new();
+    private static readonly Dictionary<ulong, int> s_subscriptions = new();
+    private static Exception? s_error;
+
+    public static int Add(object callback)
+    {
+        int key = ++s_next;
+        s_callbacks[key] = callback;
+        return key;
+    }
+    public static void Remove(int key) => s_callbacks.Remove(key);
+    public static void TrackTween(uint id, int key) => s_tweens[id] = key;
+    public static void UntrackTween(uint id)
+    {
+        if (s_tweens.Remove(id, out int key)) Remove(key);
+    }
+    public static void TrackSubscription(ulong sub, int key) => s_subscriptions[sub] = key;
+    public static void UntrackSubscription(ulong sub)
+    {
+        if (s_subscriptions.Remove(sub, out int key)) Remove(key);
+    }
+    /// <summary>Drops every delegate; returns the first exception one threw.</summary>
+    public static Exception? Reset()
+    {
+        s_callbacks.Clear();
+        s_tweens.Clear();
+        s_subscriptions.Clear();
+        var error = s_error;
+        s_error = null;
+        return error;
+    }
+
+    private static void Guard(Action action)
+    {
+        try
+        {
+            action();
+        }
+        catch (Exception e)
+        {
+            s_error ??= e; // Exceptions can't cross into native code
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    public static void TweenUpdate(float value, nint user)
+    {
+        if (s_callbacks.TryGetValue((int)user, out var c) && c is TweenCallbacks t) Guard(() => t.OnUpdate(value));
+    }
+
+    [UnmanagedCallersOnly]
+    public static void TweenComplete(nint user)
+    {
+        int key = (int)user;
+        if (s_callbacks.TryGetValue(key, out var c) && c is TweenCallbacks { OnComplete: { } done }) Guard(done);
+        // The tween is over: release its delegates
+        foreach (var (id, k) in s_tweens)
+            if (k == key)
+            {
+                s_tweens.Remove(id);
+                break;
+            }
+        Remove(key);
+    }
+
+    [UnmanagedCallersOnly]
+    public static void Event(uint type, void* payload, nuint size, nint user)
+    {
+        if (!s_callbacks.TryGetValue((int)user, out var c) || c is not EventCallback e) return;
+        try
+        {
+            e.Handler(type, payload == null ? ReadOnlySpan<byte>.Empty : new ReadOnlySpan<byte>(payload, (int)size));
+        }
+        catch (Exception ex)
+        {
+            s_error ??= ex;
+        }
+    }
+
+    // Sequence steps: user = a GCHandle owned by the live Sequence
+    [UnmanagedCallersOnly]
+    public static void SequenceCall(nint user) => Guard((Action)GCHandle.FromIntPtr(user).Target!);
+
+    [UnmanagedCallersOnly]
+    public static void SequenceDuring(float t, nint user)
+    {
+        var f = (Action<float>)GCHandle.FromIntPtr(user).Target!;
+        Guard(() => f(t));
+    }
+
+    [UnmanagedCallersOnly]
+    public static byte SequenceUntil(nint user)
+    {
+        var f = (Func<bool>)GCHandle.FromIntPtr(user).Target!;
+        try
+        {
+            return (byte)(f() ? 1 : 0);
+        }
+        catch (Exception e)
+        {
+            s_error ??= e;
+            return 1;
+        }
+    }
+}
+
+/// <summary>Steps run one after another on the app clock once played; owns its delegates. Inert after the app shuts down.</summary>
+public sealed unsafe class Sequence : SafeHandle
+{
+    private readonly List<GCHandle> _steps = new();
+
+    public Sequence(App app) : base(0, true) => SetHandle(Native.SequenceCreate(app.Raw));
+    public override bool IsInvalid => handle == 0;
+    protected override bool ReleaseHandle()
+    {
+        Native.SequenceDestroy(handle); // Stops the calls before the delegates are freed
+        foreach (var h in _steps) h.Free();
+        _steps.Clear();
+        return true;
+    }
+    private nint Keep(object f)
+    {
+        var h = GCHandle.Alloc(f);
+        _steps.Add(h);
+        return GCHandle.ToIntPtr(h);
+    }
+
+    public Sequence Wait(float seconds)
+    {
+        Native.SequenceWait(handle, seconds);
+        return this;
+    }
+    public Sequence Call(Action f)
+    {
+        Native.SequenceCall(handle, &AppCallbacksStore.SequenceCall, Keep(f));
+        return this;
+    }
+    /// <summary>f(t) every frame for seconds, t from 0 to 1 (exactly 1 on the last call).</summary>
+    public Sequence During(float seconds, Action<float> f)
+    {
+        Native.SequenceDuring(handle, seconds, &AppCallbacksStore.SequenceDuring, Keep(f));
+        return this;
+    }
+    /// <summary>Waits until condition() returns true.</summary>
+    public Sequence WaitUntil(Func<bool> condition)
+    {
+        Native.SequenceWaitUntil(handle, &AppCallbacksStore.SequenceUntil, Keep(condition));
+        return this;
+    }
+    public Sequence SetLoop(bool loop)
+    {
+        Native.SequenceSetLoop(handle, loop);
+        return this;
+    }
+    /// <summary>Starts (or restarts) from the first step.</summary>
+    public void Play() => Native.SequencePlay(handle);
+    public void Stop() => Native.SequenceStop(handle);
+    public bool Finished => Native.SequenceFinished(handle);
 }

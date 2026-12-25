@@ -47,6 +47,7 @@ dotnet test
 - **`App` is only valid inside a callback.** Keeping it and using it later throws `ObjectDisposedException`.
 - **Main thread, one app at a time.** The tests disable xunit parallelism for this reason.
 - **Dispose GPU and audio resources in `Game.Shutdown`.**
+- **Tween and event delegates are kept until they end, are cancelled or unsubscribed, or the app shuts down.** A `Sequence` owns its step delegates; disposing it stops the sequence first.
 - **Components are `unmanaged` structs** with sequential layout. `GetComponent` returns a copy; `UpdateComponent` passes a `ref`.
 
 ## CI
