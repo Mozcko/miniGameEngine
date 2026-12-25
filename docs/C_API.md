@@ -503,6 +503,6 @@ check to some bindings. `scripts/bindings-parity-ignore.txt` lists functions
 that are intentionally C-only (C-level version queries and log functions)
 and excludes them from the table and the coverage numbers.
 
-CI runs the report in the `lint` job with `--fail-under 100 --binding rust
---binding csharp`: Rust and C# cover the whole C API, so a new C function
-must reach both in the same PR. Python is reported only.
+CI runs the report in the `lint` job with `--fail-under 100`: Rust, C# and
+Python cover the whole C API, so a new C function must reach all three in the
+same PR (Python: also its line in `PYTHON_MAP`).

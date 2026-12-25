@@ -22,13 +22,13 @@ namespace mge::python {
         void applyToApp(const mge::ThirdPersonCamera& camera, mge::Application& baseApp,
                         std::optional<PyEntity> entity) {
             auto& app = static_cast<PyApplication&>(baseApp);
-            const glm::mat4 projection = app.projMatrix();
-            app.setViewMatrix(viewOf(camera));
+            const glm::mat4 projection = app.scene().projection();
+            app.scene().setView(viewOf(camera));
             if (projection == glm::mat4(1.0f)) {
                 // No projection yet: a 60° perspective matching the window
                 const glm::vec2 viewport(app.viewport());
                 const float aspect = viewport.y > 0.0f ? viewport.x / viewport.y : 16.0f / 9.0f;
-                app.setProjMatrix(glm::perspectiveRH_ZO(glm::radians(60.0f), aspect, 0.1f, 500.0f));
+                app.scene().setProjection(glm::perspectiveRH_ZO(glm::radians(60.0f), aspect, 0.1f, 500.0f));
             }
             if (!entity || entity->isNull()) return;
             mge::Registry& registry = app.world().registry();

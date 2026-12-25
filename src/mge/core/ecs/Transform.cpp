@@ -56,4 +56,24 @@ namespace mge {
             registry.add<WorldTransform>(entity, WorldTransform{matrix});
         }
     }
+
+    bool worldPose(Registry& registry, Entity entity, glm::vec3& position, glm::quat& rotation) {
+        if (!registry.valid(entity)) return false;
+        if (const WorldTransform* world = registry.tryGet<WorldTransform>(entity)) {
+            glm::mat3 axes(world->matrix);
+            for (int i = 0; i < 3; ++i) {
+                const float length = glm::length(axes[i]);
+                if (length > 0.0f) axes[i] /= length;
+            }
+            position = glm::vec3(world->matrix[3]);
+            rotation = glm::normalize(glm::quat_cast(axes));
+            return true;
+        }
+        if (const Transform* transform = registry.tryGet<Transform>(entity)) {
+            position = transform->position;
+            rotation = transform->rotation;
+            return true;
+        }
+        return false;
+    }
 }

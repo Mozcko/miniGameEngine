@@ -145,6 +145,7 @@ struct mge_app {
     // Immediate-mode UI toolkit (#378), created by the first mge_ui_begin
     std::unique_ptr<mge::ui::Context> ui;
     bool uiOpen = false;
+    bool uiDrawn = false; // mge_ui_end ran this frame
 
     // Handles tied to the app (#382): run (then cleared) when it shuts down
     std::unordered_map<const void*, std::function<void()>> shutdownHooks;
@@ -284,6 +285,10 @@ namespace mge::c_impl {
             if (m_callbacks.on_render) {
                 m_callbacks.on_render(&m_cApp, m_callbacks.user_data);
             }
+            // SDL only sends typed text while text input is on: on while a field of a drawn UI has the focus
+            if (m_cApp.platform && m_cApp.ui)
+                m_cApp.platform->setTextInputActive(m_cApp.uiDrawn && m_cApp.ui->wantsTextInput());
+            m_cApp.uiDrawn = false;
 
             // Without a platform module nobody starts the input frame: do it here, so injected edges last
             // exactly one frame

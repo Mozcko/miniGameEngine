@@ -1,5 +1,7 @@
 #include "Ecs.h"
 
+#include <mge/core/LocalLights.h>
+
 namespace mge::python {
 
     namespace {
@@ -11,6 +13,27 @@ namespace mge::python {
                                              : nb::cast<std::string>(nb::str(cls.attr("__name__")));
             return "py:" + modName + "." + qualName;
         }
+
+        template <typename T> struct Tag {
+            using Type = T;
+        };
+
+        // Engine components, kept in the Registry's typed pools: calls fn(Tag<T>) for each until it returns
+        // true
+        template <typename Fn> bool anyEngineComponent(Fn&& fn) {
+            const auto visit = [&](auto... tags) { return (fn(tags) || ...); };
+            return visit(Tag<mge::Transform>{}, Tag<mge::Camera>{}, Tag<mge::CharacterController>{},
+                         Tag<mge::RigidBody>{}, Tag<mge::PointLight>{}, Tag<mge::SpotLight>{});
+        }
+
+        // Calls fn(Tag<T>) for the engine component `type` names; false when it is a Python class
+        template <typename Fn> bool withEngineComponent(nanobind::handle type, Fn&& fn) {
+            return anyEngineComponent([&](auto tag) {
+                if (!type.is(nanobind::type<typename decltype(tag)::Type>())) return false;
+                fn(tag);
+                return true;
+            });
+        }
     } // namespace
 
     PyWorld::PyWorld() : m_ownedWorld(std::make_unique<mge::World>()), m_worldRef(m_ownedWorld.get()) {}
@@ -18,7 +41,7 @@ namespace mge::python {
 
     PyWorld::~PyWorld() {
         nanobind::gil_scoped_acquire gil;
-        closeStreamers();
+        closeUsers();
         m_reflection.reset();
         m_pyComponents.clear();
         m_pySystems.clear();
@@ -47,24 +70,15 @@ namespace mge::python {
         }
         const mge::Entity e = entity.toEngine();
 
-        if (nb::isinstance<mge::Transform>(comp)) {
-            registry().add<mge::Transform>(e, nb::cast<mge::Transform>(comp));
+        if (anyEngineComponent([&](auto tag) {
+                using T = typename decltype(tag)::Type;
+                if (!nb::isinstance<T>(comp)) return false;
+                registry().add<T>(e, nb::cast<T>(comp));
+                return true;
+            }))
             return;
-        }
-        if (nb::isinstance<mge::Camera>(comp)) {
-            registry().add<mge::Camera>(e, nb::cast<mge::Camera>(comp));
-            return;
-        }
-        if (nb::isinstance<mge::CharacterController>(comp)) {
-            registry().add<mge::CharacterController>(e, nb::cast<mge::CharacterController>(comp));
-            return;
-        }
-        if (nb::isinstance<mge::RigidBody>(comp)) {
-            registry().add<mge::RigidBody>(e, nb::cast<mge::RigidBody>(comp));
-            return;
-        }
 
-        // Componente de Python personalizado
+        // A Python class
         const std::string typeName = makePyComponentKey(comp.type());
         const mge::ComponentTypeId compId =
             registry().registerRuntimeComponent(typeName, sizeof(void*), alignof(void*));
@@ -84,18 +98,10 @@ namespace mge::python {
         if (!isAlive(entity)) return false;
         const mge::Entity e = entity.toEngine();
 
-        if (compType.is(nb::type<mge::Transform>())) {
-            return registry().has<mge::Transform>(e);
-        }
-        if (compType.is(nb::type<mge::Camera>())) {
-            return registry().has<mge::Camera>(e);
-        }
-        if (compType.is(nb::type<mge::CharacterController>())) {
-            return registry().has<mge::CharacterController>(e);
-        }
-        if (compType.is(nb::type<mge::RigidBody>())) {
-            return registry().has<mge::RigidBody>(e);
-        }
+        bool found = false;
+        if (withEngineComponent(compType,
+                                [&](auto tag) { found = registry().has<typename decltype(tag)::Type>(e); }))
+            return found;
 
         auto it = m_pyComponents.find(entity.id);
         if (it == m_pyComponents.end()) return false;
@@ -110,29 +116,15 @@ namespace mge::python {
         }
         const mge::Entity e = entity.toEngine();
 
-        if (compType.is(nb::type<mge::Transform>())) {
-            if (!registry().has<mge::Transform>(e)) {
-                throw nb::key_error("Entity does not have Transform component");
-            }
-            return nb::cast(&registry().get<mge::Transform>(e), nb::rv_policy::reference);
-        }
-        if (compType.is(nb::type<mge::Camera>())) {
-            if (!registry().has<mge::Camera>(e)) {
-                throw nb::key_error("Entity does not have Camera component");
-            }
-            return nb::cast(&registry().get<mge::Camera>(e), nb::rv_policy::reference);
-        }
-        if (compType.is(nb::type<mge::CharacterController>())) {
-            if (!registry().has<mge::CharacterController>(e)) {
-                throw nb::key_error("Entity does not have CharacterController component");
-            }
-            return nb::cast(&registry().get<mge::CharacterController>(e), nb::rv_policy::reference);
-        }
-        if (compType.is(nb::type<mge::RigidBody>())) {
-            if (!registry().has<mge::RigidBody>(e)) {
-                throw nb::key_error("Entity does not have RigidBody component");
-            }
-            return nb::cast(&registry().get<mge::RigidBody>(e), nb::rv_policy::reference);
+        nb::object found;
+        if (withEngineComponent(compType, [&](auto tag) {
+                using T = typename decltype(tag)::Type;
+                if (T* component = registry().tryGet<T>(e))
+                    found = nb::cast(component, nb::rv_policy::reference);
+            })) {
+            if (found.is_valid()) return found;
+            const std::string name = nb::cast<std::string>(compType.attr("__name__"));
+            throw nb::key_error(("Entity does not have " + name + " component").c_str());
         }
 
         auto it = m_pyComponents.find(entity.id);
@@ -151,22 +143,9 @@ namespace mge::python {
         if (!isAlive(entity)) return;
         const mge::Entity e = entity.toEngine();
 
-        if (compType.is(nb::type<mge::Transform>())) {
-            registry().remove<mge::Transform>(e);
+        if (withEngineComponent(compType,
+                                [&](auto tag) { registry().remove<typename decltype(tag)::Type>(e); }))
             return;
-        }
-        if (compType.is(nb::type<mge::Camera>())) {
-            registry().remove<mge::Camera>(e);
-            return;
-        }
-        if (compType.is(nb::type<mge::CharacterController>())) {
-            registry().remove<mge::CharacterController>(e);
-            return;
-        }
-        if (compType.is(nb::type<mge::RigidBody>())) {
-            registry().remove<mge::RigidBody>(e);
-            return;
-        }
 
         auto it = m_pyComponents.find(entity.id);
         if (it != m_pyComponents.end()) {
@@ -210,19 +189,10 @@ namespace mge::python {
             seen[pair.first] = true;
         }
         for (const auto& typeObj : types) {
-            if (typeObj.is(nb::type<mge::Transform>())) {
-                registry().each<mge::Transform>(
-                    [&seen](mge::Entity e, mge::Transform&) { seen[entityToId(e)] = true; });
-            } else if (typeObj.is(nb::type<mge::Camera>())) {
-                registry().each<mge::Camera>(
-                    [&seen](mge::Entity e, mge::Camera&) { seen[entityToId(e)] = true; });
-            } else if (typeObj.is(nb::type<mge::CharacterController>())) {
-                registry().each<mge::CharacterController>(
-                    [&seen](mge::Entity e, mge::CharacterController&) { seen[entityToId(e)] = true; });
-            } else if (typeObj.is(nb::type<mge::RigidBody>())) {
-                registry().each<mge::RigidBody>(
-                    [&seen](mge::Entity e, mge::RigidBody&) { seen[entityToId(e)] = true; });
-            }
+            withEngineComponent(typeObj, [&](auto tag) {
+                using T = typename decltype(tag)::Type;
+                registry().each<T>([&seen](mge::Entity e, T&) { seen[entityToId(e)] = true; });
+            });
         }
 
         for (const auto& item : seen) {
@@ -290,14 +260,14 @@ namespace mge::python {
             try {
                 (*spHolder)(dt);
             } catch (const nb::python_error& e) {
-                MGE_LOG_ERROR("ECS", "Error en sistema Python: ", e.what());
+                MGE_LOG_ERROR("ECS", "Python system failed: ", e.what());
             }
         });
     }
 
     void PyWorld::clear() {
         nanobind::gil_scoped_acquire gil;
-        closeStreamers();
+        closeUsers();
         m_pyComponents.clear();
         m_pySystems.clear();
     }

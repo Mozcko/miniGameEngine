@@ -129,6 +129,32 @@
       },
       "type": "object"
     },
+    "component.PointLight": {
+      "additionalProperties": false,
+      "properties": {
+        "castsShadow": {
+          "type": "boolean"
+        },
+        "color": {
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "intensity": {
+          "type": "number"
+        },
+        "range": {
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
     "component.RigidBody": {
       "additionalProperties": false,
       "properties": {
@@ -176,6 +202,38 @@
           "maxItems": 3,
           "minItems": 3,
           "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "component.SpotLight": {
+      "additionalProperties": false,
+      "properties": {
+        "castsShadow": {
+          "type": "boolean"
+        },
+        "color": {
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "innerAngle": {
+          "type": "number"
+        },
+        "intensity": {
+          "type": "number"
+        },
+        "outerAngle": {
+          "type": "number"
+        },
+        "range": {
+          "type": "number"
         }
       },
       "type": "object"
@@ -231,8 +289,14 @@
             "Parent": {
               "$ref": "#/$defs/component.Parent"
             },
+            "PointLight": {
+              "$ref": "#/$defs/component.PointLight"
+            },
             "RigidBody": {
               "$ref": "#/$defs/component.RigidBody"
+            },
+            "SpotLight": {
+              "$ref": "#/$defs/component.SpotLight"
             },
             "Transform": {
               "$ref": "#/$defs/component.Transform"

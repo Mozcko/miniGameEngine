@@ -204,10 +204,7 @@ namespace mge {
         registry.each<Transform, ParticleEmitter>([&](Entity e, Transform& t, ParticleEmitter& emitter) {
             glm::vec3 position = t.position;
             glm::quat rotation = t.rotation;
-            if (const WorldTransform* w = registry.tryGet<WorldTransform>(e)) {
-                position = glm::vec3(w->matrix[3]);
-                rotation = glm::normalize(glm::quat_cast(glm::mat3(w->matrix)));
-            }
+            worldPose(registry, e, position, rotation);
             emitter.update(dt, position, rotation);
             if (emitter.destroyWhenFinished && emitter.finished()) finished.push_back(e);
         });

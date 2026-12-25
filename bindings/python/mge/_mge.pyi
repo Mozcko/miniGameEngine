@@ -631,6 +631,280 @@ class World:
 
     def clear(self) -> None: ...
 
+class AssetState(enum.Enum):
+    LOADING = 0
+
+    READY = 1
+
+    FAILED = 2
+
+class Tonemap(enum.Enum):
+    NONE = 0
+
+    ACES = 1
+
+    AGX = 2
+
+class Antialiasing(enum.Enum):
+    NONE = 0
+
+    FXAA = 1
+
+    SMAA = 2
+
+class AssetProgress:
+    @property
+    def requested(self) -> int: ...
+
+    @property
+    def completed(self) -> int:
+        """Finished, ready or failed."""
+
+    @property
+    def failed(self) -> int: ...
+
+    @property
+    def fraction(self) -> float:
+        """completed / requested (1 when nothing was)."""
+
+def mount_asset_pack(path: str) -> None:
+    """
+    Mounts a pack written by `mge pack`: every loader reads it first, with the same relative paths.
+    """
+
+def unmount_asset_packs() -> None: ...
+
+def asset_exists(path: str) -> bool:
+    """In a mounted pack or under the asset root."""
+
+class PointLight:
+    def __init__(self, color: Vec3 = ..., intensity: float = 1.0, range: float = 6.0, enabled: bool = True, cast_shadow: bool = False) -> None:
+        """Component: a light at its entity's Transform that fades to 0 at range."""
+
+    @property
+    def color(self) -> Vec3: ...
+
+    @color.setter
+    def color(self, arg: Vec3, /) -> None: ...
+
+    @property
+    def intensity(self) -> float: ...
+
+    @intensity.setter
+    def intensity(self, arg: float, /) -> None: ...
+
+    @property
+    def range(self) -> float: ...
+
+    @range.setter
+    def range(self, arg: float, /) -> None: ...
+
+    @property
+    def enabled(self) -> bool: ...
+
+    @enabled.setter
+    def enabled(self, arg: bool, /) -> None: ...
+
+    @property
+    def cast_shadow(self) -> bool: ...
+
+    @cast_shadow.setter
+    def cast_shadow(self, arg: bool, /) -> None: ...
+
+class SpotLight:
+    def __init__(self, color: Vec3 = ..., intensity: float = 2.0, range: float = 12.0, inner_angle: float = 20.0, outer_angle: float = 30.0, enabled: bool = True, cast_shadow: bool = False) -> None:
+        """
+        Component: a cone along its entity's -Z; angles in degrees from the axis.
+        """
+
+    @property
+    def color(self) -> Vec3: ...
+
+    @color.setter
+    def color(self, arg: Vec3, /) -> None: ...
+
+    @property
+    def intensity(self) -> float: ...
+
+    @intensity.setter
+    def intensity(self, arg: float, /) -> None: ...
+
+    @property
+    def range(self) -> float: ...
+
+    @range.setter
+    def range(self, arg: float, /) -> None: ...
+
+    @property
+    def inner_angle(self) -> float: ...
+
+    @inner_angle.setter
+    def inner_angle(self, arg: float, /) -> None: ...
+
+    @property
+    def outer_angle(self) -> float: ...
+
+    @outer_angle.setter
+    def outer_angle(self, arg: float, /) -> None: ...
+
+    @property
+    def enabled(self) -> bool: ...
+
+    @enabled.setter
+    def enabled(self, arg: bool, /) -> None: ...
+
+    @property
+    def cast_shadow(self) -> bool: ...
+
+    @cast_shadow.setter
+    def cast_shadow(self, arg: bool, /) -> None: ...
+
+class ShadowSettings:
+    def __init__(self, enabled: bool = True, resolution: int = 2048, cascade_count: int = 3, max_distance: float = 60.0, depth_bias: float = 0.0007999999797903001, normal_offset: float = 1.5, local_lights: int = 4) -> None: ...
+
+    @property
+    def enabled(self) -> bool: ...
+
+    @enabled.setter
+    def enabled(self, arg: bool, /) -> None: ...
+
+    @property
+    def resolution(self) -> int:
+        """Per cascade."""
+
+    @resolution.setter
+    def resolution(self, arg: int, /) -> None: ...
+
+    @property
+    def cascade_count(self) -> int:
+        """1 to 4."""
+
+    @cascade_count.setter
+    def cascade_count(self, arg: int, /) -> None: ...
+
+    @property
+    def max_distance(self) -> float:
+        """Shadows fade out at this view distance."""
+
+    @max_distance.setter
+    def max_distance(self, arg: float, /) -> None: ...
+
+    @property
+    def depth_bias(self) -> float: ...
+
+    @depth_bias.setter
+    def depth_bias(self, arg: float, /) -> None: ...
+
+    @property
+    def normal_offset(self) -> float:
+        """In shadow texels."""
+
+    @normal_offset.setter
+    def normal_offset(self, arg: float, /) -> None: ...
+
+    @property
+    def local_lights(self) -> int:
+        """How many point/spot lights with cast_shadow get a shadow."""
+
+    @local_lights.setter
+    def local_lights(self, arg: int, /) -> None: ...
+
+class PostSettings:
+    def __init__(self, bloom: bool = False, bloom_threshold: float = 0.800000011920929, bloom_intensity: float = 0.6000000238418579, tonemap: Tonemap = Tonemap.NONE, exposure: float = 1.0, antialiasing: Antialiasing = Antialiasing.NONE, vignette: float = 0.0, saturation: float = 1.0, contrast: float = 1.0, render_scale: float = 1.0) -> None:
+        """Every effect off by default."""
+
+    @staticmethod
+    def modern() -> PostSettings:
+        """SSAO, bloom, ACES, FXAA, a slight grade and a soft vignette."""
+
+    @staticmethod
+    def ps1() -> PostSettings:
+        """Low resolution and 15-bit colour with dithering."""
+
+    @property
+    def bloom(self) -> bool: ...
+
+    @bloom.setter
+    def bloom(self, arg: bool, /) -> None: ...
+
+    @property
+    def bloom_threshold(self) -> float:
+        """Brightness where bloom starts."""
+
+    @bloom_threshold.setter
+    def bloom_threshold(self, arg: float, /) -> None: ...
+
+    @property
+    def bloom_intensity(self) -> float: ...
+
+    @bloom_intensity.setter
+    def bloom_intensity(self, arg: float, /) -> None: ...
+
+    @property
+    def tonemap(self) -> Tonemap: ...
+
+    @tonemap.setter
+    def tonemap(self, arg: Tonemap, /) -> None: ...
+
+    @property
+    def exposure(self) -> float: ...
+
+    @exposure.setter
+    def exposure(self, arg: float, /) -> None: ...
+
+    @property
+    def antialiasing(self) -> Antialiasing: ...
+
+    @antialiasing.setter
+    def antialiasing(self, arg: Antialiasing, /) -> None: ...
+
+    @property
+    def vignette(self) -> float:
+        """0 = off, 1 = black corners."""
+
+    @vignette.setter
+    def vignette(self, arg: float, /) -> None: ...
+
+    @property
+    def saturation(self) -> float:
+        """1 = unchanged."""
+
+    @saturation.setter
+    def saturation(self, arg: float, /) -> None: ...
+
+    @property
+    def contrast(self) -> float:
+        """1 = unchanged."""
+
+    @contrast.setter
+    def contrast(self, arg: float, /) -> None: ...
+
+    @property
+    def render_scale(self) -> float:
+        """Below 1 renders smaller and upscales (pixelated)."""
+
+    @render_scale.setter
+    def render_scale(self, arg: float, /) -> None: ...
+
+    @property
+    def ssao(self) -> bool:
+        """Ambient occlusion (perspective cameras)."""
+
+    @ssao.setter
+    def ssao(self, arg: bool, /) -> None: ...
+
+    @property
+    def ssao_radius(self) -> float: ...
+
+    @ssao_radius.setter
+    def ssao_radius(self, arg: float, /) -> None: ...
+
+    @property
+    def ssao_intensity(self) -> float: ...
+
+    @ssao_intensity.setter
+    def ssao_intensity(self, arg: float, /) -> None: ...
+
 class Mesh:
     @staticmethod
     def create_cube(size: float = 1.0, app: Application | None = None) -> Mesh: ...
@@ -658,6 +932,17 @@ class Texture2D:
 
     @staticmethod
     def create_solid(width: int, height: int, color: Vec4, app: Application | None = None) -> Texture2D: ...
+
+    @staticmethod
+    def load(path: str, app: Application | None = None) -> Texture2D:
+        """PNG, JPG, ... or KTX2, relative to the asset root. Raises EngineError."""
+
+    @staticmethod
+    def load_async(path: str, app: Application | None = None) -> Texture2D:
+        """Returns at once; the texture draws nothing until its state is READY."""
+
+    @property
+    def state(self) -> AssetState: ...
 
     @property
     def is_alive(self) -> bool: ...
@@ -720,7 +1005,53 @@ class Lighting:
     def fog_density(self, arg: float, /) -> None: ...
 
 class Renderer:
-    def draw_mesh(self, mesh: Mesh, transform: object, tint: Vec4 = ...) -> None: ...
+    def set_post(self, settings: PostSettings | None) -> None:
+        """
+        Post-processing (off until the first call). None turns every effect off again.
+        """
+
+    def set_shadows(self, settings: ShadowSettings | None) -> None:
+        """
+        Sun shadows, and those of lights with cast_shadow. None turns them off.
+        """
+
+    def get_lighting(self) -> Lighting:
+        """
+        A copy of the lighting used this frame: the one set, or the time of day's with auto_lighting.
+        """
+
+    @property
+    def sky_enabled(self) -> bool:
+        """Draws the sky behind the 3D pass (on by default)."""
+
+    @sky_enabled.setter
+    def sky_enabled(self, arg: bool, /) -> None: ...
+
+    @property
+    def auto_lighting(self) -> bool:
+        """Sun, ambient and fog follow the time of day instead of set_lighting()."""
+
+    @auto_lighting.setter
+    def auto_lighting(self, arg: bool, /) -> None: ...
+
+    @property
+    def time_of_day(self) -> float:
+        """Hour, 0 to 24."""
+
+    @time_of_day.setter
+    def time_of_day(self, arg: float, /) -> None: ...
+
+    @property
+    def day_length(self) -> float:
+        """Seconds per 24 hours; 0 (the default) stops the clock."""
+
+    @day_length.setter
+    def day_length(self, arg: float, /) -> None: ...
+
+    def draw_mesh(self, mesh: Mesh, transform: object, tint: Vec4 = ..., texture: Texture2D | None = None) -> None:
+        """
+        tint multiplies the vertex colours (RGB); a texture (sampled with the mesh's UVs) replaces it. Drawn when on_render ends, after the shadow pass.
+        """
 
     def set_lighting(self, lighting: Lighting) -> None: ...
 
@@ -1564,6 +1895,956 @@ class CellStreamer:
     @property
     def entity_count(self) -> int: ...
 
+class ModelInstance:
+    """
+    One copy of a Model in the world. Its nodes follow the Transform of `entity`; destroying that entity removes the instance.
+    """
+
+    @property
+    def entity(self) -> Entity:
+        """The root entity: move its Transform."""
+
+    @property
+    def is_alive(self) -> bool: ...
+
+    def find_node(self, name: str) -> Entity | None:
+        """The entity of a named node, or None."""
+
+    def play(self, clip: int | str, loop: bool = True, speed: float = 1.0) -> None:
+        """
+        Plays a clip (index or name) on every skinned or morphed node; replaces an animator.
+        """
+
+    def stop(self) -> None:
+        """Stops the clip and keeps the current pose."""
+
+    @property
+    def animation_time(self) -> float:
+        """Seconds played by play()."""
+
+    def attach(self, controller: AnimatorController) -> None:
+        """
+        Runs a copy of the controller on the instance; replaces a playing clip.
+        """
+
+    def set_float(self, name: str, value: float) -> None: ...
+
+    def set_bool(self, name: str, value: bool) -> None: ...
+
+    def set_trigger(self, name: str) -> None: ...
+
+    @property
+    def state(self) -> int:
+        """Index of the animator's current state, -1 without an animator."""
+
+    @property
+    def state_name(self) -> str | None: ...
+
+    @property
+    def normalized_time(self) -> float:
+        """0 to 1 within the state."""
+
+    @property
+    def events(self) -> list[str]:
+        """Names of the events of the last step (valid until the next frame)."""
+
+    def destroy(self) -> None: ...
+
+class Model:
+    """
+    A glTF model. Without a GPU it has its nodes, skins and clips but draws nothing.
+    """
+
+    @staticmethod
+    def load(path: str, app: Application | None = None) -> Model:
+        """
+        .gltf or .glb, relative to the asset root (packs first). Raises EngineError.
+        """
+
+    @staticmethod
+    def load_memory(data: bytes, app: Application | None = None) -> Model: ...
+
+    @property
+    def is_alive(self) -> bool: ...
+
+    @property
+    def node_count(self) -> int: ...
+
+    @property
+    def mesh_count(self) -> int: ...
+
+    @property
+    def clip_count(self) -> int: ...
+
+    @property
+    def clip_names(self) -> list[str]:
+        """The file's animations, in file order."""
+
+    def clip_duration(self, clip: int | str) -> float:
+        """Seconds of a clip (index or name)."""
+
+    def find_clip(self, name: str) -> int:
+        """Index of a clip, -1 if unknown."""
+
+    def instantiate(self) -> ModelInstance:
+        """Adds the model's entities to the app's world."""
+
+    def destroy(self) -> None:
+        """Releases it and destroys its instances."""
+
+class AnimatorParameter(enum.Enum):
+    FLOAT = 0
+
+    BOOL = 1
+
+    TRIGGER = 2
+    """Reset by the transition that uses it."""
+
+class AnimatorCondition(enum.Enum):
+    GREATER = 0
+
+    LESS = 1
+
+    IS_TRUE = 2
+
+    IS_FALSE = 3
+
+class AnimatorController:
+    """A state machine of clips, built once and attached to model instances."""
+
+    def __init__(self) -> None: ...
+
+    def add_parameter(self, name: str, type: AnimatorParameter = AnimatorParameter.FLOAT) -> None: ...
+
+    def add_state(self, name: str, clip: int, duration: float, speed: float = 1.0, loop: bool = True) -> int:
+        """
+        Returns the state's index (the first is the default). duration: Model.clip_duration(clip).
+        """
+
+    def add_event(self, state: int, time: float, name: str) -> None:
+        """
+        A named event `time` seconds into the state, reported once per crossing.
+        """
+
+    def set_default_state(self, state: int) -> None: ...
+
+    def add_transition(self, from_state: int, to_state: int, duration: float = 0.10000000149011612, exit_time: float = -1.0) -> int:
+        """
+        from_state -1 = any state; duration = crossfade seconds; exit_time = normalized time to wait for (below 0: none). Returns the transition's index.
+        """
+
+    def add_condition(self, transition: int, parameter: str, op: AnimatorCondition = AnimatorCondition.IS_TRUE, threshold: float = 0.0) -> None:
+        """Every condition of a transition must hold."""
+
+class ParticlePreset(enum.Enum):
+    SPARKS = 0
+
+    FIRE = 1
+
+    SMOKE = 2
+
+    EXPLOSION = 3
+
+    RAIN = 4
+
+class EmitterShape(enum.Enum):
+    POINT = 0
+
+    SPHERE = 1
+
+    CONE = 2
+
+    BOX = 3
+
+class ParticleEmitterDesc:
+    """What an emitter spawns. Ranges are random per particle."""
+
+    def __init__(self) -> None: ...
+
+    @staticmethod
+    def preset(preset: ParticlePreset) -> ParticleEmitterDesc:
+        """The settings of a preset, to adjust."""
+
+    @property
+    def capacity(self) -> int:
+        """Pool size: new particles are dropped when it is full."""
+
+    @capacity.setter
+    def capacity(self, arg: int, /) -> None: ...
+
+    @property
+    def rate(self) -> float:
+        """Particles per second."""
+
+    @rate.setter
+    def rate(self, arg: float, /) -> None: ...
+
+    @property
+    def burst_count(self) -> int:
+        """Emitted at once, every burst_interval."""
+
+    @burst_count.setter
+    def burst_count(self, arg: int, /) -> None: ...
+
+    @property
+    def burst_interval(self) -> float:
+        """Seconds; 0 = only once, at the start."""
+
+    @burst_interval.setter
+    def burst_interval(self, arg: float, /) -> None: ...
+
+    @property
+    def duration(self) -> float:
+        """Seconds of emission; 0 = forever."""
+
+    @duration.setter
+    def duration(self, arg: float, /) -> None: ...
+
+    @property
+    def loop(self) -> bool:
+        """Restart after duration."""
+
+    @loop.setter
+    def loop(self, arg: bool, /) -> None: ...
+
+    @property
+    def shape(self) -> EmitterShape: ...
+
+    @shape.setter
+    def shape(self, arg: EmitterShape, /) -> None: ...
+
+    @property
+    def direction(self) -> Vec3: ...
+
+    @direction.setter
+    def direction(self, arg: Vec3, /) -> None: ...
+
+    @property
+    def cone_angle(self) -> float:
+        """Degrees."""
+
+    @cone_angle.setter
+    def cone_angle(self, arg: float, /) -> None: ...
+
+    @property
+    def radius(self) -> float: ...
+
+    @radius.setter
+    def radius(self, arg: float, /) -> None: ...
+
+    @property
+    def box_half_extents(self) -> Vec3: ...
+
+    @box_half_extents.setter
+    def box_half_extents(self, arg: Vec3, /) -> None: ...
+
+    @property
+    def world_space(self) -> bool:
+        """Particles stay where they were emitted when the emitter moves."""
+
+    @world_space.setter
+    def world_space(self, arg: bool, /) -> None: ...
+
+    @property
+    def life_min(self) -> float: ...
+
+    @life_min.setter
+    def life_min(self, arg: float, /) -> None: ...
+
+    @property
+    def life_max(self) -> float: ...
+
+    @life_max.setter
+    def life_max(self, arg: float, /) -> None: ...
+
+    @property
+    def speed_min(self) -> float: ...
+
+    @speed_min.setter
+    def speed_min(self, arg: float, /) -> None: ...
+
+    @property
+    def speed_max(self) -> float: ...
+
+    @speed_max.setter
+    def speed_max(self, arg: float, /) -> None: ...
+
+    @property
+    def size_min(self) -> float: ...
+
+    @size_min.setter
+    def size_min(self, arg: float, /) -> None: ...
+
+    @property
+    def size_max(self) -> float: ...
+
+    @size_max.setter
+    def size_max(self, arg: float, /) -> None: ...
+
+    @property
+    def gravity(self) -> Vec3: ...
+
+    @gravity.setter
+    def gravity(self, arg: Vec3, /) -> None: ...
+
+    @property
+    def drag(self) -> float:
+        """Fraction of the velocity lost per second."""
+
+    @drag.setter
+    def drag(self, arg: float, /) -> None: ...
+
+    @property
+    def color_over_life(self) -> list[tuple[float, Vec4]]:
+        """1 to 4 (life fraction, Vec4) keys."""
+
+    @color_over_life.setter
+    def color_over_life(self, arg: _Sequence[tuple[float, Vec4]], /) -> None: ...
+
+    @property
+    def size_over_life(self) -> list[tuple[float, float]]:
+        """1 to 4 (life fraction, size multiplier) keys."""
+
+    @size_over_life.setter
+    def size_over_life(self, arg: _Sequence[tuple[float, float]], /) -> None: ...
+
+    @property
+    def additive(self) -> bool:
+        """Additive blending (fire, sparks) instead of alpha."""
+
+    @additive.setter
+    def additive(self, arg: bool, /) -> None: ...
+
+    @property
+    def seed(self) -> int:
+        """Same seed and steps = same particles."""
+
+    @seed.setter
+    def seed(self, arg: int, /) -> None: ...
+
+class ParticleEmitter:
+    """
+    Particles stepped after on_update and drawn in the 3D pass while this object lives (keep a reference). Without an app, call update(dt).
+    """
+
+    @overload
+    def __init__(self, desc: ParticleEmitterDesc, app: Application | None = None) -> None: ...
+
+    @overload
+    def __init__(self, preset: ParticlePreset, app: Application | None = None) -> None: ...
+
+    @property
+    def position(self) -> Vec3:
+        """Where it emits; setting it detaches it from its entity."""
+
+    @position.setter
+    def position(self, arg: Vec3, /) -> None: ...
+
+    def attach(self, entity: Entity | None) -> None:
+        """
+        Emits from an entity's Transform (position and rotation); None goes back to `position`.
+        """
+
+    @property
+    def attached(self) -> Entity | None: ...
+
+    def burst(self, count: int) -> None:
+        """Emits `count` particles now."""
+
+    def play(self) -> None:
+        """Starts or restarts emitting."""
+
+    def stop(self) -> None:
+        """Stops emitting; living particles finish."""
+
+    def clear(self) -> None:
+        """Removes every particle."""
+
+    def update(self, dt: float) -> None: ...
+
+    @property
+    def alive_count(self) -> int: ...
+
+    @property
+    def emitting(self) -> bool: ...
+
+    @property
+    def finished(self) -> bool:
+        """Emission over and every particle dead."""
+
+class Anchor(enum.Enum):
+    TOP_LEFT = 0
+
+    TOP = 1
+
+    TOP_RIGHT = 2
+
+    LEFT = 3
+
+    CENTER = 4
+
+    RIGHT = 5
+
+    BOTTOM_LEFT = 6
+
+    BOTTOM = 7
+
+    BOTTOM_RIGHT = 8
+
+class UiScope:
+    """Returned by ui.frame/panel/row/column: use it with `with`."""
+
+    def __enter__(self) -> None: ...
+
+    def __exit__(self, type: object | None, value: object | None, traceback: object | None) -> None: ...
+
+class Ui:
+    """
+    Menus and HUDs, rebuilt every frame in on_render. Coordinates are logical pixels, y down. Widget ids are their labels: "Play##menu" shows "Play". Arrows / D-pad move the focus, Enter / Space / South confirm.
+    """
+
+    def begin(self, width: float = 0.0, height: float = 0.0) -> None:
+        """
+        Starts the frame's UI. The size defaults to the window's (required headless).
+        """
+
+    def end(self) -> None:
+        """Ends and draws it."""
+
+    def begin_panel(self, id: str, width: float = 0.0, height: float = 0.0, anchor: Anchor = Anchor.TOP_LEFT, x: float = 0.0, y: float = 0.0) -> None:
+        """
+        A panel with a background at an anchor of the screen, moved by (x, y); its children stack vertically. A 0 width or height fits the content.
+        """
+
+    def end_panel(self) -> None: ...
+
+    def begin_row(self) -> None: ...
+
+    def begin_column(self) -> None: ...
+
+    def end_layout(self) -> None:
+        """Ends a row or column."""
+
+    def frame(self, width: float = 0.0, height: float = 0.0) -> UiScope:
+        """`with ui.frame():` = begin() … end()."""
+
+    def panel(self, id: str, width: float = 0.0, height: float = 0.0, anchor: Anchor = Anchor.TOP_LEFT, x: float = 0.0, y: float = 0.0) -> UiScope:
+        """`with ui.panel(...):` = begin_panel(...) … end_panel()."""
+
+    def row(self) -> UiScope:
+        """`with ui.row():` lays its children out side by side."""
+
+    def column(self) -> UiScope: ...
+
+    def spacer(self, pixels: float) -> None: ...
+
+    def label(self, text: str) -> None: ...
+
+    def button(self, label: str) -> bool:
+        """True on the frame it is clicked or confirmed."""
+
+    def toggle(self, label: str, value: bool) -> bool:
+        """Returns the new value."""
+
+    def slider(self, label: str, value: float, min: float = 0.0, max: float = 1.0, step: float = 0.0) -> float:
+        """
+        Returns the new value. Left/right change it by step (default: 1/20 of the range).
+        """
+
+    def text_field(self, label: str, text: str, max_length: int = 64) -> str:
+        """Single-line text input. Returns the new text."""
+
+    def progress_bar(self, fraction: float, overlay: str = '') -> None: ...
+
+    @property
+    def scale(self) -> float:
+        """Size of text, padding and widgets (1 by default)."""
+
+    @scale.setter
+    def scale(self, arg: float, /) -> None: ...
+
+    @property
+    def back_pressed(self) -> bool:
+        """Escape or gamepad East: close the menu."""
+
+    @property
+    def wants_mouse(self) -> bool:
+        """The mouse is over a panel: the game should ignore the click."""
+
+    @property
+    def wants_text_input(self) -> bool:
+        """A text field has the focus: the game should ignore letter keys."""
+
+    @property
+    def command_count(self) -> int:
+        """Draw commands of the last frame (for tests)."""
+
+class NetChannel(enum.Enum):
+    UNRELIABLE = 0
+    """May be lost or arrive out of order (state)."""
+
+    RELIABLE = 1
+    """Delivered once, in order (events, chat)."""
+
+class NetEventType(enum.Enum):
+    CONNECTED = 0
+
+    DISCONNECTED = 1
+
+    MESSAGE = 2
+
+class DisconnectReason(enum.Enum):
+    NONE = 0
+
+    REQUESTED = 1
+
+    TIMED_OUT = 2
+
+    REJECTED = 3
+
+    SERVER_FULL = 4
+
+    KICKED = 5
+
+class NetClientState(enum.Enum):
+    DISCONNECTED = 0
+
+    CONNECTING = 1
+
+    CONNECTED = 2
+
+class NetEvent:
+    @property
+    def type(self) -> NetEventType: ...
+
+    @property
+    def client(self) -> int | None: ...
+
+    @property
+    def reason(self) -> DisconnectReason:
+        """Of a disconnect."""
+
+    @property
+    def channel(self) -> NetChannel: ...
+
+    @property
+    def data(self) -> bytes: ...
+
+class NetTransport:
+    """Sends and receives datagrams."""
+
+    @staticmethod
+    def udp(port: int = 0) -> NetTransport:
+        """A UDP socket on all interfaces (0 = any free port)."""
+
+    @property
+    def port(self) -> int: ...
+
+class NetSimulator:
+    """
+    A deterministic network inside the process, on a clock you advance: for tests with latency and loss.
+    """
+
+    def __init__(self, seed: int = 1) -> None: ...
+
+    def endpoint(self, port: int) -> NetTransport:
+        """A transport at 127.0.0.1:port."""
+
+    def set_conditions(self, latency_ms: float = 0.0, jitter_ms: float = 0.0, loss: float = 0.0, duplicate: float = 0.0) -> None:
+        """One-way latency; loss and duplicate from 0 to 1."""
+
+    def advance(self, seconds: float) -> None: ...
+
+    @property
+    def now(self) -> float:
+        """Seconds."""
+
+class NetServer:
+    """Accepts clients on a transport. Call update() every tick."""
+
+    def __init__(self, transport: NetTransport, protocol_id: int = 1296516401, timeout: float = 5.0, max_clients: int = 16) -> None:
+        """
+        protocol_id must be the same on both sides; timeout: seconds of silence before a disconnect.
+        """
+
+    def update(self, now: float) -> None:
+        """Seconds, from any clock that only goes forward."""
+
+    def events(self) -> list[NetEvent]:
+        """The NetEvents since the last call."""
+
+    def send(self, client: int, data: object, channel: NetChannel = NetChannel.RELIABLE) -> bool:
+        """
+        False: unknown client, more than 1024 bytes, or too many unacknowledged messages.
+        """
+
+    def broadcast(self, data: object, channel: NetChannel = NetChannel.RELIABLE) -> None: ...
+
+    def kick(self, client: int) -> None: ...
+
+    @property
+    def clients(self) -> list[int]: ...
+
+    @property
+    def client_count(self) -> int: ...
+
+class NetClient:
+    """Connects to one NetServer. Call update() every tick."""
+
+    def __init__(self, transport: NetTransport, protocol_id: int = 1296516401, timeout: float = 5.0) -> None: ...
+
+    def connect(self, address: str, now: float) -> None:
+        """address: "127.0.0.1:7777"."""
+
+    def disconnect(self) -> None: ...
+
+    def update(self, now: float) -> None: ...
+
+    def events(self) -> list[NetEvent]:
+        """The NetEvents since the last call."""
+
+    def send(self, data: object, channel: NetChannel = NetChannel.RELIABLE) -> bool: ...
+
+    @property
+    def state(self) -> NetClientState: ...
+
+    @property
+    def id(self) -> int | None:
+        """The server's id for this client, or None."""
+
+    @property
+    def rtt_ms(self) -> float:
+        """Smoothed round trip."""
+
+class ReplicationServer:
+    """Sends the replicated entities of a world to every client."""
+
+    def __init__(self, world: World, server: NetServer, components: _Sequence[str] | None = None) -> None:
+        """
+        components: names of the replicated components (default: Transform), the same on both sides. Python classes need World.register_component.
+        """
+
+    def replicate(self, entity: Entity, owner: int | None = None) -> None:
+        """owner: the client whose inputs control it (None = the server's)."""
+
+    def set_input(self, fn: object | None) -> None:
+        """
+        fn(entity, input: bytes, dt) applies one input to its entity. The same function runs on the server and on the client that owns the entity (prediction).
+        """
+
+    def update(self, now: float, dt: float) -> None:
+        """
+        Every fixed step: updates the session too (its events() has the connects), applies the inputs and sends snapshots.
+        """
+
+class ReplicationClient:
+    """Mirrors the server's replicated entities in a world."""
+
+    def __init__(self, world: World, client: NetClient, components: _Sequence[str] | None = None) -> None:
+        """
+        components: names of the replicated components (default: Transform), the same on both sides. Python classes need World.register_component.
+        """
+
+    def set_input(self, fn: object | None) -> None:
+        """
+        fn(entity, input: bytes, dt) applies one input to its entity. The same function runs on the server and on the client that owns the entity (prediction).
+        """
+
+    def update(self, now: float, dt: float, input: object = ...) -> None:
+        """
+        Every fixed step: sends this step's input, predicts the owned entity and applies snapshots. Updates the session too.
+        """
+
+    def interpolate(self, now: float) -> None:
+        """Before drawing: places the remote entities between two snapshots."""
+
+    @property
+    def owned_entity(self) -> Entity | None:
+        """The entity this client controls, or None."""
+
+    @property
+    def entity_count(self) -> int: ...
+
+def jolt_available() -> bool:
+    """
+    Whether this build has Jolt physics (-DMGE_WITH_JOLT=ON). Without it JoltWorld() raises.
+    """
+
+class JoltShape(enum.Enum):
+    BOX = 0
+
+    SPHERE = 1
+
+    CAPSULE = 2
+    """Along local y: radius + half_height of the cylinder part."""
+
+    CYLINDER = 3
+    """Along local y."""
+
+class JoltMotion(enum.Enum):
+    STATIC = 0
+
+    KINEMATIC = 1
+
+    DYNAMIC = 2
+
+class JoltJointType(enum.Enum):
+    FIXED = 0
+
+    HINGE = 1
+    """Around axis through anchor; limits in radians."""
+
+    SLIDER = 2
+    """Along axis; limits in metres."""
+
+    BALL = 3
+
+    DISTANCE = 4
+    """
+    Between anchor (on a) and anchor_b (on b); limits in metres, by default the distance now.
+    """
+
+class JoltBodyDesc:
+    def __init__(self, shape: JoltShape = JoltShape.BOX, motion: JoltMotion = JoltMotion.DYNAMIC, half_extents: Vec3 = ..., radius: float = 0.5, half_height: float = 0.5, mass: float = 0.0, friction: float = 0.5, restitution: float = 0.0, linear_damping: float = 0.05000000074505806, angular_damping: float = 0.05000000074505806, gravity_factor: float = 1.0, sensor: bool = False, continuous: bool = False, user_data: int = 0, collision_group: int = 0) -> None:
+        """By default, a dynamic 1 m box."""
+
+    @property
+    def shape(self) -> JoltShape: ...
+
+    @shape.setter
+    def shape(self, arg: JoltShape, /) -> None: ...
+
+    @property
+    def motion(self) -> JoltMotion: ...
+
+    @motion.setter
+    def motion(self, arg: JoltMotion, /) -> None: ...
+
+    @property
+    def half_extents(self) -> Vec3:
+        """Box."""
+
+    @half_extents.setter
+    def half_extents(self, arg: Vec3, /) -> None: ...
+
+    @property
+    def radius(self) -> float:
+        """Sphere, capsule, cylinder."""
+
+    @radius.setter
+    def radius(self, arg: float, /) -> None: ...
+
+    @property
+    def half_height(self) -> float:
+        """Capsule, cylinder."""
+
+    @half_height.setter
+    def half_height(self, arg: float, /) -> None: ...
+
+    @property
+    def mass(self) -> float:
+        """kg; 0 = from the volume at 1000 kg/m^3."""
+
+    @mass.setter
+    def mass(self, arg: float, /) -> None: ...
+
+    @property
+    def friction(self) -> float: ...
+
+    @friction.setter
+    def friction(self, arg: float, /) -> None: ...
+
+    @property
+    def restitution(self) -> float: ...
+
+    @restitution.setter
+    def restitution(self, arg: float, /) -> None: ...
+
+    @property
+    def linear_damping(self) -> float: ...
+
+    @linear_damping.setter
+    def linear_damping(self, arg: float, /) -> None: ...
+
+    @property
+    def angular_damping(self) -> float: ...
+
+    @angular_damping.setter
+    def angular_damping(self, arg: float, /) -> None: ...
+
+    @property
+    def gravity_factor(self) -> float: ...
+
+    @gravity_factor.setter
+    def gravity_factor(self, arg: float, /) -> None: ...
+
+    @property
+    def sensor(self) -> bool:
+        """Doesn't collide."""
+
+    @sensor.setter
+    def sensor(self, arg: bool, /) -> None: ...
+
+    @property
+    def continuous(self) -> bool:
+        """Against tunnelling (fast projectiles)."""
+
+    @continuous.setter
+    def continuous(self, arg: bool, /) -> None: ...
+
+    @property
+    def user_data(self) -> int: ...
+
+    @user_data.setter
+    def user_data(self, arg: int, /) -> None: ...
+
+    @property
+    def collision_group(self) -> int:
+        """Bodies sharing a non-zero group never collide."""
+
+    @collision_group.setter
+    def collision_group(self, arg: int, /) -> None: ...
+
+class JoltJointDesc:
+    def __init__(self, type: JoltJointType = JoltJointType.FIXED, anchor: Vec3 = ..., axis: Vec3 = ..., anchor_b: Vec3 = ..., min_limit: float | None = None, max_limit: float | None = None, motor: bool = False, motor_speed: float = 0.0, max_motor_force: float = 10000.0, break_force: float = 0.0) -> None:
+        """Anchors and axes are in world space."""
+
+    @property
+    def type(self) -> JoltJointType: ...
+
+    @type.setter
+    def type(self, arg: JoltJointType, /) -> None: ...
+
+    @property
+    def anchor(self) -> Vec3: ...
+
+    @anchor.setter
+    def anchor(self, arg: Vec3, /) -> None: ...
+
+    @property
+    def axis(self) -> Vec3: ...
+
+    @axis.setter
+    def axis(self, arg: Vec3, /) -> None: ...
+
+    @property
+    def anchor_b(self) -> Vec3: ...
+
+    @anchor_b.setter
+    def anchor_b(self, arg: Vec3, /) -> None: ...
+
+    @property
+    def min_limit(self) -> float | None:
+        """None = no limit."""
+
+    @min_limit.setter
+    def min_limit(self, arg: float | None, /) -> None: ...
+
+    @property
+    def max_limit(self) -> float | None:
+        """None = no limit."""
+
+    @max_limit.setter
+    def max_limit(self, arg: float | None, /) -> None: ...
+
+    @property
+    def motor(self) -> bool: ...
+
+    @motor.setter
+    def motor(self, arg: bool, /) -> None: ...
+
+    @property
+    def motor_speed(self) -> float:
+        """rad/s or m/s."""
+
+    @motor_speed.setter
+    def motor_speed(self, arg: float, /) -> None: ...
+
+    @property
+    def max_motor_force(self) -> float:
+        """N·m or N."""
+
+    @max_motor_force.setter
+    def max_motor_force(self, arg: float, /) -> None: ...
+
+    @property
+    def break_force(self) -> float:
+        """N; 0 = unbreakable."""
+
+    @break_force.setter
+    def break_force(self, arg: float, /) -> None: ...
+
+class JoltRayHit:
+    @property
+    def body(self) -> int: ...
+
+    @property
+    def distance(self) -> float: ...
+
+    @property
+    def point(self) -> Vec3: ...
+
+    @property
+    def normal(self) -> Vec3: ...
+
+class JoltWorld:
+    """
+    Rigid bodies that rotate and joints, on Jolt Physics. Deterministic. Bodies and joints are ints; an unknown one raises KeyError.
+    """
+
+    def __init__(self, gravity: Vec3 = ...) -> None: ...
+
+    def step(self, dt: float) -> None: ...
+
+    @property
+    def body_count(self) -> int: ...
+
+    def add_body(self, desc: JoltBodyDesc, position: Vec3, rotation: Quat = ...) -> int: ...
+
+    def remove_body(self, body: int) -> None: ...
+
+    def transform(self, body: int) -> tuple[Vec3, Quat]:
+        """(position, rotation)"""
+
+    def set_transform(self, body: int, position: Vec3 | None = None, rotation: Quat | None = None) -> None:
+        """Teleports it; None keeps the current value."""
+
+    def velocity(self, body: int) -> Vec3: ...
+
+    def set_velocity(self, body: int, velocity: Vec3) -> None: ...
+
+    def add_impulse(self, body: int, impulse: Vec3) -> None: ...
+
+    def add_force(self, body: int, force: Vec3) -> None:
+        """Until the next step."""
+
+    def add_joint(self, a: int, b: int | None, desc: JoltJointDesc) -> int:
+        """b=None attaches a to the world."""
+
+    def remove_joint(self, joint: int) -> None: ...
+
+    def joint_position(self, joint: int) -> float:
+        """
+        Hinge angle (radians) or slider position (metres) since creation; 0 for other joints.
+        """
+
+    def joint_is_broken(self, joint: int) -> bool: ...
+
+    def raycast(self, origin: Vec3, direction: Vec3, max_distance: float = 1000.0) -> JoltRayHit | None: ...
+
+    def set_body(self, world: World, entity: Entity, desc: JoltBodyDesc) -> None:
+        """
+        Gives an entity a body, created at its Transform by the next step_world().
+        """
+
+    def body_of(self, world: World, entity: Entity) -> int | None:
+        """The body of an entity, or None before the first step_world()."""
+
+    def step_world(self, world: World, dt: float) -> None:
+        """
+        step() for entities: creates and removes their bodies, moves the kinematic ones to their Transform and writes the dynamic ones back to it. Call it in on_fixed_update.
+        """
+
 class ModuleFlags(enum.Enum):
     NONE = 0
 
@@ -1772,6 +3053,9 @@ class Input:
 
     def bind_axis_gamepad(self, axis: str, gamepad: int, gamepad_axis: str, scale: float = 1.0) -> None: ...
 
+    def inject_text(self, text: str) -> None:
+        """Typed text for this frame, for tests of text fields."""
+
     def inject_gamepad(self, gamepad: int, connected: bool, name: str = '') -> None: ...
 
     def inject_gamepad_button(self, gamepad: int, button: str, down: bool) -> None: ...
@@ -1806,6 +3090,15 @@ class Application:
     def publish(self, type: int, payload: object | None = None) -> None:
         """Delivers an event to subscribers right away."""
 
+    @property
+    def assets_progress(self) -> AssetProgress:
+        """Asynchronous loads since the last reset_assets_progress()."""
+
+    def reset_assets_progress(self) -> None: ...
+
+    def finish_assets(self) -> None:
+        """Blocks until every pending load is uploaded."""
+
     def run(self) -> int: ...
 
     def request_stop(self) -> None: ...
@@ -1829,6 +3122,10 @@ class Application:
 
     @property
     def renderer(self) -> Renderer: ...
+
+    @property
+    def ui(self) -> Ui:
+        """The immediate-mode UI, built in on_render."""
 
     @property
     def viewport(self) -> tuple: ...

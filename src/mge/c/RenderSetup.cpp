@@ -6,6 +6,8 @@
 #include <mge/core/Assets.h>
 #include <mge/core/Jobs.h>
 #include <mge/core/math/ShadowCascades.h>
+#include <mge/graphics/GpuModel.h>
+#include <mge/graphics/RenderQueue.h>
 
 #include <algorithm>
 #include <cmath>
@@ -54,8 +56,7 @@ namespace {
         std::optional<mge::DecodedImage> image = pending.image.get();
         mge_texture* tex = pending.texture;
         if (image && app.gpu)
-            tex->texture = mge::Texture2D::fromPixels(app.gpu->device(), image->width, image->height,
-                                                      image->rgba.data());
+            tex->texture = mge::Texture2D::fromDecoded(app.gpu->device(), *image, mge::TextureOptions{});
         tex->alive = static_cast<bool>(tex->texture);
         tex->state = tex->alive ? MGE_ASSET_READY : MGE_ASSET_FAILED;
         if (tex->alive) track(&app, tex);
@@ -151,11 +152,15 @@ namespace mge::c_impl {
         }
         const ShadowCascades cascades = computeShadowCascades(
             app.viewMatrix, fovY, aspect, nearPlane, frameLighting(app).sunDirection, app.shadowSettings);
+        RenderQueue models; // glTF instances cast shadows too
+        enqueueModelEntities(app.world->registry(), models);
         app.shadowMap->render(
             *app.gpu->frame()->cmd, cascades,
             [&](ShadowPass& pass) {
                 for (const mge_app::DrawItem& item : app.drawList)
                     if (item.mesh && item.mesh->alive) pass.draw(item.mesh->gpuMesh, item.model);
+                pass.submit(models);
+                if (app.palette) drawSkinnedModels(app.world->registry(), pass, *app.palette);
             },
             app.localLights, cameraPosition(app));
         app.meshRenderer->setShadows(app.shadowMap.get());

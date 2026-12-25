@@ -186,6 +186,9 @@ namespace mge::python {
                                      float scale) {
         m_gamepadAxes[axis].push_back({checkedSlot(gamepad), checkedAxis(gamepadAxis), scale});
     }
+    void InputState::injectText(const std::string& text) {
+        state().addTextInput(text);
+    }
     void InputState::injectGamepad(int gamepad, bool connected, const std::string& name) {
         state().setGamepadConnected(checkedSlot(gamepad), connected, name);
     }
@@ -400,9 +403,7 @@ namespace mge::python {
         m_audioModule = getModule<mge::AudioModule>();
 
         if (m_gpu) {
-            m_meshRenderer = std::make_unique<mge::MeshRenderer>(m_gpu->device(), m_gpu->swapchainFormat());
-            m_skyRenderer = std::make_unique<mge::SkyRenderer>(m_gpu->device(), m_gpu->swapchainFormat(),
-                                                               m_gpu->device().depthFormat());
+            m_scene.init();
             m_uiRenderer = std::make_unique<mge::Renderer2D>(m_gpu->device(), m_gpu->swapchainFormat());
         }
 
@@ -446,6 +447,7 @@ namespace mge::python {
 
         namespace nb = nanobind;
         nb::gil_scoped_acquire gil;
+        m_scene.update(dt);
         nb::handle self = nb::detail::trampoline(this).base();
         if (self.is_valid() && nb::hasattr(self, "on_update"))
             self.attr("on_update")(dt);
@@ -453,11 +455,12 @@ namespace mge::python {
             self.attr("onUpdate")(dt);
         else
             Application::onUpdate(dt);
+        m_particles.update(dt);
         updateSequences(dt);
     }
 
     void PyApplication::onRender() {
-        m_inRenderPass = false;
+        m_models.prepare(time().delta());
 
         if (m_gpu) {
             const auto* frame = m_gpu->frame();
@@ -483,15 +486,14 @@ namespace mge::python {
             }
         }
 
-        if (m_inRenderPass && m_meshRenderer) {
-            m_meshRenderer->end();
-            m_inRenderPass = false;
-        }
+        m_ui.endFrame();
+        m_scene.endFrame();
         m_input.endFrame(); // Headless: injected gamepad edges last exactly one frame
 
         if (m_gpu) {
             const auto* frame = m_gpu->frame();
-            if (frame && m_uiRenderer && m_uiRenderer->vertexCount() > 0) {
+            // vertexCount() is that of the last flush: flush skips an empty batch itself
+            if (frame && m_uiRenderer) {
                 m_uiRenderer->flush(*frame->cmd, frame->swapchain);
             }
         }
@@ -523,13 +525,14 @@ namespace mge::python {
             tweens().clear();
             events().clear();
             for (PySequence* sequence : m_sequences) sequence->clear();
+            m_particles.shutdown();
         }
 
+        m_models.shutdown();
+        m_scene.shutdown();
         if (m_gpu) {
             m_gpu->device().tracker().releaseAll();
         }
-        m_meshRenderer.reset();
-        m_skyRenderer.reset();
         m_uiRenderer.reset();
     }
 
@@ -670,6 +673,8 @@ namespace mge::python {
                  nb::arg("button"))
             .def("bind_axis_gamepad", &InputState::bindAxisGamepad, nb::arg("axis"), nb::arg("gamepad"),
                  nb::arg("gamepad_axis"), nb::arg("scale") = 1.0f)
+            .def("inject_text", &InputState::injectText, nb::arg("text"),
+                 "Typed text for this frame, for tests of text fields.")
             .def("inject_gamepad", &InputState::injectGamepad, nb::arg("gamepad"), nb::arg("connected"),
                  nb::arg("name") = "")
             .def("inject_gamepad_button", &InputState::injectGamepadButton, nb::arg("gamepad"),
@@ -680,6 +685,7 @@ namespace mge::python {
         // --- Application ---
         auto application = nb::class_<mge::Application, PyApplication>(m, "Application");
         addFxMethods(application);
+        addAssetMethods(application);
         application
             .def(nb::init<const std::string&, int, int, bool, int, int, int, bool>(),
                  nb::arg("title") = "miniGameEngine", nb::arg("width") = 1280, nb::arg("height") = 720,
@@ -730,6 +736,10 @@ namespace mge::python {
                     return static_cast<PyApplication&>(baseApp).renderer();
                 },
                 nb::rv_policy::reference_internal)
+            .def_prop_ro(
+                "ui",
+                [](mge::Application& baseApp) -> PyUi& { return static_cast<PyApplication&>(baseApp).ui(); },
+                nb::rv_policy::reference_internal, "The immediate-mode UI, built in on_render.")
             .def_prop_ro("viewport", [](mge::Application& app) {
                 const auto vp = app.viewport();
                 return nb::make_tuple(vp.x, vp.y);

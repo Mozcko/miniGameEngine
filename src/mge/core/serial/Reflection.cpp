@@ -1,5 +1,6 @@
 #include <mge/core/serial/Reflection.h>
 
+#include <mge/core/LocalLights.h>
 #include <mge/core/Log.h>
 #include <mge/core/ecs/Camera.h>
 #include <mge/core/ecs/Transform.h>
@@ -194,6 +195,9 @@ namespace mge {
         MGE_REFLECT(reflection, Camera, projection, fovY, nearPlane, farPlane, orthoHeight, pixelSpace,
                     aspect, autoAspect);
         MGE_REFLECT(reflection, LodGroup, screenSizes, center, radius, hysteresis, cullScreenSize);
+        MGE_REFLECT(reflection, PointLight, color, intensity, range, enabled, castsShadow);
+        MGE_REFLECT(reflection, SpotLight, color, intensity, range, innerAngle, outerAngle, enabled,
+                    castsShadow);
     }
 
 } // namespace mge

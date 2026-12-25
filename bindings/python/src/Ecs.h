@@ -37,7 +37,13 @@ namespace mge::python {
         bool operator!=(const PyEntity& other) const { return id != other.id; }
     };
 
-    class PyCellStreamer;
+    // Keeps using a World from C++ (cell streamers, replication): closed when the world is cleared or goes
+    // away, because it holds it by raw pointer (a reference would be a cycle the garbage collector can't see)
+    class WorldUser {
+    public:
+        virtual ~WorldUser() = default;
+        virtual void close() = 0;
+    };
 
     class PyWorld {
     public:
@@ -67,20 +73,20 @@ namespace mge::python {
         mge::Reflection& reflection(); // Built-in components + registerComponent()'s Python classes
         void registerComponent(nanobind::object cls, nanobind::object name, nanobind::object factory);
         std::vector<PyEntity> loadScene(const mge::json::Value& scene);
-        void addStreamer(PyCellStreamer* streamer) { m_streamers.push_back(streamer); }
-        void removeStreamer(PyCellStreamer* streamer);
-        // Drops the Python components of entities destroyed by the engine (unloaded cells)
+        void addUser(WorldUser* user) { m_users.push_back(user); }
+        void removeUser(WorldUser* user);
+        // Drops the Python components of entities destroyed by the engine (unloaded cells, replication)
         void purgeDead();
 
     private:
-        void closeStreamers();
+        void closeUsers();
 
         std::unique_ptr<mge::World> m_ownedWorld;
         mge::World* m_worldRef = nullptr;
         std::unordered_map<uint64_t, std::unordered_map<PyTypeObject*, nanobind::object>> m_pyComponents;
         std::vector<std::shared_ptr<nanobind::object>> m_pySystems;
         std::unique_ptr<mge::Reflection> m_reflection;
-        std::vector<PyCellStreamer*> m_streamers;
+        std::vector<WorldUser*> m_users;
     };
 
     // Adds the scene methods to World (Worlds.cpp, called from initEcs)

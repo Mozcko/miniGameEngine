@@ -239,17 +239,168 @@ Lightweight sparse-set ECS supporting built-in and pure Python components:
 - **`mge.Texture2D`**:
   - `Texture2D.create_rgba(width, height, bytes)`
   - `Texture2D.create_solid(width, height, color_vec4)`
-  - `.destroy()`, `.is_alive`, `.width`, `.height`
+  - `Texture2D.load(path)`, `Texture2D.load_async(path)` (see [Rendering Setup & Assets](#rendering-setup--assets))
+  - `.destroy()`, `.is_alive`, `.state`, `.width`, `.height`
 - **`mge.Renderer`**:
   - `renderer.set_camera(view_mat4, proj_mat4)`
   - `renderer.set_lighting(lighting)`
   - `renderer.set_time_of_day(hour)`
-  - `renderer.draw_mesh(mesh, transform_mat4, tint=Vec4(1,1,1,1))`
+  - `renderer.draw_mesh(mesh, transform, tint=Vec4(1,1,1,1), texture=None)` (a `Mat4` or a `Transform`; the texture
+    replaces the tint). Draws are recorded and drawn when `on_render` ends, after the shadow pass.
   - `renderer.draw_rect(x, y, w, h, color)`
   - `renderer.draw_rect_outline(x, y, w, h, color, thickness=1.0)`
-  - `renderer.drawLine(x0, y0, x1, y1, color, thickness=1.0)`
+  - `renderer.draw_line(x0, y0, x1, y1, color, thickness=1.0)`
   - `renderer.draw_text(text, x, y, scale=1.0, color=Vec4(1,1,1,1))`
   - `renderer.draw_image(texture, x, y, w, h, color=Vec4(1,1,1,1))`
+
+### Rendering Setup & Assets
+Lights are components: `PointLight` (at its entity's `Transform`) and `SpotLight` (along its -Z). Scenes save them.
+
+```python
+def on_init(self):
+    r = self.renderer
+    r.set_shadows(mge.ShadowSettings(resolution=2048, max_distance=40))  # None turns them off
+    r.set_post(mge.PostSettings.modern())  # or PostSettings(bloom=True, tonemap=mge.Tonemap.ACES, ...)
+
+    r.time_of_day = 8.0
+    r.day_length = 600.0  # Seconds per 24 hours; 0 stops the clock
+    r.auto_lighting = True  # Sun, ambient and fog follow the time of day; r.get_lighting() reads them
+
+    lamp = self.world.create()
+    self.world.add(lamp, mge.Transform(position=mge.Vec3(0, 2, 0)))
+    self.world.add(lamp, mge.PointLight(color=mge.Vec3(1, 0.7, 0.4), intensity=3, range=8, cast_shadow=True))
+
+    mge.mount_asset_pack("assets.pak")  # Written by `mge pack`; loaders read it before loose files
+    self.crate = mge.Texture2D.load_async("textures/crate.png")  # Decoded on a worker thread
+
+def on_render(self):
+    loading = self.assets_progress  # requested, completed, failed, fraction
+    if loading.fraction < 1:
+        self.renderer.draw_text(f"Loading {loading.fraction:.0%}", 20, 20)
+```
+
+`Texture2D.load(path)` blocks and raises `EngineError` when the file can't be read. A `load_async` texture draws
+nothing until its `state` is `AssetState.READY`; a failed one stays `FAILED`. `app.finish_assets()` waits for all
+pending loads. `renderer.sky_enabled = False` clears to the fog colour instead of drawing the sky.
+
+### glTF Models & Animation
+```python
+def on_init(self):
+    model = mge.Model.load("models/hero.glb")  # Raises EngineError; also Model.load_memory(bytes)
+    self.hero = model.instantiate()  # Drawn every frame, with shadows, until its root entity is destroyed
+    self.world.get(self.hero.entity, mge.Transform).position = mge.Vec3(0, 0, -3)
+    self.world.get(self.hero.find_node("Hand"), mge.Transform)  # Any node by name
+    # One clip: self.hero.play("Walk", loop=True, speed=1.2); self.hero.stop()
+
+    # Or a state machine of clips, shared by any number of instances
+    a = mge.AnimatorController()
+    a.add_parameter("speed")
+    a.add_parameter("hit", mge.AnimatorParameter.TRIGGER)
+    idle = a.add_state("Idle", model.find_clip("Idle"), model.clip_duration("Idle"))
+    run = a.add_state("Run", model.find_clip("Run"), model.clip_duration("Run"))
+    a.add_event(run, 0.25, "step")
+    a.add_condition(a.add_transition(idle, run, duration=0.2), "speed", mge.AnimatorCondition.GREATER, 0.1)
+    a.add_condition(a.add_transition(run, idle, duration=0.2), "speed", mge.AnimatorCondition.LESS, 0.1)
+    self.hero.attach(a)
+
+def on_update(self, dt):
+    self.hero.set_float("speed", self.speed)
+    if "step" in self.hero.events:  # Of the last step
+        self.audio.play(self.footstep)
+```
+
+A model stays loaded while it has instances, so the game may drop its `Model`; `model.destroy()` releases it and
+destroys them. Headless apps get the node tree and clips, so animation logic can be tested without a GPU.
+
+### Particles
+```python
+def on_init(self):
+    self.fire = mge.ParticleEmitter(mge.ParticlePreset.FIRE, self)  # SPARKS, FIRE, SMOKE, EXPLOSION, RAIN
+    self.fire.position = mge.Vec3(0, 0, -3)
+
+    desc = mge.ParticleEmitterDesc.preset(mge.ParticlePreset.SMOKE)  # Or ParticleEmitterDesc()
+    desc.rate, desc.shape = 30, mge.EmitterShape.CONE
+    desc.color_over_life = [(0.0, mge.Vec4(1, 1, 1, 1)), (1.0, mge.Vec4(1, 1, 1, 0))]  # Up to 4 keys
+    self.trail = mge.ParticleEmitter(desc, self)
+    self.trail.attach(self.player)  # Follows its Transform
+```
+- The app steps its emitters after `on_update` and draws them as billboards in the 3D pass **while the Python object
+  lives**: keep a reference, drop it to remove the particles. Without an app, call `update(dt)` yourself.
+- `burst(n)`, `play()`, `stop()` (living particles finish), `clear()`, `alive_count`, `emitting`, `finished`.
+
+### UI Toolkit
+```python
+def on_render(self):
+    with self.ui.frame():  # Headless: ui.frame(width, height)
+        with self.ui.panel("menu", width=260, anchor=mge.Anchor.CENTER):
+            self.ui.label("Options")
+            self.sound = self.ui.toggle("Sound", self.sound)
+            self.volume = self.ui.slider("Volume", self.volume, 0, 1, step=0.1)
+            self.name = self.ui.text_field("Name", self.name, max_length=16)
+            with self.ui.row():
+                if self.ui.button("Play"):
+                    self.start()
+                if self.ui.button("Quit") or self.ui.back_pressed:
+                    self.request_stop()
+```
+- Rebuilt every frame in `on_render`; toggles, sliders and text fields take the current value and return the new one. Ids
+  are the labels (`"Play##menu"` shows "Play"). Mouse, arrows / D-pad, Enter / Space / South, Escape / East.
+- The `with` forms are `begin`/`end`, `begin_panel`/`end_panel`, `begin_row`/`begin_column`/`end_layout`. A panel's 0
+  width or height fits its content; `x`/`y` move it from its anchor. Calls outside a frame raise `EngineError`.
+- Also `spacer(px)`, `progress_bar(fraction, "50%")`, `scale`, `wants_mouse` and `wants_text_input` (the game should ignore
+  clicks / letter keys), `command_count`. In headless tests, drive it with `input.inject_gamepad_button` and
+  `input.inject_text`.
+
+### Networking (headless)
+```python
+server = mge.NetServer(mge.NetTransport.udp(7777), max_clients=4)
+client = mge.NetClient(mge.NetTransport.udp())
+client.connect("127.0.0.1:7777", now)
+
+# Every step, with any clock that only goes forward
+server.update(now)
+for event in server.events():  # Since the last call: CONNECTED, DISCONNECTED (reason), MESSAGE (data: bytes)
+    if event.type == mge.NetEventType.MESSAGE:
+        server.send(event.client, b"got " + event.data)  # Up to 1024 bytes; RELIABLE unless told otherwise
+client.update(now)
+client.send(b"hello", mge.NetChannel.UNRELIABLE)
+```
+- `server.broadcast(data)`, `kick(client)`, `clients`; `client.state`, `id`, `rtt_ms`, `disconnect()`. Both sides need the same
+  `protocol_id`.
+- **`mge.NetSimulator(seed)`**: `endpoint(port)` instead of UDP, `set_conditions(latency_ms, jitter_ms, loss, duplicate)`,
+  `advance(dt)`, `now`. Deterministic: use it in tests.
+- **Replication** mirrors entities of the server's world in each client's:
+  ```python
+  # Both sides: the same components and the same input function
+  replication = mge.ReplicationServer(self.world, server, ["Transform", "Health"])  # Default: Transform
+  replication.set_input(lambda entity, data, dt: move(entity, data, dt))
+  replication.replicate(player, owner=event.client)  # None: nobody predicts it
+  replication.update(now, dt)  # In on_fixed_update. Updates the server too; then read server.events()
+
+  mirror = mge.ReplicationClient(self.world, client, ["Transform", "Health"])
+  mirror.set_input(...)
+  mirror.update(now, dt, input_bytes)  # Sends the input and predicts mirror.owned_entity
+  mirror.interpolate(now)  # In on_update, before drawing: smooths everyone else
+  ```
+  Python component classes need `world.register_component` (see Scenes). An empty input sends nothing. An exception in the
+  input function is raised by `update()`.
+
+### Jolt Physics (optional)
+Rigid bodies that rotate, and joints. Only in builds with the module: `pip install . -C cmake.define.MGE_WITH_JOLT=ON`;
+elsewhere `mge.jolt_available()` is `False` and `JoltWorld()` raises `EngineError`.
+```python
+physics = mge.JoltWorld(gravity=mge.Vec3(0, -9.81, 0))
+physics.add_body(mge.JoltBodyDesc(motion=mge.JoltMotion.STATIC, half_extents=mge.Vec3(20, 0.5, 20)), mge.Vec3(0, -0.5, 0))
+ball = physics.add_body(mge.JoltBodyDesc(mge.JoltShape.SPHERE, radius=0.25, mass=2), mge.Vec3(0, 5, 0))
+hinge = physics.add_joint(ball, None, mge.JoltJointDesc(mge.JoltJointType.HINGE, anchor=mge.Vec3(0, 6, 0), axis=mge.Vec3(0, 0, 1)))
+physics.step(dt)
+position, rotation = physics.transform(ball)
+hit = physics.raycast(mge.Vec3(0, 10, 0), mge.Vec3(0, -1, 0))  # JoltRayHit (body, distance, point, normal) or None
+```
+- Bodies and joints are `int`s. Also `velocity`, `set_velocity`, `set_transform`, `add_impulse`, `add_force`, `joint_position`,
+  `joint_is_broken` (with `break_force`), `remove_body`, `remove_joint`.
+- **On entities**: `physics.set_body(world, entity, desc)`, then `physics.step_world(world, dt)` in `on_fixed_update` creates
+  the body, steps and writes the `Transform`; destroying the entity removes it. `body_of(world, entity)` → `int | None`.
 
 ### Procedural Audio & SFX
 - **`mge.Sample`**:

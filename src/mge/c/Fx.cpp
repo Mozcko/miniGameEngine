@@ -161,16 +161,9 @@ namespace {
     glm::vec3 emitterOrigin(mge_particle_emitter& e, glm::quat& rotation) {
         rotation = glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
         if (e.attached == MGE_NULL_ENTITY || !e.app || !e.app->world) return e.position;
-        const mge::Entity entity = toEngineEntity(e.attached);
-        mge::Registry& registry = e.app->world->registry();
-        if (!registry.valid(entity)) return e.position;
-        if (const auto* world = registry.tryGet<mge::WorldTransform>(entity))
-            return glm::vec3(world->matrix[3]);
-        if (const auto* transform = registry.tryGet<mge::Transform>(entity)) {
-            rotation = transform->rotation;
-            return transform->position;
-        }
-        return e.position;
+        glm::vec3 position = e.position;
+        mge::worldPose(e.app->world->registry(), toEngineEntity(e.attached), position, rotation);
+        return position;
     }
 
     template <typename T> void removeFrom(std::vector<T*>& list, T* item) {

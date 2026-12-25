@@ -14,9 +14,9 @@
 // call update(now) once per tick with the game clock (or NetSimulator::now()), then read events().
 //
 // Handshake: the client repeats a padded CONNECT (protocol id, client nonce) every 0.1 s; the server answers
-// ACCEPT (client id, session key = nonce ^ server salt) or REJECT (full / wrong protocol). Every later packet
-// carries the session key, so stray or spoofed datagrams are ignored. Silence longer than `timeout` ends the
-// session; disconnect() sends DISCONNECT three times.
+// ACCEPT (client id, session key = nonce ^ server salt) or REJECT (full); packets of another protocol id are
+// ignored. Every later packet carries the session key, so stray or spoofed datagrams are ignored. Silence
+// longer than `timeout` ends the session; disconnect() sends DISCONNECT three times.
 namespace mge::net {
 
     using ClientId = std::uint32_t;

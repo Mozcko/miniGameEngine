@@ -409,7 +409,7 @@ KTX2 (#385): `Texture2D` detects KTX2 by content (BC7 / ASTC 4×4 / RGBA8 + mips
 
 ## Serialization (#208, core, headless, ADR 0007)
 `<mge/core/serial/Reflection.h>`: `Reflection` + `MGE_REFLECT(reflection, Type, field…)` (member pointers; `FieldCodec<T>` for
-bool/numbers/enums/string/glm/quat/`Entity`/vector, specialize for more); `registerCoreComponents` (Transform, Parent, Camera).
+bool/numbers/enums/string/glm/quat/`Entity`/vector, specialize for more); `registerCoreComponents` (Transform, Parent, Camera, LodGroup, lights).
 `Scene.h`: `saveScene(registry, reflection[, {entities}])` → JSON `{"format":"mge-scene","entities":[{id, components}]}`,
 `loadScene` (entity refs remapped, unknown data → warnings), `instantiatePrefab(…, prefab, overrides)`. Hot reload (#362): `SceneInstance::load` (by file id, in place),
 `LiveScene(assets.load<SceneAsset>(path)).update(registry, reflection)`; dialogue: `DialogueAsset` + `runner.reload(program)`. `SaveFile.h`:

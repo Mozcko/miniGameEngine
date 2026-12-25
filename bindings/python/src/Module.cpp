@@ -10,6 +10,7 @@ namespace mge::python {
 
         initMath(m);
         initEcs(m);
+        initRenderSetup(m);
         initRender(m);
         initAudio(m);
         initVoxel(m);
@@ -18,6 +19,11 @@ namespace mge::python {
         initCameras(m);
         initNav(m);
         initWorlds(m);
+        initModels(m);
+        initParticles(m);
+        initUi(m);
+        initNet(m);
+        initJolt(m);
         initApp(m);
     }
 
