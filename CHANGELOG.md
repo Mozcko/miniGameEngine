@@ -143,6 +143,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - C API (and Rust, C#): `mge_ui_text_field` never received typed text, because nobody turned SDL's text input on; it now
   follows the field's focus (`PlatformModule::setTextInputActive`). Particle emitters attached to an entity also ignored
   its rotation once the hierarchy had run (new `worldPose` in `Transform.h`) (#383).
+- C API and all bindings: every key and mouse button can be bound and queried by name (`F1`–`F12`, `Backspace`,
+  `RightShift`, `Alt`… were silently ignored), and an unknown name is now an error. `mge_test_inject_key` /
+  `Input.inject_key` work headless like the gamepad ones: they reach the UI, and `pressed`/`released` last one frame.
+- C API and all bindings: the mouse delta stopped at the window's edges while the cursor was locked, because it compared
+  positions; it now uses the mouse's own motion.
+- Python bindings: `key_down(mge.Key.ENTER)` and most other `Key` values were always `False`, `"Left"`/`"Right"` meant the
+  mouse buttons instead of the arrows, and `mouse_down` rejected `mge.MouseButton`. `mge.Key` now has every key.
 - Networking: on a fast link, a replicated entity that stopped moving never quite reached its final place on the clients:
   snapshots without its Transform sampled the interpolated one (#383).
 - `ui::DialogueBox` restarts the typewriter on two identical lines in a row and keeps the last line on screen while

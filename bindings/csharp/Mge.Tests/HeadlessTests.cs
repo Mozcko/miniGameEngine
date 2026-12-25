@@ -565,6 +565,6 @@ public class HeadlessTests
         var game = new Basics();
         Assert.Equal(0, App.Run(Config.HeadlessFrames(6), game));
         Assert.True(game.Frame >= 5);
-        Assert.False(game.Released); // Headless apps have no platform module, so injected keys don't reach actions
+        Assert.True(game.Released);
     }
 }

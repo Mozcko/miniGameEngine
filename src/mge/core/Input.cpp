@@ -4,6 +4,8 @@
 #include <cmath>
 #include <locale>
 #include <sstream>
+#include <string_view>
+#include <utility>
 
 namespace mge {
 
@@ -21,33 +23,20 @@ namespace mge {
             return static_cast<std::size_t>(axis);
         }
 
-        bool isBindingDown(const InputState& input, const InputBinding& binding) {
-            switch (binding.type) {
-            case InputBindingType::Key: return input.isDown(binding.key);
-            case InputBindingType::MouseButton: return input.isDown(binding.mouseButton);
-            case InputBindingType::GamepadButton: return input.isDown(binding.gamepadButton, binding.gamepad);
-            }
-            return false;
+        char lower(char c) {
+            return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
         }
 
-        bool wasBindingPressed(const InputState& input, const InputBinding& binding) {
-            switch (binding.type) {
-            case InputBindingType::Key: return input.wasPressed(binding.key);
-            case InputBindingType::MouseButton: return input.wasPressed(binding.mouseButton);
-            case InputBindingType::GamepadButton:
-                return input.wasPressed(binding.gamepadButton, binding.gamepad);
+        // Equal but for case and underscores
+        bool sameName(std::string_view a, std::string_view b) {
+            std::size_t i = 0;
+            std::size_t j = 0;
+            for (;;) {
+                while (i < a.size() && a[i] == '_') ++i;
+                while (j < b.size() && b[j] == '_') ++j;
+                if (i == a.size() || j == b.size()) return i == a.size() && j == b.size();
+                if (lower(a[i++]) != lower(b[j++])) return false;
             }
-            return false;
-        }
-
-        bool wasBindingReleased(const InputState& input, const InputBinding& binding) {
-            switch (binding.type) {
-            case InputBindingType::Key: return input.wasReleased(binding.key);
-            case InputBindingType::MouseButton: return input.wasReleased(binding.mouseButton);
-            case InputBindingType::GamepadButton:
-                return input.wasReleased(binding.gamepadButton, binding.gamepad);
-            }
-            return false;
         }
 
         bool isSpace(char c) {
@@ -194,6 +183,16 @@ namespace mge {
         }
     }
 
+    void InputState::setDown(const InputBinding& binding, bool down) {
+        switch (binding.type) {
+        case InputBindingType::Key: setKey(binding.key, down); break;
+        case InputBindingType::MouseButton: setMouseButton(binding.mouseButton, down); break;
+        case InputBindingType::GamepadButton:
+            setGamepadButton(binding.gamepad, binding.gamepadButton, down);
+            break;
+        }
+    }
+
     bool InputState::isDown(Key key) const {
         return key < Key::Count && m_keys[index(key)];
     }
@@ -277,6 +276,33 @@ namespace mge {
         const glm::vec2 shaped = applyCurve(
             applyRadialDeadzone(raw, m_deadzones.stickInner, m_deadzones.stickOuter), m_deadzones.stickCurve);
         return {shaped.x, shaped.y};
+    }
+
+    bool InputState::isDown(const InputBinding& binding) const {
+        switch (binding.type) {
+        case InputBindingType::Key: return isDown(binding.key);
+        case InputBindingType::MouseButton: return isDown(binding.mouseButton);
+        case InputBindingType::GamepadButton: return isDown(binding.gamepadButton, binding.gamepad);
+        }
+        return false;
+    }
+
+    bool InputState::wasPressed(const InputBinding& binding) const {
+        switch (binding.type) {
+        case InputBindingType::Key: return wasPressed(binding.key);
+        case InputBindingType::MouseButton: return wasPressed(binding.mouseButton);
+        case InputBindingType::GamepadButton: return wasPressed(binding.gamepadButton, binding.gamepad);
+        }
+        return false;
+    }
+
+    bool InputState::wasReleased(const InputBinding& binding) const {
+        switch (binding.type) {
+        case InputBindingType::Key: return wasReleased(binding.key);
+        case InputBindingType::MouseButton: return wasReleased(binding.mouseButton);
+        case InputBindingType::GamepadButton: return wasReleased(binding.gamepadButton, binding.gamepad);
+        }
+        return false;
     }
 
     // --- InputBinding & AxisBinding ---
@@ -416,8 +442,17 @@ namespace mge {
         const std::size_t count = static_cast<std::size_t>(Key::Count);
         for (std::size_t i = 1; i < count; ++i) {
             const Key k = static_cast<Key>(i);
-            if (name == keyName(k)) return k;
+            if (sameName(name, keyName(k))) return k;
         }
+        if (name.size() == 1 && name[0] >= '0' && name[0] <= '9')
+            return static_cast<Key>(index(Key::Num0) + static_cast<std::size_t>(name[0] - '0'));
+        constexpr std::pair<const char*, Key> kAliases[] = {{"Esc", Key::Escape},
+                                                            {"Return", Key::Enter},
+                                                            {"Shift", Key::LeftShift},
+                                                            {"Ctrl", Key::LeftCtrl},
+                                                            {"Alt", Key::LeftAlt}};
+        for (const auto& [alias, key] : kAliases)
+            if (sameName(name, alias)) return key;
         return Key::Unknown;
     }
 
@@ -437,7 +472,7 @@ namespace mge {
         const std::size_t count = static_cast<std::size_t>(MouseButton::Count);
         for (std::size_t i = 0; i < count; ++i) {
             const MouseButton b = static_cast<MouseButton>(i);
-            if (name == mouseButtonName(b)) return b;
+            if (sameName(name, mouseButtonName(b))) return b;
         }
         return MouseButton::Count;
     }
@@ -468,7 +503,7 @@ namespace mge {
         const std::size_t count = static_cast<std::size_t>(GamepadButton::Count);
         for (std::size_t i = 0; i < count; ++i) {
             const GamepadButton b = static_cast<GamepadButton>(i);
-            if (name == gamepadButtonName(b)) return b;
+            if (sameName(name, gamepadButtonName(b))) return b;
         }
         return GamepadButton::Count;
     }
@@ -490,9 +525,19 @@ namespace mge {
         const std::size_t count = static_cast<std::size_t>(GamepadAxis::Count);
         for (std::size_t i = 0; i < count; ++i) {
             const GamepadAxis a = static_cast<GamepadAxis>(i);
-            if (name == gamepadAxisName(a)) return a;
+            if (sameName(name, gamepadAxisName(a))) return a;
         }
         return GamepadAxis::Count;
+    }
+
+    std::optional<InputBinding> keyOrMouseFromName(const std::string& name) {
+        if (const Key key = keyFromName(name); key != Key::Unknown) return InputBinding::fromKey(key);
+        constexpr std::string_view kMouse = "Mouse";
+        if (sameName(std::string_view(name).substr(0, kMouse.size()), kMouse)) {
+            const MouseButton button = mouseButtonFromName(name.substr(kMouse.size()));
+            if (button != MouseButton::Count) return InputBinding::fromMouse(button);
+        }
+        return std::nullopt;
     }
 
     std::string bindingToString(const InputBinding& binding) {
@@ -747,7 +792,7 @@ namespace mge {
         const auto* bindings = find(action);
         if (!bindings) return false;
         return std::any_of(bindings->begin(), bindings->end(),
-                           [&](const InputBinding& b) { return isBindingDown(input, b); });
+                           [&](const InputBinding& b) { return input.isDown(b); });
     }
 
     bool ActionMap::wasPressed(const InputState& input, const std::string& action) const {
@@ -757,8 +802,8 @@ namespace mge {
         bool pressedNow = false;
         bool heldBefore = false;
         for (const InputBinding& b : *bindings) {
-            const bool pressed = wasBindingPressed(input, b);
-            const bool down = isBindingDown(input, b);
+            const bool pressed = input.wasPressed(b);
+            const bool down = input.isDown(b);
             pressedNow = pressedNow || pressed;
             heldBefore = heldBefore || (down && !pressed);
         }
@@ -771,8 +816,8 @@ namespace mge {
         if (!bindings) return false;
         bool releasedNow = false;
         for (const InputBinding& b : *bindings) {
-            if (isBindingDown(input, b)) return false;
-            releasedNow = releasedNow || wasBindingReleased(input, b);
+            if (input.isDown(b)) return false;
+            releasedNow = releasedNow || input.wasReleased(b);
         }
         return releasedNow;
     }

@@ -181,13 +181,12 @@ struct mge_app {
     bool inRenderPass = false;
 
     // Input action and axis bindings
-    std::unordered_map<std::string, std::string> actionBindings;
+    std::unordered_map<std::string, mge::InputBinding> actionBindings;
     struct AxisBinding {
-        std::string negKey;
-        std::string posKey;
+        mge::InputBinding negative;
+        mge::InputBinding positive;
     };
     std::unordered_map<std::string, AxisBinding> axisBindings;
-    std::unordered_map<std::string, bool> injectedKeys;
     struct GamepadButtonBinding {
         std::size_t gamepad = 0;
         mge::GamepadButton button = mge::GamepadButton::South;
@@ -202,9 +201,6 @@ struct mge_app {
     // Input state used when there is no platform module (headless games and tests)
     mge::InputState headlessInput;
     mge::InputState& input() { return platform ? platform->input() : headlessInput; }
-    glm::vec2 mouseDelta{0.0f};
-    glm::vec2 lastMousePos{0.0f};
-    bool firstMouse = true;
 
     // glTF models (#377): loaded models (detached, app = nullptr, at shutdown) and the skinning joints
     std::vector<mge_model*> models;
@@ -254,17 +250,6 @@ namespace mge::c_impl {
 
         void onUpdate(float dt) override {
             updateRenderSetup(m_cApp, dt);
-            if (m_cApp.platform) {
-                const auto mousePos = m_cApp.platform->input().mousePosition();
-                const glm::vec2 curPos{mousePos.x, mousePos.y};
-                if (m_cApp.firstMouse) {
-                    m_cApp.lastMousePos = curPos;
-                    m_cApp.firstMouse = false;
-                }
-                m_cApp.mouseDelta = curPos - m_cApp.lastMousePos;
-                m_cApp.lastMousePos = curPos;
-            }
-
             if (m_callbacks.on_update) {
                 m_callbacks.on_update(&m_cApp, dt, m_callbacks.user_data);
             }

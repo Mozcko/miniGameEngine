@@ -8,10 +8,11 @@
 #include "RenderSetup.h"
 #include "Ui.h"
 
+#include <cstdint>
 #include <memory>
 #include <string>
-#include <cstdint>
 #include <unordered_map>
+#include <variant>
 #include <vector>
 
 namespace mge::python {
@@ -21,31 +22,34 @@ namespace mge::python {
 
     class InputState {
     public:
+        using KeyArg = std::variant<mge::Key, mge::MouseButton, std::string>;
+        using MouseArg = std::variant<mge::MouseButton, int>;
+
         explicit InputState(PyApplication* app) : m_app(app) {}
 
-        void bindAction(const std::string& action, const std::string& keyName);
-        void bindAxis(const std::string& axis, const std::string& negKey, const std::string& posKey);
+        void bindAction(const std::string& action, const KeyArg& key);
+        void bindAxis(const std::string& axis, const KeyArg& negative, const KeyArg& positive);
 
         bool isActionDown(const std::string& action) const;
         bool isActionPressed(const std::string& action) const;
         bool isActionReleased(const std::string& action) const;
         float getAxis(const std::string& axis) const;
 
-        bool isKeyDown(const std::string& key) const;
-        bool isKeyPressed(const std::string& key) const;
-        bool isKeyReleased(const std::string& key) const;
+        bool isKeyDown(const KeyArg& key) const;
+        bool isKeyPressed(const KeyArg& key) const;
+        bool isKeyReleased(const KeyArg& key) const;
 
         glm::vec2 mousePos() const;
         glm::vec2 mouseDelta() const;
 
-        bool isMouseDown(int button) const;
-        bool isMousePressed(int button) const;
-        bool isMouseReleased(int button) const;
+        bool isMouseDown(const MouseArg& button) const;
+        bool isMousePressed(const MouseArg& button) const;
+        bool isMouseReleased(const MouseArg& button) const;
 
         void setRelativeMouse(bool locked);
         bool isRelativeMouse() const;
 
-        void injectKey(const std::string& key, bool down);
+        void injectKey(const KeyArg& key, bool down);
 
         // Gamepad (#206): state with deadzones, bindings by name, rumble, last used device
         int gamepadCount() const;
@@ -67,7 +71,6 @@ namespace mge::python {
         void injectGamepadButton(int gamepad, const std::string& button, bool down);
         void injectGamepadAxis(int gamepad, const std::string& axis, float value);
 
-        void updateMouse();
         // Starts the next input frame when there is no platform module (headless)
         void endFrame();
         // The engine state behind it: the platform module's, or a headless one fed by the inject_* methods
@@ -76,15 +79,12 @@ namespace mge::python {
 
     private:
         PyApplication* m_app = nullptr;
-        std::unordered_map<std::string, std::string> m_actionBindings;
+        std::unordered_map<std::string, mge::InputBinding> m_actionBindings;
         struct AxisBinding {
-            std::string negKey;
-            std::string posKey;
+            mge::InputBinding negative;
+            mge::InputBinding positive;
         };
         std::unordered_map<std::string, AxisBinding> m_axisBindings;
-        std::unordered_map<std::string, bool> m_injectedKeys;
-        std::unordered_map<std::string, bool> m_injectedPressed;
-        std::unordered_map<std::string, bool> m_injectedReleased;
         struct GamepadButtonBinding {
             std::size_t gamepad = 0;
             mge::GamepadButton button = mge::GamepadButton::South;
@@ -98,9 +98,6 @@ namespace mge::python {
         std::unordered_map<std::string, std::vector<GamepadAxisBinding>> m_gamepadAxes;
         mge::InputState m_headless;
         bool gamepadAction(const std::string& action, int checkType) const;
-        glm::vec2 m_mouseDelta{0.0f};
-        glm::vec2 m_lastMousePos{0.0f};
-        bool m_firstMouse = true;
     };
 
     class PyApplication : public mge::Application {
