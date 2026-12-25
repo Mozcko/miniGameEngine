@@ -229,7 +229,7 @@ jobs:
           -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
 
       - name: Build
-        run: cmake --build --preset ci --target mge_jolt_tests catapult_tests catapult mge mge_lua_tests lua_spin
+        run: cmake --build --preset ci --target mge_jolt_tests catapult_tests catapult mge mge_lua_tests lua_spin mge_c_tests
 
       - name: Test
         env:

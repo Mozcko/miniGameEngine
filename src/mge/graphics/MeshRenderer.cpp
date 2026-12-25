@@ -286,6 +286,14 @@ namespace mge {
         if (!valid()) MGE_LOG_ERROR("Graphics", "Failed to create MeshRenderer");
     }
 
+    bool MeshRenderer::beginOverlay(CommandBuffer& cmd, SDL_GPUTexture* target, std::uint32_t width,
+                                    std::uint32_t height) {
+        m_keepColor = true;
+        const bool ok = begin(cmd, target, width, height, glm::vec4(0.0f));
+        m_keepColor = false;
+        return ok;
+    }
+
     bool MeshRenderer::begin(CommandBuffer& cmd, SDL_GPUTexture* target, std::uint32_t width,
                              std::uint32_t height, const glm::vec4& clearColor) {
         if (!valid() || !target || width == 0 || height == 0) return false;
@@ -297,6 +305,7 @@ namespace mge {
         ColorTarget color;
         color.texture = target;
         color.clearColor = clearColor;
+        color.clear = !m_keepColor;
         DepthTarget depth;
         depth.texture = m_depth.get();
         m_pass = cmd.beginRenderPass(color, &depth);

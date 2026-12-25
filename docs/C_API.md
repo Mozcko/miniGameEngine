@@ -375,6 +375,51 @@ invalid arguments.
 | `mge_flow_field_build(w, h, costs, goals, goal_count, &options)` | Flow field towards the nearest goal (NULL if none is usable). |
 | `mge_flow_field_distance/next/direction/sample(field, …)` | Cost to the goal, next cell, unit direction per cell or smoothly at a position. |
 
+### Jolt physics, networking and large worlds (#382)
+**Jolt** is optional: `mge_jolt_available()` is true only in in-tree builds with `-DMGE_WITH_JOLT=ON` (Jolt is not part of the
+installed package). Otherwise every `mge_jolt_*` call returns `MGE_ERROR_UNSUPPORTED` / `NULL` / `MGE_JOLT_INVALID`.
+Bodies and joints are `uint32_t` ids; positions are `float[3]`, rotations `float[4]` quaternions (x, y, z, w).
+
+| Function | Description |
+| :--- | :--- |
+| `mge_jolt_world_create(gravity)` / `_destroy` / `_step(world, dt)` / `_body_count` | A deterministic single-threaded world (`gravity` NULL = -9.81 on Y). |
+| `mge_jolt_body_desc_default(&d)` → `mge_jolt_body_add(world, &d, pos, rot)` / `_remove` | Box, sphere, capsule or cylinder; static, kinematic or dynamic. |
+| `mge_jolt_body_get/set_transform`, `_get/set_velocity`, `_add_impulse`, `_add_force` | Body state (set_transform teleports). |
+| `mge_jolt_joint_desc_default(&d, type)` → `mge_jolt_joint_add(world, a, b, &d)` | Fixed, hinge, slider, ball or distance joint; `b = MGE_JOLT_INVALID` = the world; `break_force`. |
+| `mge_jolt_joint_position` / `_is_broken` / `_remove` | Hinge angle or slider offset; true once a breakable joint broke. |
+| `mge_jolt_raycast(world, origin, dir, max, &hit)` | Closest body along a ray. |
+| `mge_jolt_component_set(app, e, &d)` + `mge_jolt_world_step_app(world, app, dt)` | ECS bodies: created on the next step and synced to the entity's Transform. |
+
+**Networking** (headless, polled with explicit time in seconds): transports are a UDP socket (`mge_net_udp_open(port)`, 0 = any)
+or a deterministic in-memory simulator (`mge_net_simulator_create(seed)` → `_endpoint(sim, port)`, `_set_conditions` for
+latency/jitter/loss/duplicates, `_advance(sim, dt)`, `_now`). Destroy sessions before their transports, and transports
+before their simulator.
+
+| Function | Description |
+| :--- | :--- |
+| `mge_net_server_create(transport, &config)` / `_update(now)` / `_poll(&event)` | Accepts clients; `poll` hands out connect, disconnect and message events (message data valid until the next poll). |
+| `mge_net_server_send(client, channel, data, size)` / `_broadcast` / `_kick` / `_client_count` | Reliable ordered or unreliable messages (≤ 1024 bytes). |
+| `mge_net_client_create(transport, &config)` / `_connect(addr, now)` / `_update` / `_poll` / `_send` | `addr` is `"a.b.c.d:port"` or `"localhost:port"`. |
+| `mge_net_client_get_state` / `_get_id` / `_rtt_ms` / `_disconnect` | Session state and stats. |
+| `mge_replication_server_create(app, server, components, count)` | Replicates reflected components (NULL = `Transform`) of `replicate`d entities. |
+| `mge_replication_server_replicate(r, e, owner)` / `_set_input(r, fn, user)` / `_update(r, now, dt)` | `owner` controls the entity through its inputs; `update` also updates the session (don't call `mge_net_server_update`). |
+| `mge_replication_client_create(app, client, components, count)` / `_update(r, now, dt, input, size)` | Sends this step's input, applies snapshots, predicts the owned entity with the same input function. |
+| `mge_replication_client_interpolate(r, now)` / `_owned_entity` / `_entity_count` | Interpolates remote entities before drawing. |
+
+**Large worlds**: the world position is `origin (double) + local (float)`.
+
+| Function | Description |
+| :--- | :--- |
+| `mge_floating_origin_create(threshold, granularity)` / `_destroy` | |
+| `mge_floating_origin_update(origin, app, focus, out_shift)` | Rebases the app's root Transforms when `focus` passes the threshold (true + the shift to apply to your own positions). `app` may be NULL. |
+| `mge_floating_origin_get` / `_to_world` / `_to_local` / `_rebase_count` | Double-precision origin and conversions. |
+| `mge_partition_settings_default(&s)` → `mge_cell_streamer_create(app, origin, &s, loader, user)` | `loader(x, y, z, user)` returns a cell's mge-scene JSON (positions relative to the cell corner) or NULL; it runs on the main thread. |
+| `mge_cell_streamer_update(s, focus)` / `_flush(s, focus)` | Unload distant cells and load near ones (shown on the next update) / load everything wanted now. |
+| `mge_cell_streamer_resident_count` / `_entity_count` / `_cell_entities(s, x, y, z)` | Stats; -1 for a cell that isn't resident. |
+
+Replication servers and clients and cell streamers belong to their app: when it shuts down they become inert (calls do
+nothing), and destroying them afterwards is still safe.
+
 ---
 
 ## 5. Using `mge_c` from Other Languages (Zig & Odin)
