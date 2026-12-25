@@ -84,6 +84,53 @@ namespace mge {
                     mesh.primitives.end());
         }
 
+        // glTF sampler → TextureSampler (#407). No sampler = the engine default (nearest, clamp), so models
+        // without one look as before; a sampler's "default" filters mean linear + mipmaps.
+        TextureSampler toTextureSampler(const GltfModel& model, int textureIndex,
+                                        const TextureSampler& fallback) {
+            if (textureIndex < 0 || std::size_t(textureIndex) >= model.textures.size()) return fallback;
+            const int index = model.textures[std::size_t(textureIndex)].samplerIndex;
+            if (index < 0 || std::size_t(index) >= model.samplers.size()) return fallback;
+            const GltfSampler& s = model.samplers[std::size_t(index)];
+            const auto wrap = [](GltfWrapMode w) {
+                switch (w) {
+                case GltfWrapMode::ClampToEdge: return TextureWrap::ClampToEdge;
+                case GltfWrapMode::MirroredRepeat: return TextureWrap::MirroredRepeat;
+                case GltfWrapMode::Repeat: break;
+                }
+                return TextureWrap::Repeat;
+            };
+            TextureSampler out;
+            out.magFilter =
+                s.magFilter == GltfFilterMode::Nearest ? TextureFilter::Nearest : TextureFilter::Linear;
+            switch (s.minFilter) {
+            case GltfFilterMode::Nearest: out.minFilter = TextureFilter::Nearest; break;
+            case GltfFilterMode::Linear: out.minFilter = TextureFilter::Linear; break;
+            case GltfFilterMode::NearestMipmapNearest:
+                out.minFilter = TextureFilter::Nearest;
+                out.mipmaps = true;
+                out.mipFilter = TextureFilter::Nearest;
+                break;
+            case GltfFilterMode::LinearMipmapNearest:
+                out.minFilter = TextureFilter::Linear;
+                out.mipmaps = true;
+                out.mipFilter = TextureFilter::Nearest;
+                break;
+            case GltfFilterMode::NearestMipmapLinear:
+                out.minFilter = TextureFilter::Nearest;
+                out.mipmaps = true;
+                break;
+            case GltfFilterMode::LinearMipmapLinear:
+            case GltfFilterMode::Default:
+                out.minFilter = TextureFilter::Linear;
+                out.mipmaps = true;
+                break;
+            }
+            out.wrapU = wrap(s.wrapS);
+            out.wrapV = wrap(s.wrapT);
+            return out;
+        }
+
     } // namespace
 
     void GpuModel::clear() {
@@ -173,16 +220,25 @@ namespace mge {
         TextureCache local;
         TextureCache& textures = cache ? *cache : local;
         out.textures.reserve(model.images.size());
-        for (const GltfImage& img : model.images) {
+        // Images sampled with mipmaps by any texture get a generated mip chain (#407)
+        std::vector<bool> wantsMips(model.images.size(), false);
+        for (std::size_t t = 0; t < model.textures.size(); ++t) {
+            const int image = model.textures[t].imageIndex;
+            if (image >= 0 && std::size_t(image) < wantsMips.size() &&
+                toTextureSampler(model, int(t), TextureSampler{}).mipmaps)
+                wantsMips[std::size_t(image)] = true;
+        }
+        for (std::size_t i = 0; i < model.images.size(); ++i) {
+            const GltfImage& img = model.images[i];
             std::shared_ptr<const Texture2D> tex;
             if (!img.encodedBytes.empty()) {
-                tex = textures.memory(device, img.encodedBytes.data(), img.encodedBytes.size());
+                tex = textures.memory(device, img.encodedBytes.data(), img.encodedBytes.size(), wantsMips[i]);
             } else if (!img.uri.empty()) {
                 const std::filesystem::path uriPath(img.uri);
                 const std::filesystem::path& dir = baseDir.empty() ? model.sourceDir : baseDir;
                 const std::filesystem::path resolved =
                     (!dir.empty() && uriPath.is_relative()) ? (dir / uriPath) : uriPath;
-                tex = textures.file(device, resolved);
+                tex = textures.file(device, resolved, wantsMips[i]);
             }
             out.textures.push_back(std::move(tex));
         }
@@ -239,6 +295,13 @@ namespace mge {
                     material.emissive = mat.emissiveFactor;
                     material.emissiveTexture = textureOf(mat.emissiveTexture);
                     material.doubleSided = mat.doubleSided;
+                    material.sampler = toTextureSampler(model, mat.baseColorTexture, TextureSampler{});
+                    for (int map : {mat.metallicRoughnessTexture, mat.normalTexture, mat.occlusionTexture,
+                                    mat.emissiveTexture})
+                        if (map >= 0) {
+                            material.mapSampler = toTextureSampler(model, map, material.mapSampler);
+                            break;
+                        }
                 }
 
                 dstPrim.localBounds = srcPrim.mesh.bounds();

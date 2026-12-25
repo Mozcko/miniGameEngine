@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Rust and C# bindings: glTF models, animation players and the Animator (`Model`, `AnimatorController`), with
+  headless tests on a shared `bindings/testdata/skinned.gltf`; parity 63 → 94 (Rust) and 62 → 93 (C#) of 367 (#383).
 - Rust and C# wrappers for more C API functions (#354): gamepads (queries, bindings, rumble, last device, test injection), mouse delta and cursor lock, lighting, sky time of day, UI outlines and lines, songs and audio volumes/mute, plane (C#) and cylinder meshes.
 - `mge_narrative`: `ClueJournal` (clues, protagonist filters, deductions, JSON progress), `AcousticStealth` (noise vs masking at sensors, suspicion events) and `ActionPrompt` (press/hold/mash QTEs with retries) (#412).
 - `mge_narrative`: `ShotDirector` – JSON shot manifests (camera, FOV, easing, letterbox, grade presets, light cues, timelines) with live reload, a Yarn command bridge (`<<shot>>`, `<<cut>>`, `<<grade>>`, `<<wait>>`, `<<sfx>>`, `<<voice>>`) and `mge validate` support (`docs/schemas/shots.schema.json`, `--print-schema shots`) (#413).
@@ -32,6 +34,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `mge_spot_light_*`); sun shadows (`mge_shadow_settings`, `mge_renderer_set_shadows`); sky and day/night control
   (`mge_sky_set_enabled/set_day_length/set_auto_lighting`, `mge_renderer_get_lighting`). 3D draws are now
   recorded during `on_render` and drawn at its end, after the shadow pass.
+- Texture sampling: `TextureSampler` per material (nearest/linear, trilinear mipmaps, anisotropy, clamp/repeat/mirrored wrap; cached in `MeshRenderer`), generated mip chains (`TextureOptions::mipmaps`, `GraphicsAssetOptions::textureMipmaps`, `TextureCache`), and glTF samplers mapped by `uploadModel` (#407).
 - Depth of field in `PostProcess` (`PostSettings::dof`, focal distance/region/falloff, max blur radius) and HDR game passes with optional scene depth (`addPass(fragment, {PostStage::Hdr, true})`, `mgeLinearDepth` in `mge/post.glsl`) (#408).
 - C API effects and camera rigs (#379): particle emitters (presets or `mge_particle_params`, positioned or attached
   to an entity, drawn as billboards in the scene pass), eased tweens, sequences, integer-typed events with copied

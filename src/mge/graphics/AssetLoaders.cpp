@@ -6,14 +6,16 @@
 
 namespace mge {
 
-    void registerGraphicsAssetLoaders(AssetManager& assets, GpuDevice& device) {
+    void registerGraphicsAssetLoaders(AssetManager& assets, GpuDevice& device,
+                                      const GraphicsAssetOptions& options) {
         AssetLoader<Texture2D, DecodedImage> texture;
         texture.read = [](const std::filesystem::path& path) { return decodeImageFile(path); };
-        texture.create = [&device](DecodedImage&& image) -> std::optional<Texture2D> {
+        texture.create = [&device, options](DecodedImage&& image) -> std::optional<Texture2D> {
             Texture2D result =
                 !image.ktx2.empty()
                     ? Texture2D::fromMemory(device, image.ktx2.data(), image.ktx2.size())
-                    : Texture2D::fromPixels(device, image.width, image.height, image.rgba.data());
+                    : Texture2D::fromPixels(device, image.width, image.height, image.rgba.data(),
+                                            TextureOptions{false, options.textureMipmaps});
             if (!result) return std::nullopt;
             return result;
         };

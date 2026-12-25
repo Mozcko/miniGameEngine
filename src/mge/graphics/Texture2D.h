@@ -24,6 +24,13 @@ namespace mge {
     // nullopt)
     std::optional<DecodedImage> decodeKtx2Level(const Ktx2Image& image, std::size_t level = 0);
 
+    // Upload options (#407). mipmaps: a full mip chain generated on the GPU from the pixels (RGBA8 paths;
+    // KTX2 files keep their own levels). Sample it with a TextureSampler that has `mipmaps` on.
+    struct TextureOptions {
+        bool keepCpuCopy = false;
+        bool mipmaps = false;
+    };
+
     // 2D texture on the GPU. Two paths (ADR 0004): from a file (PNG, JPG... via stb_image, or KTX2) or
     // from procedurally generated pixels. Decoded images are RGBA8; KTX2 files (#385) keep their BC7 / ASTC
     // 4×4 blocks and mip chain when the GPU samples that format (else BC7 is decoded to RGBA8).
@@ -40,16 +47,22 @@ namespace mge {
         // (for copyFromOriginal: tile animations)
         static Texture2D fromPixels(GpuDevice& device, std::uint32_t width, std::uint32_t height,
                                     const std::uint8_t* rgba, bool keepCpuCopy = false);
+        static Texture2D fromPixels(GpuDevice& device, std::uint32_t width, std::uint32_t height,
+                                    const std::uint8_t* rgba, const TextureOptions& options);
         // Invalid if the file could not be read (reason is logged). KTX2 files are recognized by their
         // content, whatever the extension (mge pack --compress-textures keeps the .png names).
         // path: relative to the assets root (resolved with mge::assetPath) or absolute.
         static Texture2D fromFile(GpuDevice& device, const std::filesystem::path& path,
                                   bool keepCpuCopy = false);
+        static Texture2D fromFile(GpuDevice& device, const std::filesystem::path& path,
+                                  const TextureOptions& options);
         // Decodes an encoded image (PNG, JPG, etc.) from memory via stb_image into an RGBA8 texture, or
         // uploads a KTX2 file.
         // Returns an invalid Texture2D on failure (reason is logged).
         static Texture2D fromMemory(GpuDevice& device, const std::uint8_t* bytes, std::size_t size,
                                     bool keepCpuCopy = false);
+        static Texture2D fromMemory(GpuDevice& device, const std::uint8_t* bytes, std::size_t size,
+                                    const TextureOptions& options);
         // KTX2 levels (#385). Compressed formats upload as is when the device samples them and the file is
         // stored bottom-up (KTXorientation "ru", as mge texture compress writes it); otherwise BC7 is decoded
         // to RGBA8 (and flipped). ASTC needs GPU support. keepCpuCopy keeps level 0 decoded (BC7 / RGBA8).
@@ -57,7 +70,7 @@ namespace mge {
         // 1x1 white: for drawing untextured meshes with the same shader
         static Texture2D white(GpuDevice& device);
 
-        // Replaces a region (image coordinates, row 0 at top) with RGBA8 pixels
+        // Replaces a region (image coordinates, row 0 at top) with RGBA8 pixels (regenerates the mip chain)
         bool updateRegion(GpuDevice& device, std::uint32_t x, std::uint32_t y, std::uint32_t width,
                           std::uint32_t height, const std::uint8_t* rgba);
         // Copies a region from the ORIGINAL image (keepCpuCopy) to another location in the texture (animated
@@ -69,6 +82,8 @@ namespace mge {
         std::uint32_t width() const { return m_width; }
         std::uint32_t height() const { return m_height; }
         std::uint32_t levels() const { return m_levels; }
+        // Mip levels in a full chain for this size: floor(log2(max(w, h))) + 1
+        static std::uint32_t fullMipCount(std::uint32_t width, std::uint32_t height);
         SDL_GPUTextureFormat format() const { return m_format; }
         const std::vector<std::uint8_t>& originalPixels() const { return m_original; }
         explicit operator bool() const { return static_cast<bool>(m_texture); }
@@ -78,6 +93,7 @@ namespace mge {
         std::uint32_t m_width = 0;
         std::uint32_t m_height = 0;
         std::uint32_t m_levels = 1;
+        bool m_generatedMips = false; // Mips made by generateMipmaps (refreshed on updateRegion)
         SDL_GPUTextureFormat m_format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
         std::vector<std::uint8_t> m_original; // Row 0 at top (empty without keepCpuCopy)
     };

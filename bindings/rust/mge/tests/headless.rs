@@ -246,3 +246,118 @@ fn gamepads_bindings_and_simple_calls_work_headless() {
     }
     assert_eq!(mge::run(&Config::headless(4), Pad::default()), 0);
 }
+
+#[test]
+fn models_animation_players_and_animators_work_headless() {
+    let _guard = serial();
+    const GLTF: &[u8] = include_bytes!("../../../testdata/skinned.gltf");
+
+    #[derive(Default)]
+    struct Models {
+        model: Option<mge::Model>,
+        controller: Option<mge::AnimatorController>,
+        root: Option<Entity>,
+        second: Option<Entity>,
+        frames: u32,
+        phase: u32,
+        steps: u32,
+        time_advanced: bool,
+        elapsed: f32,
+    }
+    impl Game for Models {
+        fn init(&mut self, app: &mut App) -> bool {
+            use mge::{AnimatorCondition, AnimatorParameter};
+            let mut model = mge::Model::load_memory(app, GLTF).expect("model");
+            assert_eq!(model.node_count(), 2);
+            assert_eq!(model.mesh_count(), 1);
+            assert_eq!(model.clip_count(), 2);
+            assert_eq!(model.clip_name(0).as_deref(), Some("Spin"));
+            assert_eq!(model.clip_name(2), None);
+            assert_eq!(model.find_clip("Idle"), Some(1));
+            assert_eq!(model.find_clip("Jump"), None);
+            assert!((model.clip_duration(0) - 1.0).abs() < 1e-6);
+            assert!(mge::Model::load(app, "does/not/exist.glb").is_none());
+            assert!(mge::Model::load_memory(app, b"not gltf").is_none());
+
+            let root = model.instantiate(app).unwrap();
+            let body = app.find_node(root, "Body").unwrap();
+            assert_ne!(Some(body), app.find_node(root, "Bone"));
+            assert_eq!(app.find_node(root, "Nope"), None);
+            let plain = app.create_entity();
+            assert!(app.play_animation(plain, 0, true, 1.0).is_err());
+            app.play_animation(root, 0, true, 2.0).unwrap();
+
+            // Idle → Run while speed > 0.5, back when it drops; "step" event inside Run
+            let mut c = mge::AnimatorController::new();
+            c.add_parameter("speed", AnimatorParameter::Float).unwrap();
+            assert!(c.add_parameter("speed", AnimatorParameter::Bool).is_err());
+            c.add_parameter("hit", AnimatorParameter::Trigger).unwrap();
+            let idle = c
+                .add_state("Idle", 1, model.clip_duration(1), 1.0, true)
+                .unwrap();
+            let run = c.add_state("Run", 0, 0.1, 1.0, true).unwrap();
+            assert_eq!((idle, run), (0, 1));
+            assert_eq!(c.add_state("Bad", 0, 0.0, 1.0, true), None);
+            c.add_event(run, 0.05, "step").unwrap();
+            c.set_default_state(idle).unwrap();
+            let to_run = c.add_transition(Some(idle), run, 0.0, None).unwrap();
+            let to_idle = c.add_transition(Some(run), idle, 0.0, None).unwrap();
+            c.add_condition(to_run, "speed", AnimatorCondition::Greater, 0.5)
+                .unwrap();
+            c.add_condition(to_idle, "speed", AnimatorCondition::Less, 0.5)
+                .unwrap();
+            assert!(c
+                .add_condition(to_idle, "nope", AnimatorCondition::IsTrue, 0.0)
+                .is_err());
+
+            let second = model.instantiate(app).unwrap();
+            app.attach_animator(second, &c).unwrap();
+            assert_eq!(app.animator_state(second), Some(idle));
+            assert_eq!(app.animator_state_name(second).as_deref(), Some("Idle"));
+            assert_eq!(app.animator_state(root), None);
+            app.set_animator_bool(second, "speed", false); // Wrong type: ignored
+            app.set_animator_trigger(second, "hit");
+
+            self.model = Some(model);
+            self.controller = Some(c);
+            self.root = Some(root);
+            self.second = Some(second);
+            true
+        }
+        fn update(&mut self, app: &mut App, dt: f32) {
+            let (root, second) = (self.root.unwrap(), self.second.unwrap());
+            self.frames += 1;
+            self.elapsed += dt;
+            if app.animation_time(root) > 0.0 {
+                self.time_advanced = true;
+            }
+            self.steps += app
+                .animator_events(second)
+                .iter()
+                .filter(|e| *e == "step")
+                .count() as u32;
+            let state = app.animator_state(second);
+            if self.phase == 0 && self.frames > 3 {
+                app.set_animator_float(second, "speed", 1.0);
+                self.phase = 1;
+            } else if self.phase == 1 && state == Some(1) && self.steps >= 2 {
+                assert!(app.animator_normalized_time(second) >= 0.0);
+                app.set_animator_float(second, "speed", 0.0);
+                self.phase = 2;
+            } else if self.phase == 2 && state == Some(0) {
+                self.phase = 3;
+                app.stop_animation(root);
+            }
+            if self.phase == 3 || self.elapsed > 5.0 {
+                app.request_stop();
+            }
+        }
+        fn shutdown(&mut self, _app: &mut App) {
+            assert_eq!(self.phase, 3);
+            assert!(self.time_advanced);
+            // Instances go with the model
+            self.model = None;
+        }
+    }
+    assert_eq!(mge::run(&Config::headless(0), Models::default()), 0);
+}

@@ -8,6 +8,13 @@
 
 namespace mge {
 
+    std::uint32_t TextureSampler::key() const {
+        const auto anisotropy = std::uint32_t(std::clamp(maxAnisotropy, 1.0f, 16.0f) + 0.5f);
+        return std::uint32_t(magFilter) | std::uint32_t(minFilter) << 1 | std::uint32_t(mipmaps) << 2 |
+               std::uint32_t(mipFilter) << 3 | std::uint32_t(wrapU) << 4 | std::uint32_t(wrapV) << 6 |
+               anisotropy << 8;
+    }
+
     void RenderQueue::add(const DrawItem& item) {
         if (item.mesh && !item.mesh->empty()) m_items.push_back(item);
     }
