@@ -88,7 +88,8 @@ namespace mge {
         const Profiler& profiler() const { return m_profiler; }
 
         // Entities + systems. The loop runs the phases: Fixed on each fixed step (before
-        // onFixedUpdate), Update before onUpdate, and Render before onRender.
+        // onFixedUpdate), Update before onUpdate, and Render before onRender. Systems that declare what they
+        // use may run at the same time, on jobs().
         World& world() { return m_world; }
         const World& world() const { return m_world; }
 
@@ -166,6 +167,7 @@ namespace mge {
         virtual void onShutdown() {}
 
     private:
+        void runSystems(SystemPhase phase, float dt);
         bool initModules();
         void shutdownModules();
         // The game's onShutdown, then tweens/events, then the modules in reverse

@@ -36,6 +36,7 @@ namespace mge {
 
     // Moves every NavAgent + Transform along `field` (which must outlive the world, or the system must be
     // removed first). Positions never step into unreachable/blocked cells; agents on blocked ground stop.
+    // A system with a SystemAccess that changes the field needs writesShared(&field).
     void addNavAgentSystem(World& world, const FlowField& field, NavGridMapping mapping = {});
 
     // One step of the same logic, for tests or custom loops

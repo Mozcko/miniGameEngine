@@ -53,6 +53,7 @@
 #include <mge/core/ecs/Camera.h>
 #include <mge/core/ecs/Entity.h>
 #include <mge/core/ecs/Registry.h>
+#include <mge/core/ecs/SystemAccess.h>
 #include <mge/core/ecs/Transform.h>
 #include <mge/core/ecs/World.h>
 #include <mge/core/math/Easing.h>

@@ -71,6 +71,7 @@ add_library(mge_core STATIC
     ecs/Entity.h
     ecs/Registry.h ecs/Registry.cpp
     ecs/Transform.h ecs/Transform.cpp
+    ecs/SystemAccess.h ecs/SystemAccess.cpp
     ecs/World.h ecs/World.cpp
     world/FloatingOrigin.h world/FloatingOrigin.cpp
     world/WorldPartition.h world/WorldPartition.cpp
@@ -172,6 +173,7 @@ mge_install_headers(core
     ecs/Entity.h
     ecs/Registry.h
     ecs/Transform.h
+    ecs/SystemAccess.h
     ecs/World.h
     Particles.h
     LocalLights.h

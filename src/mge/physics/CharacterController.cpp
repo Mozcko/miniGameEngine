@@ -168,22 +168,27 @@ namespace mge {
     }
 
     void addCharacterCameraSystem(World& world, const Time& time) {
-        world.addSystem(SystemPhase::Render, "CharacterCameraSystem", [&time](World& w, float /*dt*/) {
-            auto& reg = w.registry();
-            reg.each<CharacterCamera, Transform>([&reg, &time](Entity /*e*/, const CharacterCamera& cam,
-                                                               Transform& camTransform) {
-                if (!reg.valid(cam.target)) {
-                    return;
-                }
-                const auto* controller = reg.tryGet<CharacterController>(cam.target);
-                const auto* targetTransform = reg.tryGet<Transform>(cam.target);
-                if (!controller || !targetTransform) {
-                    return;
-                }
-                camTransform.position = characterEyePosition(*controller, *targetTransform, time.alpha());
-                camTransform.rotation = glm::quatLookAt(controller->forward(), glm::vec3(0.0f, 1.0f, 0.0f));
+        const SystemAccess access =
+            SystemAccess().reads<CharacterCamera, CharacterController>().writes<Transform>().readsShared(
+                &time);
+        world.addSystem(
+            SystemPhase::Render, "CharacterCameraSystem", access, [&time](World& w, float /*dt*/) {
+                auto& reg = w.registry();
+                reg.each<CharacterCamera, Transform>([&reg, &time](Entity /*e*/, const CharacterCamera& cam,
+                                                                   Transform& camTransform) {
+                    if (!reg.valid(cam.target)) {
+                        return;
+                    }
+                    const auto* controller = reg.tryGet<CharacterController>(cam.target);
+                    const auto* targetTransform = reg.tryGet<Transform>(cam.target);
+                    if (!controller || !targetTransform) {
+                        return;
+                    }
+                    camTransform.position = characterEyePosition(*controller, *targetTransform, time.alpha());
+                    camTransform.rotation =
+                        glm::quatLookAt(controller->forward(), glm::vec3(0.0f, 1.0f, 0.0f));
+                });
             });
-        });
     }
 
 } // namespace mge

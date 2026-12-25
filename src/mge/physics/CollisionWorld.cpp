@@ -931,7 +931,9 @@ namespace mge {
     }
 
     void addCollisionWorldSystem(World& world, CollisionWorld& collisionWorld) {
-        world.addSystem(SystemPhase::Fixed, "CollisionWorldSystem",
+        const SystemAccess access =
+            SystemAccess().reads<Transform, WorldTransform, Collider>().writesShared(&collisionWorld);
+        world.addSystem(SystemPhase::Fixed, "CollisionWorldSystem", access,
                         [&collisionWorld](World& w, float /*dt*/) {
                             collisionWorld.syncFromRegistry(w.registry());
                             collisionWorld.stepTriggers();

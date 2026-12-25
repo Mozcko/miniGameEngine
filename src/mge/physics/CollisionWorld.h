@@ -205,7 +205,8 @@ namespace mge {
 
     // Registers a Fixed-phase ECS system that syncs <Transform, Collider> into `collisionWorld`
     // and advances trigger events (Enter/Stay/Exit) every fixed step.
-    // `collisionWorld` must outlive `world`.
+    // `collisionWorld` must outlive `world`. A system with a SystemAccess that queries it needs
+    // readsShared(&collisionWorld).
     void addCollisionWorldSystem(World& world, CollisionWorld& collisionWorld);
 
 } // namespace mge

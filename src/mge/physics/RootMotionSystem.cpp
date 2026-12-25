@@ -22,7 +22,11 @@ namespace mge {
     } // namespace
 
     void addRootMotionSystem(World& world) {
-        world.addSystem(SystemPhase::Fixed, "RootMotionSystem", [](World& w, float /*dt*/) {
+        const SystemAccess access =
+            SystemAccess()
+                .reads<Animator>()
+                .writes<RootMotion, CharacterController, CapsuleCharacterController>();
+        world.addSystem(SystemPhase::Fixed, "RootMotionSystem", access, [](World& w, float /*dt*/) {
             Registry& registry = w.registry();
             registry.each<Animator, RootMotion>(
                 [&registry](Entity e, Animator& animator, RootMotion& rootMotion) {
