@@ -239,7 +239,7 @@ if(MGE_BUILD_MODULES)
 
     # Visual snapshots (#358): `mge snapshot` per example with a snapshots.json (goldens in examples/<x>/snapshots/;
     # diffs in <build>/snapshots/<x>/). MGE_UPDATE_GOLDEN=1 rewrites the goldens
-    foreach(example sdf_scene action2d action3d catapult)
+    foreach(example sdf_scene action2d action3d catapult noir_room)
         if(TARGET mge AND TARGET ${example} AND EXISTS ${PROJECT_SOURCE_DIR}/examples/${example}/snapshots.json)
             add_test(NAME "snapshot: ${example}"
                      COMMAND $<TARGET_FILE:mge> snapshot --binary $<TARGET_FILE:${example}>
@@ -361,6 +361,11 @@ if(MGE_BUILD_MODULES)
     target_link_libraries(action3d_tests PRIVATE action3d_logic action3d_humanoid doctest_header)
     mge_set_warnings(action3d_tests)
     doctest_discover_tests(action3d_tests TEST_PREFIX "action3d: ")
+    # Noir room vertical slice (#417): the narrative puzzle, timed choices and checkpoints – headless
+    add_executable(noir_room_tests test_main.cpp examples/test_noir_room.cpp)
+    target_link_libraries(noir_room_tests PRIVATE noir_room_logic doctest_header)
+    mge_set_warnings(noir_room_tests)
+    doctest_discover_tests(noir_room_tests TEST_PREFIX "noir_room: ")
     # 2D action vertical slice (#226): rooms, abilities, combat, saves – headless
     add_executable(action2d_tests test_main.cpp examples/test_action2d.cpp)
     target_link_libraries(action2d_tests PRIVATE action2d_logic doctest_header)

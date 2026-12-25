@@ -19,6 +19,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Python bindings: scenes (`World.save_scene`/`load_scene`, `scene_to_json`/`scene_from_json`, and
   `register_component` to save Python component classes), `FloatingOrigin` and `CellStreamer`; core
   `Reflection::reflectCustom` for components stored outside the registry; parity 190 → 210 of 367 (#383).
+- `examples/noir_room`: zero-asset detective vertical slice for the narrative module – hotspots with framed camera cuts,
+  ShotDirector cutscenes (grade + letterbox), a lamp bug found by close-up inspection while the holoscreen masks the
+  search (acoustic stealth), a notebook page clue, a deduction and a timed choice, StorySave checkpoints; headless
+  ManualClock walkthrough tests and 16:9 / 16:10 snapshots (#417).
 - Python bindings: rendering setup – `PointLight`/`SpotLight` components, `set_shadows`, `set_post`, sky and day/night
   properties, `Texture2D.load`/`load_async`, textured `draw_mesh`, asset packs and load progress; parity 210 → 241 of
   367 (#383). `draw_mesh`'s `tint` now works, and `advance_time` takes hours as documented.
