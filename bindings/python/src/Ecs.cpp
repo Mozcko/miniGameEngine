@@ -18,6 +18,8 @@ namespace mge::python {
 
     PyWorld::~PyWorld() {
         nanobind::gil_scoped_acquire gil;
+        closeStreamers();
+        m_reflection.reset();
         m_pyComponents.clear();
         m_pySystems.clear();
     }
@@ -295,6 +297,7 @@ namespace mge::python {
 
     void PyWorld::clear() {
         nanobind::gil_scoped_acquire gil;
+        closeStreamers();
         m_pyComponents.clear();
         m_pySystems.clear();
     }
@@ -477,8 +480,9 @@ namespace mge::python {
             });
 
         // --- World ---
-        nb::class_<PyWorld>(m, "World")
-            .def(nb::init<>())
+        auto world = nb::class_<PyWorld>(m, "World");
+        addSceneMethods(world);
+        world.def(nb::init<>())
             .def("create", &PyWorld::create)
             .def("destroy", &PyWorld::destroy, nb::arg("entity"))
             .def("is_alive", &PyWorld::isAlive, nb::arg("entity"))

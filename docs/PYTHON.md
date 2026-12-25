@@ -330,6 +330,31 @@ Lightweight sparse-set ECS supporting built-in and pure Python components:
 - **`mge.FlowField(width, height, costs, goals, …same options)`**: `distance(x, y)` (`inf` when unreachable),
   `next(x, y)` → `(x, y) | None`, `direction(x, y)`, `sample(x, y)` (smooth, in cell units).
 
+### Scenes & Large Worlds
+- **Scenes** (`mge-scene` JSON, ADR 0007): `world.save_scene(path)`, `world.load_scene(path)` → the new entities in file
+  order, and `world.scene_to_json()` / `world.scene_from_json(text)`. Entities are added; nothing is removed.
+- **Python components in scenes**: `world.register_component(cls, name=None, factory=None)`. A default instance (`cls()`, or
+  `factory()`) names the fields: its public attributes. Their values give the types: `bool`, `int`, `float`, `str`,
+  `Vec2/3/4`, `Quat`, `Entity` (remapped on load), and lists / dicts of plain values. Give an entity field the default
+  `mge.Entity()`, not `None`. Unregistered classes aren't saved.
+  ```python
+  @dataclass
+  class Health:
+      current: float = 100.0
+      last_attacker: mge.Entity = field(default_factory=mge.Entity)
+
+  world.register_component(Health)
+  world.save_scene("save.json")
+  ```
+- **`mge.FloatingOrigin(threshold=512, granularity=64)`**: world position = `origin` (doubles) + local (float).
+  `update(focus, world=None)` → the shift it applied to the world's root `Transform`s (subtract it from your own local
+  positions) or `None`; `to_world(local)` → `(x, y, z)`, `to_local((x, y, z))` → `Vec3`, `origin`, `rebase_count`.
+- **`mge.CellStreamer(world, origin, loader, cell_size=256, load_radius=512, unload_radius=640, vertical=False,
+  max_loads_per_update=4)`**: `loader(x, y, z)` returns the cell's scene (text or dict, positions relative to the cell's
+  minimum corner) or `None` when it is empty. `update(focus)` every frame, `flush(focus)` to load everything now,
+  `resident_count`, `entity_count`, `cell_entities(x, y, z)`. `update()` raises an exception of the loader; the streamer
+  does nothing once its world is gone.
+
 ---
 
 ## 5. Development & Testing

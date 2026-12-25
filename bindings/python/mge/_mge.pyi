@@ -1,6 +1,6 @@
 """miniGameEngine Python bindings via nanobind"""
 
-from collections.abc import Sequence as _Sequence
+from collections.abc import Callable, Sequence as _Sequence
 import enum
 from typing import Final, overload
 
@@ -589,6 +589,27 @@ class RigidBody:
 
 class World:
     def __init__(self) -> None: ...
+
+    def register_component(self, cls: object, name: object | None = None, factory: object | None = None) -> None:
+        """
+        Makes a Python component class part of scenes and streamed cells, under `name` (default: the class name). factory() builds a default instance (default: the class itself); its public attributes are the saved fields and their values give the types.
+        """
+
+    def save_scene(self, path: object) -> None:
+        """
+        Saves every entity with registered components as mge-scene JSON (atomic replace).
+        """
+
+    def load_scene(self, path: object) -> list[Entity]:
+        """
+        Adds a scene file's entities to the world and returns them, in file order.
+        """
+
+    def scene_to_json(self) -> str:
+        """The scene as text (what save_scene writes)."""
+
+    def scene_from_json(self, text: str) -> list[Entity]:
+        """Adds the entities of a scene given as text and returns them."""
 
     def create(self) -> Entity: ...
 
@@ -1495,6 +1516,53 @@ class FlowField:
 
     def sample(self, x: float, y: float) -> Vec2:
         """Smooth direction at a position in cell units."""
+
+class FloatingOrigin:
+    def __init__(self, threshold: float = 512.0, granularity: float = 64.0) -> None:
+        """
+        World position = origin (double) + local (float). Rebases when the focus is farther than threshold; the origin snaps to granularity.
+        """
+
+    def update(self, focus: Vec3, world: World | None = None) -> Vec3 | None:
+        """
+        Moves the origin when focus (local) passed the threshold, shifting the world's root Transforms. Returns the shift to subtract from your own local positions, or None.
+        """
+
+    @property
+    def origin(self) -> tuple[float, float, float]:
+        """The origin's world position as (x, y, z) doubles."""
+
+    def to_world(self, local: Vec3) -> tuple[float, float, float]:
+        """Local position -> world (x, y, z) doubles."""
+
+    def to_local(self, world: tuple[float, float, float]) -> Vec3:
+        """World (x, y, z) -> local Vec3."""
+
+    @property
+    def rebase_count(self) -> int: ...
+
+class CellStreamer:
+    def __init__(self, world: World, origin: FloatingOrigin, loader: Callable, cell_size: float = 256.0, load_radius: float = 512.0, unload_radius: float = 640.0, vertical: bool = False, max_loads_per_update: int = 4) -> None:
+        """
+        Streams scene cells around a focus. loader(x, y, z) returns the cell's scene (JSON text or a dict, positions relative to the cell's minimum corner) or None for an empty cell.
+        """
+
+    def update(self, focus: Vec3) -> None:
+        """
+        Unloads distant cells and loads up to max_loads_per_update new ones around focus (local); they appear in the world on the next update.
+        """
+
+    def flush(self, focus: Vec3) -> None:
+        """Loads every cell wanted around focus now (loading screens, teleports)."""
+
+    def cell_entities(self, x: int, y: int, z: int) -> list[Entity] | None:
+        """Entities of a resident cell, or None when it isn't resident."""
+
+    @property
+    def resident_count(self) -> int: ...
+
+    @property
+    def entity_count(self) -> int: ...
 
 class ModuleFlags(enum.Enum):
     NONE = 0

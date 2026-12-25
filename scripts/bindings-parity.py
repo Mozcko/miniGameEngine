@@ -142,8 +142,10 @@ PYTHON_MAP = {
     "mge_audio_set_mute": "Audio.set_mute",
     # Voxel: creation/destruction is the class constructor / GC in Python.
     "mge_block_registry_create": "BlockRegistry.__init__",
+    "mge_block_registry_destroy": "BlockRegistry.__init__",
     "mge_block_register": "BlockRegistry.register_block",
     "mge_voxel_world_create": "VoxelWorld.__init__",
+    "mge_voxel_world_destroy": "VoxelWorld.__init__",
     "mge_voxel_world_get_block": "VoxelWorld.get_block",
     "mge_voxel_world_set_block": "VoxelWorld.set_block",
     "mge_voxel_world_raycast": "VoxelWorld.raycast",
@@ -245,6 +247,26 @@ PYTHON_MAP = {
     "mge_flow_field_next": "FlowField.next",
     "mge_flow_field_direction": "FlowField.direction",
     "mge_flow_field_sample": "FlowField.sample",
+    # Scenes: register_component names the fields of a Python component class.
+    "mge_component_add_field": "World.register_component",
+    "mge_scene_save": "World.save_scene",
+    "mge_scene_load": "World.load_scene",
+    # Large worlds: partition settings are keyword arguments with the same defaults.
+    "mge_floating_origin_create": "FloatingOrigin.__init__",
+    "mge_floating_origin_destroy": "FloatingOrigin.__init__",
+    "mge_floating_origin_update": "FloatingOrigin.update",
+    "mge_floating_origin_get": "FloatingOrigin.origin",
+    "mge_floating_origin_to_world": "FloatingOrigin.to_world",
+    "mge_floating_origin_to_local": "FloatingOrigin.to_local",
+    "mge_floating_origin_rebase_count": "FloatingOrigin.rebase_count",
+    "mge_partition_settings_default": "CellStreamer.__init__",
+    "mge_cell_streamer_create": "CellStreamer.__init__",
+    "mge_cell_streamer_destroy": "CellStreamer.__init__",
+    "mge_cell_streamer_update": "CellStreamer.update",
+    "mge_cell_streamer_flush": "CellStreamer.flush",
+    "mge_cell_streamer_resident_count": "CellStreamer.resident_count",
+    "mge_cell_streamer_entity_count": "CellStreamer.entity_count",
+    "mge_cell_streamer_cell_entities": "CellStreamer.cell_entities",
 }
 
 

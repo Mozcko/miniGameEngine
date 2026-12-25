@@ -17,6 +17,7 @@ namespace mge::python {
         initFx(m);
         initCameras(m);
         initNav(m);
+        initWorlds(m);
         initApp(m);
     }
 
