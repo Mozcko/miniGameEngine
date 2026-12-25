@@ -722,6 +722,115 @@ impl App {
         unsafe { sys::mge_assets_finish_all(self.raw) }
     }
 
+    // --- Immediate-mode UI toolkit (#378) ---
+    /// Starts the UI for this frame (in `render`); sizes <= 0 use the window's logical size.
+    pub fn ui_begin(&mut self, width: f32, height: f32) {
+        unsafe { sys::mge_ui_begin(self.raw, width, height) }
+    }
+    /// Ends and draws the UI.
+    pub fn ui_end(&mut self) {
+        unsafe { sys::mge_ui_end(self.raw) }
+    }
+    pub fn ui_set_scale(&mut self, scale: f32) {
+        unsafe { sys::mge_ui_set_scale(self.raw, scale) }
+    }
+    /// A panel with a background; children stack vertically. 0 width/height fits the content.
+    pub fn ui_begin_panel(&mut self, id: &str, x: f32, y: f32, width: f32, height: f32) {
+        let i = cstring(id);
+        unsafe { sys::mge_ui_begin_panel(self.raw, i.as_ptr(), x, y, width, height) }
+    }
+    pub fn ui_begin_panel_anchored(&mut self, id: &str, anchor: UiAnchor, width: f32, height: f32) {
+        let i = cstring(id);
+        unsafe {
+            sys::mge_ui_begin_panel_anchored(self.raw, i.as_ptr(), anchor as _, width, height)
+        }
+    }
+    pub fn ui_end_panel(&mut self) {
+        unsafe { sys::mge_ui_end_panel(self.raw) }
+    }
+    pub fn ui_begin_row(&mut self) {
+        unsafe { sys::mge_ui_begin_row(self.raw) }
+    }
+    pub fn ui_begin_column(&mut self) {
+        unsafe { sys::mge_ui_begin_column(self.raw) }
+    }
+    pub fn ui_end_layout(&mut self) {
+        unsafe { sys::mge_ui_end_layout(self.raw) }
+    }
+    pub fn ui_spacer(&mut self, pixels: f32) {
+        unsafe { sys::mge_ui_spacer(self.raw, pixels) }
+    }
+    pub fn ui_label(&mut self, text: &str) {
+        let t = cstring(text);
+        unsafe { sys::mge_ui_label(self.raw, t.as_ptr()) }
+    }
+    /// True on the frame it is clicked or confirmed. `"Play##menu"` shows "Play" with its own id.
+    pub fn ui_button(&mut self, label: &str) -> bool {
+        let l = cstring(label);
+        unsafe { sys::mge_ui_button(self.raw, l.as_ptr()) }
+    }
+    /// True when it changed `value`.
+    pub fn ui_toggle(&mut self, label: &str, value: &mut bool) -> bool {
+        let l = cstring(label);
+        unsafe { sys::mge_ui_toggle(self.raw, l.as_ptr(), value) }
+    }
+    /// True when it changed `value`.
+    pub fn ui_slider(
+        &mut self,
+        label: &str,
+        value: &mut f32,
+        min: f32,
+        max: f32,
+        step: f32,
+    ) -> bool {
+        let l = cstring(label);
+        unsafe { sys::mge_ui_slider(self.raw, l.as_ptr(), value, min, max, step) }
+    }
+    /// Single-line input of at most `max_bytes` UTF-8 bytes; true when it changed `text`.
+    pub fn ui_text_field(&mut self, label: &str, text: &mut String, max_bytes: usize) -> bool {
+        let l = cstring(label);
+        let mut buffer = vec![0u8; max_bytes + 1];
+        let mut n = text.len().min(max_bytes);
+        while !text.is_char_boundary(n) {
+            n -= 1;
+        }
+        buffer[..n].copy_from_slice(&text.as_bytes()[..n]);
+        let changed = unsafe {
+            sys::mge_ui_text_field(
+                self.raw,
+                l.as_ptr(),
+                buffer.as_mut_ptr().cast(),
+                buffer.len(),
+            )
+        };
+        if changed {
+            let end = buffer.iter().position(|&b| b == 0).unwrap_or(buffer.len());
+            *text = String::from_utf8_lossy(&buffer[..end]).into_owned();
+        }
+        changed
+    }
+    pub fn ui_progress_bar(&mut self, fraction: f32, overlay: Option<&str>) {
+        let o = overlay.map(cstring);
+        let p = o.as_ref().map_or(std::ptr::null(), |c| c.as_ptr());
+        unsafe { sys::mge_ui_progress_bar(self.raw, fraction, p) }
+    }
+    /// Escape / gamepad East this frame.
+    pub fn ui_back_pressed(&mut self) -> bool {
+        unsafe { sys::mge_ui_back_pressed(self.raw) }
+    }
+    /// The mouse is over a panel (ignore the click in the game).
+    pub fn ui_wants_mouse(&mut self) -> bool {
+        unsafe { sys::mge_ui_wants_mouse(self.raw) }
+    }
+    /// A text field has the focus.
+    pub fn ui_wants_text_input(&mut self) -> bool {
+        unsafe { sys::mge_ui_wants_text_input(self.raw) }
+    }
+    /// Draw commands of the last UI frame (for tests).
+    pub fn ui_command_count(&mut self) -> usize {
+        unsafe { sys::mge_ui_command_count(self.raw) }
+    }
+
     // --- glTF models and animation (#377) ---
     /// The entity of a named node in the model instance rooted at `root`.
     pub fn find_node(&self, root: Entity, name: &str) -> Option<Entity> {
@@ -1561,4 +1670,19 @@ impl Drop for Dialogue<'_> {
     fn drop(&mut self) {
         unsafe { sys::mge_dialogue_destroy(self.raw) }
     }
+}
+
+/// Where an anchored UI panel sits on the screen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(u32)]
+pub enum UiAnchor {
+    TopLeft = 0,
+    Top,
+    TopRight,
+    Left,
+    Center,
+    Right,
+    BottomLeft,
+    Bottom,
+    BottomRight,
 }

@@ -437,3 +437,78 @@ fn rendering_setup_lights_textures_and_assets_work_headless() {
     }
     assert_eq!(mge::run(&Config::headless(2), Render::default()), 0);
 }
+
+#[test]
+fn ui_toolkit_navigates_with_an_injected_gamepad() {
+    let _guard = serial();
+    #[derive(Default)]
+    struct Menu {
+        frame: i32,
+        play_clicks: i32,
+        sound: bool,
+        sound_changes: i32,
+        volume: f32,
+        name: String,
+        commands: usize,
+        outside_ignored: bool,
+    }
+    impl Game for Menu {
+        fn update(&mut self, app: &mut App, _dt: f32) {
+            if self.frame == 0 {
+                app.inject_gamepad(0, true, "Test Pad");
+            }
+            // Frame 1: focus the first widget; 2: confirm it; 3: move to the toggle; 4: confirm it
+            app.inject_gamepad_button(0, "DpadDown", self.frame == 1 || self.frame == 3);
+            app.inject_gamepad_button(0, "South", self.frame == 2 || self.frame == 4);
+        }
+        fn render(&mut self, app: &mut App) {
+            self.outside_ignored = !app.ui_button("Outside");
+            app.ui_begin(320.0, 240.0);
+            app.ui_set_scale(1.0);
+            app.ui_begin_panel_anchored("menu", mge::UiAnchor::Center, 200.0, 0.0);
+            app.ui_label("Main menu");
+            if app.ui_button("Play") {
+                self.play_clicks += 1;
+            }
+            if app.ui_toggle("Sound", &mut self.sound) {
+                self.sound_changes += 1;
+            }
+            app.ui_slider("Volume", &mut self.volume, 0.0, 1.0, 0.1);
+            app.ui_text_field("Name", &mut self.name, 16);
+            app.ui_begin_row();
+            app.ui_progress_bar(0.5, Some("50%"));
+            app.ui_spacer(4.0);
+            app.ui_progress_bar(0.25, None);
+            app.ui_end_layout();
+            app.ui_end_panel();
+            app.ui_begin_panel("hud", 0.0, 0.0, 0.0, 0.0);
+            app.ui_begin_column();
+            app.ui_label("HUD");
+            app.ui_end_layout();
+            app.ui_end_panel();
+            let _ = (
+                app.ui_back_pressed(),
+                app.ui_wants_mouse(),
+                app.ui_wants_text_input(),
+            );
+            app.ui_end();
+            self.commands = app.ui_command_count();
+            self.frame += 1;
+        }
+        fn shutdown(&mut self, _app: &mut App) {
+            assert_eq!(self.frame, 6);
+            assert!(self.commands > 4);
+            assert_eq!(self.play_clicks, 1);
+            assert_eq!(self.sound_changes, 1);
+            assert!(self.sound);
+            assert!(self.outside_ignored);
+            assert_eq!(self.name, "Bob");
+        }
+    }
+    let menu = Menu {
+        volume: 0.5,
+        name: "Bob".into(),
+        ..Default::default()
+    };
+    assert_eq!(mge::run(&Config::headless(6), menu), 0);
+}
