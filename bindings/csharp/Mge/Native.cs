@@ -147,4 +147,49 @@ public static unsafe partial class Native
     [LibraryImport(Library, EntryPoint = "mge_audio_set_sfx_volume")] public static partial void SetSfxVolume(nint app, float volume);
     [LibraryImport(Library, EntryPoint = "mge_audio_set_music_volume")] public static partial void SetMusicVolume(nint app, float volume);
     [LibraryImport(Library, EntryPoint = "mge_audio_set_mute")] public static partial void SetMute(nint app, [MarshalAs(UnmanagedType.U1)] bool mute);
+
+    // glTF models and animation (#377)
+    [LibraryImport(Library, EntryPoint = "mge_model_load", StringMarshalling = StringMarshalling.Utf8)]
+    public static partial nint ModelLoad(nint app, string path);
+    [LibraryImport(Library, EntryPoint = "mge_model_load_memory")] public static partial nint ModelLoadMemory(nint app, byte* data, nuint size);
+    [LibraryImport(Library, EntryPoint = "mge_model_destroy")] public static partial void ModelDestroy(nint model);
+    [LibraryImport(Library, EntryPoint = "mge_model_node_count")] public static partial nuint ModelNodeCount(nint model);
+    [LibraryImport(Library, EntryPoint = "mge_model_mesh_count")] public static partial nuint ModelMeshCount(nint model);
+    [LibraryImport(Library, EntryPoint = "mge_model_clip_count")] public static partial int ModelClipCount(nint model);
+    [LibraryImport(Library, EntryPoint = "mge_model_clip_name")] public static partial nint ModelClipName(nint model, int clip);
+    [LibraryImport(Library, EntryPoint = "mge_model_clip_duration")] public static partial float ModelClipDuration(nint model, int clip);
+    [LibraryImport(Library, EntryPoint = "mge_model_find_clip", StringMarshalling = StringMarshalling.Utf8)]
+    public static partial int ModelFindClip(nint model, string name);
+    [LibraryImport(Library, EntryPoint = "mge_model_instantiate")] public static partial ulong ModelInstantiate(nint app, nint model);
+    [LibraryImport(Library, EntryPoint = "mge_model_find_node", StringMarshalling = StringMarshalling.Utf8)]
+    public static partial ulong ModelFindNode(nint app, ulong root, string name);
+    [LibraryImport(Library, EntryPoint = "mge_animation_play")]
+    public static partial int AnimationPlay(nint app, ulong entity, int clip, [MarshalAs(UnmanagedType.U1)] bool loop, float speed);
+    [LibraryImport(Library, EntryPoint = "mge_animation_stop")] public static partial void AnimationStop(nint app, ulong entity);
+    [LibraryImport(Library, EntryPoint = "mge_animation_time")] public static partial float AnimationTime(nint app, ulong entity);
+    [LibraryImport(Library, EntryPoint = "mge_animator_controller_create")] public static partial nint AnimatorControllerCreate();
+    [LibraryImport(Library, EntryPoint = "mge_animator_controller_destroy")] public static partial void AnimatorControllerDestroy(nint controller);
+    [LibraryImport(Library, EntryPoint = "mge_animator_add_parameter", StringMarshalling = StringMarshalling.Utf8)]
+    public static partial int AnimatorAddParameter(nint controller, string name, int type);
+    [LibraryImport(Library, EntryPoint = "mge_animator_add_state", StringMarshalling = StringMarshalling.Utf8)]
+    public static partial int AnimatorAddState(nint controller, string name, int clip, float duration, float speed, [MarshalAs(UnmanagedType.U1)] bool loop);
+    [LibraryImport(Library, EntryPoint = "mge_animator_add_event", StringMarshalling = StringMarshalling.Utf8)]
+    public static partial int AnimatorAddEvent(nint controller, int state, float time, string name);
+    [LibraryImport(Library, EntryPoint = "mge_animator_set_default_state")] public static partial int AnimatorSetDefaultState(nint controller, int state);
+    [LibraryImport(Library, EntryPoint = "mge_animator_add_transition")]
+    public static partial int AnimatorAddTransition(nint controller, int from, int to, float duration, float exitTime);
+    [LibraryImport(Library, EntryPoint = "mge_animator_add_condition", StringMarshalling = StringMarshalling.Utf8)]
+    public static partial int AnimatorAddCondition(nint controller, int transition, string parameter, int op, float threshold);
+    [LibraryImport(Library, EntryPoint = "mge_animator_attach")] public static partial int AnimatorAttach(nint app, ulong entity, nint controller);
+    [LibraryImport(Library, EntryPoint = "mge_animator_set_float", StringMarshalling = StringMarshalling.Utf8)]
+    public static partial void AnimatorSetFloat(nint app, ulong entity, string name, float value);
+    [LibraryImport(Library, EntryPoint = "mge_animator_set_bool", StringMarshalling = StringMarshalling.Utf8)]
+    public static partial void AnimatorSetBool(nint app, ulong entity, string name, [MarshalAs(UnmanagedType.U1)] bool value);
+    [LibraryImport(Library, EntryPoint = "mge_animator_set_trigger", StringMarshalling = StringMarshalling.Utf8)]
+    public static partial void AnimatorSetTrigger(nint app, ulong entity, string name);
+    [LibraryImport(Library, EntryPoint = "mge_animator_current_state")] public static partial int AnimatorCurrentState(nint app, ulong entity);
+    [LibraryImport(Library, EntryPoint = "mge_animator_current_state_name")] public static partial nint AnimatorCurrentStateName(nint app, ulong entity);
+    [LibraryImport(Library, EntryPoint = "mge_animator_normalized_time")] public static partial float AnimatorNormalizedTime(nint app, ulong entity);
+    [LibraryImport(Library, EntryPoint = "mge_animator_event_count")] public static partial nuint AnimatorEventCount(nint app, ulong entity);
+    [LibraryImport(Library, EntryPoint = "mge_animator_event_name")] public static partial nint AnimatorEventName(nint app, ulong entity, nuint index);
 }

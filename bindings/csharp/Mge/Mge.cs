@@ -381,6 +381,43 @@ public sealed unsafe class App
     public void SetTimeOfDay(float hour) => Native.SkySetTimeOfDay(Live, hour);
     public void AdvanceSky(float hours) => Native.SkyAdvanceTime(Live, hours);
 
+    // ---- glTF models and animation (#377) ----
+    /// <summary>The entity of a named node in the model instance rooted at <paramref name="root"/>, or null.</summary>
+    public Entity? FindNode(Entity root, string name)
+    {
+        ulong e = Native.ModelFindNode(Live, root.Value, name);
+        return e == Native.NullEntity ? null : new Entity(e);
+    }
+    /// <summary>Plays a clip on every skinned or morphed node of an instance (its root) or on one node.</summary>
+    public void PlayAnimation(Entity entity, int clip, bool loop = true, float speed = 1f) =>
+        Check(Native.AnimationPlay(Live, entity.Value, clip, loop, speed));
+    /// <summary>Stops the clip and keeps the current pose.</summary>
+    public void StopAnimation(Entity entity) => Native.AnimationStop(Live, entity.Value);
+    public float AnimationTime(Entity entity) => Native.AnimationTime(Live, entity.Value);
+    /// <summary>Attaches a copy of the controller to an instance (root) or node.</summary>
+    public void AttachAnimator(Entity entity, AnimatorController controller) =>
+        Check(Native.AnimatorAttach(Live, entity.Value, controller.Handle));
+    public void SetAnimatorFloat(Entity entity, string name, float value) => Native.AnimatorSetFloat(Live, entity.Value, name, value);
+    public void SetAnimatorBool(Entity entity, string name, bool value) => Native.AnimatorSetBool(Live, entity.Value, name, value);
+    public void SetAnimatorTrigger(Entity entity, string name) => Native.AnimatorSetTrigger(Live, entity.Value, name);
+    /// <summary>The animator's current state index, or null without an animator.</summary>
+    public int? AnimatorState(Entity entity)
+    {
+        int s = Native.AnimatorCurrentState(Live, entity.Value);
+        return s < 0 ? null : s;
+    }
+    public string? AnimatorStateName(Entity entity) => Marshal.PtrToStringUTF8(Native.AnimatorCurrentStateName(Live, entity.Value));
+    public float AnimatorNormalizedTime(Entity entity) => Native.AnimatorNormalizedTime(Live, entity.Value);
+    /// <summary>Events crossed during the last animator step.</summary>
+    public IReadOnlyList<string> AnimatorEvents(Entity entity)
+    {
+        var events = new List<string>();
+        nuint count = Native.AnimatorEventCount(Live, entity.Value);
+        for (nuint i = 0; i < count; i++)
+            if (Marshal.PtrToStringUTF8(Native.AnimatorEventName(Live, entity.Value, i)) is { } name) events.Add(name);
+        return events;
+    }
+
     // ---- Audio ----
     public void Play(Sound sound, float gain = 1f, float pan = 0f) => Native.AudioPlay(Live, sound.Handle, gain, pan);
     /// <summary>Plays a built-in song: "platformer", "night" or anything else for the sandbox ambient theme (no-op without audio).</summary>
@@ -433,6 +470,86 @@ public sealed class Sound : SafeHandle
         nint raw = Native.SfxCreatePreset(app.Raw, (int)preset, seed);
         return raw == 0 ? null : new Sound(raw);
     }
+}
+
+/// <summary>A glTF model (.gltf / .glb), destroyed with its instances by Dispose (or the finalizer). Headless apps
+/// get the node tree, skins and clips without GPU data.</summary>
+public sealed class Model : SafeHandle
+{
+    private Model(nint raw) : base(0, true) => SetHandle(raw);
+    public override bool IsInvalid => handle == 0;
+    public nint Handle => handle;
+    protected override bool ReleaseHandle()
+    {
+        Native.ModelDestroy(handle);
+        return true;
+    }
+
+    /// <summary>Loads through the asset root and packs (absolute paths as they are); null on failure.</summary>
+    public static Model? Load(App app, string path) => Wrap(Native.ModelLoad(app.Raw, path));
+    public static unsafe Model? LoadMemory(App app, ReadOnlySpan<byte> data)
+    {
+        fixed (byte* p = data) return Wrap(Native.ModelLoadMemory(app.Raw, p, (nuint)data.Length));
+    }
+    private static Model? Wrap(nint raw) => raw == 0 ? null : new Model(raw);
+
+    public int NodeCount => (int)Native.ModelNodeCount(handle);
+    public int MeshCount => (int)Native.ModelMeshCount(handle);
+    /// <summary>Clips = the file's animations, in file order.</summary>
+    public int ClipCount => Native.ModelClipCount(handle);
+    public string? ClipName(int clip) => Marshal.PtrToStringUTF8(Native.ModelClipName(handle, clip));
+    public float ClipDuration(int clip) => Native.ModelClipDuration(handle, clip);
+    public int? FindClip(string name)
+    {
+        int clip = Native.ModelFindClip(handle, name);
+        return clip < 0 ? null : clip;
+    }
+    /// <summary>Creates the model's entities under a new root entity (move it with SetTransform).</summary>
+    public Entity? Instantiate(App app)
+    {
+        ulong e = Native.ModelInstantiate(app.Raw, handle);
+        return e == Native.NullEntity ? null : new Entity(e);
+    }
+}
+
+public enum AnimatorParameter { Float = 0, Bool = 1, Trigger = 2 }
+public enum AnimatorCondition { Greater = 0, Less = 1, IsTrue = 2, IsFalse = 3 }
+
+/// <summary>A state machine of clips (one layer), built once and attached with App.AttachAnimator.</summary>
+public sealed class AnimatorController : SafeHandle
+{
+    public AnimatorController() : base(0, true) => SetHandle(Native.AnimatorControllerCreate());
+    public override bool IsInvalid => handle == 0;
+    public nint Handle => handle;
+    protected override bool ReleaseHandle()
+    {
+        Native.AnimatorControllerDestroy(handle);
+        return true;
+    }
+
+    private static void Check(int result)
+    {
+        if (result != 0) throw new MgeException(result, Marshal.PtrToStringUTF8(Native.LastError()) ?? "");
+    }
+
+    public void AddParameter(string name, AnimatorParameter type) => Check(Native.AnimatorAddParameter(handle, name, (int)type));
+    /// <summary>Returns the state index (the first state is the default), or null. duration = the clip's length.</summary>
+    public int? AddState(string name, int clip, float duration, float speed = 1f, bool loop = true)
+    {
+        int s = Native.AnimatorAddState(handle, name, clip, duration, speed, loop);
+        return s < 0 ? null : s;
+    }
+    /// <summary>A named event <paramref name="time"/> seconds into the state, reported once per crossing.</summary>
+    public void AddEvent(int state, float time, string name) => Check(Native.AnimatorAddEvent(handle, state, time, name));
+    public void SetDefaultState(int state) => Check(Native.AnimatorSetDefaultState(handle, state));
+    /// <summary>from null = any state; duration = crossfade seconds; exitTime = normalized time to wait for.</summary>
+    public int? AddTransition(int? from, int to, float duration = 0f, float? exitTime = null)
+    {
+        int t = Native.AnimatorAddTransition(handle, from ?? -1, to, duration, exitTime ?? -1f);
+        return t < 0 ? null : t;
+    }
+    public void AddCondition(int transition, string parameter, AnimatorCondition op, float threshold = 0f) =>
+        Check(Native.AnimatorAddCondition(handle, transition, parameter, (int)op, threshold));
 }
 
 /// <summary>Column-major 4×4 matrices (the layout the C API expects).</summary>
