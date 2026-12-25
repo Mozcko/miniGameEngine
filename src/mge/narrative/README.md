@@ -10,7 +10,11 @@ Link it with `mge_add_game(<name> ... MODULES ... narrative)` or `target_link_li
 | File | Contents |
 |---|---|
 | `Narrative.h/.cpp` | `kDataFormatVersion` (version of the module's JSON formats), `moduleName()` |
+| `ClueJournal.h/.cpp` | `ClueJournal`: clue and deduction definitions (optional protagonist filter), `discover`, order-independent `combine`, `availableDeductions`, progress as JSON (`toJson/fromJson`) (#412) |
+| `AcousticStealth.h/.cpp` | `AcousticStealth`: noises (`emit`) vs masking sources (power sum, inverse-square, optional occlusion callback) at sensors with a dB margin; suspicion → `Heard`/`Alert`/`Calmed` events, `thresholdFor` (#412) |
+| `ActionPrompt.h/.cpp` | `ActionPrompt`: press / hold / mash QTEs on `StateMachine` + `Timer` (window, retries, retry delay) → `PromptOutcome` per `update(dt, input)` (#412) |
+| `ShotDirector.h/.cpp` | `ShotDirector`: shot manifests (`*.shots.json`, format `mge-shots`, schema `docs/schemas/shots.schema.json`: shots with camera, FOV, easing, letterbox, grade preset and light cues; grade presets; timelines of verbs) driven with `Tween`/`Sequence`; `handleCommand` bridges Yarn `<<shot>>`, `<<cut>>`, `<<grade>>`, `<<wait>>`, `<<sfx>>`, `<<voice>>`, `<<timeline>>`, `<<letterbox>>`, `<<light>>` (`blocking()` holds the dialogue, frames keep running); `takeEvents()` for sound/voice/lights/unknown verbs; live reload from `ShotManifestAsset` (`registerShotManifestLoader`). `ShotGrade` mirrors `ColorGrade` (#413) |
 
 Planned (epic #405): framed room camera zones (#411), `ClueJournal` / `AcousticStealth` / `ActionPrompt` (#412),
-`ShotDirector` and the Yarn command bridge (#413), hotspots and inspection (#414), `ChapterManifest`, `StorySave` and
+hotspots and inspection (#414), `ChapterManifest`, `StorySave` and
 `NarrativeTrace` (#415), glTF node conventions (#416); vertical slice `examples/noir_room` (#417).

@@ -235,6 +235,7 @@ synth core) and adds `run-<name>` and a smoke test (runs from `<build>/smoke-cwd
 New project: `mge new` (wizard) or `mge new <name> --template 3d|2d|headless [--dir …] [--no-audio] [--license mit|apache|none]
 [--no-git] [--no-vscode] [-y]` → standalone project from `templates/<t>/` (`*.in`; placeholders `@GAME_NAME@ @GAME_CLASS@ @GAME_TITLE@
 @MGE_VERSION@`; `mge.project` marks it). Then `mge build|run|test|check|clean|pack|texture|inspect|capture|snapshot|validate|doctor` (`docs/CLI.md`). `scripts/new-game.sh` wraps
+@MGE_VERSION@`; `mge.project` marks it). Then `mge build|run|test|check|clean|pack|inspect|capture|snapshot|validate|mesh|doctor` (`docs/CLI.md`). `scripts/new-game.sh` wraps
 `mge new`. CI jobs `templates` and `cli` generate and build every template outside the repo.
 
 ## Procgen
@@ -413,7 +414,7 @@ Sandbox: **F6/F9** quick save/load (`game/SandboxSave`), `SANDBOX_SAVE_SMOKE=1` 
 `Speaker: text #line:id`, `->` options (indented bodies, `<<if cond>>`), `<<if/elseif/else/endif>>`, `<<set $v to e>>`, `<<declare>>`,
 `<<jump N>>`, `<<stop>>`, other `<<cmd args>>` → game, `{expr}`), `stringTable()`. `DialogueRunner r(program)`: `start(node)`, `advance()` →
 `Step::Line/Options/Command/End`, `line()/options()/command()`, `choose(i)`, `set/get` variables, `visited()`, `setLocalization(&loc)`
-(`#line:id` keys), `save()/load(json)`. UI: `ui::DialogueBox` (typewriter, options). Built-in font has Latin-1 letters. Example `examples/dialogue`.
+(`#line:id` keys), `save()/load(json)`, `stepCount()`. UI: `ui::DialogueBox` (rich-text typewriter with `{p=s}` pauses, options, timed choices, portrait, transcript; #410). Built-in font has Latin-1 letters. Example `examples/dialogue`.
 
 ## Networking (#223, ADR 0011)
 `mge_net` (headless): `Transport` (`UdpTransport::open(port)`, or `NetSimulator::createEndpoint(port)` for deterministic tests with
