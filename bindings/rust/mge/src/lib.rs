@@ -62,6 +62,19 @@ fn check(result: sys::mge_result) -> Result<()> {
     }
 }
 
+/// Copies a C string owned by the engine (`None` for NULL).
+fn opt_string(ptr: *const std::os::raw::c_char) -> Option<String> {
+    if ptr.is_null() {
+        return None;
+    }
+    // SAFETY: a NUL-terminated string the C API keeps alive until the next call
+    Some(
+        unsafe { CStr::from_ptr(ptr) }
+            .to_string_lossy()
+            .into_owned(),
+    )
+}
+
 fn cstring(text: &str) -> CString {
     CString::new(text.replace('\0', "")).expect("no interior NUL")
 }
@@ -608,6 +621,72 @@ impl App {
         }
     }
 
+    // --- glTF models and animation (#377) ---
+    /// The entity of a named node in the model instance rooted at `root`.
+    pub fn find_node(&self, root: Entity, name: &str) -> Option<Entity> {
+        let n = cstring(name);
+        let e = unsafe { sys::mge_model_find_node(self.raw, root.0, n.as_ptr()) };
+        (e != Entity::NULL.0).then_some(Entity(e))
+    }
+    /// Plays clip `clip` on every skinned or morphed node of an instance (its root) or on one node.
+    pub fn play_animation(
+        &mut self,
+        entity: Entity,
+        clip: i32,
+        looping: bool,
+        speed: f32,
+    ) -> Result<()> {
+        check(unsafe { sys::mge_animation_play(self.raw, entity.0, clip, looping, speed) })
+    }
+    /// Stops the clip and keeps the current pose.
+    pub fn stop_animation(&mut self, entity: Entity) {
+        unsafe { sys::mge_animation_stop(self.raw, entity.0) }
+    }
+    /// Seconds played by the entity's animation player.
+    pub fn animation_time(&self, entity: Entity) -> f32 {
+        unsafe { sys::mge_animation_time(self.raw, entity.0) }
+    }
+    /// Attaches a copy of the controller to an instance (root) or node.
+    pub fn attach_animator(
+        &mut self,
+        entity: Entity,
+        controller: &AnimatorController,
+    ) -> Result<()> {
+        check(unsafe { sys::mge_animator_attach(self.raw, entity.0, controller.raw) })
+    }
+    pub fn set_animator_float(&mut self, entity: Entity, name: &str, value: f32) {
+        let n = cstring(name);
+        unsafe { sys::mge_animator_set_float(self.raw, entity.0, n.as_ptr(), value) }
+    }
+    pub fn set_animator_bool(&mut self, entity: Entity, name: &str, value: bool) {
+        let n = cstring(name);
+        unsafe { sys::mge_animator_set_bool(self.raw, entity.0, n.as_ptr(), value) }
+    }
+    pub fn set_animator_trigger(&mut self, entity: Entity, name: &str) {
+        let n = cstring(name);
+        unsafe { sys::mge_animator_set_trigger(self.raw, entity.0, n.as_ptr()) }
+    }
+    /// Index of the animator's current state (`None` without an animator).
+    pub fn animator_state(&self, entity: Entity) -> Option<i32> {
+        let s = unsafe { sys::mge_animator_current_state(self.raw, entity.0) };
+        (s >= 0).then_some(s)
+    }
+    pub fn animator_state_name(&self, entity: Entity) -> Option<String> {
+        opt_string(unsafe { sys::mge_animator_current_state_name(self.raw, entity.0) })
+    }
+    pub fn animator_normalized_time(&self, entity: Entity) -> f32 {
+        unsafe { sys::mge_animator_normalized_time(self.raw, entity.0) }
+    }
+    /// Events crossed during the last animator step.
+    pub fn animator_events(&self, entity: Entity) -> Vec<String> {
+        let count = unsafe { sys::mge_animator_event_count(self.raw, entity.0) };
+        (0..count)
+            .filter_map(|i| {
+                opt_string(unsafe { sys::mge_animator_event_name(self.raw, entity.0, i) })
+            })
+            .collect()
+    }
+
     // --- Audio ---
     pub fn play(&mut self, sound: &Sound, gain: f32, pan: f32) {
         unsafe { sys::mge_audio_play(self.raw, sound.raw, gain, pan) };
@@ -693,5 +772,172 @@ impl Sound {
 impl Drop for Sound {
     fn drop(&mut self) {
         unsafe { sys::mge_audio_sample_destroy(self.raw) }
+    }
+}
+
+/// A glTF model (`.gltf` / `.glb`); destroyed on drop together with its instances. Headless apps get the
+/// node tree, skins and clips without GPU data.
+pub struct Model {
+    raw: *mut sys::mge_model,
+}
+
+impl Model {
+    /// Loads through the asset root and packs (absolute paths as they are).
+    pub fn load(app: &mut App, path: &str) -> Option<Model> {
+        let p = cstring(path);
+        let raw = unsafe { sys::mge_model_load(app.raw, p.as_ptr()) };
+        (!raw.is_null()).then_some(Model { raw })
+    }
+    pub fn load_memory(app: &mut App, data: &[u8]) -> Option<Model> {
+        let raw = unsafe { sys::mge_model_load_memory(app.raw, data.as_ptr().cast(), data.len()) };
+        (!raw.is_null()).then_some(Model { raw })
+    }
+    pub fn node_count(&self) -> usize {
+        unsafe { sys::mge_model_node_count(self.raw) }
+    }
+    pub fn mesh_count(&self) -> usize {
+        unsafe { sys::mge_model_mesh_count(self.raw) }
+    }
+    /// Clips = the file's animations, in file order.
+    pub fn clip_count(&self) -> i32 {
+        unsafe { sys::mge_model_clip_count(self.raw) }
+    }
+    pub fn clip_name(&self, clip: i32) -> Option<String> {
+        opt_string(unsafe { sys::mge_model_clip_name(self.raw, clip) })
+    }
+    pub fn clip_duration(&self, clip: i32) -> f32 {
+        unsafe { sys::mge_model_clip_duration(self.raw, clip) }
+    }
+    pub fn find_clip(&self, name: &str) -> Option<i32> {
+        let n = cstring(name);
+        let clip = unsafe { sys::mge_model_find_clip(self.raw, n.as_ptr()) };
+        (clip >= 0).then_some(clip)
+    }
+    /// Creates the model's entities under a new root entity (move it with [`App::set_transform`]).
+    pub fn instantiate(&mut self, app: &mut App) -> Option<Entity> {
+        let e = unsafe { sys::mge_model_instantiate(app.raw, self.raw) };
+        (e != Entity::NULL.0).then_some(Entity(e))
+    }
+}
+
+impl Drop for Model {
+    fn drop(&mut self) {
+        unsafe { sys::mge_model_destroy(self.raw) }
+    }
+}
+
+/// Type of an [`AnimatorController`] parameter.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AnimatorParameter {
+    Float,
+    Bool,
+    /// A bool that the transition using it resets
+    Trigger,
+}
+
+/// Condition of an animator transition.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AnimatorCondition {
+    /// float > threshold
+    Greater,
+    /// float < threshold
+    Less,
+    /// bool or trigger set
+    IsTrue,
+    IsFalse,
+}
+
+/// A state machine of clips (one layer), built once and attached to instances with
+/// [`App::attach_animator`]; freed on drop.
+pub struct AnimatorController {
+    raw: *mut sys::mge_animator_controller,
+}
+
+impl Default for AnimatorController {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl AnimatorController {
+    pub fn new() -> Self {
+        Self {
+            raw: unsafe { sys::mge_animator_controller_create() },
+        }
+    }
+    pub fn add_parameter(&mut self, name: &str, kind: AnimatorParameter) -> Result<()> {
+        let n = cstring(name);
+        let t = match kind {
+            AnimatorParameter::Float => sys::MGE_ANIMATOR_FLOAT,
+            AnimatorParameter::Bool => sys::MGE_ANIMATOR_BOOL,
+            AnimatorParameter::Trigger => sys::MGE_ANIMATOR_TRIGGER,
+        };
+        check(unsafe { sys::mge_animator_add_parameter(self.raw, n.as_ptr(), t) })
+    }
+    /// Returns the state index (the first state is the default). `duration` = the clip's length.
+    pub fn add_state(
+        &mut self,
+        name: &str,
+        clip: i32,
+        duration: f32,
+        speed: f32,
+        looping: bool,
+    ) -> Option<i32> {
+        let n = cstring(name);
+        let s = unsafe {
+            sys::mge_animator_add_state(self.raw, n.as_ptr(), clip, duration, speed, looping)
+        };
+        (s >= 0).then_some(s)
+    }
+    /// A named event `time` seconds into the state, reported once per crossing.
+    pub fn add_event(&mut self, state: i32, time: f32, name: &str) -> Result<()> {
+        let n = cstring(name);
+        check(unsafe { sys::mge_animator_add_event(self.raw, state, time, n.as_ptr()) })
+    }
+    pub fn set_default_state(&mut self, state: i32) -> Result<()> {
+        check(unsafe { sys::mge_animator_set_default_state(self.raw, state) })
+    }
+    /// `from = None` = any state; `duration` = crossfade seconds; `exit_time` = normalized time to wait for.
+    pub fn add_transition(
+        &mut self,
+        from: Option<i32>,
+        to: i32,
+        duration: f32,
+        exit_time: Option<f32>,
+    ) -> Option<i32> {
+        let t = unsafe {
+            sys::mge_animator_add_transition(
+                self.raw,
+                from.unwrap_or(-1),
+                to,
+                duration,
+                exit_time.unwrap_or(-1.0),
+            )
+        };
+        (t >= 0).then_some(t)
+    }
+    pub fn add_condition(
+        &mut self,
+        transition: i32,
+        parameter: &str,
+        condition: AnimatorCondition,
+        threshold: f32,
+    ) -> Result<()> {
+        let p = cstring(parameter);
+        let op = match condition {
+            AnimatorCondition::Greater => sys::MGE_ANIMATOR_GREATER,
+            AnimatorCondition::Less => sys::MGE_ANIMATOR_LESS,
+            AnimatorCondition::IsTrue => sys::MGE_ANIMATOR_IS_TRUE,
+            AnimatorCondition::IsFalse => sys::MGE_ANIMATOR_IS_FALSE,
+        };
+        check(unsafe {
+            sys::mge_animator_add_condition(self.raw, transition, p.as_ptr(), op, threshold)
+        })
+    }
+}
+
+impl Drop for AnimatorController {
+    fn drop(&mut self) {
+        unsafe { sys::mge_animator_controller_destroy(self.raw) }
     }
 }
