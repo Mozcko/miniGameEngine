@@ -40,7 +40,9 @@ namespace outpost {
             }
         }
         for (int heap = 0; heap < 46; ++heap) {
-            glm::vec2 at = 2.0f + glm::vec2(m_random.nextFloat01(), m_random.nextFloat01()) * (kSize - 4.0f);
+            // One by one: compilers differ in the order in which they work out arguments
+            const float across = m_random.nextFloat01();
+            glm::vec2 at = 2.0f + glm::vec2(across, m_random.nextFloat01()) * (kSize - 4.0f);
             const float turn = m_random.nextFloat01() * 6.2831853f;
             for (int i = 0; i < 9; ++i) {
                 bool room = glm::distance(at, kBaseAt) > 9.0f;
