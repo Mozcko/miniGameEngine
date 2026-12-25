@@ -8,7 +8,11 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstdio>
+#include <memory>
+#include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 using namespace mge;
@@ -166,4 +170,104 @@ TEST_CASE("Profiler: Application with World and two systems produces entries wit
     CHECK(foundBeta);
     CHECK(foundFrame);
     CHECK(foundUpdate);
+}
+
+namespace {
+    const Profiler::Entry* findScope(const Profiler& profiler, const std::string& name) {
+        for (const Profiler::Entry& entry : profiler.entries())
+            if (entry.name == name) return &entry;
+        return nullptr;
+    }
+
+    void sharedSite(Profiler& profiler) {
+        MGE_PROFILE_SCOPE(profiler, "shared");
+    }
+}
+
+TEST_CASE("Profiler: one scope site serves several profilers, also one after another (#500)") {
+    Profiler a;
+    auto b = std::make_unique<Profiler>();
+    a.beginFrame();
+    b->beginFrame();
+    { MGE_PROFILE_SCOPE(*b, "first in b"); } // The shared name is not the first entry in b
+    for (int i = 0; i < 3; i++) {
+        sharedSite(a);
+        sharedSite(*b);
+    }
+    a.endFrame();
+    b->endFrame();
+    REQUIRE(findScope(a, "shared"));
+    CHECK(findScope(a, "shared")->calls == 3);
+    REQUIRE(findScope(*b, "shared"));
+    CHECK(findScope(*b, "shared")->calls == 3);
+    CHECK(findScope(*b, "first in b")->calls == 1);
+
+    b.reset();
+    b = std::make_unique<Profiler>(); // Maybe at the same address, but with no entries yet
+    b->beginFrame();
+    sharedSite(*b);
+    b->endFrame();
+    REQUIRE(b->entries().size() == 1);
+    CHECK(b->entries()[0].name == "shared");
+    CHECK(b->entries()[0].calls == 1);
+}
+
+#if !defined(TRACY_ENABLE) // Tracy only takes literals here
+TEST_CASE("Profiler: names built at run time aren't mixed up, whatever scope they come from (#500)") {
+    Profiler profiler;
+    profiler.beginFrame();
+    char buffer[16];
+    for (int i = 0; i < 4; i++) {
+        std::snprintf(buffer, sizeof buffer, "level %d", i % 2);
+        const char* text = i == 0 ? "start" : "later";
+        MGE_PROFILE_SCOPE(profiler, buffer);
+        MGE_PROFILE_SCOPE(profiler, text);
+        MGE_PROFILE_SCOPE(profiler, "enemy " + std::to_string(i));
+    }
+    profiler.endFrame();
+    CHECK(findScope(profiler, "level 0")->calls == 2);
+    CHECK(findScope(profiler, "level 1")->calls == 2);
+    CHECK(findScope(profiler, "start")->calls == 1);
+    CHECK(findScope(profiler, "later")->calls == 3);
+    for (int i = 0; i < 4; i++) CHECK(findScope(profiler, "enemy " + std::to_string(i))->calls == 1);
+}
+#endif
+
+TEST_CASE("Profiler: a copied ProfileSite looks its name up again (#500)") {
+    struct Named {
+        std::string name;
+        ProfileSite site;
+    };
+    const auto run = [](Profiler& profiler, Named& named) {
+        MGE_PROFILE_SCOPE_AT(profiler, named.name, named.site);
+    };
+    Profiler profiler;
+    profiler.beginFrame();
+    Named a{"a", {}};
+    run(profiler, a);
+    Named b = a;
+    b.name = "b";
+    run(profiler, b);
+    a = b;
+    run(profiler, a);
+    run(profiler, a);
+    profiler.endFrame();
+    CHECK(findScope(profiler, "a")->calls == 1);
+    CHECK(findScope(profiler, "b")->calls == 3);
+}
+
+TEST_CASE("Profiler: times agree with steady_clock (#500)") {
+    Profiler profiler;
+    profiler.beginFrame();
+    const auto start = std::chrono::steady_clock::now();
+    {
+        MGE_PROFILE_SCOPE(profiler, "sleep");
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    }
+    const float outside =
+        std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - start).count();
+    profiler.endFrame();
+    const float measured = findScope(profiler, "sleep")->lastMs;
+    CHECK(measured > 19.9f);
+    CHECK(measured < outside + 0.1f);
 }

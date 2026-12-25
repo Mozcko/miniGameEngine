@@ -56,7 +56,7 @@ namespace mge {
             for (std::uint32_t by = 0; by < blocksY; ++by)
                 for (std::uint32_t bx = 0; bx < blocksX; ++bx) {
                     if (!bc7decomp::unpack_bc7(&l.data[(std::size_t(by) * blocksX + bx) * 16], block))
-                        for (bc7decomp::color_rgba& c : block) c = bc7decomp::color_rgba{};
+                        std::fill(std::begin(block), std::end(block), bc7decomp::color_rgba(0, 0, 0, 0));
                     for (std::uint32_t y = 0; y < 4 && by * 4 + y < l.height; ++y)
                         for (std::uint32_t x = 0; x < 4 && bx * 4 + x < l.width; ++x)
                             std::memcpy(&rgba[((std::size_t(by) * 4 + y) * l.width + bx * 4 + x) * 4],

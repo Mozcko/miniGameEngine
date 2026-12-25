@@ -339,14 +339,15 @@ default. `JoltWorld.cpp` is compiled with `-fno-rtti` (Jolt's interfaces). Examp
 ## Profiling & performance (M7)
 `app.profiler()` (`<mge/core/Profiler.h>`, main thread only): `MGE_PROFILE_SCOPE(profiler(), "name")`; phases (`frame`, `fixed`,
 `update`, `render`, `modules.*`) and every World system are timed automatically; `DebugOverlay::setProfile(profiler)`. Off at runtime
-with `MGE_PROFILE=0`, compiled out with `-DMGE_PROFILING=OFF`; optional Tracy `-DMGE_TRACY=ON` (scope names must be literals).
+with `MGE_PROFILE=0`, compiled out with `-DMGE_PROFILING=OFF`; optional Tracy `-DMGE_TRACY=ON` (scope names must be literals; `MGE_PROFILE_SCOPE_AT` takes names built at run time).
 Heap allocations (#494): `MGE_COUNT_ALLOCATIONS` (dev/ci presets) counts them per scope and frame; per-frame engine code must not
 allocate after warm-up (`tests/physics/test_steady_state.cpp`): use `ScratchVector<T>` for temporary lists.
 No GPU timestamps (SDL GPU has none). Inspection (#360): `MGE_INSPECT=<frame>:<file>` / `mge inspect` → JSON (world, profiler,
 `addInspectSection` sections; `setReflection` names game components). Screenshots (#357): `MGE_CAPTURE=<frames>:<dir>` (+ `MGE_CAPTURE_EXIT=1`,
 `MGE_DETERMINISTIC=1`) or `mge capture --frames 90` – never add per-game capture code. Visual tests (#358): `snapshots.json` +
 `snapshots/<name>.png` → `mge snapshot [--update]` (CTest `snapshot: <example>`). PNG I/O: `readPng`/`writePng(…, PngCompression::Deflate)`. Benchmarks: `bench/mge_bench [--json f] [--filter s] [--quick]` (noise, ECS, voxel, streaming,
-physics, profiler, GPU noise); CI compares with main and only warns; results < 1 ns/item are flagged "suspicious".
+physics, profiler, GPU noise); CI compares with main and only warns; results < 1 ns/item are flagged "suspicious". Whole frames (#493):
+`--filter "frame: "` runs headless scenes (`bench/FrameScenes.cpp`: voxel streaming, 1k characters, 2D level, 10k bodies) → ms and allocations per phase/system.
 Size: `minsize` preset (MinSizeRel, LTO, gc‑sections, strip) + `scripts/check-size.sh build-minsize`. LOD (#61):
 `StreamingSettings::lodRadius` rings (LOD 1/2 = 2×/4× downsampled meshes with skirts, water kept as flat quads) – `StreamMesh{coord,
 mesh, lod}`; discarded/LOD‑changed meshes are re‑marked dirty; `setSettings`/`remeshAll` re‑mesh everything. Sandbox: F2, `MGE_LOD=0`.

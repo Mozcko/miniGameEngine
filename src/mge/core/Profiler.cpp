@@ -3,18 +3,23 @@
 #include <mge/core/Log.h>
 
 #include <algorithm>
+#include <atomic>
 
 namespace mge {
 
+    namespace {
+        std::uint32_t nextProfilerId() {
+            static std::atomic<std::uint32_t> last{0};
+            return last.fetch_add(1, std::memory_order_relaxed) + 1;
+        }
+    }
+
     Profiler::Profiler()
-        : m_mainThreadId(std::this_thread::get_id()), m_allocationsBefore(totalAllocations()) {}
+        : m_id(nextProfilerId()), m_mainThreadId(std::this_thread::get_id()),
+          m_allocationsBefore(totalAllocations()) {}
 
     void Profiler::setEnabled(bool enabled) {
         m_enabled = enabled;
-    }
-
-    bool Profiler::enabled() const {
-        return m_enabled;
     }
 
     const std::vector<Profiler::Entry>& Profiler::entries() const {
@@ -27,10 +32,13 @@ namespace mge {
         }
         MGE_ASSERT(std::this_thread::get_id() == m_mainThreadId,
                    "Profiler must only be used from the main thread");
+        m_depth -= static_cast<int>(m_openStack.size());
         m_openStack.clear();
         for (auto& acc : m_accumulators) {
             acc = {};
         }
+        m_frameStart = std::chrono::steady_clock::now();
+        m_frameStartTicks = detail::cpuTicks();
     }
 
     void Profiler::endFrame() {
@@ -39,14 +47,20 @@ namespace mge {
         }
         MGE_ASSERT(std::this_thread::get_id() == m_mainThreadId,
                    "Profiler must only be used from the main thread");
-        MGE_ASSERT(m_openStack.empty(), "Profiler: unclosed scopes remaining at end of frame");
+        MGE_ASSERT(m_depth == 0, "Profiler: unclosed scopes remaining at end of frame");
+
+        // The length of a tick, measured over this very frame
+        const float frameMs =
+            std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - m_frameStart).count();
+        const std::uint64_t frameTicks = detail::cpuTicks() - m_frameStartTicks;
+        const float msPerTick = frameTicks > 0 ? frameMs / static_cast<float>(frameTicks) : 0.0f;
 
         for (std::size_t i = 0; i < m_entries.size(); ++i) {
             auto& entry = m_entries[i];
             auto& acc = m_accumulators[i];
             auto& hist = m_history[i];
 
-            const float lastMs = std::chrono::duration<float, std::milli>(acc.totalDuration).count();
+            const float lastMs = static_cast<float>(acc.ticks) * msPerTick;
             entry.lastMs = lastMs;
             entry.calls = acc.calls;
             entry.allocations = acc.allocations;
@@ -81,35 +95,29 @@ namespace mge {
 #endif
     }
 
-    void Profiler::begin(std::string_view name) {
-        if (!m_enabled) {
-            return;
-        }
-        MGE_ASSERT(std::this_thread::get_id() == m_mainThreadId,
-                   "Profiler must only be used from the main thread");
-
-        std::size_t index = m_entries.size();
-        for (std::size_t i = 0; i < m_entries.size(); ++i) {
-            if (m_entries[i].name == name) {
-                index = i;
-                break;
-            }
-        }
-
+    std::size_t Profiler::findEntry(std::string_view name, ProfileSite* site) {
+        std::size_t index = 0;
+        while (index < m_entries.size() && m_entries[index].name != name) index++;
         if (index == m_entries.size()) {
             Entry entry;
             entry.name = std::string(name);
-            entry.depth = static_cast<int>(m_openStack.size());
+            entry.depth = m_depth;
             m_entries.push_back(std::move(entry));
             m_accumulators.push_back(Accumulator{});
             EntryHistory hist;
             hist.samples.resize(kWindowFrames, 0.0f);
             m_history.push_back(std::move(hist));
         }
+        if (site) site->m_entry.store(std::uint64_t(m_id) << 32 | index, std::memory_order_relaxed);
+        return index;
+    }
 
-        m_accumulators[index].calls++;
-        m_openStack.push_back({index, std::chrono::steady_clock::now(), 0});
-        m_openStack.back().startAllocations = threadAllocations().count; // After the push, which may allocate
+    void Profiler::begin(std::string_view name, ProfileSite* site) {
+        if (!m_enabled) {
+            return;
+        }
+        m_openStack.emplace_back(); // First, because it may allocate
+        m_openStack.back() = open(name, site);
     }
 
     void Profiler::end() {
@@ -122,13 +130,8 @@ namespace mge {
             MGE_ASSERT(false, "Profiler::end() called without begin()");
             return;
         }
-        const OpenScope open = m_openStack.back();
+        close(m_openStack.back());
         m_openStack.pop_back();
-        const auto elapsed = std::chrono::steady_clock::now() - open.startTime;
-        Accumulator& accumulator = m_accumulators[open.entryIndex];
-        accumulator.totalDuration += elapsed;
-        accumulator.allocations +=
-            static_cast<std::uint32_t>(threadAllocations().count - open.startAllocations);
     }
 
 } // namespace mge
