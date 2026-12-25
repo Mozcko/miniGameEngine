@@ -23,9 +23,10 @@ namespace mge::nav_detail {
         const float* values;      // The costs row by row, or null
         const GridCost* function; // The costs when there are no values
         GridPathOptions options;
+        std::ptrdiff_t stride = size.x; // From a row of values to the next one: larger for a part of a grid
 
         float cost(int x, int y) const {
-            return values ? values[static_cast<std::ptrdiff_t>(y) * size.x + x] : (*function)(x, y);
+            return values ? values[static_cast<std::ptrdiff_t>(y) * stride + x] : (*function)(x, y);
         }
 
         // Octile distance to the goal with diagonals, Manhattan without. Scaled by the cheapest possible cell

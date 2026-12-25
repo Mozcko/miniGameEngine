@@ -32,6 +32,7 @@ pub mod attributes;
 pub mod items;
 pub mod jolt;
 pub mod math;
+pub mod navigation;
 pub mod net;
 pub mod physics;
 pub mod physics2d;

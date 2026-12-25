@@ -1278,6 +1278,34 @@ m_quests.complete("wolves", "revenge");   // What only the game knows
   `mge::runQuestCommand(m_quests, runner)`. The conversation of `examples/dialogue` has a quest.
 - `m_quests.save()` is JSON for the save file of the game.
 
+**Finding the way** is part of the core (`<mge/core/nav/…>`). Take what fits the map:
+
+| | |
+| :--- | :--- |
+| `findGridPath(size, start, goal, costs)` | A path now and then on a grid. Nothing to prepare |
+| `GridHierarchy` | Many paths on a large grid, with roads and swamps |
+| `FlowField` | Many units to the same place |
+| `NavMesh` | Levels made of triangles, with ramps and jumps |
+| `NavVolume` | What flies or swims |
+
+```cpp
+mge::GridHierarchy map({1024, 1024}, costs, {}, &jobs());
+auto cells = map.findPath(start, goal);         // Within 5 % of the shortest one, much sooner
+if (!map.connected(start, island)) { /* Take the boat */ }
+map.setCost(bridge, 0.0f);                      // Blown up
+map.update();
+
+const auto isSolid = [&](const glm::ivec3& cell) { return solid(cell + corner); };  // mge::solidQuery(world)
+mge::NavVolumeSettings settings;
+settings.origin = glm::vec3(corner);
+settings.agentRadius = 0.4f;
+mge::NavVolume air({128, 64, 128}, isSolid, settings, &jobs());
+mge::NavPath path = air.findPath(dragon, player);
+std::size_t next = 1;
+if (path.found()) mge::advanceAlongPath(path, next, dragon, speed * dt);  // Each step
+```
+Where all free cells cost the same, `findGridPath` with `uniformCost` is as fast as the hierarchy, and needs no map.
+
 **Strategy games** are seen from above and played with groups of units:
 ```cpp
 registry.add<mge::NavAgent>(soldier, {});

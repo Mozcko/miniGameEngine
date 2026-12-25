@@ -1551,6 +1551,70 @@ MGE_C_API void mge_flow_field_direction(const mge_flow_field* field, int32_t x, 
 MGE_C_API void mge_flow_field_sample(const mge_flow_field* field, float x, float y, float* out_dx,
                                      float* out_dy);
 
+/* --- Navigation on large maps and in the air (#518) ---
+ * Both keep what they found out about the map, so that searches are quick, and look again only at what
+ * changed. Several threads can search at the same time, while nobody calls an _update function. */
+
+/* A large grid that many paths are searched on: 1024 × 1024 cells in a fraction of the time of
+ * mge_grid_find_path. The paths are at most a few percent longer. */
+typedef struct mge_grid_hierarchy mge_grid_hierarchy;
+typedef struct mge_grid_hierarchy_options {
+    size_t struct_size;
+    int32_t chunk_size;  /* Cells along each side of a chunk, 8 to 64 (default 32) */
+    bool allow_diagonal; /* default true */
+    bool cut_corners;    /* default false */
+} mge_grid_hierarchy_options;
+MGE_C_API void mge_grid_hierarchy_options_default(mge_grid_hierarchy_options* options);
+/* costs: as for mge_grid_find_path, but the free cells should cost 1 or more. They are copied. NULL on
+ * invalid input. */
+MGE_C_API mge_grid_hierarchy* mge_grid_hierarchy_create(int32_t width, int32_t height, const float* costs,
+                                                        const mge_grid_hierarchy_options* options);
+MGE_C_API void mge_grid_hierarchy_destroy(mge_grid_hierarchy* map);
+/* Something was built or torn down. Takes effect with the next mge_grid_hierarchy_update. */
+MGE_C_API void mge_grid_hierarchy_set_cost(mge_grid_hierarchy* map, int32_t x, int32_t y, float cost);
+MGE_C_API void mge_grid_hierarchy_update(mge_grid_hierarchy* map);
+/* As mge_grid_find_path */
+MGE_C_API int32_t mge_grid_hierarchy_find_path(const mge_grid_hierarchy* map, int32_t start_x,
+                                               int32_t start_y, int32_t goal_x, int32_t goal_y,
+                                               int32_t* out_cells, size_t capacity);
+/* Whether there is a way between two cells. Costs next to nothing. */
+MGE_C_API bool mge_grid_hierarchy_connected(const mge_grid_hierarchy* map, int32_t ax, int32_t ay, int32_t bx,
+                                            int32_t by);
+
+/* The free space of a box of cells, for what flies or swims. Outside of the box all is solid. */
+typedef struct mge_nav_volume mge_nav_volume;
+typedef struct mge_nav_volume_settings {
+    size_t struct_size;
+    float origin[3];    /* The corner of the first cell (default 0, 0, 0) */
+    float cell_size;    /* default 1 */
+    float agent_radius; /* Keeps at least this far away from everything solid (default 0) */
+} mge_nav_volume_settings;
+MGE_C_API void mge_nav_volume_settings_default(mge_nav_volume_settings* settings);
+/* 1 to 1024 cells along each side. solid: size_x * size_y * size_z values, solid[(z * size_y + y) * size_x +
+ * x], not 0 = solid; NULL = all free. NULL on invalid input. */
+MGE_C_API mge_nav_volume* mge_nav_volume_create(int32_t size_x, int32_t size_y, int32_t size_z,
+                                                const uint8_t* solid,
+                                                const mge_nav_volume_settings* settings);
+/* The cells that the triangles touch are solid (positions: vertex_count × xyz). */
+MGE_C_API mge_nav_volume* mge_nav_volume_create_from_triangles(int32_t size_x, int32_t size_y, int32_t size_z,
+                                                               const float* positions, size_t vertex_count,
+                                                               const uint32_t* indices, size_t index_count,
+                                                               const mge_nav_volume_settings* settings);
+MGE_C_API void mge_nav_volume_destroy(mge_nav_volume* volume);
+/* Takes effect with the next mge_nav_volume_update. */
+MGE_C_API void mge_nav_volume_set_solid(mge_nav_volume* volume, int32_t x, int32_t y, int32_t z, bool solid);
+MGE_C_API void mge_nav_volume_update(mge_nav_volume* volume);
+/* Whether an agent can be there. */
+MGE_C_API bool mge_nav_volume_is_free(const mge_nav_volume* volume, const float point[3]);
+/* As mge_navmesh_find_path; max_expanded counts cubes of free cells. */
+MGE_C_API int32_t mge_nav_volume_find_path(const mge_nav_volume* volume, const float start[3],
+                                           const float end[3], const mge_nav_query_options* options,
+                                           float* out_points, size_t capacity);
+/* A straight flight; true when something is in the way. out_fraction (of start → end) and out_position are
+ * optional. */
+MGE_C_API bool mge_nav_volume_raycast(const mge_nav_volume* volume, const float start[3], const float end[3],
+                                      float* out_fraction, float out_position[3]);
+
 /* --- Strategy toolkit (#517): fog of war, choosing units on the screen, orders for groups ---
  * On the ground plane, x/z, over a grid of cells. The handles don't belong to an app; destroy them when they
  * aren't needed any more. */

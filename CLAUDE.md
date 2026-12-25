@@ -351,6 +351,9 @@ setBool/setTrigger`, `update(dt)` (Fixed phase via `addAnimatorSystem`) → `eve
 = Jump Point Search; `GridPathScratch`, #498), `FlowField` + `steering::`, hex grids (`findHexPath`), `NavAgent` +
 `addNavAgentSystem` (flow-field crowds), `NavMesh` (`build` from collision triangles, `findPath` → `NavPath{points, links}`,
 off-mesh links, `raycast`, `findNavPathAsync`, `advanceAlongPath`). Voxel worlds: `voxelWalkableCost` (mge_physics `VoxelNav.h`).
+Large grids (#518): `GridHierarchy map(size, costs, options, &jobs)` (HPA*; `findPath`, `connected`, `setCost` + `update`). Flying: `NavVolume(size,
+isSolid(cell), {origin, cellSize, agentRadius}, &jobs)` / `fromTriangles` (`findPath` → `NavPath`, `raycast`, `isFree`, `setSolid` + `update`).
+C: `mge_grid_hierarchy_*`, `mge_nav_volume_*`.
 Demo: `examples/nav_dungeon` (enemies chase the player; procedural or glTF level).
 
 ## Gameplay AI (#210, core, headless)

@@ -4147,6 +4147,61 @@ class FlowField:
     def sample(self, x: float, y: float) -> Vec2:
         """Smooth direction at a position in cell units."""
 
+class GridHierarchy:
+    """
+    A large grid that many paths are searched on: 1024 x 1024 cells in a fraction of the time of find_grid_path. The paths are at most a few percent longer.
+    """
+
+    def __init__(self, width: int, height: int, costs: _Sequence[float], chunk_size: int = 32, allow_diagonal: bool = True, cut_corners: bool = False) -> None:
+        """
+        costs: as for find_grid_path, but the free cells should cost 1 or more. chunk_size: 8 to 64.
+        """
+
+    def set_cost(self, cell: tuple[int, int], cost: float) -> None:
+        """Something was built or torn down. Takes effect with the next update()."""
+
+    def update(self) -> None:
+        """Looks again at the chunks around the changes."""
+
+    def find_path(self, start: tuple[int, int], goal: tuple[int, int]) -> list[tuple[int, int]]:
+        """As find_grid_path: [(x, y), …], or [] without a way."""
+
+    def connected(self, a: tuple[int, int], b: tuple[int, int]) -> bool:
+        """Whether there is a way. Costs next to nothing."""
+
+class NavVolume:
+    """
+    The free space of a box of cells, for what flies or swims. Outside of the box all is solid.
+    """
+
+    @overload
+    def __init__(self, size: tuple[int, int, int], solid: bytes = ..., origin: Vec3 = ..., cell_size: float = 1.0, agent_radius: float = 0.0) -> None:
+        """
+        size: 1 to 1024 cells along each side. solid[(z * size_y + y) * size_x + x]: not 0 where a cell is solid, as bytes (numpy: array.tobytes()) or a list; without it all is free. Agents stay agent_radius away from what is solid.
+        """
+
+    @overload
+    def __init__(self, size: tuple[int, int, int], solid: _Sequence[int], origin: Vec3 = ..., cell_size: float = 1.0, agent_radius: float = 0.0) -> None: ...
+
+    @staticmethod
+    def from_triangles(size: tuple[int, int, int], positions: _Sequence[Vec3], indices: _Sequence[int], origin: Vec3 = ..., cell_size: float = 1.0, agent_radius: float = 0.0) -> NavVolume:
+        """The cells that the triangles touch are solid."""
+
+    def set_solid(self, cell: tuple[int, int, int], solid: bool) -> None:
+        """Takes effect with the next update()."""
+
+    def update(self) -> None:
+        """Looks again at the parts around the changes."""
+
+    def is_free(self, point: Vec3) -> bool:
+        """Whether an agent can be there."""
+
+    def find_path(self, start: Vec3, end: Vec3, max_snap_distance: float = 2.0, max_expanded: int = 65536, shortcut: bool = True) -> NavPath:
+        """As NavMesh.find_path."""
+
+    def raycast(self, start: Vec3, end: Vec3) -> NavRaycastHit:
+        """A straight flight; hit = something is in the way."""
+
 class FloatingOrigin:
     def __init__(self, threshold: float = 512.0, granularity: float = 64.0) -> None:
         """

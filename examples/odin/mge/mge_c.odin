@@ -719,6 +719,31 @@ Grid_Path_Options :: struct {
 	uniform_cost:   bool, // Free cells all cost 1: Jump Point Search (default false)
 }
 
+Nav_Query_Options :: struct {
+	struct_size:       c.size_t,
+	max_snap_distance: f32, // default 2
+	max_expanded:      i32, // default 65536
+	shortcut:          bool, // default true
+}
+
+/* --- Navigation on large maps and in the air (#518) --- */
+Grid_Hierarchy :: struct {}
+Nav_Volume :: struct {}
+
+Grid_Hierarchy_Options :: struct {
+	struct_size:    c.size_t,
+	chunk_size:     i32, // Cells along each side of a chunk, 8 to 64 (default 32)
+	allow_diagonal: bool, // default true
+	cut_corners:    bool, // default false
+}
+
+Nav_Volume_Settings :: struct {
+	struct_size:  c.size_t,
+	origin:       [3]f32, // The corner of the first cell
+	cell_size:    f32, // default 1
+	agent_radius: f32, // Keeps at least this far away from everything solid
+}
+
 @(default_calling_convention = "c", link_prefix = "mge_")
 foreign lib {
 	/* Versioning & Logging */
@@ -1076,4 +1101,27 @@ foreign lib {
 	 * larger), 0 when there is no path, -1 on invalid arguments. options may be nil (defaults). */
 	grid_path_options_default :: proc(options: ^Grid_Path_Options) ---
 	grid_find_path :: proc(width, height: i32, costs: [^]f32, start_x, start_y, goal_x, goal_y: i32, options: ^Grid_Path_Options, out_cells: [^]i32, capacity: c.size_t) -> i32 ---
+
+	/* Large grids (#518): costs as for grid_find_path, but free cells cost 1 or more; copied. Changes take
+	 * effect with the next update. */
+	grid_hierarchy_options_default :: proc(options: ^Grid_Hierarchy_Options) ---
+	grid_hierarchy_create :: proc(width, height: i32, costs: [^]f32, options: ^Grid_Hierarchy_Options) -> ^Grid_Hierarchy ---
+	grid_hierarchy_destroy :: proc(grid: ^Grid_Hierarchy) ---
+	grid_hierarchy_set_cost :: proc(grid: ^Grid_Hierarchy, x, y: i32, cost: f32) ---
+	grid_hierarchy_update :: proc(grid: ^Grid_Hierarchy) ---
+	grid_hierarchy_find_path :: proc(grid: ^Grid_Hierarchy, start_x, start_y, goal_x, goal_y: i32, out_cells: [^]i32, capacity: c.size_t) -> i32 ---
+	grid_hierarchy_connected :: proc(grid: ^Grid_Hierarchy, ax, ay, bx, by: i32) -> bool ---
+
+	/* The free space of a box of cells (#518), for what flies or swims. solid[(z * size_y + y) * size_x + x],
+	 * not 0 = solid; nil = all free. */
+	nav_query_options_default :: proc(options: ^Nav_Query_Options) ---
+	nav_volume_settings_default :: proc(settings: ^Nav_Volume_Settings) ---
+	nav_volume_create :: proc(size_x, size_y, size_z: i32, solid: [^]u8, settings: ^Nav_Volume_Settings) -> ^Nav_Volume ---
+	nav_volume_create_from_triangles :: proc(size_x, size_y, size_z: i32, positions: [^]f32, vertex_count: c.size_t, indices: [^]u32, index_count: c.size_t, settings: ^Nav_Volume_Settings) -> ^Nav_Volume ---
+	nav_volume_destroy :: proc(volume: ^Nav_Volume) ---
+	nav_volume_set_solid :: proc(volume: ^Nav_Volume, x, y, z: i32, solid: bool) ---
+	nav_volume_update :: proc(volume: ^Nav_Volume) ---
+	nav_volume_is_free :: proc(volume: ^Nav_Volume, point: ^[3]f32) -> bool ---
+	nav_volume_find_path :: proc(volume: ^Nav_Volume, start, end: ^[3]f32, options: ^Nav_Query_Options, out_points: [^]f32, capacity: c.size_t) -> i32 ---
+	nav_volume_raycast :: proc(volume: ^Nav_Volume, start, end: ^[3]f32, out_fraction: ^f32, out_position: ^[3]f32) -> bool ---
 }

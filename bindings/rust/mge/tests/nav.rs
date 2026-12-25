@@ -1,4 +1,5 @@
 //! Navigation (headless, no app): mirrors tests/c/test_c_nav.c.
+use mge::navigation::{GridHierarchy, GridHierarchyOptions, NavVolume, NavVolumeSettings};
 use mge::{FlowField, GridPathOptions, NavMesh, NavQueryOptions};
 
 /// A 10 × 10 floor with a wall from x = 4 to 6, open only at the back (z 8..10)
@@ -109,4 +110,89 @@ fn grid_paths_and_flow_fields() {
         .err()
         .unwrap();
     assert!(!err.message.is_empty());
+}
+
+#[test]
+fn large_grids() {
+    // 64 × 64, a wall in column 32 except the last row
+    let mut costs = vec![1.0f32; 64 * 64];
+    for y in 0..63 {
+        costs[y * 64 + 32] = 0.0;
+    }
+    assert_eq!(GridHierarchyOptions::default().chunk_size, 32);
+    let options = GridHierarchyOptions {
+        chunk_size: 16,
+        allow_diagonal: false,
+        ..Default::default()
+    };
+    let mut map = GridHierarchy::new(64, 64, &costs, &options).unwrap();
+    assert!(map.connected((0, 0), (63, 0)) && !map.connected((0, 0), (32, 0)));
+    let path = map.find_path((0, 0), (63, 0));
+    assert_eq!(path.len(), 190);
+    assert_eq!((path[0], path[189]), ((0, 0), (63, 0)));
+
+    map.set_cost((32, 63), 0.0);
+    assert!(map.connected((0, 0), (63, 0))); // Not yet
+    map.update();
+    assert!(!map.connected((0, 0), (63, 0)));
+    assert!(map.find_path((0, 0), (63, 0)).is_empty());
+    assert!(GridHierarchy::new(64, 64, &costs[1..], &options).is_err());
+
+    // More cells than the first buffer holds: 32 columns up and down
+    let snake: Vec<f32> = (0..64 * 64)
+        .map(|i| {
+            let (x, y) = (i % 64, i / 64);
+            let gap = if x % 4 == 1 { 63 } else { 0 };
+            if x % 2 == 0 || y == gap {
+                1.0
+            } else {
+                0.0
+            }
+        })
+        .collect();
+    let map = GridHierarchy::new(64, 64, &snake, &options).unwrap();
+    assert_eq!(map.find_path((0, 0), (62, 0)).len(), 32 * 64 + 31);
+}
+
+#[test]
+fn volumes() {
+    // 20 × 10 × 6 cells of 0.5 from -5, 0, 0, with a wall at x = 10 that is open in the uppermost two rows
+    let settings = NavVolumeSettings {
+        origin: [-5.0, 0.0, 0.0],
+        cell_size: 0.5,
+        ..Default::default()
+    };
+    let size = [20, 10, 6];
+    let mut volume = NavVolume::new(size, |c| c[0] == 10 && c[1] < 8, &settings).unwrap();
+    let (start, end) = ([-4.0, 1.0, 1.5], [4.0, 1.0, 1.5]);
+    let options = NavQueryOptions::default();
+    assert!(volume.is_free(start) && !volume.is_free([0.25, 1.0, 1.5]));
+    let path = volume.find_path(start, end, &options);
+    assert!(path.iter().any(|p| p[1] >= 4.0)); // Over the wall
+    let hit = volume.raycast(start, end).unwrap();
+    assert!((hit.fraction - 0.5).abs() < 1e-3);
+
+    volume.set_solid([10, 2, 3], false);
+    assert!(volume.raycast(start, end).is_some()); // Not yet
+    volume.update();
+    assert!(volume.raycast(start, end).is_none());
+    assert_eq!(volume.find_path(start, end, &options).len(), 2);
+
+    let wall = [
+        [0.1, 0.0, 0.0],
+        [0.1, 3.9, 0.0],
+        [0.1, 3.9, 3.0],
+        [0.1, 0.0, 3.0],
+    ];
+    for (agent_radius, found) in [(0.0, true), (1.2, false)] {
+        let settings = NavVolumeSettings {
+            agent_radius,
+            ..settings
+        };
+        let volume =
+            NavVolume::from_triangles(size, &wall, &[0, 1, 2, 0, 2, 3], &settings).unwrap();
+        assert_eq!(!volume.find_path(start, end, &options).is_empty(), found);
+    }
+    assert!(NavVolume::new([0, 4, 4], |_| false, &settings).is_err());
+    assert!(NavVolume::new([4, 4, 1025], |_| false, &settings).is_err());
 }

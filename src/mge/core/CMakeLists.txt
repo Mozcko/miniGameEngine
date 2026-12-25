@@ -38,13 +38,18 @@ add_library(mge_core STATIC
     dialogue/Dialogue.h dialogue/Dialogue.cpp
     dialogue/DialogueAsset.h dialogue/DialogueAsset.cpp
     nav/FlowField.h nav/FlowField.cpp
+    nav/AStar.h nav/AStar.cpp
+    nav/GridHierarchy.h nav/GridHierarchy.cpp
     nav/GridPath.h nav/GridPath.cpp
+    nav/GridScratch.h
+    nav/HierarchySearch.h nav/HierarchySearch.cpp
     nav/AgentStep.h
     nav/GridSearch.h
     nav/HexGrid.h nav/HexGrid.cpp
     nav/JumpPoints.h nav/JumpPoints.cpp
     nav/NavAgent.h nav/NavAgent.cpp
     nav/NavMesh.h nav/NavMesh.cpp
+    nav/NavVolume.h nav/NavVolume.cpp
     nav/OpenList.h nav/OpenList.cpp
     Log.h Log.cpp
     Module.h
@@ -192,8 +197,10 @@ mge_install_headers(core
     ai/StateMachine.h
     Localization.h
     nav/FlowField.h
+    nav/GridHierarchy.h
     nav/GridPath.h
     nav/HexGrid.h
     nav/NavAgent.h
     nav/NavMesh.h
+    nav/NavVolume.h
 )
