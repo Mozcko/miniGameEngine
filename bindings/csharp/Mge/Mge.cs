@@ -335,6 +335,82 @@ public sealed unsafe class App
         return p == null ? null : *(T*)p;
     }
 
+    /// <summary>Calls f for every entity with the component (entities added meanwhile are not visited).</summary>
+    public void Each<T>(ComponentId<T> id, EachAction<T> f) where T : unmanaged =>
+        EachRaw([id.Id], (e, c) => f(e, ref *(T*)c[0]));
+
+    /// <summary>Calls f for every entity with both components (which must differ).</summary>
+    public void Each<TA, TB>(ComponentId<TA> a, ComponentId<TB> b, EachAction<TA, TB> f) where TA : unmanaged where TB : unmanaged
+    {
+        if (a.Id == b.Id) throw new ArgumentException("Each needs two different components");
+        EachRaw([a.Id, b.Id], (e, c) => f(e, ref *(TA*)c[0], ref *(TB*)c[1]));
+    }
+
+    private delegate void RawVisit(Entity e, void** components);
+
+    private void EachRaw(uint[] ids, RawVisit visit)
+    {
+        Exception? error = null;
+        var state = GCHandle.Alloc(new EachState(visit));
+        try
+        {
+            fixed (uint* p = ids) Native.ComponentEach(Live, p, (nuint)ids.Length, &OnEach, GCHandle.ToIntPtr(state));
+            error = ((EachState)state.Target!).Error;
+        }
+        finally
+        {
+            state.Free();
+        }
+        if (error != null) throw new InvalidOperationException("an Each callback threw", error);
+    }
+
+    private sealed class EachState(RawVisit visit)
+    {
+        public readonly RawVisit Visit = visit;
+        public Exception? Error;
+    }
+
+    [UnmanagedCallersOnly]
+    private static void OnEach(ulong entity, void** components, nint user)
+    {
+        var state = (EachState)GCHandle.FromIntPtr(user).Target!;
+        if (state.Error != null) return; // Skip the rest after a failure
+        try
+        {
+            state.Visit(new Entity(entity), components);
+        }
+        catch (Exception e)
+        {
+            state.Error = e;
+        }
+    }
+
+    /// <summary>Describes a field of a runtime component so scenes and saves include it; the offset comes from
+    /// Marshal.OffsetOf, so pass the C# field name.</summary>
+    public void AddComponentField<T>(ComponentId<T> id, string field, FieldType type, string? name = null) where T : unmanaged
+    {
+        nuint offset = (nuint)(nint)Marshal.OffsetOf<T>(field);
+        if (!Native.ComponentAddField(Live, id.Id, name ?? field, (int)type, offset)) throw LastError(-2);
+    }
+
+    /// <summary>Runs system(app, dt) in a phase every frame (Fixed: every fixed step) until the app ends.</summary>
+    public void AddSystem(SystemPhase phase, string name, Action<App, float> system)
+    {
+        int key = AppCallbacksStore.Add(system);
+        int result = Native.SystemAdd(Live, (int)phase, name, &OnSystem, key);
+        if (result != 0)
+        {
+            AppCallbacksStore.Remove(key);
+            throw LastError(result);
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static void OnSystem(nint raw, float dt, nint user)
+    {
+        if (AppCallbacksStore.Get((int)user) is Action<App, float> f) With(raw, a => AppCallbacksStore.Guard(() => f(a, dt)));
+    }
+
     /// <summary>Changes the component in place (false if the entity doesn't have it).</summary>
     public bool UpdateComponent<T>(Entity e, ComponentId<T> id, RefAction<T> change) where T : unmanaged
     {
@@ -348,6 +424,8 @@ public sealed unsafe class App
     public void RemoveComponent<T>(Entity e, ComponentId<T> id) where T : unmanaged => Native.ComponentRemove(Live, e.Value, id.Id);
 
     public delegate void RefAction<T>(ref T value);
+    public delegate void EachAction<T>(Entity entity, ref T value);
+    public delegate void EachAction<TA, TB>(Entity entity, ref TA a, ref TB b);
 
     // ---- Scenes ----
     public void SaveScene(string path) => Check(Native.SceneSave(Live, path));
@@ -1917,6 +1995,7 @@ internal static unsafe class AppCallbacksStore
         return key;
     }
     public static void Remove(int key) => s_callbacks.Remove(key);
+    public static object? Get(int key) => s_callbacks.GetValueOrDefault(key);
     public static void TrackTween(uint id, int key) => s_tweens[id] = key;
     public static void UntrackTween(uint id)
     {
@@ -2065,3 +2144,9 @@ public sealed unsafe class Sequence : SafeHandle
     public void Stop() => Native.SequenceStop(handle);
     public bool Finished => Native.SequenceFinished(handle);
 }
+
+/// <summary>Field types for App.AddComponentField. Entity fields are remapped when a scene loads.</summary>
+public enum FieldType { Bool = 0, I32, U32, I64, F32, F64, Vec2, Vec3, Vec4, Quat, Entity }
+
+/// <summary>When a system runs: every fixed step, every frame before rendering, or while rendering.</summary>
+public enum SystemPhase { Fixed = 0, Update = 1, Render = 2 }

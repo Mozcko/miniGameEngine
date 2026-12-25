@@ -27,6 +27,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with input callbacks, with tests; parity 286 → 326 (Rust) and 285 → 325 (C#) of 367 (#383).
 - Rust and C# bindings: large worlds (`FloatingOrigin`, `CellStreamer` with a closure loader), with tests; parity
   326 → 341 (Rust) and 325 → 340 (C#) of 367 (#383).
+- Rust and C# bindings: runtime component iteration (`each`, `each2` / `Each`), reflected fields for scenes and
+  closure systems per phase, with tests; parity 341 → 344 (Rust) and 340 → 343 (C#) of 367 (#383).
 - Rust and C# bindings: glTF models, animation players and the Animator (`Model`, `AnimatorController`), with
   headless tests on a shared `bindings/testdata/skinned.gltf`; parity 63 → 94 (Rust) and 62 → 93 (C#) of 367 (#383).
 - Rust and C# wrappers for more C API functions (#354): gamepads (queries, bindings, rumble, last device, test injection), mouse delta and cursor lock, lighting, sky time of day, UI outlines and lines, songs and audio volumes/mute, plane (C#) and cylinder meshes.

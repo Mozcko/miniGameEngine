@@ -580,6 +580,108 @@ impl App {
         unsafe { sys::mge_component_remove(self.raw, entity.0, id.id) }
     }
 
+    /// Calls `f` for every entity with the component (entities added meanwhile are not visited).
+    pub fn each<T: Copy + 'static>(
+        &mut self,
+        id: ComponentId<T>,
+        mut f: impl FnMut(Entity, &mut T),
+    ) {
+        let mut visit = |entity: Entity, components: *mut *mut std::ffi::c_void| {
+            // SAFETY: the C API passes one valid pointer per requested id, exclusively for this call
+            f(entity, unsafe { &mut *(*components as *mut T) })
+        };
+        self.each_raw(&[id.id], &mut visit);
+    }
+    /// Calls `f` for every entity with both components. Panics if both ids are the same.
+    pub fn each2<A: Copy + 'static, B: Copy + 'static>(
+        &mut self,
+        a: ComponentId<A>,
+        b: ComponentId<B>,
+        mut f: impl FnMut(Entity, &mut A, &mut B),
+    ) {
+        assert_ne!(a.id, b.id, "each2 needs two different components");
+        let mut visit = |entity: Entity, components: *mut *mut std::ffi::c_void| {
+            // SAFETY: two valid pointers to different pools, exclusively for this call
+            unsafe {
+                f(
+                    entity,
+                    &mut *(*components as *mut A),
+                    &mut *(*components.add(1) as *mut B),
+                )
+            }
+        };
+        self.each_raw(&[a.id, b.id], &mut visit);
+    }
+    fn each_raw(
+        &mut self,
+        ids: &[sys::mge_component_id],
+        visit: &mut dyn FnMut(Entity, *mut *mut std::ffi::c_void),
+    ) {
+        type Visit<'a> = &'a mut dyn FnMut(Entity, *mut *mut std::ffi::c_void);
+        unsafe extern "C" fn trampoline(
+            entity: sys::mge_entity,
+            components: *mut *mut std::ffi::c_void,
+            user: *mut std::ffi::c_void,
+        ) {
+            // SAFETY: user is the &mut Visit on each_raw's stack, alive for the whole iteration
+            let visit = unsafe { &mut *(user as *mut Visit) };
+            // A panic must not unwind into C: stop visiting and re-raise after the iteration
+            if catch_unwind(AssertUnwindSafe(|| visit(Entity(entity), components))).is_err() {
+                callbacks::mark_panicked();
+            }
+        }
+        let mut visit: Visit = visit;
+        unsafe {
+            sys::mge_component_each(
+                self.raw,
+                ids.as_ptr(),
+                ids.len(),
+                Some(trampoline),
+                &mut visit as *mut Visit as *mut std::ffi::c_void,
+            )
+        }
+    }
+    /// Describes a field so scenes and saves include it, e.g.
+    /// `app.add_component_field(health, "current", FieldType::F32, std::mem::offset_of!(Health, current))`.
+    pub fn add_component_field<T>(
+        &mut self,
+        id: ComponentId<T>,
+        name: &str,
+        field: FieldType,
+        offset: usize,
+    ) -> Result<()> {
+        let n = cstring(name);
+        if unsafe { sys::mge_component_add_field(self.raw, id.id, n.as_ptr(), field as _, offset) }
+        {
+            Ok(())
+        } else {
+            Err(last_error(sys::MGE_ERROR_INVALID_ARGUMENT))
+        }
+    }
+    /// Runs `system(app, dt)` in a phase every frame (Fixed: every fixed step) until the app ends.
+    pub fn add_system(
+        &mut self,
+        phase: SystemPhase,
+        name: &str,
+        system: impl FnMut(&mut App, f32) + 'static,
+    ) -> Result<()> {
+        let key = callbacks::insert(callbacks::Callback::System(Box::new(system)));
+        let n = cstring(name);
+        let result = check(unsafe {
+            sys::mge_system_add(
+                self.raw,
+                phase as _,
+                n.as_ptr(),
+                Some(callbacks::system),
+                key as usize as *mut std::ffi::c_void,
+            )
+        });
+        if result.is_err() {
+            callbacks::remove(key);
+        }
+        result
+    }
+
     // --- Scenes (#208) ---
     pub fn save_scene(&mut self, path: &str) -> Result<()> {
         let p = cstring(path);
@@ -2979,7 +3081,10 @@ pub(crate) mod callbacks {
 
     type EventHandler = Box<dyn FnMut(u32, &[u8])>;
 
+    type SystemFn = Box<dyn FnMut(&mut super::App, f32)>;
+
     pub enum Callback {
+        System(SystemFn),
         Value(Box<dyn FnMut(f32)>),
         Unit(Box<dyn FnMut()>),
         Event(EventHandler),
@@ -3061,6 +3166,21 @@ pub(crate) mod callbacks {
         }
     }
 
+    pub unsafe extern "C" fn system(
+        app: *mut super::sys::mge_app,
+        dt: f32,
+        user: *mut std::ffi::c_void,
+    ) {
+        let mut app = super::App {
+            raw: app,
+            _main_thread: std::marker::PhantomData,
+        };
+        call(user as usize as u32, |c| {
+            if let Callback::System(f) = c {
+                f(&mut app, dt)
+            }
+        });
+    }
     pub unsafe extern "C" fn tween_update(value: f32, user: *mut std::ffi::c_void) {
         call(unpack(user).0, |c| {
             if let Callback::Value(f) = c {
@@ -3205,4 +3325,34 @@ impl Drop for Sequence {
         // Destroy first: the C sequence must stop calling the closures before they are freed
         unsafe { sys::mge_sequence_destroy(self.raw) }
     }
+}
+
+/// Field types for [`App::add_component_field`]. `Entity` fields are remapped when a scene loads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(u32)]
+pub enum FieldType {
+    Bool = 0,
+    I32,
+    U32,
+    I64,
+    F32,
+    F64,
+    /// [f32; 2]
+    Vec2,
+    /// [f32; 3]
+    Vec3,
+    /// [f32; 4]
+    Vec4,
+    /// [f32; 4]: x, y, z, w
+    Quat,
+    Entity,
+}
+
+/// When a system runs: every fixed step, every frame before rendering, or while rendering.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(u32)]
+pub enum SystemPhase {
+    Fixed = 0,
+    Update = 1,
+    Render = 2,
 }
