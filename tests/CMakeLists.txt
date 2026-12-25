@@ -269,6 +269,7 @@ if(MGE_BUILD_MODULES)
         render/test_pbr.cpp
         render/test_environment.cpp
         render/test_ssao.cpp
+        render/test_inspect.cpp
         render/test_instancing.cpp
         render/test_particles3d.cpp
         render/test_shadows.cpp
@@ -319,6 +320,8 @@ add_executable(mge_narrative_tests test_main.cpp
     narrative/test_narrative.cpp
     narrative/test_gameplay_systems.cpp
     narrative/test_shot_director.cpp
+    narrative/test_hotspots.cpp
+    narrative/test_camera_zones.cpp
     narrative/test_chapter_continuity.cpp
 )
 target_link_libraries(mge_narrative_tests PRIVATE mge_narrative doctest_header)
@@ -429,8 +432,11 @@ if(MGE_BUILD_MODULES)
         c/test_c_fx.c
         c/test_c_ui.c
         c/test_c_voxel.c
+        c/test_c_model.c
+        c/test_c_render.c
         c/test_c_safety.c
         c/test_c_nav.c
+        c/test_c_worlds.c
     )
     set_target_properties(mge_c_tests PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON)
     target_include_directories(mge_c_tests PRIVATE ${miniGameEngine_SOURCE_DIR}/src)
@@ -446,6 +452,9 @@ if(MGE_BUILD_MODULES)
     add_test(NAME "c:fx: particles, tweens, sequences, events and camera rigs" COMMAND mge_c_tests fx)
     add_test(NAME "c:ui: ui toolkit, dialogue and localization" COMMAND mge_c_tests ui)
     add_test(NAME "c:voxel: world, c generator and raycast" COMMAND mge_c_tests voxel)
+    add_test(NAME "c:model: gltf models, animation and the animator" COMMAND mge_c_tests model)
+    add_test(NAME "c:render: post-processing, lights, shadows, sky and assets" COMMAND mge_c_tests render)
     add_test(NAME "c:safety: safe gpu resource release on shutdown" COMMAND mge_c_tests safety)
     add_test(NAME "c:nav: navmesh, grid paths and flow fields" COMMAND mge_c_tests nav)
+    add_test(NAME "c:worlds: networking, replication, large worlds and jolt" COMMAND mge_c_tests worlds)
 endif()

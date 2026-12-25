@@ -283,7 +283,7 @@ mge_add_c_game(my_c_game
 | `mge_mesh_create_{cube,sphere,plane,cylinder}` | Generates procedural 3D primitives. |
 | `mge_mesh_upload(app, vertices, v_count, indices, i_count)` | Uploads raw vertex positions and index buffers to GPU. |
 | `mge_mesh_destroy(mesh)` | Frees GPU and CPU resources for a mesh. |
-| `mge_renderer_draw_mesh(app, mesh, model, color)` | Draws a mesh within the active 3D render pass. |
+| `mge_renderer_draw_mesh(app, mesh, model, color)` | Records a mesh draw for this frame's 3D pass (drawn at the end of `on_render`, after the shadow pass; keep the mesh alive until then). `color` is currently unused. |
 | `mge_renderer_set_lighting(app, &lighting)` | Configures directional sun, ambient sky/ground, and fog. |
 | `mge_renderer_set_camera(app, view, proj)` | Sets active view and projection matrices. |
 | `mge_sky_set_time_of_day(app, hour)` | Sets sun angle and atmospheric sky gradient (0.0 to 24.0). |
@@ -301,8 +301,6 @@ The immediate-mode toolkit (ADR 0008) adds layout, focus and keyboard/gamepad na
 `on_render`; `mge_ui_end` draws it. Headless games pass the screen size to `mge_ui_begin`. Localization and dialogue are
 headless and need no app; strings they return stay valid until the next call on the same object.
 
-| Function | Description |
-| :--- | :--- |
 | `mge_ui_begin(app, w, h)` / `mge_ui_end(app)` | Opens / closes (and draws) a UI frame; `w, h <= 0` = window size. |
 | `mge_ui_begin_panel(app, id, x, y, w, h)` / `_anchored(app, id, anchor, w, h)` / `mge_ui_end_panel` | Panels (0 size = fit content). |
 | `mge_ui_begin_row` / `mge_ui_begin_column` / `mge_ui_end_layout` / `mge_ui_spacer` | Nested layouts. |
@@ -315,6 +313,16 @@ headless and need no app; strings they return stay valid until the next call on 
 | `mge_dialogue_line_text/speaker/id`, `_option_count/text/available`, `_choose`, `_command_name/arg_count/arg` | Current step. |
 | `mge_dialogue_set/get_number/bool/string`, `_visit_count` | Variables shared with the script. |
 | `mge_dialogue_set_localization(d, loc)`, `mge_dialogue_save(d)` / `mge_dialogue_restore(d, json)` | `#line:id` lookups; mid-conversation saves. |
+### glTF models and animation (#377)
+| Function | Description |
+| :--- | :--- |
+| `mge_model_load(app, path)` / `mge_model_load_memory(app, data, size)` | Loads a `.gltf`/`.glb` (asset root and packs). With a GPU it is uploaded and every instance is drawn by the built-in renderer after `on_render`'s own draws; headless apps get nodes, skins and clips without GPU data. |
+| `mge_model_instantiate(app, model)` | Creates the model's entities under a new root entity (returned): move it with `mge_transform_set`. `mge_model_find_node(app, root, name)` finds a node's entity. |
+| `mge_model_clip_count/clip_name/clip_duration/find_clip` | The file's animations, in file order. |
+| `mge_model_destroy(model)` | Destroys the model and its instances (also safe after the app ended). |
+| `mge_animation_play(app, root, clip, loop, speed)` | Plays a clip on every skinned or morphed node of an instance; `mge_animation_stop`, `mge_animation_time`. |
+| `mge_animator_controller_create()` | One-layer state machine: `_add_parameter` (float/bool/trigger), `_add_state(name, clip, duration, speed, loop)`, `_add_event`, `_add_transition(from, to, crossfade, exit_time)`, `_add_condition`, `_set_default_state`. |
+| `mge_animator_attach(app, root, controller)` | Attaches a copy to an instance; then `mge_animator_set_float/bool/trigger`, `_current_state(_name)`, `_normalized_time`, `_event_count/_event_name` (events of the last step, valid until the next frame). |
 
 ### Audio & Synthesis
 | Function | Description |
@@ -346,6 +354,22 @@ headless and need no app; strings they return stay valid until the next call on 
 | `mge_third_person_camera_create(&config, yaw, pitch)` | Orbit camera: `_update(dt, target, look_x, look_y, zoom)`, `_snap`, `_position`, `_flat_forward`, `_right`, `_view`; `_apply(rig, app, entity)` drives the app camera. |
 | `mge_camera2d_create(w, h)` | 2D camera: position, zoom, deadzone follow, bounds, shake, `world_to_screen` / `screen_to_world`. |
 
+### Rendering setup: assets, post-processing, lights, shadows and sky (#381)
+| Function | Description |
+| :--- | :--- |
+| `mge_asset_pack_mount(path)` / `mge_asset_packs_unmount_all()` / `mge_asset_exists(path)` | Mount `mge pack` archives; every loader reads them first, with the same relative paths. |
+| `mge_texture_load(app, path)` | Loads an image file (asset root relative) now; `NULL` + `mge_last_error` on failure. |
+| `mge_texture_load_async(app, path)` | Returns a handle at once; the file is decoded on a worker and uploaded in a later frame. `mge_texture_state` → `LOADING` / `READY` / `FAILED`, `mge_texture_size`. |
+| `mge_assets_progress(app)` / `mge_assets_reset_progress` / `mge_assets_finish_all` | Loading-screen progress (`requested`, `completed`, `failed`, `fraction`); block until all are uploaded. |
+| `mge_renderer_draw_textured(app, mesh, model, texture)` | Like `draw_mesh`, sampling a texture with the mesh UVs. |
+| `mge_post_settings_default/modern(&s)` + `mge_renderer_set_post(app, &s)` | Bloom, tonemap (`NONE`/`ACES`/`AGX`), exposure, FXAA/SMAA, vignette, saturation/contrast, render scale. The 3D pass then renders into an HDR target and the effects write it to the screen before the 2D UI; `NULL` turns every effect off. |
+| `mge_point_light_*` / `mge_spot_light_*` (`_default`, `_set`, `_get`, `_has`, `_remove`) | Light components at the entity's Transform (spots shine along its −Z); `cast_shadow` puts them in the shadow atlas. |
+| `mge_shadow_settings_default(&s)` + `mge_renderer_set_shadows(app, &s)` | Cascaded sun shadows (resolution, cascades, distance, biases, shadowed local lights) for the recorded draws; needs a perspective camera from `mge_renderer_set_camera`. `NULL` turns them off. |
+| `mge_sky_set_enabled`, `mge_sky_get_time_of_day`, `mge_sky_set_day_length(seconds)`, `mge_sky_set_auto_lighting` | Sky on/off; a day length > 0 advances the clock every frame; auto lighting drives sun, ambient and fog from the time of day. `mge_renderer_get_lighting` returns this frame's lighting. |
+
+Settings structs carry `struct_size` (fill them with the `_default` functions first). Headless apps accept every
+call and store lights and settings, but have nothing to load textures into: loads fail (`FAILED`) and are counted.
+
 ### Voxel World & Physics
 | Function | Description |
 | :--- | :--- |
@@ -374,6 +398,51 @@ invalid arguments.
 | `mge_grid_find_path(w, h, costs, sx, sy, gx, gy, &options, out_cells, capacity)` | A* over a row-major cost grid (<= 0 blocked). |
 | `mge_flow_field_build(w, h, costs, goals, goal_count, &options)` | Flow field towards the nearest goal (NULL if none is usable). |
 | `mge_flow_field_distance/next/direction/sample(field, …)` | Cost to the goal, next cell, unit direction per cell or smoothly at a position. |
+
+### Jolt physics, networking and large worlds (#382)
+**Jolt** is optional: `mge_jolt_available()` is true only in in-tree builds with `-DMGE_WITH_JOLT=ON` (Jolt is not part of the
+installed package). Otherwise every `mge_jolt_*` call returns `MGE_ERROR_UNSUPPORTED` / `NULL` / `MGE_JOLT_INVALID`.
+Bodies and joints are `uint32_t` ids; positions are `float[3]`, rotations `float[4]` quaternions (x, y, z, w).
+
+| Function | Description |
+| :--- | :--- |
+| `mge_jolt_world_create(gravity)` / `_destroy` / `_step(world, dt)` / `_body_count` | A deterministic single-threaded world (`gravity` NULL = -9.81 on Y). |
+| `mge_jolt_body_desc_default(&d)` → `mge_jolt_body_add(world, &d, pos, rot)` / `_remove` | Box, sphere, capsule or cylinder; static, kinematic or dynamic. |
+| `mge_jolt_body_get/set_transform`, `_get/set_velocity`, `_add_impulse`, `_add_force` | Body state (set_transform teleports). |
+| `mge_jolt_joint_desc_default(&d, type)` → `mge_jolt_joint_add(world, a, b, &d)` | Fixed, hinge, slider, ball or distance joint; `b = MGE_JOLT_INVALID` = the world; `break_force`. |
+| `mge_jolt_joint_position` / `_is_broken` / `_remove` | Hinge angle or slider offset; true once a breakable joint broke. |
+| `mge_jolt_raycast(world, origin, dir, max, &hit)` | Closest body along a ray. |
+| `mge_jolt_component_set(app, e, &d)` + `mge_jolt_world_step_app(world, app, dt)` | ECS bodies: created on the next step and synced to the entity's Transform. |
+
+**Networking** (headless, polled with explicit time in seconds): transports are a UDP socket (`mge_net_udp_open(port)`, 0 = any)
+or a deterministic in-memory simulator (`mge_net_simulator_create(seed)` → `_endpoint(sim, port)`, `_set_conditions` for
+latency/jitter/loss/duplicates, `_advance(sim, dt)`, `_now`). Destroy sessions before their transports, and transports
+before their simulator.
+
+| Function | Description |
+| :--- | :--- |
+| `mge_net_server_create(transport, &config)` / `_update(now)` / `_poll(&event)` | Accepts clients; `poll` hands out connect, disconnect and message events (message data valid until the next poll). |
+| `mge_net_server_send(client, channel, data, size)` / `_broadcast` / `_kick` / `_client_count` | Reliable ordered or unreliable messages (≤ 1024 bytes). |
+| `mge_net_client_create(transport, &config)` / `_connect(addr, now)` / `_update` / `_poll` / `_send` | `addr` is `"a.b.c.d:port"` or `"localhost:port"`. |
+| `mge_net_client_get_state` / `_get_id` / `_rtt_ms` / `_disconnect` | Session state and stats. |
+| `mge_replication_server_create(app, server, components, count)` | Replicates reflected components (NULL = `Transform`) of `replicate`d entities. |
+| `mge_replication_server_replicate(r, e, owner)` / `_set_input(r, fn, user)` / `_update(r, now, dt)` | `owner` controls the entity through its inputs; `update` also updates the session (don't call `mge_net_server_update`). |
+| `mge_replication_client_create(app, client, components, count)` / `_update(r, now, dt, input, size)` | Sends this step's input, applies snapshots, predicts the owned entity with the same input function. |
+| `mge_replication_client_interpolate(r, now)` / `_owned_entity` / `_entity_count` | Interpolates remote entities before drawing. |
+
+**Large worlds**: the world position is `origin (double) + local (float)`.
+
+| Function | Description |
+| :--- | :--- |
+| `mge_floating_origin_create(threshold, granularity)` / `_destroy` | |
+| `mge_floating_origin_update(origin, app, focus, out_shift)` | Rebases the app's root Transforms when `focus` passes the threshold (true + the shift to apply to your own positions). `app` may be NULL. |
+| `mge_floating_origin_get` / `_to_world` / `_to_local` / `_rebase_count` | Double-precision origin and conversions. |
+| `mge_partition_settings_default(&s)` → `mge_cell_streamer_create(app, origin, &s, loader, user)` | `loader(x, y, z, user)` returns a cell's mge-scene JSON (positions relative to the cell corner) or NULL; it runs on the main thread. |
+| `mge_cell_streamer_update(s, focus)` / `_flush(s, focus)` | Unload distant cells and load near ones (shown on the next update) / load everything wanted now. |
+| `mge_cell_streamer_resident_count` / `_entity_count` / `_cell_entities(s, x, y, z)` | Stats; -1 for a cell that isn't resident. |
+
+Replication servers and clients and cell streamers belong to their app: when it shuts down they become inert (calls do
+nothing), and destroying them afterwards is still safe.
 
 ---
 

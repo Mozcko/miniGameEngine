@@ -53,6 +53,21 @@ int main(int argc, char** argv) {
         if (test_c_nav() != 0) return 1;
     }
 
+    if (!filter || strcmp(filter, "worlds") == 0) {
+        printf("Running test: c:worlds: networking, replication, large worlds and Jolt\n");
+        if (test_c_worlds() != 0) return 1;
+    }
+
+    if (!filter || strcmp(filter, "model") == 0) {
+        printf("Running test: c:model: glTF models, animation and the Animator\n");
+        if (test_c_model() != 0) return 1;
+    }
+
+    if (!filter || strcmp(filter, "render") == 0) {
+        printf("Running test: c:render: post-processing, lights, shadows, sky and assets\n");
+        if (test_c_render() != 0) return 1;
+    }
+
     if (!filter || strcmp(filter, "safety") == 0) {
         printf("Running test: c:safety: safe GPU resource release on shutdown\n");
         if (test_c_safety() != 0) return 1;

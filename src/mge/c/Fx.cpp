@@ -199,8 +199,7 @@ namespace mge::c_impl {
         for (const mge_particle_emitter* e : app.emitters) any = any || e->emitter.aliveCount() > 0;
         if (!any || !beginScenePass(app)) return;
         if (!app.particleRenderer)
-            app.particleRenderer =
-                std::make_unique<ParticleRenderer>(app.gpu->device(), app.gpu->swapchainFormat());
+            app.particleRenderer = std::make_unique<ParticleRenderer>(app.gpu->device(), sceneFormat(app));
         const glm::mat4 invView = glm::inverse(app.viewMatrix);
         const glm::vec3 right(invView[0]), up(invView[1]);
         for (const mge_particle_emitter* e : app.emitters)

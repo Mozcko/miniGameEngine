@@ -36,5 +36,9 @@ namespace mge {
         std::vector<std::size_t> onsets(const std::vector<float>& mono, int sampleRate, float threshold);
         // End of the sound: last sample with |x| > threshold (0 if never)
         std::size_t lastAbove(const std::vector<float>& mono, float threshold);
+        // RMS per window of `windowSeconds` (#409): a precomputed amplitude envelope for lip sync, e.g. one
+        // value per 1/30 s indexed by playback time. Mono or interleaved input (channels averaged).
+        std::vector<float> amplitudeEnvelope(const std::vector<float>& samples, int channels, int sampleRate,
+                                             float windowSeconds = 1.0f / 30.0f);
     }
 }

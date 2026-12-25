@@ -6,6 +6,10 @@ add_library(mge_narrative STATIC
     AcousticStealth.h AcousticStealth.cpp
     ActionPrompt.h ActionPrompt.cpp
     ShotDirector.h ShotDirector.cpp
+    Hotspot.h Hotspot.cpp
+    PropInspect.h PropInspect.cpp
+    CameraZone.h CameraZone.cpp
+    MovementLatch.h MovementLatch.cpp
     ChapterManifest.h ChapterManifest.cpp
     StorySave.h StorySave.cpp
     NarrativeTrace.h NarrativeTrace.cpp
@@ -28,6 +32,10 @@ mge_install_headers(narrative
     AcousticStealth.h
     ActionPrompt.h
     ShotDirector.h
+    Hotspot.h
+    PropInspect.h
+    CameraZone.h
+    MovementLatch.h
     ChapterManifest.h
     StorySave.h
     NarrativeTrace.h

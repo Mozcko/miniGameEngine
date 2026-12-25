@@ -330,6 +330,36 @@ namespace mge {
         return enqueue(command);
     }
 
+    bool Mixer::playVoiceStream(AudioStream* stream, float gain, AudioBus bus) {
+        if (!stream) return stopVoiceStream();
+        Command command;
+        command.type = CommandType::PlayVoiceStream;
+        command.stream = stream;
+        command.gain = gain;
+        command.bus = bus;
+        return enqueue(command);
+    }
+
+    bool Mixer::stopVoiceStream() {
+        Command command;
+        command.type = CommandType::StopVoiceStream;
+        return enqueue(command);
+    }
+
+    float Mixer::busLevel(AudioBus bus) const {
+        const auto index = static_cast<std::size_t>(bus);
+        return index < m_busCount.load(std::memory_order_acquire)
+                   ? m_busLevel[index].load(std::memory_order_relaxed)
+                   : 0.0f;
+    }
+
+    bool Mixer::setDucking(const DuckingSettings& settings) {
+        Command command;
+        command.type = CommandType::SetDucking;
+        command.ducking = settings;
+        return enqueue(command);
+    }
+
     bool Mixer::stopMusic(float fadeSeconds) {
         Command command;
         command.type = CommandType::StopMusic;
@@ -440,6 +470,8 @@ namespace mge {
             case CommandType::StopAll:
                 for (Voice& voice : *m_voices) voice.kind = VoiceKind::Free;
                 for (MusicPlayer& player : m_players) player.active = false;
+                m_voiceStream = nullptr;
+                m_voiceStreamInUse.store(nullptr, std::memory_order_release);
                 break;
             case CommandType::PlaySong: {
                 MusicPlayer& player = startPlayer(command.duration);
@@ -457,6 +489,26 @@ namespace mge {
             }
             case CommandType::StopMusic:
                 for (MusicPlayer& player : m_players) stopPlayer(player, command.duration);
+                break;
+            case CommandType::PlayVoiceStream:
+                m_voiceStream = command.stream;
+                m_voiceStreamGain = command.gain;
+                m_voiceStreamBus = command.bus;
+                m_voiceStreamInUse.store(m_voiceStream, std::memory_order_release);
+                m_voiceCommandsApplied.fetch_add(1, std::memory_order_release);
+                break;
+            case CommandType::StopVoiceStream:
+                m_voiceStream = nullptr;
+                m_voiceStreamInUse.store(nullptr, std::memory_order_release);
+                m_voiceStreamLevel.store(0.0f, std::memory_order_relaxed);
+                m_voiceCommandsApplied.fetch_add(1, std::memory_order_release);
+                break;
+            case CommandType::SetDucking:
+                m_ducking = command.ducking;
+                if (!m_ducking.enabled) {
+                    m_duckGain = 1.0f;
+                    m_duckGainOut.store(1.0f, std::memory_order_relaxed);
+                }
                 break;
             case CommandType::SetDelay: m_delay.setSettings(command.delay); break;
             case CommandType::PlayNote:
@@ -735,14 +787,60 @@ namespace mge {
             float* music = buffers[std::size_t(AudioBus::Music)].data();
             for (std::size_t i = 0; i < got * 2; i++) music[i] += m_streamBuffer[i] * player.gain;
         }
+        // Voice-over stream: its own slot, never touches the music players
+        if (m_voiceStream) {
+            const std::size_t got = m_voiceStream->read(m_streamBuffer.data(), frames);
+            float* voice = buffers[busIndex(m_voiceStreamBus)].data();
+            float sum = 0.0f;
+            for (std::size_t i = 0; i < got * 2; i += 2) {
+                const float left = m_streamBuffer[i] * m_voiceStreamGain;
+                const float right = m_streamBuffer[i + 1] * m_voiceStreamGain;
+                voice[i] += left;
+                voice[i + 1] += right;
+                const float mono = 0.5f * (left + right);
+                sum += mono * mono;
+            }
+            m_voiceStreamLevel.store(frames > 0 ? std::sqrt(sum / float(frames)) : 0.0f,
+                                     std::memory_order_relaxed);
+        }
+        const std::size_t duckSource = m_ducking.enabled ? busIndex(m_ducking.source) : kMaxBuses;
+        const std::size_t duckTarget = m_ducking.enabled ? busIndex(m_ducking.target) : kMaxBuses;
+        float duckFrom = m_duckGain;
         // Children before parents: effect, volume, then into the parent (or the master)
         for (std::size_t b = busTotal; b-- > 0;) {
             float* buffer = buffers[b].data();
+            // Level of the bus's mix (children included: they have higher indices, so they are summed
+            // already)
+            float sum = 0.0f;
+            for (std::size_t i = 0; i < frames * 2; i++) sum += buffer[i] * buffer[i];
+            const float level = frames > 0 ? std::sqrt(sum / float(frames * 2)) : 0.0f;
+            m_busLevel[b].store(level, std::memory_order_relaxed);
+            if (b == duckSource) {
+                // Smooth the ducking multiplier toward its goal (one-pole per block: attack or release time)
+                const float goal = level > m_ducking.threshold ? m_ducking.gain : 1.0f;
+                const float seconds = goal < m_duckGain ? m_ducking.attackSeconds : m_ducking.releaseSeconds;
+                const float k =
+                    seconds > 0.0f ? 1.0f - std::exp(-float(frames) / (seconds * float(m_sampleRate))) : 1.0f;
+                duckFrom = m_duckGain;
+                m_duckGain += (goal - m_duckGain) * k;
+                m_duckGainOut.store(m_duckGain, std::memory_order_relaxed);
+            }
             processBusEffect(b, buffer, frames);
             const std::uint8_t parent = m_busParent[b];
             float* target = parent < b ? buffers[parent].data() : out;
             const float gain = busGain[b];
             if (gain == 0.0f) continue;
+            if (b == duckTarget) {
+                // Ramped over the block (no clicks); a target processed before the source uses the last block
+                const float to = m_duckGain;
+                const float from = duckFrom;
+                for (std::size_t i = 0; i < frames; i++) {
+                    const float duck = from + (to - from) * (float(i + 1) / float(frames));
+                    target[i * 2] += buffer[i * 2] * gain * duck;
+                    target[i * 2 + 1] += buffer[i * 2 + 1] * gain * duck;
+                }
+                continue;
+            }
             for (std::size_t i = 0; i < frames * 2; i++) target[i] += buffer[i] * gain;
         }
 

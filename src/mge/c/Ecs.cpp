@@ -31,6 +31,31 @@ namespace {
 
 } // namespace
 
+namespace mge::c_impl {
+
+    mge::Reflection& appReflection(mge_app& app) {
+        return reflectionOf(&app);
+    }
+    mge::Entity toEngineEntity(mge_entity e) {
+        return ::toEngineEntity(e);
+    }
+    mge_entity fromEngineEntity(mge::Entity e) {
+        return ::fromEngineEntity(e);
+    }
+    mge::Registry* appRegistry(mge_app* app) {
+        return app && app->world ? &app->world->registry() : nullptr;
+    }
+
+    void addShutdownHook(mge_app& app, const void* handle, std::function<void()> hook) {
+        app.shutdownHooks[handle] = std::move(hook);
+    }
+
+    void removeShutdownHook(mge_app* app, const void* handle) {
+        if (app) app->shutdownHooks.erase(handle);
+    }
+
+} // namespace mge::c_impl
+
 extern "C" {
 
 mge_entity mge_entity_create(mge_app* app) {

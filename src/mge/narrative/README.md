@@ -14,7 +14,16 @@ Link it with `mge_add_game(<name> ... MODULES ... narrative)` or `target_link_li
 | `AcousticStealth.h/.cpp` | `AcousticStealth`: noises (`emit`) vs masking sources (power sum, inverse-square, optional occlusion callback) at sensors with a dB margin; suspicion → `Heard`/`Alert`/`Calmed` events, `thresholdFor` (#412) |
 | `ActionPrompt.h/.cpp` | `ActionPrompt`: press / hold / mash QTEs on `StateMachine` + `Timer` (window, retries, retry delay) → `PromptOutcome` per `update(dt, input)` (#412) |
 | `ShotDirector.h/.cpp` | `ShotDirector`: shot manifests (`*.shots.json`, format `mge-shots`, schema `docs/schemas/shots.schema.json`: shots with camera, FOV, easing, letterbox, grade preset and light cues; grade presets; timelines of verbs) driven with `Tween`/`Sequence`; `handleCommand` bridges Yarn `<<shot>>`, `<<cut>>`, `<<grade>>`, `<<wait>>`, `<<sfx>>`, `<<voice>>`, `<<timeline>>`, `<<letterbox>>`, `<<light>>` (`blocking()` holds the dialogue, frames keep running); `takeEvents()` for sound/voice/lights/unknown verbs; live reload from `ShotManifestAsset` (`registerShotManifestLoader`). `ShotGrade` mirrors `ColorGrade` (#413) |
+| `Hotspot.h/.cpp` | `Hotspot` component, `selectHotspot` (dual gate: player proximity + facing cone, then the framed camera's line of sight; per-candidate rejection reasons), `projectToScreen` (#414) |
+| `PropInspect.h/.cpp` | Close-up inspection: clamped orbit/zoom, pages, sub-hotspots picked on the rotated prop's `MeshCollider` (#414). Drawn with `mge::InspectRenderer` (mge_graphics) |
+
+Planned (epic #405): framed room camera zones (#411), `ClueJournal` / `AcousticStealth` / `ActionPrompt` (#412),
 hotspots and inspection (#414), `ChapterManifest`, `StorySave` and
+| `CameraZone.h/.cpp` | `CameraZone` component (shot, priority, cut/blend, exit margin) on trigger `Collider`s; `CameraZoneDirector::update(registry, collision, subject, camera, dt)` picks the active zone with hysteresis and writes the camera's `Transform` + `Camera::fovY` (#411) |
+| `MovementLatch.h/.cpp` | `MovementLatch::update(input, cameraRotation, cut)` → world XZ move that keeps the previous camera's basis across a cut until the input is released or re-aimed; `setWorldMove(controller, move, input)` for `CapsuleCharacterController` (#411) |
+
+Planned (epic #405): `ClueJournal` / `AcousticStealth` / `ActionPrompt` (#412),
+`ShotDirector` and the Yarn command bridge (#413), hotspots and inspection (#414), `ChapterManifest`, `StorySave` and
 `NarrativeTrace` (#415), glTF node conventions (#416); vertical slice `examples/noir_room` (#417).
 | `ChapterManifest.h/.cpp` | `ChapterManifest` (`*.chapter.json`, format `mge-chapter`: id, order, protagonist, `entryRequires`/`exitProvides` flags, `canonicalDefaults`, beats, yarn/scene paths), `checkContinuity` (#415) |
 | `StorySave.h/.cpp` | `StorySave` over `SaveFile`: semantic `ChapterState` checkpoints (chapter, beat, flags, game data; missing flags backfilled from `canonicalDefaults`, game `SaveMigration`s) and `QuickSave`s tagged with `contentHash(parts)` that fall back to their checkpoint when the content changed (#415) |

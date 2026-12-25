@@ -62,6 +62,19 @@ fn check(result: sys::mge_result) -> Result<()> {
     }
 }
 
+/// Copies a C string owned by the engine (`None` for NULL).
+fn opt_string(ptr: *const std::os::raw::c_char) -> Option<String> {
+    if ptr.is_null() {
+        return None;
+    }
+    // SAFETY: a NUL-terminated string the C API keeps alive until the next call
+    Some(
+        unsafe { CStr::from_ptr(ptr) }
+            .to_string_lossy()
+            .into_owned(),
+    )
+}
+
 fn cstring(text: &str) -> CString {
     CString::new(text.replace('\0', "")).expect("no interior NUL")
 }
@@ -269,6 +282,41 @@ pub enum SfxPreset {
     Click,
 }
 
+/// Which device had the last real input (for button prompts).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InputDevice {
+    KeyboardMouse,
+    Gamepad,
+}
+
+/// Sun, hemisphere ambient and fog for the mesh renderer (`mge_lighting`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Lighting {
+    /// Direction the sunlight travels (normalized by the engine)
+    pub sun_direction: [f32; 3],
+    pub sun_color: [f32; 3],
+    pub sun_intensity: f32,
+    pub sky_ambient: [f32; 3],
+    pub ground_ambient: [f32; 3],
+    pub fog_color: [f32; 3],
+    /// 0 = no fog
+    pub fog_density: f32,
+}
+
+impl Default for Lighting {
+    fn default() -> Self {
+        Self {
+            sun_direction: [-0.4, -1.0, -0.3],
+            sun_color: [1.0, 0.95, 0.85],
+            sun_intensity: 1.0,
+            sky_ambient: [0.35, 0.4, 0.5],
+            ground_ambient: [0.2, 0.18, 0.15],
+            fog_color: [0.6, 0.7, 0.8],
+            fog_density: 0.0,
+        }
+    }
+}
+
 /// The running application, handed to every [`Game`] callback. Not `Send`: main thread only.
 pub struct App {
     raw: *mut sys::mge_app,
@@ -308,6 +356,105 @@ impl App {
     pub fn axis(&self, axis: &str) -> f32 {
         let a = cstring(axis);
         unsafe { sys::mge_input_get_axis(self.raw, a.as_ptr()) }
+    }
+    /// Mouse movement since the last frame, in pixels (x right, y down).
+    pub fn mouse_delta(&self) -> (f32, f32) {
+        let (mut dx, mut dy) = (0.0f32, 0.0f32);
+        unsafe { sys::mge_input_mouse_delta(self.raw, &mut dx, &mut dy) };
+        (dx, dy)
+    }
+    pub fn set_cursor_locked(&mut self, locked: bool) {
+        unsafe { sys::mge_input_set_cursor_lock(self.raw, locked) }
+    }
+
+    // --- Gamepads (slots 0..3; names as in mge_c.h: "South", "DpadUp", "LeftX", "LeftTrigger"…) ---
+    pub fn gamepad_count(&self) -> i32 {
+        unsafe { sys::mge_input_gamepad_count(self.raw) }
+    }
+    pub fn gamepad_connected(&self, gamepad: i32) -> bool {
+        unsafe { sys::mge_input_gamepad_connected(self.raw, gamepad) }
+    }
+    /// Device name ("" when the slot is empty).
+    pub fn gamepad_name(&self, gamepad: i32) -> String {
+        // SAFETY: a valid NUL-terminated string until the next frame; copied out at once
+        unsafe { CStr::from_ptr(sys::mge_input_gamepad_name(self.raw, gamepad)) }
+            .to_string_lossy()
+            .into_owned()
+    }
+    pub fn gamepad_button_down(&self, gamepad: i32, button: &str) -> bool {
+        let b = cstring(button);
+        unsafe { sys::mge_input_gamepad_button_down(self.raw, gamepad, b.as_ptr()) }
+    }
+    pub fn gamepad_button_pressed(&self, gamepad: i32, button: &str) -> bool {
+        let b = cstring(button);
+        unsafe { sys::mge_input_gamepad_button_pressed(self.raw, gamepad, b.as_ptr()) }
+    }
+    pub fn gamepad_button_released(&self, gamepad: i32, button: &str) -> bool {
+        let b = cstring(button);
+        unsafe { sys::mge_input_gamepad_button_released(self.raw, gamepad, b.as_ptr()) }
+    }
+    /// Axis value with deadzone: sticks -1..1 (y down), triggers 0..1.
+    pub fn gamepad_axis(&self, gamepad: i32, axis: &str) -> f32 {
+        let a = cstring(axis);
+        unsafe { sys::mge_input_gamepad_axis(self.raw, gamepad, a.as_ptr()) }
+    }
+    /// Left or right stick with a radial deadzone.
+    pub fn gamepad_stick(&self, gamepad: i32, left: bool) -> (f32, f32) {
+        let (mut x, mut y) = (0.0f32, 0.0f32);
+        unsafe { sys::mge_input_gamepad_stick(self.raw, gamepad, left, &mut x, &mut y) };
+        (x, y)
+    }
+    /// Rumble with intensities in [0, 1]; false without a platform or when the slot is empty.
+    pub fn gamepad_rumble(&mut self, gamepad: i32, low: f32, high: f32, duration_ms: u32) -> bool {
+        unsafe { sys::mge_input_gamepad_rumble(self.raw, gamepad, low, high, duration_ms) }
+    }
+    pub fn last_input_device(&self) -> InputDevice {
+        if unsafe { sys::mge_input_last_device(self.raw) } as i32
+            == sys::MGE_INPUT_DEVICE_GAMEPAD as i32
+        {
+            InputDevice::Gamepad
+        } else {
+            InputDevice::KeyboardMouse
+        }
+    }
+    /// Slot of the gamepad with the last input.
+    pub fn last_gamepad(&self) -> i32 {
+        unsafe { sys::mge_input_last_gamepad(self.raw) }
+    }
+    /// Adds a gamepad button to an action (alongside its key).
+    pub fn bind_action_gamepad(&mut self, action: &str, gamepad: i32, button: &str) -> Result<()> {
+        let (a, b) = (cstring(action), cstring(button));
+        check(unsafe {
+            sys::mge_input_bind_action_gamepad(self.raw, a.as_ptr(), gamepad, b.as_ptr())
+        })
+    }
+    /// Adds a gamepad axis (× scale) to an axis binding.
+    pub fn bind_axis_gamepad(
+        &mut self,
+        axis: &str,
+        gamepad: i32,
+        gamepad_axis: &str,
+        scale: f32,
+    ) -> Result<()> {
+        let (a, g) = (cstring(axis), cstring(gamepad_axis));
+        check(unsafe {
+            sys::mge_input_bind_axis_gamepad(self.raw, a.as_ptr(), gamepad, g.as_ptr(), scale)
+        })
+    }
+    /// Test helper: plugs or unplugs a virtual gamepad (headless tests, replays).
+    pub fn inject_gamepad(&mut self, gamepad: i32, connected: bool, name: &str) {
+        let n = cstring(name);
+        unsafe { sys::mge_test_inject_gamepad(self.raw, gamepad, connected, n.as_ptr()) }
+    }
+    /// Test helper: sets a virtual gamepad button.
+    pub fn inject_gamepad_button(&mut self, gamepad: i32, button: &str, down: bool) {
+        let b = cstring(button);
+        unsafe { sys::mge_test_inject_gamepad_button(self.raw, gamepad, b.as_ptr(), down) }
+    }
+    /// Test helper: sets a virtual gamepad axis (raw value, before the deadzone).
+    pub fn inject_gamepad_axis(&mut self, gamepad: i32, axis: &str, value: f32) {
+        let a = cstring(axis);
+        unsafe { sys::mge_test_inject_gamepad_axis(self.raw, gamepad, a.as_ptr(), value) }
     }
 
     // --- Entities and components ---
@@ -426,6 +573,22 @@ impl App {
     pub fn advance_sky(&mut self, hours: f32) {
         unsafe { sys::mge_sky_advance_time(self.raw, hours) }
     }
+    /// Sky time of day in hours (0..24).
+    pub fn set_time_of_day(&mut self, hour: f32) {
+        unsafe { sys::mge_sky_set_time_of_day(self.raw, hour) }
+    }
+    pub fn set_lighting(&mut self, lighting: &Lighting) {
+        let raw = sys::mge_lighting {
+            sun_dir: lighting.sun_direction,
+            sun_color: lighting.sun_color,
+            sun_intensity: lighting.sun_intensity,
+            sky_ambient: lighting.sky_ambient,
+            ground_ambient: lighting.ground_ambient,
+            fog_color: lighting.fog_color,
+            fog_density: lighting.fog_density,
+        };
+        unsafe { sys::mge_renderer_set_lighting(self.raw, &raw) }
+    }
     pub fn text(&mut self, x: f32, y: f32, text: &str, scale: f32, color: [f32; 4]) {
         let t = cstring(text);
         unsafe { sys::mge_ui_text(self.raw, x, y, t.as_ptr(), scale, color.as_ptr()) }
@@ -433,10 +596,121 @@ impl App {
     pub fn rect(&mut self, x: f32, y: f32, w: f32, h: f32, color: [f32; 4]) {
         unsafe { sys::mge_ui_rect(self.raw, x, y, w, h, color.as_ptr()) }
     }
+    pub fn rect_outline(
+        &mut self,
+        x: f32,
+        y: f32,
+        w: f32,
+        h: f32,
+        color: [f32; 4],
+        thickness: f32,
+    ) {
+        unsafe { sys::mge_ui_rect_outline(self.raw, x, y, w, h, color.as_ptr(), thickness) }
+    }
+    pub fn line(&mut self, from: [f32; 2], to: [f32; 2], color: [f32; 4], thickness: f32) {
+        unsafe {
+            sys::mge_ui_line(
+                self.raw,
+                from[0],
+                from[1],
+                to[0],
+                to[1],
+                color.as_ptr(),
+                thickness,
+            )
+        }
+    }
+
+    // --- glTF models and animation (#377) ---
+    /// The entity of a named node in the model instance rooted at `root`.
+    pub fn find_node(&self, root: Entity, name: &str) -> Option<Entity> {
+        let n = cstring(name);
+        let e = unsafe { sys::mge_model_find_node(self.raw, root.0, n.as_ptr()) };
+        (e != Entity::NULL.0).then_some(Entity(e))
+    }
+    /// Plays clip `clip` on every skinned or morphed node of an instance (its root) or on one node.
+    pub fn play_animation(
+        &mut self,
+        entity: Entity,
+        clip: i32,
+        looping: bool,
+        speed: f32,
+    ) -> Result<()> {
+        check(unsafe { sys::mge_animation_play(self.raw, entity.0, clip, looping, speed) })
+    }
+    /// Stops the clip and keeps the current pose.
+    pub fn stop_animation(&mut self, entity: Entity) {
+        unsafe { sys::mge_animation_stop(self.raw, entity.0) }
+    }
+    /// Seconds played by the entity's animation player.
+    pub fn animation_time(&self, entity: Entity) -> f32 {
+        unsafe { sys::mge_animation_time(self.raw, entity.0) }
+    }
+    /// Attaches a copy of the controller to an instance (root) or node.
+    pub fn attach_animator(
+        &mut self,
+        entity: Entity,
+        controller: &AnimatorController,
+    ) -> Result<()> {
+        check(unsafe { sys::mge_animator_attach(self.raw, entity.0, controller.raw) })
+    }
+    pub fn set_animator_float(&mut self, entity: Entity, name: &str, value: f32) {
+        let n = cstring(name);
+        unsafe { sys::mge_animator_set_float(self.raw, entity.0, n.as_ptr(), value) }
+    }
+    pub fn set_animator_bool(&mut self, entity: Entity, name: &str, value: bool) {
+        let n = cstring(name);
+        unsafe { sys::mge_animator_set_bool(self.raw, entity.0, n.as_ptr(), value) }
+    }
+    pub fn set_animator_trigger(&mut self, entity: Entity, name: &str) {
+        let n = cstring(name);
+        unsafe { sys::mge_animator_set_trigger(self.raw, entity.0, n.as_ptr()) }
+    }
+    /// Index of the animator's current state (`None` without an animator).
+    pub fn animator_state(&self, entity: Entity) -> Option<i32> {
+        let s = unsafe { sys::mge_animator_current_state(self.raw, entity.0) };
+        (s >= 0).then_some(s)
+    }
+    pub fn animator_state_name(&self, entity: Entity) -> Option<String> {
+        opt_string(unsafe { sys::mge_animator_current_state_name(self.raw, entity.0) })
+    }
+    pub fn animator_normalized_time(&self, entity: Entity) -> f32 {
+        unsafe { sys::mge_animator_normalized_time(self.raw, entity.0) }
+    }
+    /// Events crossed during the last animator step.
+    pub fn animator_events(&self, entity: Entity) -> Vec<String> {
+        let count = unsafe { sys::mge_animator_event_count(self.raw, entity.0) };
+        (0..count)
+            .filter_map(|i| {
+                opt_string(unsafe { sys::mge_animator_event_name(self.raw, entity.0, i) })
+            })
+            .collect()
+    }
 
     // --- Audio ---
     pub fn play(&mut self, sound: &Sound, gain: f32, pan: f32) {
         unsafe { sys::mge_audio_play(self.raw, sound.raw, gain, pan) };
+    }
+    /// Plays a built-in song: "platformer", "night" or anything else for the sandbox ambient theme, crossfading
+    /// over `fade_seconds` (no-op without audio).
+    pub fn play_song(&mut self, name: &str, fade_seconds: f32) {
+        let n = cstring(name);
+        unsafe { sys::mge_audio_song_play(self.raw, n.as_ptr(), fade_seconds) }
+    }
+    pub fn stop_song(&mut self, fade_seconds: f32) {
+        unsafe { sys::mge_audio_song_stop(self.raw, fade_seconds) }
+    }
+    pub fn set_master_volume(&mut self, volume: f32) {
+        unsafe { sys::mge_audio_set_master_volume(self.raw, volume) }
+    }
+    pub fn set_sfx_volume(&mut self, volume: f32) {
+        unsafe { sys::mge_audio_set_sfx_volume(self.raw, volume) }
+    }
+    pub fn set_music_volume(&mut self, volume: f32) {
+        unsafe { sys::mge_audio_set_music_volume(self.raw, volume) }
+    }
+    pub fn set_muted(&mut self, muted: bool) {
+        unsafe { sys::mge_audio_set_mute(self.raw, muted) }
     }
 }
 
@@ -456,6 +730,10 @@ impl Mesh {
     }
     pub fn plane(app: &mut App, width: f32, depth: f32) -> Option<Mesh> {
         let raw = unsafe { sys::mge_mesh_create_plane(app.raw, width, depth) };
+        (!raw.is_null()).then_some(Mesh { raw })
+    }
+    pub fn cylinder(app: &mut App, radius: f32, height: f32, sectors: i32) -> Option<Mesh> {
+        let raw = unsafe { sys::mge_mesh_create_cylinder(app.raw, radius, height, sectors) };
         (!raw.is_null()).then_some(Mesh { raw })
     }
 }
@@ -494,5 +772,172 @@ impl Sound {
 impl Drop for Sound {
     fn drop(&mut self) {
         unsafe { sys::mge_audio_sample_destroy(self.raw) }
+    }
+}
+
+/// A glTF model (`.gltf` / `.glb`); destroyed on drop together with its instances. Headless apps get the
+/// node tree, skins and clips without GPU data.
+pub struct Model {
+    raw: *mut sys::mge_model,
+}
+
+impl Model {
+    /// Loads through the asset root and packs (absolute paths as they are).
+    pub fn load(app: &mut App, path: &str) -> Option<Model> {
+        let p = cstring(path);
+        let raw = unsafe { sys::mge_model_load(app.raw, p.as_ptr()) };
+        (!raw.is_null()).then_some(Model { raw })
+    }
+    pub fn load_memory(app: &mut App, data: &[u8]) -> Option<Model> {
+        let raw = unsafe { sys::mge_model_load_memory(app.raw, data.as_ptr().cast(), data.len()) };
+        (!raw.is_null()).then_some(Model { raw })
+    }
+    pub fn node_count(&self) -> usize {
+        unsafe { sys::mge_model_node_count(self.raw) }
+    }
+    pub fn mesh_count(&self) -> usize {
+        unsafe { sys::mge_model_mesh_count(self.raw) }
+    }
+    /// Clips = the file's animations, in file order.
+    pub fn clip_count(&self) -> i32 {
+        unsafe { sys::mge_model_clip_count(self.raw) }
+    }
+    pub fn clip_name(&self, clip: i32) -> Option<String> {
+        opt_string(unsafe { sys::mge_model_clip_name(self.raw, clip) })
+    }
+    pub fn clip_duration(&self, clip: i32) -> f32 {
+        unsafe { sys::mge_model_clip_duration(self.raw, clip) }
+    }
+    pub fn find_clip(&self, name: &str) -> Option<i32> {
+        let n = cstring(name);
+        let clip = unsafe { sys::mge_model_find_clip(self.raw, n.as_ptr()) };
+        (clip >= 0).then_some(clip)
+    }
+    /// Creates the model's entities under a new root entity (move it with [`App::set_transform`]).
+    pub fn instantiate(&mut self, app: &mut App) -> Option<Entity> {
+        let e = unsafe { sys::mge_model_instantiate(app.raw, self.raw) };
+        (e != Entity::NULL.0).then_some(Entity(e))
+    }
+}
+
+impl Drop for Model {
+    fn drop(&mut self) {
+        unsafe { sys::mge_model_destroy(self.raw) }
+    }
+}
+
+/// Type of an [`AnimatorController`] parameter.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AnimatorParameter {
+    Float,
+    Bool,
+    /// A bool that the transition using it resets
+    Trigger,
+}
+
+/// Condition of an animator transition.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AnimatorCondition {
+    /// float > threshold
+    Greater,
+    /// float < threshold
+    Less,
+    /// bool or trigger set
+    IsTrue,
+    IsFalse,
+}
+
+/// A state machine of clips (one layer), built once and attached to instances with
+/// [`App::attach_animator`]; freed on drop.
+pub struct AnimatorController {
+    raw: *mut sys::mge_animator_controller,
+}
+
+impl Default for AnimatorController {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl AnimatorController {
+    pub fn new() -> Self {
+        Self {
+            raw: unsafe { sys::mge_animator_controller_create() },
+        }
+    }
+    pub fn add_parameter(&mut self, name: &str, kind: AnimatorParameter) -> Result<()> {
+        let n = cstring(name);
+        let t = match kind {
+            AnimatorParameter::Float => sys::MGE_ANIMATOR_FLOAT,
+            AnimatorParameter::Bool => sys::MGE_ANIMATOR_BOOL,
+            AnimatorParameter::Trigger => sys::MGE_ANIMATOR_TRIGGER,
+        };
+        check(unsafe { sys::mge_animator_add_parameter(self.raw, n.as_ptr(), t) })
+    }
+    /// Returns the state index (the first state is the default). `duration` = the clip's length.
+    pub fn add_state(
+        &mut self,
+        name: &str,
+        clip: i32,
+        duration: f32,
+        speed: f32,
+        looping: bool,
+    ) -> Option<i32> {
+        let n = cstring(name);
+        let s = unsafe {
+            sys::mge_animator_add_state(self.raw, n.as_ptr(), clip, duration, speed, looping)
+        };
+        (s >= 0).then_some(s)
+    }
+    /// A named event `time` seconds into the state, reported once per crossing.
+    pub fn add_event(&mut self, state: i32, time: f32, name: &str) -> Result<()> {
+        let n = cstring(name);
+        check(unsafe { sys::mge_animator_add_event(self.raw, state, time, n.as_ptr()) })
+    }
+    pub fn set_default_state(&mut self, state: i32) -> Result<()> {
+        check(unsafe { sys::mge_animator_set_default_state(self.raw, state) })
+    }
+    /// `from = None` = any state; `duration` = crossfade seconds; `exit_time` = normalized time to wait for.
+    pub fn add_transition(
+        &mut self,
+        from: Option<i32>,
+        to: i32,
+        duration: f32,
+        exit_time: Option<f32>,
+    ) -> Option<i32> {
+        let t = unsafe {
+            sys::mge_animator_add_transition(
+                self.raw,
+                from.unwrap_or(-1),
+                to,
+                duration,
+                exit_time.unwrap_or(-1.0),
+            )
+        };
+        (t >= 0).then_some(t)
+    }
+    pub fn add_condition(
+        &mut self,
+        transition: i32,
+        parameter: &str,
+        condition: AnimatorCondition,
+        threshold: f32,
+    ) -> Result<()> {
+        let p = cstring(parameter);
+        let op = match condition {
+            AnimatorCondition::Greater => sys::MGE_ANIMATOR_GREATER,
+            AnimatorCondition::Less => sys::MGE_ANIMATOR_LESS,
+            AnimatorCondition::IsTrue => sys::MGE_ANIMATOR_IS_TRUE,
+            AnimatorCondition::IsFalse => sys::MGE_ANIMATOR_IS_FALSE,
+        };
+        check(unsafe {
+            sys::mge_animator_add_condition(self.raw, transition, p.as_ptr(), op, threshold)
+        })
+    }
+}
+
+impl Drop for AnimatorController {
+    fn drop(&mut self) {
+        unsafe { sys::mge_animator_controller_destroy(self.raw) }
     }
 }
