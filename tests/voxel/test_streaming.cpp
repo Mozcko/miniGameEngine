@@ -551,7 +551,7 @@ TEST_CASE("Streamer: generates and meshes from the center outwards (#503)") {
             if (meshed.empty()) generatedBeforeFirstMesh = gate.chunks().size();
             meshed.push_back(mesh.coord);
         }
-        jobs.waitIdle();
+        while (jobs.pendingCount() > 0) std::this_thread::yield(); // waitIdle() would be a second thread
     }
     const std::vector<ChunkCoord> generated = gate.chunks();
     CHECK(generated.size() == 13 * 13);

@@ -57,6 +57,7 @@ add_executable(mge_core_tests
     core/test_input.cpp
     core/test_input_math.cpp
     core/test_jobs.cpp
+    core/test_task_graph.cpp
     core/test_log.cpp
     core/test_random.cpp
     core/test_smoothing.cpp

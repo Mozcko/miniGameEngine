@@ -6,6 +6,7 @@
 #include <mge/core/Random.h>
 #include <mge/core/Jobs.h>
 #include <mge/core/Profiler.h>
+#include <mge/core/TaskGraph.h>
 #include <mge/core/ecs/Registry.h>
 #include <mge/core/ecs/Transform.h>
 #include <mge/core/math/Geometry.h>
@@ -49,6 +50,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -89,6 +91,74 @@ namespace {
                 const ScopedTimer timer(*profiler, "update");
             }
             doNotOptimize(profiler);
+        });
+    }
+
+    // --- 0b) Job system (#495) ---
+    void registerJobBenchmarks(BenchRunner& runner) {
+        // Only arithmetic, so only the number of cores limits it. The threads of some machines share a core:
+        // the last one tells how much 4 of them can do there.
+        const std::size_t items = runner.isQuick() ? 2000 : 20000;
+        constexpr std::size_t kGrain = 50;
+        auto results = std::make_shared<std::vector<std::uint32_t>>(items);
+        const auto work = [results](std::size_t first, std::size_t last) {
+            for (std::size_t i = first; i < last; ++i) {
+                std::uint32_t x = static_cast<std::uint32_t>(i);
+                for (int k = 0; k < 1000; ++k) x = x * 1664525u + 1013904223u;
+                (*results)[i] = x;
+            }
+        };
+        auto jobs = std::make_shared<JobSystem>(3); // And this thread
+        runner.add("jobs: loop of 1 us items, 1 thread", "ns/item", items, [=] {
+            parallelFor(nullptr, items, kGrain, work);
+            doNotOptimize(results);
+        });
+        runner.add("jobs: loop of 1 us items, parallelFor on 4 threads", "ns/item", items, [=] {
+            jobs->parallelFor(items, kGrain, work);
+            doNotOptimize(results);
+        });
+        runner.add("jobs: loop of 1 us items, 4 std::threads", "ns/item", items, [=] {
+            std::atomic<std::size_t> next{0};
+            const auto blocks = [&] {
+                for (std::size_t first = next.fetch_add(kGrain); first < items;
+                     first = next.fetch_add(kGrain)) {
+                    work(first, std::min(first + kGrain, items));
+                }
+            };
+            std::vector<std::thread> threads;
+            for (int i = 0; i < 3; ++i) threads.emplace_back(blocks);
+            blocks();
+            for (std::thread& thread : threads) thread.join();
+            doNotOptimize(results);
+        });
+
+        // What each thing costs by itself
+        const int count = runner.isQuick() ? 200 : 2000;
+        runner.add("jobs: parallelFor, 16 empty blocks", "ns/loop", count, [=] {
+            for (int i = 0; i < count; ++i) jobs->parallelFor(16, 1, [](std::size_t, std::size_t) {});
+        });
+        runner.add("jobs: JobGroup of empty jobs", "ns/job", count, [=] {
+            JobGroup group(*jobs);
+            for (int i = 0; i < count; ++i) group.run([] {});
+            group.wait();
+        });
+        runner.add("jobs: background jobs, run and waitIdle", "ns/job", count, [=] {
+            for (int i = 0; i < count; ++i) jobs->run([] {});
+            jobs->waitIdle();
+        });
+        runner.add("jobs: submit and get its future", "ns/job", count, [=] {
+            for (int i = 0; i < count; ++i) jobs->submit([] {}).get();
+        });
+        auto graph = std::make_shared<TaskGraph>(); // 10 steps of 4 tasks
+        std::vector<TaskGraph::Task> step;
+        for (int i = 0; i < 10; ++i) {
+            std::vector<TaskGraph::Task> next;
+            for (int k = 0; k < 4; ++k) next.push_back(graph->add([] {}, step));
+            step = next;
+        }
+        const int runs = count / 40;
+        runner.add("jobs: TaskGraph of empty tasks", "ns/task", runs * graph->size(), [=] {
+            for (int i = 0; i < runs; ++i) graph->run(jobs.get());
         });
     }
 
@@ -975,6 +1045,7 @@ int main(int argc, char** argv) {
     BenchRunner runner(argc, argv);
 
     registerCoreBenchmarks(runner);
+    registerJobBenchmarks(runner);
     registerNoiseBenchmarks(runner);
     registerEcsBenchmarks(runner);
     registerVoxelBenchmarks(runner);
