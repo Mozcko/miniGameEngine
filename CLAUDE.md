@@ -132,9 +132,13 @@ No globbing: every target lists its sources explicitly – add new files to that
 - Block (x,y,z) occupies [x, x+1)³ → world→block is `mge::blockAt(p)` (= floor).
 - Tileset: 512×512 px, 32 px tiles, 16 cols, tile index row‑major from the **top‑left**.
 
-## Jobs (#56)
-`app.jobs()` = `JobSystem` (created on first use; hardware threads − 1): `submit(fn) -> std::future`, `waitIdle()`. `run()` waits for
-all jobs **before** `onShutdown`. Workers must not touch main-thread state: voxel generation runs `generator()->generate` (const,
+## Jobs (#56, #495)
+`app.jobs()` = `JobSystem` (created on first use; hardware threads − 1). Background jobs: `submit(fn) -> std::future`, `run(fn)` (no
+future; no allocation up to 64 bytes), `waitIdle()` (not from jobs). Work of this frame, taken first by idle workers and by whoever
+waits: `jobs.parallelFor(count, grain, [&](size_t first, size_t last) {…})` (same blocks for any number of threads; free
+`parallelFor(JobSystem*, …)` = serial when null), `JobGroup` (`run`, `wait`), `TaskGraph` (`add(fn, {after})`, `run(&jobs | nullptr)`). They
+nest; blocks and tasks must not wait for each other. C: `mge_parallel_for`. `run()` waits for all jobs **before** `onShutdown`.
+Workers must not touch main-thread state: voxel generation runs `generator()->generate` (const,
 stateless) then `VoxelWorld::insertChunk` on the main thread; meshing runs on a `ChunkSnapshot::capture(world, coord)` copy
 (chunk + 1-block border) via `buildChunkMesh(snapshot, registry, options)`. `ChunkStreamer(world, StreamingSettings, &jobs())` does
 all of that: `update(center)` → `{meshes to upload, unloaded coords}`; stale results (unloaded / edited since) are discarded. Its

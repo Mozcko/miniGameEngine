@@ -222,27 +222,58 @@ built OpenGL projections. Tests: `tests/core/test_camera.cpp`.
 
 ---
 
-## Jobs – `<mge/core/Jobs.h>` (#56)
+## Jobs – `<mge/core/Jobs.h>`, `<mge/core/TaskGraph.h>` (#56, #495)
 
-A simple thread pool for heavy, independent work, such as generating or meshing chunks:
+Worker threads, for two kinds of work. **Background jobs** can take longer than a frame, such as generating a
+chunk or loading a file:
 
 ```cpp
 mge::JobSystem& jobs = app.jobs();                       // created on first use
 std::future<int> result = jobs.submit([] { return heavyWork(); });
 int value = result.get();                                // or poll: result.wait_for(0s) == ready
-jobs.waitIdle();                                         // block until the queue is empty
+jobs.run([replay] { replay->save(); });                  // the same without a future: allocates nothing
+jobs.waitIdle();                                         // until there are none left
+```
+
+And work that **somebody is waiting for**, which goes before it:
+
+```cpp
+// A loop, in blocks of 256 items
+jobs.parallelFor(bodies.size(), 256, [&](std::size_t first, std::size_t last) {
+    for (std::size_t i = first; i < last; ++i) bodies[i].integrate(dt);
+});
+
+// Different things at once
+mge::JobGroup group(jobs);
+group.run([&] { updateCrowd(); });
+group.run([&] { updateParticles(); });
+updatePlayer();                                          // meanwhile
+group.wait();
+
+// Things that wait for others: build it once, run it every frame
+mge::TaskGraph frame;
+const auto animate = frame.add([&] { updateAnimations(); });
+const auto particles = frame.add([&] { updateParticles(); });
+frame.add([&] { buildDrawList(); }, {animate, particles});
+frame.run(&jobs);                                        // nullptr = in order, on this thread
 ```
 
 | Item | Notes |
 |------|-------|
 | Threads | `hardware_concurrency − 1` (at least 1); the main thread stays for the game. `JobSystem(n)` sets it explicitly |
-| Queue | One shared queue (mutex + condition variable), FIFO, no priorities or work stealing |
-| `submit(fn)` | Returns a `std::future` of `fn`'s result. Exceptions travel in the future |
+| `parallelFor(count, grain, fn)` | The blocks are the same however many threads there are, but not their order: if each one only writes what belongs to its items, so is the result. `mge::parallelFor(jobs, …)` takes a pointer, and runs the same blocks on this thread if it is null |
+| Grain | A good block takes from some 5 µs to a tenth of the loop: enough for the cost of sharing it out not to matter, and enough blocks for all threads to finish at about the same time |
+| Waiting | Whoever waits for a loop, a group or a graph does part of the work, so they can be nested and used in jobs. It only runs what it is waiting for: a thread in the middle of a block never starts another block of the loop outside it, and `thread_local` memory that it is using stays as it was |
+| Order | A thread takes the newest job that it has added to a group itself, then the oldest one of another thread, and background jobs last, in order of arrival |
+| Cost | With 4 threads of a 2.3 GHz server: a loop of 16 empty blocks 2–3 µs, a job of a group or a background job 1 µs, a task of a graph 0.6 µs, `submit` and `get` 11 µs |
+| Sleeping workers | Waking one up takes from a few µs to some 50 µs, in a virtual machine. So workers look for work for 50 µs before they sleep (unless there are more threads than cores), and a loop or a graph only wakes up those that it needs, going by how long it took the last time and by how it goes |
+| Allocations | None for a callable of up to 64 bytes: jobs reuse their memory. `submit` makes one, for the future |
+| Exceptions | `submit`: in the future. `run`: logged. A loop, a group or a graph: the first one comes out of `parallelFor`, `wait()` or `TaskGraph::run()`, once the rest has finished; blocks that haven't started and tasks that wait for the one that failed don't run |
 | Shutdown | `~JobSystem` lets running jobs finish, **drops** queued ones (their futures report `broken_promise`), and joins. `Application::run()` calls `waitIdle()` **before** `onShutdown`, so jobs never outlive the game data they use |
-| Rules | Jobs must not touch main‑thread state without synchronisation. Copy what they need (e.g. `ChunkSnapshot`) or use const, stateless data (e.g. `TerrainGenerator::generate`) |
+| Rules | Jobs must not touch main‑thread state without synchronisation. Copy what they need (e.g. `ChunkSnapshot`) or use const, stateless data (e.g. `TerrainGenerator::generate`). Blocks and tasks must not wait for each other: there may be a single thread. `waitIdle()` is not for jobs, which would wait for themselves |
 
-`mge_core` links `Threads::Threads`. Tests: `tests/core/test_jobs.cpp`, plus the `tsan` CI job
-(ThreadSanitizer).
+`mge_core` links `Threads::Threads`. Tests: `tests/core/test_jobs.cpp` and `test_task_graph.cpp`, plus the
+`tsan` CI job (ThreadSanitizer). Benchmarks: `mge_bench --filter jobs:`.
 
 ---
 

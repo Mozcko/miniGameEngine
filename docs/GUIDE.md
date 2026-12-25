@@ -696,6 +696,19 @@ void simulateWorld() {
 }
 ```
 
+### Heavy Loops on Every Core
+
+Once the profiler shows a heavy loop, share it out among the worker threads of `jobs()`:
+```cpp
+jobs().parallelFor(boids.size(), 128, [&](std::size_t first, std::size_t last) {
+    for (std::size_t i = first; i < last; ++i) steering[i] = steer(boids, i);
+});
+```
+Its blocks, of 128 items here, run on this thread and on the workers, and it returns when all are done. Each one should only write
+what belongs to its items, and not what others read: then the result is the same with any number of threads, and replays and
+networked games stay deterministic. `JobGroup` runs different things at once, `TaskGraph` things that wait for others, and
+`jobs().submit()` what may take several frames ([details](../src/mge/core/README.md)).
+
 ### In-Game Performance Overlay (`DebugOverlay`)
 
 Toggle the debug overlay (FPS, frame-time graph, and custom counters) using `F1`:

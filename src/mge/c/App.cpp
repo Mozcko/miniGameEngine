@@ -1,6 +1,8 @@
 // NOLINTBEGIN(readability-identifier-naming)
 #include <mge/c/mge_c_internal.h>
 
+#include <mge/core/Jobs.h>
+
 #include <algorithm>
 #include <cstring>
 
@@ -69,6 +71,13 @@ int mge_app_run(const mge_app_config* config, const mge_app_callbacks* callbacks
 void mge_app_request_stop(mge_app* app) {
     if (!app || !app->app) return;
     app->app->requestStop();
+}
+
+mge_result mge_parallel_for(mge_app* app, size_t count, size_t grain, mge_loop_fn fn, void* user_data) {
+    if (!app || !app->app || !fn) return MGE_ERROR_INVALID_ARGUMENT;
+    app->app->jobs().parallelFor(
+        count, grain, [fn, user_data](std::size_t first, std::size_t last) { fn(first, last, user_data); });
+    return MGE_OK;
 }
 
 float mge_time_delta(mge_app* app) {
