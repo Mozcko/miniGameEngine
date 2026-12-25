@@ -253,8 +253,8 @@ GPU upload: `device.uploadMesh(meshData)` (mge_gpu). Visual checks: `examples/pr
 `mge_voxel` (headless, always built): `BlockRegistry` (id 0 = air; `BlockDesc` colour and/or atlas tiles), 16³ chunks stacked in
 all axes (`ChunkCoord`, `chunkOf`/`localOf`/`blockAt`; block (x,y,z) occupies [x,x+1)), `VoxelWorld` (+ `TerrainGenerator`,
 dirty flags; loading dirties neighbours), `buildChunkMesh` → `{opaque, transparent}` MeshData in chunk‑local space (greedy for colour‑only
-cubes, optional AO). Generators must be stateless/order‑independent (sandbox trees replay neighbour columns). The game only registers blocks and
-implements a generator.
+cubes, optional AO; works on rows of bits from `BlockRegistry::traits`, #499). Generators must be stateless/order‑independent
+(sandbox trees replay neighbour columns). The game only registers blocks and implements a generator.
 
 ## GPU (SDL3 GPU)
 `mge_gpu`: `PlatformModule` + `GpuModule` (added after it) → `frame()` {cmd, swapchain, w, h} each frame;

@@ -4,6 +4,17 @@
 
 namespace mge {
 
+    namespace {
+        std::uint8_t traitsOf(const BlockDesc& desc) {
+            unsigned traits = static_cast<unsigned>(desc.renderLayer()) << BlockRegistry::kLayerShift;
+            if (desc.shape == BlockShape::Cube) traits |= BlockRegistry::kCube;
+            if (desc.shape == BlockShape::Cube && desc.opaque) traits |= BlockRegistry::kCovers;
+            if (desc.shape == BlockShape::Cross) traits |= BlockRegistry::kCross;
+            if (desc.textured()) traits |= BlockRegistry::kTextured;
+            return static_cast<std::uint8_t>(traits);
+        }
+    }
+
     BlockDesc& BlockDesc::setTile(int tile) {
         tiles.fill(tile);
         return *this;
@@ -29,12 +40,14 @@ namespace mge {
         air.opaque = false;
         air.shape = BlockShape::None;
         air.color = glm::vec4(0.0f);
-        m_blocks.push_back(air);
+        m_traits.push_back(traitsOf(air));
+        m_blocks.push_back(std::move(air));
     }
 
     BlockId BlockRegistry::add(BlockDesc desc) {
         MGE_ASSERT(m_blocks.size() < 0xFFFF, "BlockRegistry is full");
         MGE_ASSERT(!find(desc.name).has_value(), "Duplicate block name: ", desc.name);
+        m_traits.push_back(traitsOf(desc));
         m_blocks.push_back(std::move(desc));
         return static_cast<BlockId>(m_blocks.size() - 1);
     }

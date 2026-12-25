@@ -140,6 +140,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   3.9 ms. It keeps its working memory between searches (`GridPathScratch`, or one per thread by default) and takes the
   costs from an array as well. `GridPathOptions::uniformCost` finds paths with Jump Point Search on maps where every free
   cell costs 1, about 50 times faster around large obstacles; `uniform_cost` in the C API and the bindings (#498).
+- `buildChunkMesh` is about ten times as fast, with the same meshes: it finds the visible faces of 16 blocks at a time,
+  as bits, instead of looking at every block. New `BlockRegistry::traits` and `ChunkSnapshot::blocks` (#499).
 
 ### Fixed
 - `-DMGE_TRACY=ON` didn't compile: the names of World systems aren't literals. CI builds it now (#500).

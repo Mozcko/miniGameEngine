@@ -77,8 +77,17 @@ namespace mge {
         bool isSolid(BlockId id) const { return get(id).solid; }
         bool isOpaque(BlockId id) const { return get(id).opaque; }
 
+        // What the mesher asks of every block, in one byte (#499). Unknown ID → nothing to draw.
+        static constexpr std::uint8_t kCube = 1;     // Drawn as a cube
+        static constexpr std::uint8_t kCovers = 2;   // Opaque cube: hides the faces that touch it
+        static constexpr std::uint8_t kTextured = 4; // Has atlas tiles
+        static constexpr std::uint8_t kCross = 8;    // Drawn as two diagonal planes
+        static constexpr int kLayerShift = 4;        // The bits from here on: its RenderLayer
+        std::uint8_t traits(BlockId id) const { return id < m_traits.size() ? m_traits[id] : 0; }
+
     private:
         std::vector<BlockDesc> m_blocks;
+        std::vector<std::uint8_t> m_traits;
     };
 
     // UvRect (core math/Geometry.h): UV rectangle of a tile in a columns × rows atlas (tile 0 at top-left, V

@@ -1,6 +1,9 @@
 #include <doctest/doctest.h>
 #include <mge/voxel/Block.h>
 
+#include <optional>
+#include <string>
+
 using namespace mge;
 
 TEST_CASE("BlockRegistry: air is registered as id 0") {
@@ -30,6 +33,33 @@ TEST_CASE("BlockRegistry: consecutive ids, lookup by name") {
     CHECK_FALSE(registry.isSolid(w));
     CHECK(registry.find("water") == w);
     CHECK_FALSE(registry.find("lava").has_value());
+}
+
+TEST_CASE("BlockRegistry: what the mesher asks of a block, in one byte") {
+    BlockRegistry registry;
+    const auto traitsOf = [&](bool opaque, BlockShape shape, int tile, std::optional<RenderLayer> layer) {
+        BlockDesc desc;
+        desc.name = std::to_string(registry.size());
+        desc.opaque = opaque;
+        desc.shape = shape;
+        desc.layer = layer;
+        desc.setTile(tile);
+        const BlockId id = registry.add(desc);
+        CHECK((registry.traits(id) >> BlockRegistry::kLayerShift) == static_cast<int>(desc.renderLayer()));
+        return registry.traits(id) & ((1 << BlockRegistry::kLayerShift) - 1);
+    };
+    constexpr int kCube = BlockRegistry::kCube, kCovers = BlockRegistry::kCovers;
+    CHECK(traitsOf(true, BlockShape::Cube, -1, {}) == (kCube | kCovers));
+    CHECK(traitsOf(true, BlockShape::Cube, 3, RenderLayer::Cutout) ==
+          (kCube | kCovers | BlockRegistry::kTextured));
+    CHECK(traitsOf(false, BlockShape::Cube, -1, {}) == kCube);
+    CHECK(traitsOf(true, BlockShape::Cross, 0, RenderLayer::Cutout) ==
+          (BlockRegistry::kCross | BlockRegistry::kTextured)); // Only cubes cover
+    CHECK(traitsOf(true, BlockShape::None, -1, RenderLayer::Translucent) == 0);
+
+    constexpr int kNothing = BlockRegistry::kCube | BlockRegistry::kCovers | BlockRegistry::kCross;
+    CHECK((registry.traits(kAir) & kNothing) == 0);
+    CHECK((registry.traits(999) & kNothing) == 0); // Unknown
 }
 
 TEST_CASE("BlockDesc: color, per-face tiles, or both") {
