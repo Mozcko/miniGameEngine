@@ -1,4 +1,5 @@
 #include <mge/graphics/MeshRenderer.h>
+#include <mge/graphics/MotionVectors.h>
 
 #include <mge/core/Log.h>
 #include <mge/graphics/RenderTexture.h>
@@ -19,6 +20,7 @@
 #include <shaders/mesh_vert.h>
 
 #include <algorithm>
+#include <utility>
 #include <optional>
 #include <array>
 namespace mge {
@@ -563,9 +565,36 @@ namespace mge {
         m_stats.triangles[index] += indexCount / 3;
     }
 
+    namespace {
+        // What MotionVectors needs of a draw
+        DrawItem motionItem(const GpuMesh& mesh, const glm::mat4& model, const Texture2D* texture,
+                            MeshPass pass, const MeshMaterial& material) {
+            DrawItem item;
+            item.mesh = &mesh;
+            item.model = model;
+            item.texture = texture;
+            item.pass = pass;
+            item.material = material;
+            return item;
+        }
+        // For a draw that consists of others: it is noted once
+        struct WithoutMotion {
+            explicit WithoutMotion(MotionVectors*& current)
+                : motion(std::exchange(current, nullptr)), m_current(current) {}
+            ~WithoutMotion() { m_current = motion; }
+            WithoutMotion(const WithoutMotion&) = delete;
+            WithoutMotion& operator=(const WithoutMotion&) = delete;
+            MotionVectors* const motion;
+
+        private:
+            MotionVectors*& m_current;
+        };
+    } // namespace
+
     void MeshRenderer::draw(const GpuMesh& mesh, const glm::mat4& model, const Texture2D* texture,
                             MeshPass pass, const MeshMaterial& material) {
         if (!m_pass || mesh.empty()) return;
+        if (m_motion) m_motion->add(motionItem(mesh, model, texture, pass, material));
         prepareDraw(pipelineFor(MeshKind::Static, pass, material.doubleSided), texture, material);
         const Transforms transforms{m_viewProjection, model,
                                     glm::vec4(material.detailScale, material.detailStrength, 0.0f, 0.0f),
@@ -596,6 +625,9 @@ namespace mge {
                           ") outside the palette (", palette.capacity(), ")");
             return;
         }
+        if (m_motion)
+            m_motion->addSkinned(mesh, skin, palette, firstJoint, jointCount, {},
+                                 motionItem(mesh, model, texture, pass, material));
         prepareDraw(pipelineFor(MeshKind::Skinned, pass, material.doubleSided), texture, material);
         const SkinnedTransforms transforms{
             m_viewProjection, model, glm::vec4(material.detailScale, material.detailStrength, 0.0f, 0.0f),
@@ -614,11 +646,18 @@ namespace mge {
 
     void MeshRenderer::drawMorphed(const GpuMesh& mesh, const MorphDraw& morph, const glm::mat4& model,
                                    const Texture2D* texture, MeshPass pass, const MeshMaterial& material) {
+        if (!m_pass || mesh.empty()) return;
+        // Noted here with its morph targets, also when none of them is active now
+        const WithoutMotion quiet(m_motion);
+        if (quiet.motion) {
+            DrawItem item = motionItem(mesh, model, texture, pass, material);
+            item.morph = morph;
+            quiet.motion->add(item);
+        }
         if (morph.count == 0 || !morph.targets || !morph.targets->valid()) {
             draw(mesh, model, texture, pass, material);
             return;
         }
-        if (!m_pass || mesh.empty()) return;
         SDL_GPUGraphicsPipeline* pipeline = pipelineFor(MeshKind::Morphed, pass, material.doubleSided);
         if (!pipeline) return;
         prepareDraw(pipeline, texture, material);
@@ -641,6 +680,10 @@ namespace mge {
                                           std::uint32_t jointCount, const MorphDraw& morph,
                                           const glm::mat4& model, const Texture2D* texture, MeshPass pass,
                                           const MeshMaterial& material) {
+        const WithoutMotion quiet(m_motion);
+        if (quiet.motion && m_pass && !mesh.empty() && skinBufferOf(mesh, skin) && jointCount > 0)
+            quiet.motion->addSkinned(mesh, skin, palette, firstJoint, jointCount, morph,
+                                     motionItem(mesh, model, texture, pass, material));
         if (morph.count == 0 || !morph.targets || !morph.targets->valid()) {
             drawSkinned(mesh, skin, palette, firstJoint, jointCount, model, texture, pass, material);
             return;
@@ -675,6 +718,8 @@ namespace mge {
 
     void MeshRenderer::submit(const RenderQueue& queue) {
         bool onGpu = false;
+        const WithoutMotion quiet(m_motion);
+        if (quiet.motion && m_pass) quiet.motion->add(queue);
         if (m_pass && m_gpuScene) {
             m_gpuScene->setQueue(queue);
             onGpu = submit(*m_gpuScene);
@@ -689,6 +734,7 @@ namespace mge {
         if (!m_pass || !pipelineFor(MeshKind::Scene, MeshPass::Opaque, false)) return false;
         if (scene.size() == 0) return true;
         if (!scene.cull(*m_cmd, m_viewProjection, m_viewportSize)) return false;
+        if (m_motion) m_motion->add(scene);
         for (const GpuScene::Batch& batch : scene.batches()) {
             prepareDraw(pipelineFor(MeshKind::Scene, batch.pass, batch.material.doubleSided), batch.texture,
                         batch.material);

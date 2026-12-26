@@ -520,6 +520,7 @@ PYTHON_MAP = {
     "mge_post_settings_default": "PostSettings.__init__",
     "mge_post_settings_modern": "PostSettings.modern",
     "mge_renderer_set_post": "Renderer.set_post",
+    "mge_renderer_reset_history": "Renderer.reset_history",
     "mge_renderer_get_lighting": "Renderer.get_lighting",
     "mge_renderer_draw_textured": "Renderer.draw_mesh",
     "mge_sky_set_enabled": "Renderer.sky_enabled",

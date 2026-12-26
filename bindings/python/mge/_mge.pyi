@@ -2806,6 +2806,11 @@ class Antialiasing(enum.Enum):
 
     SMAA = 2
 
+    TAA = 3
+    """
+    Averages the last frames: also quiets what flickers. FXAA with several window views.
+    """
+
 class AssetProgress:
     @property
     def requested(self) -> int: ...
@@ -2964,7 +2969,7 @@ class ShadowSettings:
     def local_lights(self, arg: int, /) -> None: ...
 
 class PostSettings:
-    def __init__(self, bloom: bool = False, bloom_threshold: float = 0.800000011920929, bloom_intensity: float = 0.6000000238418579, tonemap: Tonemap = Tonemap.NONE, exposure: float = 1.0, antialiasing: Antialiasing = Antialiasing.NONE, vignette: float = 0.0, saturation: float = 1.0, contrast: float = 1.0, render_scale: float = 1.0) -> None:
+    def __init__(self, bloom: bool = False, bloom_threshold: float = 0.800000011920929, bloom_intensity: float = 0.6000000238418579, tonemap: Tonemap = Tonemap.NONE, exposure: float = 1.0, antialiasing: Antialiasing = Antialiasing.NONE, vignette: float = 0.0, saturation: float = 1.0, contrast: float = 1.0, render_scale: float = 1.0, motion_blur: float = 0.0) -> None:
         """Every effect off by default."""
 
     @staticmethod
@@ -3039,6 +3044,13 @@ class PostSettings:
 
     @render_scale.setter
     def render_scale(self, arg: float, /) -> None: ...
+
+    @property
+    def motion_blur(self) -> float:
+        """0 = off, 0.5 = the shutter is open half of the frame, as in films."""
+
+    @motion_blur.setter
+    def motion_blur(self, arg: float, /) -> None: ...
 
     @property
     def ssao(self) -> bool:
@@ -3268,6 +3280,11 @@ class Renderer:
     def set_post(self, settings: PostSettings | None) -> None:
         """
         Post-processing (off until the first call). None turns every effect off again.
+        """
+
+    def reset_history(self) -> None:
+        """
+        For a cut to another camera or place, before the next frame is drawn: TAA forgets the frames before it and the jump isn't blurred as motion. A camera that turns more than 30 degrees at once does it by itself.
         """
 
     def set_shadows(self, settings: ShadowSettings | None) -> None:

@@ -266,6 +266,7 @@ def on_init(self):
     r.set_shadows(mge.ShadowSettings(resolution=2048, max_distance=40))  # None turns them off
     r.set_gpu_driven(True)  # For thousands of draws per frame: the GPU culls them (#521)
     r.set_post(mge.PostSettings.modern())  # or PostSettings(bloom=True, tonemap=mge.Tonemap.ACES, ...)
+    # antialiasing=mge.Antialiasing.TAA and motion_blur=0.5 look like film; r.reset_history() at a camera cut (#523)
 
     r.time_of_day = 8.0
     r.day_length = 600.0  # Seconds per 24 hours; 0 stops the clock

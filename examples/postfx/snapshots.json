@@ -1,0 +1,3 @@
+[
+  {"name": "film", "frame": 94, "tolerance": 6, "maxDifferentFraction": 0.02, "env": {"POSTFX_PRESET": "film"}}
+]

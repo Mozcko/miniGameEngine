@@ -123,10 +123,14 @@ No globbing: every target lists its sources explicitly – add new files to that
    frame ends go through it (`Views.cpp`). Mesh, line and particle pipelines clip at near/far (`GraphicsPipelineDesc::depthClip`); shadow maps clamp. Example `examples/split_screen`.
    Post-processing (#215): `PostProcess post(device, swapchainFormat)`; scene renderers use `PostProcess::kSceneFormat` (RGBA16F);
    per frame `post.beginScene(w, h)` → render into it at `sceneWidth/Height` (render scale) → `post.apply(cmd, swapchain, time)` → UI.
-   `PostSettings` (bloom, `Tonemap::Aces/AgX` + exposure, `ColorGrade` → generated LUT, vignette, `antialiasing` Fxaa/Smaa (#369), `renderScale` nearest
+   `PostSettings` (bloom, `Tonemap::Aces/AgX` + exposure, `ColorGrade` → generated LUT, vignette, `antialiasing` Fxaa/Smaa/Taa (#369, #523), `renderScale` nearest
    upscale, `quantizeLevels` + Bayer dither; presets `modern()`/`ps1()`); game passes: `addPass(fragment)` including `mge/post.glsl`.
    SSAO (#366): `settings.ssao` + per frame `post.setDepth(renderer.depthTexture(), projection)` before `apply` (half-res, blurred,
    multiplies the scene in linear light; no depth → off).
+   TAA and motion blur (#523): `antialiasing = Antialiasing::Taa`, `motionBlur` (0.5 = film) need `camera = post.setCamera(viewCamera(view, proj))` after
+   `beginScene` (draw with the returned one: jittered), `renderer.setMotion(post.motion())` before the draws, and `setDepth`; `SceneFrame::post` does all
+   that. `post.resetHistory()` at cuts. Objects are matched by `DrawItem::object`, queue place or draw count (`MotionVectors.cpp`); instanced ones rest.
+   Snapshots: no jitter under `MGE_DETERMINISTIC=1`. C: `MGE_AA_TAA`, `mge_renderer_reset_history`.
    Depth of field (#408): `settings.dof` + `focalDistance/focalRegion/focalFalloff/maxBlurRadius` (needs `setDepth`; HDR, before
    tonemapping). `addPass(fragment, {PostStage::Hdr, depth})` = game pass on the linear scene (`MGE_POST_DEPTH` → `uDepth`, `mgeLinearDepth`).
 

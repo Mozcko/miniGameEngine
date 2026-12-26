@@ -53,6 +53,7 @@ namespace mge {
         explicit operator bool() const { return texture != nullptr; }
     };
 
+    class MotionVectors;
     class RenderTexture;
 
     // Draws meshes (GpuMesh) with texture × vertex color, camera, and depth. Back-face culling
@@ -152,6 +153,9 @@ namespace mge {
         GpuScene* gpuScene() const { return m_gpuScene; }
         // Draws the objects of a scene that this camera sees. False if the GPU can't (logged)
         bool submit(GpuScene& scene);
+        // Notes what is drawn from now on, for motion vectors (#523): PostProcess::motion(), each frame. Not
+        // owned; nullptr = off
+        void setMotion(MotionVectors* motion) { m_motion = motion; }
         // Instancing (#214): `count` copies of mesh from instances[first…] (InstanceBuffer uploaded before
         // begin)
         void drawInstanced(const GpuMesh& mesh, const InstanceBuffer& instances, std::uint32_t first,
@@ -235,6 +239,7 @@ namespace mge {
         void keepDepthCamera();
         glm::uvec2 m_viewportSize{0};
         GpuScene* m_gpuScene = nullptr;
+        MotionVectors* m_motion = nullptr;
 
         CommandBuffer* m_cmd = nullptr;
         bool m_keepColor = false;        // beginOverlay

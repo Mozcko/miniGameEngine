@@ -520,7 +520,8 @@ typedef enum mge_tonemap {
 typedef enum mge_antialiasing {
     MGE_AA_NONE = 0,
     MGE_AA_FXAA = 1,
-    MGE_AA_SMAA = 2
+    MGE_AA_SMAA = 2,
+    MGE_AA_TAA = 3 /* Averages the last frames: also quiets what flickers. FXAA with several window views */
 } mge_antialiasing;
 
 typedef struct mge_post_settings {
@@ -535,6 +536,7 @@ typedef struct mge_post_settings {
     float saturation;   /* Colour grade: 1 = unchanged */
     float contrast;     /* 1 = unchanged */
     float render_scale; /* < 1 renders smaller and upscales (pixelated look); default 1 */
+    float motion_blur;  /* 0 = off (default); 0.5 = the shutter is open half of the frame, as in films */
 } mge_post_settings;
 
 /* Every effect off (struct_size set). */
@@ -542,6 +544,9 @@ MGE_C_API void mge_post_settings_default(mge_post_settings* settings);
 /* Bloom, ACES, FXAA and a soft vignette. */
 MGE_C_API void mge_post_settings_modern(mge_post_settings* settings);
 MGE_C_API mge_result mge_renderer_set_post(mge_app* app, const mge_post_settings* settings);
+/* For a cut to another camera or place, before the next frame is drawn: TAA forgets the frames before it and
+ * the jump isn't blurred as motion. A camera that turns more than 30 degrees at once does it by itself. */
+MGE_C_API mge_result mge_renderer_reset_history(mge_app* app);
 
 /* Point and spot lights: components lit at their entity's Transform (spots shine along its rotation's -Z).
  * As many as you like: a pixel adds up those near it (up to 126). */

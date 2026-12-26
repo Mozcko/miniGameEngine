@@ -365,6 +365,8 @@ public class HeadlessTests
             Assert.True(modern.Bloom);
             Assert.Equal(Tonemap.Aces, modern.Tonemap);
             try { app.SetPost(modern); app.SetPost(null); } catch (MgeException) { }
+            app.SetPost(modern with { Antialiasing = Antialiasing.Taa, MotionBlur = 0.5f });
+            app.ResetHistory();
             var shadows = ShadowSettings.Default;
             Assert.True(shadows.Enabled && shadows.CascadeCount is >= 1 and <= 4);
             try { app.SetShadows(shadows); } catch (MgeException) { }

@@ -69,6 +69,9 @@ namespace mge::python {
         mge::DayNight& dayNight() { return m_dayNight; }
 
         void setPost(const std::optional<mge::PostSettings>& settings);
+        void resetHistory() {
+            if (m_post) m_post->resetHistory();
+        }
         void setGpuDriven(bool enabled) { m_gpuDriven = enabled; }
         void setShadows(const std::optional<mge::ShadowSettings>& settings);
 

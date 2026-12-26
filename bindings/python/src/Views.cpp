@@ -26,17 +26,6 @@ namespace mge::python {
     }
 
     namespace {
-        // For SSAO, which needs the depth of one perspective camera over the whole window
-        bool coversWindow(const std::vector<mge::SceneView>& views) {
-            const auto inWindow = [](const mge::SceneView& v) { return !v.texture; };
-            if (std::count_if(views.begin(), views.end(), inWindow) != 1) return false;
-            const mge::SceneView& view = *std::find_if(views.begin(), views.end(), inWindow);
-            const bool whole = view.rect.x <= 0.0f && view.rect.y <= 0.0f &&
-                               view.rect.x + view.rect.width >= 1.0f &&
-                               view.rect.y + view.rect.height >= 1.0f;
-            return whole && view.camera.projection[2][3] < -0.5f;
-        }
-
         glm::uvec2 windowSize(PyApplication& app) {
             const mge::GpuFrame* frame = app.gpu() ? app.gpu()->frame() : nullptr;
             return frame ? glm::uvec2(frame->width, frame->height) : app.viewport();
@@ -75,6 +64,7 @@ namespace mge::python {
             scene.target = m_post->beginScene(frame.width, frame.height);
             scene.width = m_post->sceneWidth();
             scene.height = m_post->sceneHeight();
+            scene.post = m_post.get();
         }
         scene.lighting = frameLighting();
         scene.clearColor = glm::vec4(skyEnabled ? sky.zenithColor : scene.lighting.fogColor, 1.0f);
@@ -151,13 +141,6 @@ namespace mge::python {
                 m_app->models().castSkinned(pass);
             });
         if (!drawn || !m_post) return;
-        if (coversWindow(views)) {
-            const auto window =
-                std::find_if(views.begin(), views.end(), [](const mge::SceneView& v) { return !v.texture; });
-            m_post->setDepth(m_meshRenderer->depthTexture(), window->camera.projection);
-        } else {
-            m_post->setDepth(nullptr, m_projection);
-        }
         m_post->apply(*frame.cmd, frame.swapchain, static_cast<float>(m_app->time().elapsed()));
     }
 

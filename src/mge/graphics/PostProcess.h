@@ -1,14 +1,18 @@
 #pragma once
 
+#include <mge/core/ecs/Camera.h>
 #include <mge/gpu/CommandBuffer.h>
 #include <mge/gpu/GpuDevice.h>
 #include <mge/gpu/Shader.h>
+#include <mge/graphics/MotionVectors.h>
 
 #include <SDL3/SDL_gpu.h>
 #include <glm/glm.hpp>
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <vector>
 
 // Post-processing chain (#215): the scene renders into an HDR target (RGBA16F, optionally at a lower render
@@ -19,6 +23,10 @@
 //     SDL_GPUTexture* scene = post.beginScene(frame->width, frame->height);
 //     renderer.begin(*frame->cmd, scene, post.sceneWidth(), post.sceneHeight(), clear); … renderer.end();
 //     post.apply(*frame->cmd, frame->swapchain);  // then ui.flush(...)
+//
+// With SSAO or depth of field, also post.setDepth(…) before apply(). With TAA or motion blur:
+//     const CameraMatrices camera = post.setCamera(cameraMatrices(…));   // After beginScene()
+//     renderer.setMotion(post.motion());                                 // Before the draws
 //
 // Everything drawn into the scene target uses PostProcess::kSceneFormat as its colour format (MeshRenderer,
 // SkyRenderer, DebugDraw, …).
@@ -33,7 +41,11 @@ namespace mge {
     enum class Antialiasing {
         None,
         Fxaa, // Luma edges + a short search, one pass
-        Smaa  // SMAA 1x (#369): edges, blending weights from an area texture, neighbourhood blending
+        Smaa, // SMAA 1x (#369): edges, blending weights from an area texture, neighbourhood blending
+        // Temporal (#523): averages the last frames, each drawn a fraction of a pixel aside. The best one for
+        // thin things and for what glitters. Needs setCamera() and setDepth() each frame, and the renderer's
+        // setMotion(motion()); in a frame without them it is FXAA
+        Taa
     };
 
     // SMAA area texture (#369), generated in code: the orthogonal patterns of SMAA 1x (Jimenez et al. 2012)
@@ -80,7 +92,14 @@ namespace mge {
         bool dither = true;     // Ordered 4×4 Bayer dithering before quantizing (in scene pixels)
         Antialiasing antialiasing = Antialiasing::None;
         float smaaThreshold = 0.1f; // SMAA luma edge threshold (0.05 catches more, 0.15 fewer)
-        bool fxaa = false;          // Legacy: same as antialiasing = Fxaa (when antialiasing is None)
+        // TAA: the share of the new frame. Less is smoother, and what moves is blurred more
+        float taaBlend = 0.1f;
+        // Motion blur (#523): how much of a frame the shutter is open. 0 = off, 0.5 = like in a film. Needs
+        // the same as TAA
+        float motionBlur = 0.0f;
+        float motionBlurLongest = 0.05f; // Of the image's height
+        int motionBlurSamples = 12;      // 4–32
+        bool fxaa = false;               // Legacy: same as antialiasing = Fxaa (when antialiasing is None)
         // Screen-space ambient occlusion (#366): needs setDepth() each frame. Half resolution + depth-aware
         // blur; darkens the scene in linear light (all light, not only ambient: post-processing can't
         // separate them)
@@ -136,8 +155,25 @@ namespace mge {
 
         // Scene depth for SSAO (#366), depth of field and depth passes (#408): the depth buffer the scene was
         // drawn with (MeshRenderer::depthTexture(), sampleable, sceneWidth × sceneHeight) and the camera's
-        // projection (not view-projection). Per frame; nullptr turns SSAO off
+        // projection (not view-projection). Per frame; nullptr turns off what needs it. SSAO and depth of
+        // field are only for perspective ones
         void setDepth(SDL_GPUTexture* depth, const glm::mat4& projection);
+        // The camera of the scene, for TAA and motion blur (#523): call it after beginScene() and before
+        // drawing, once per frame, and draw everything with the camera that it returns. With TAA that is
+        // moved by a fraction of a pixel; otherwise it is the same one.
+        CameraMatrices setCamera(const CameraMatrices& camera);
+        // For MeshRenderer::setMotion, each frame; nullptr when nothing needs motion vectors
+        MotionVectors* motion();
+        // The next frame has nothing to do with the last one: a cut, a teleport. A camera that turns by more
+        // than 30 degrees in one frame does it by itself
+        void resetHistory() {
+            m_historyFrames = 0;
+            m_moved = false;
+            if (m_motion) m_motion->forget();
+        }
+        // Whether TAA moves the camera. Off under MGE_DETERMINISTIC=1, where a frame should not depend on
+        // its number: a still image is then the same as without TAA
+        void setJitter(bool jitter) { m_jittering = jitter; }
         // Ambient visibility from the last apply() with SSAO (R8, half the scene size); for tests and
         // debugging
         const GpuTexture& ambientOcclusion() const { return m_ao[1]; }
@@ -161,6 +197,12 @@ namespace mge {
             bool enabled = true;
             PostPassOptions options;
         };
+        Antialiasing antialiasing() const;
+        bool needsMotion() const;
+        SDL_GPUTexture* hdrTarget(); // The one that the HDR stage doesn't read now
+        // TAA: the scene averaged with the frames before. nullptr if it isn't possible
+        SDL_GPUTexture* resolveHistory(CommandBuffer& cmd, bool occlusion);
+        SDL_GPUTexture* blurMotion(CommandBuffer& cmd, SDL_GPUTexture* scene);
         void createTargets(std::uint32_t outputWidth, std::uint32_t outputHeight);
         void rebuildLut();
         void fullscreen(CommandBuffer& cmd, SDL_GPUTexture* target, bool clear,
@@ -186,6 +228,28 @@ namespace mge {
         GpuGraphicsPipeline m_ssaoBlur;
         GpuGraphicsPipeline m_dof;
         std::array<GpuTexture, 2> m_hdr; // Scene-size HDR ping-pong for DoF and HDR passes, made on first use
+        std::size_t m_hdrNext = 0;
+
+        // #523
+        GpuGraphicsPipeline m_taa;
+        GpuGraphicsPipeline m_motionTiles;
+        GpuGraphicsPipeline m_motionSpread;
+        GpuGraphicsPipeline m_motionBlur;
+        std::unique_ptr<MotionVectors> m_motion;
+        std::array<GpuTexture, 2> m_history; // The last average, and the one before
+        std::array<GpuTexture, 2> m_tiles;   // Longest motions
+        glm::uvec2 m_tileCount{0};
+        bool m_jittering = true;
+        bool m_cameraSet = false; // In this frame
+        CameraMatrices m_camera;  // Without jitter
+        glm::mat4 m_drawn{1.0f};  // View-projection with it
+        glm::vec2 m_jitter{0.0f};
+        std::uint32_t m_jitterIndex = 0;
+        glm::mat4 m_previousViewProjection{1.0f};
+        glm::vec3 m_previousForward{0.0f};
+        std::uint32_t m_historyFrames = 0; // In the average
+        bool m_moved = false;              // m_previousViewProjection is of the last frame
+
         std::vector<CustomPass> m_custom;
         GpuSampler m_linear;
         GpuSampler m_nearest;

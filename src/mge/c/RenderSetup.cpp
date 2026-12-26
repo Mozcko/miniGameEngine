@@ -92,12 +92,14 @@ namespace {
         p.exposure = s.exposure;
         p.antialiasing = s.antialiasing == MGE_AA_FXAA   ? mge::Antialiasing::Fxaa
                          : s.antialiasing == MGE_AA_SMAA ? mge::Antialiasing::Smaa
+                         : s.antialiasing == MGE_AA_TAA  ? mge::Antialiasing::Taa
                                                          : mge::Antialiasing::None;
         p.vignette = std::clamp(s.vignette, 0.0f, 1.0f);
         p.colorGrading = s.saturation != 1.0f || s.contrast != 1.0f;
         p.grade.saturation = s.saturation;
         p.grade.contrast = s.contrast;
         p.renderScale = std::clamp(s.render_scale, 0.05f, 1.0f);
+        p.motionBlur = std::clamp(s.motion_blur, 0.0f, 1.0f);
         return p;
     }
 
@@ -276,6 +278,12 @@ mge_result mge_renderer_set_post(mge_app* app, const mge_post_settings* settings
         app->gpuParticleRenderer.reset();
     }
     app->post->setSettings(toPost(s));
+    return MGE_OK;
+}
+
+mge_result mge_renderer_reset_history(mge_app* app) {
+    if (!app) return MGE_ERROR_INVALID_ARGUMENT;
+    if (app->post) app->post->resetHistory();
     return MGE_OK;
 }
 
