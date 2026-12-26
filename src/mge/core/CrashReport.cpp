@@ -385,7 +385,7 @@ namespace mge {
             const char* name;
         };
 #ifdef _WIN32
-        LPTOP_LEVEL_EXCEPTION_FILTER s_oldFilter = nullptr;
+        LPTOP_LEVEL_EXCEPTION_FILTER oldFilter = nullptr;
 
         LONG WINAPI onSystemException(EXCEPTION_POINTERS* exception) {
             const EXCEPTION_RECORD& record = *exception->ExceptionRecord;
@@ -404,25 +404,25 @@ namespace mge {
                 reason.hex(record.ExceptionInformation[1]);
             }
             if (!justReported()) reportCrash({reason.data(), reason.size()});
-            return s_oldFilter ? s_oldFilter(exception) : EXCEPTION_CONTINUE_SEARCH;
+            return oldFilter ? oldFilter(exception) : EXCEPTION_CONTINUE_SEARCH;
         }
 
-        void(__cdecl* s_oldAbort)(int) = SIG_DFL;
+        void(__cdecl* oldAbort)(int) = SIG_DFL;
         void __cdecl onAbort(int number) {
             if (!justReported()) reportCrash("abort()");
-            std::signal(SIGABRT, s_oldAbort); // abort() goes on after this returns
-            if (s_oldAbort != SIG_DFL && s_oldAbort != SIG_IGN) s_oldAbort(number);
+            std::signal(SIGABRT, oldAbort); // abort() goes on after this returns
+            if (oldAbort != SIG_DFL && oldAbort != SIG_IGN) oldAbort(number);
         }
 
         void installSignals() {
-            s_oldFilter = SetUnhandledExceptionFilter(onSystemException);
+            oldFilter = SetUnhandledExceptionFilter(onSystemException);
             ULONG reserve = 64 * 1024; // For the report of a stack overflow
             SetThreadStackGuarantee(&reserve);
-            s_oldAbort = std::signal(SIGABRT, onAbort);
+            oldAbort = std::signal(SIGABRT, onAbort);
         }
         void removeSignals() {
-            SetUnhandledExceptionFilter(s_oldFilter);
-            std::signal(SIGABRT, s_oldAbort);
+            SetUnhandledExceptionFilter(oldFilter);
+            std::signal(SIGABRT, oldAbort);
         }
 #else
         constexpr std::array<SignalName, 5> kSignals{{{SIGSEGV, "SIGSEGV, invalid memory access"},
@@ -430,9 +430,9 @@ namespace mge {
                                                       {SIGILL, "SIGILL, illegal instruction"},
                                                       {SIGFPE, "SIGFPE, invalid arithmetic"},
                                                       {SIGABRT, "SIGABRT, abort()"}}};
-        std::array<struct sigaction, kSignals.size()> s_oldActions{};
+        std::array<struct sigaction, kSignals.size()> oldActions{};
         // The report of a stack overflow can't use the stack (of the main thread; others have none)
-        alignas(16) std::array<char, 64 * 1024> s_signalStack{};
+        alignas(16) std::array<char, 64 * 1024> signalStack{};
 
         void onSignal(int number, siginfo_t* info, void* /*context*/) {
             const int error = errno;
@@ -449,7 +449,7 @@ namespace mge {
             }
             if (!(number == SIGABRT && justReported())) reportCrash({reason.data(), reason.size()});
             // As if nobody had been here: the same instruction fails again with the handler of before
-            ::sigaction(number, &s_oldActions[index], nullptr);
+            ::sigaction(number, &oldActions[index], nullptr);
             errno = error;
             if (!fault) ::raise(number);
         }
@@ -462,8 +462,8 @@ namespace mge {
             stack_t current{};
             if (::sigaltstack(nullptr, &current) == 0 && (current.ss_flags & SS_DISABLE) != 0) {
                 stack_t stack{};
-                stack.ss_sp = s_signalStack.data();
-                stack.ss_size = s_signalStack.size();
+                stack.ss_sp = signalStack.data();
+                stack.ss_size = signalStack.size();
                 ::sigaltstack(&stack, nullptr);
             }
             struct sigaction action{};
@@ -471,11 +471,11 @@ namespace mge {
             action.sa_flags = SA_SIGINFO | SA_ONSTACK;
             sigemptyset(&action.sa_mask);
             for (std::size_t i = 0; i < kSignals.size(); i++)
-                ::sigaction(kSignals[i].number, &action, &s_oldActions[i]);
+                ::sigaction(kSignals[i].number, &action, &oldActions[i]);
         }
         void removeSignals() {
             for (std::size_t i = 0; i < kSignals.size(); i++)
-                ::sigaction(kSignals[i].number, &s_oldActions[i], nullptr);
+                ::sigaction(kSignals[i].number, &oldActions[i], nullptr);
         }
 #endif
 

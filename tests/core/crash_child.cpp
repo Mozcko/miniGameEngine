@@ -13,18 +13,18 @@
 
 namespace {
     // Volatile and through the return value: the compiler can't see what happens, nor inline it
-    volatile int s_depth = 0;
-    int* volatile s_nowhere = nullptr;
+    volatile int depth = 0;
+    int* volatile nowhere = nullptr;
 
     int overflowStack(int value) {
-        if (s_depth < 0) return value; // Never
+        if (depth < 0) return value; // Never
         volatile char space[4096] = {};
         space[value % 4096] = 1;
-        s_depth = s_depth + 1;
+        depth = depth + 1;
         return overflowStack(value + 1) + space[0];
     }
     void writeNowhere() {
-        *s_nowhere = 1;
+        *nowhere = 1;
     }
 } // namespace
 
