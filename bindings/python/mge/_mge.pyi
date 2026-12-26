@@ -2325,6 +2325,165 @@ class Replay:
     def diverged_at(self) -> int:
         """The first frame that had another state (from 1), or 0."""
 
+class Touch:
+    """A finger on the screen, in pixels of the window like the mouse."""
+
+    @property
+    def id(self) -> int:
+        """The same until it is lifted."""
+
+    @property
+    def position(self) -> tuple[float, float]: ...
+
+    @property
+    def start(self) -> tuple[float, float]: ...
+
+    @property
+    def delta(self) -> tuple[float, float]:
+        """Movement this frame."""
+
+    @property
+    def pressure(self) -> float: ...
+
+    @property
+    def began(self) -> bool:
+        """This frame. A quick tap begins and ends in the same one."""
+
+    @property
+    def ended(self) -> bool:
+        """This frame; it isn't there in the next one."""
+
+    @property
+    def cancelled(self) -> bool:
+        """Ended because the system took it: not a tap."""
+
+class GestureType(enum.Enum):
+    TAP = 0
+
+    LONG_PRESS = 1
+
+    SWIPE = 2
+
+class Gesture:
+    @property
+    def type(self) -> GestureType: ...
+
+    @property
+    def touch(self) -> int:
+        """The id of the finger."""
+
+    @property
+    def position(self) -> tuple[float, float]:
+        """Where it ended."""
+
+    @property
+    def start(self) -> tuple[float, float]: ...
+
+    @property
+    def seconds(self) -> float:
+        """How long it was down."""
+
+    @property
+    def taps(self) -> int:
+        """1, 2 for a double tap... The first one was told as a tap, too."""
+
+    @property
+    def direction(self) -> tuple[float, float]:
+        """Of a swipe: (1, 0) right, (-1, 0) left, (0, 1) down, (0, -1) up."""
+
+    @property
+    def velocity(self) -> tuple[float, float]:
+        """Pixels per second."""
+
+class TouchTransform:
+    @property
+    def fingers(self) -> int: ...
+
+    @property
+    def center(self) -> tuple[float, float]:
+        """Between them."""
+
+    @property
+    def pan(self) -> tuple[float, float]: ...
+
+    @property
+    def scale(self) -> float:
+        """Pinch: multiply the zoom by it."""
+
+    @property
+    def rotation(self) -> float:
+        """Radians, clockwise."""
+
+class GestureSettings:
+    """
+    Input.gesture_settings, in pixels: on a phone, a finger covers about 40.
+    """
+
+    @property
+    def slop(self) -> float:
+        """A finger that moved less than this is still."""
+
+    @slop.setter
+    def slop(self, arg: float, /) -> None: ...
+
+    @property
+    def rotation_slop(self) -> float:
+        """Radians, before two fingers turn."""
+
+    @rotation_slop.setter
+    def rotation_slop(self, arg: float, /) -> None: ...
+
+    @property
+    def tap_seconds(self) -> float: ...
+
+    @tap_seconds.setter
+    def tap_seconds(self, arg: float, /) -> None: ...
+
+    @property
+    def double_tap_seconds(self) -> float: ...
+
+    @double_tap_seconds.setter
+    def double_tap_seconds(self, arg: float, /) -> None: ...
+
+    @property
+    def double_tap_distance(self) -> float: ...
+
+    @double_tap_distance.setter
+    def double_tap_distance(self, arg: float, /) -> None: ...
+
+    @property
+    def long_press_seconds(self) -> float: ...
+
+    @long_press_seconds.setter
+    def long_press_seconds(self, arg: float, /) -> None: ...
+
+    @property
+    def swipe_distance(self) -> float: ...
+
+    @swipe_distance.setter
+    def swipe_distance(self, arg: float, /) -> None: ...
+
+    @property
+    def swipe_seconds(self) -> float: ...
+
+    @swipe_seconds.setter
+    def swipe_seconds(self, arg: float, /) -> None: ...
+
+class TouchButton:
+    """What ui.touch_button returns. As a bool: pressed."""
+
+    @property
+    def down(self) -> bool: ...
+
+    @property
+    def pressed(self) -> bool:
+        """This frame."""
+
+    @property
+    def released(self) -> bool: ...
+
+    def __bool__(self) -> bool: ...
+
 class FogState(enum.Enum):
     HIDDEN = 0
 
@@ -5662,6 +5821,19 @@ class Ui:
     def back_pressed(self) -> bool:
         """Escape or gamepad East: close the menu."""
 
+    def touch_stick(self, id: str, x: float, y: float, width: float, height: float, radius: float = 60.0) -> tuple[float, float]:
+        """
+        A stick for the thumb that lands in this area, without layout: (x, y) from -1 to 1 like that of a gamepad, y pointing down.
+        """
+
+    def touch_button(self, label: str, x: float, y: float, width: float, height: float) -> TouchButton:
+        """
+        A round button, without layout. Several can be held at once, with a stick.
+        """
+
+    def wants_touch(self, touch: Touch) -> bool:
+        """This finger landed on a control or a panel: the game should ignore it."""
+
     @property
     def wants_mouse(self) -> bool:
         """The mouse is over a panel: the game should ignore the click."""
@@ -6459,6 +6631,37 @@ class Input:
     def inject_gamepad_button(self, gamepad: int, button: str, down: bool) -> None: ...
 
     def inject_gamepad_axis(self, gamepad: int, axis: str, value: float) -> None: ...
+
+    def inject_touch(self, id: int, x: float, y: float, down: bool = True) -> None:
+        """
+        A finger that is there from now on or that moved, or with down=False one that is lifted.
+        """
+
+    @property
+    def touches(self) -> list[Touch]:
+        """
+        Fingers on the screen, in the order in which they began, and those lifted this frame. The first one moves the mouse, too.
+        """
+
+    def set_mouse_touch(self, on: bool) -> None:
+        """
+        To try a game for phones: the left button of the mouse is a finger and, with Ctrl held, there is a second one on the other side of the middle. MGE_MOUSE_TOUCH=1 does the same.
+        """
+
+    @property
+    def gestures(self) -> list[Gesture]:
+        """
+        Taps, long presses and swipes of this frame. Fingers on the controls and panels of the UI don't count.
+        """
+
+    @property
+    def touch_transform(self) -> TouchTransform:
+        """
+        What the fingers did this frame, to move, zoom and turn something with them.
+        """
+
+    @property
+    def gesture_settings(self) -> GestureSettings: ...
 
 class Application:
     def __init__(self, title: str = 'miniGameEngine', width: int = 1280, height: int = 720, headless: bool = False, modules: int = 15, tick_rate: int = 60, max_frames: int = 0, vsync: bool = True) -> None: ...

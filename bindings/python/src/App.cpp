@@ -605,10 +605,12 @@ namespace mge::python {
                  "A finger that is there from now on or that moved, or with down=False one that is lifted.")
             .def_prop_ro(
                 "touches", [](const InputState& self) { return self.state().touches(); },
-                "Fingers on the screen, in the order in which they began, and those lifted this frame. The first "
+                "Fingers on the screen, in the order in which they began, and those lifted this frame. The "
+                "first "
                 "one moves the mouse, too.")
             .def("set_mouse_touch", &InputState::setMouseTouch, nb::arg("on"),
-                 "To try a game for phones: the left button of the mouse is a finger and, with Ctrl held, there "
+                 "To try a game for phones: the left button of the mouse is a finger and, with Ctrl held, "
+                 "there "
                  "is a second one on the other side of the middle. MGE_MOUSE_TOUCH=1 does the same.")
             .def_prop_ro(
                 "gestures", [](InputState& self) { return self.gestures().events(); },

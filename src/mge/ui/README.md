@@ -6,6 +6,7 @@ Headless (core + procgen): layout, widgets and focus navigation produce a `ui::D
 | File | Contents |
 |---|---|
 | `Ui.h/.cpp` | `ui::Context` (begin/end, panels, rows/columns, `Size`, anchors, widgets, focus, IDs), `Style`, `NineSlice`, `UiInput` + `uiInputFrom(InputState)`, `DrawList` |
+| `TouchControls.cpp` | `touchStick`, `touchButton`, `wantsTouch`: controls on the screen for the thumbs (#536) |
 | `DialogueBox.h/.cpp` | `ui::DialogueBox`: draws a `DialogueRunner` – speaker (+ optional portrait), rich-text typewriter that never cuts a tag (`{p=0.3}` pauses), options as buttons, optional timed choices (`choiceTimeoutSeconds`, #timeout fallback), bounded `transcript()`; keeps the last line up while commands run (#221, #410). `typewriterReveal` is the testable core |
 | `TextLayout.h/.cpp` | `wrapText`, `lineWidth`, `measureText`, `Align` |
 
@@ -47,3 +48,21 @@ void onRender() {
 - **Example**: `examples/ui_demo` – HUD, pause menu, settings (volumes, name, key rebinding), inventory.
 - **Style**: colours, padding, spacing, font scale, focus outline, optional nine-slice images; `setScale` for UI
   scaling. No asset files needed.
+
+## Controls on the screen (#536)
+
+For games played with the fingers. They have no layout: the game says where they are, between `begin` and `end`.
+
+```cpp
+const bool phone = input.lastUsedDevice() == mge::InputDevice::Touch; // Show them only then
+if (phone) {
+    const glm::vec2 move = ui.touchStick("move", {{0, h * 0.4f}, {w * 0.4f, h * 0.6f}}); // -1 to 1, y down, like a gamepad's
+    if (ui.touchButton("Jump", {{w - 120, h - 120}, {96, 96}})) jump();                 // .down, .released, too
+}
+```
+
+- The stick appears under the thumb, wherever it lands in the area (`TouchStickOptions{radius, floating, deadzone, drawn}`), and
+  follows it outside until it is lifted. Several fingers hold several controls at once.
+- `wantsTouch(touch)`: this finger landed on a control or a panel, so the game ignores it (`Gestures::update` takes that).
+- Panels and buttons win over a stick whose area they are in. The other widgets take the first finger as the mouse.
+- `drawn = false`, or `Style`, for another look. The example is `examples/ui_demo`.

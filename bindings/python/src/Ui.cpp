@@ -248,7 +248,8 @@ namespace mge::python {
                 "Escape or gamepad East: close the menu.")
             .def(
                 "touch_stick",
-                [](PyUi& ui, const std::string& id, float x, float y, float width, float height, float radius) {
+                [](PyUi& ui, const std::string& id, float x, float y, float width, float height,
+                   float radius) {
                     mge::ui::TouchStickOptions options;
                     options.radius = radius;
                     const glm::vec2 stick = ui.open().touchStick(id, {{x, y}, {width, height}}, options);
@@ -256,7 +257,8 @@ namespace mge::python {
                 },
                 nb::arg("id"), nb::arg("x"), nb::arg("y"), nb::arg("width"), nb::arg("height"),
                 nb::arg("radius") = 60.0f,
-                "A stick for the thumb that lands in this area, without layout: (x, y) from -1 to 1 like that of a "
+                "A stick for the thumb that lands in this area, without layout: (x, y) from -1 to 1 like "
+                "that of a "
                 "gamepad, y pointing down.")
             .def(
                 "touch_button",
@@ -266,7 +268,8 @@ namespace mge::python {
                 nb::arg("label"), nb::arg("x"), nb::arg("y"), nb::arg("width"), nb::arg("height"),
                 "A round button, without layout. Several can be held at once, with a stick.")
             .def(
-                "wants_touch", [](const PyUi& ui, const mge::Touch& touch) { return ui.context().wantsTouch(touch); },
+                "wants_touch",
+                [](const PyUi& ui, const mge::Touch& touch) { return ui.context().wantsTouch(touch); },
                 nb::arg("touch"), "This finger landed on a control or a panel: the game should ignore it.")
             .def_prop_ro(
                 "wants_mouse", [](const PyUi& ui) { return ui.context().wantsMouse(); },

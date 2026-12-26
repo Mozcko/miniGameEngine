@@ -57,8 +57,8 @@ namespace mge::python {
             .def_ro("scale", &mge::TouchTransform::scale, "Pinch: multiply the zoom by it.")
             .def_ro("rotation", &mge::TouchTransform::rotation, "Radians, clockwise.");
 
-        nb::class_<mge::GestureSettings>(m, "GestureSettings",
-                                         "Input.gesture_settings, in pixels: on a phone, a finger covers about 40.")
+        nb::class_<mge::GestureSettings>(
+            m, "GestureSettings", "Input.gesture_settings, in pixels: on a phone, a finger covers about 40.")
             .def_rw("slop", &mge::GestureSettings::slop, "A finger that moved less than this is still.")
             .def_rw("rotation_slop", &mge::GestureSettings::rotationSlop, "Radians, before two fingers turn.")
             .def_rw("tap_seconds", &mge::GestureSettings::tapSeconds)
@@ -68,7 +68,8 @@ namespace mge::python {
             .def_rw("swipe_distance", &mge::GestureSettings::swipeDistance)
             .def_rw("swipe_seconds", &mge::GestureSettings::swipeSeconds);
 
-        nb::class_<mge::ui::TouchButton>(m, "TouchButton", "What ui.touch_button returns. As a bool: pressed.")
+        nb::class_<mge::ui::TouchButton>(m, "TouchButton",
+                                         "What ui.touch_button returns. As a bool: pressed.")
             .def_ro("down", &mge::ui::TouchButton::down)
             .def_ro("pressed", &mge::ui::TouchButton::pressed, "This frame.")
             .def_ro("released", &mge::ui::TouchButton::released)
