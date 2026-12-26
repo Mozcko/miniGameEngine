@@ -6,6 +6,7 @@
 
 #include "Commands.h"
 #include "Crash.h"
+#include "Replay.h"
 #include "Doctor.h"
 #include "Inspect.h"
 #include "MeshTools.h"
@@ -72,6 +73,9 @@ int main(int argc, char* argv[]) {
     }
     if (cmd == "crash") {
         return mge::cli::cmdCrash(argc - 2, argv + 2);
+    }
+    if (cmd == "replay") {
+        return mge::cli::cmdReplay(argc - 2, argv + 2);
     }
     if (cmd == "validate") {
         return mge::cli::cmdValidate(argc - 2, argv + 2);

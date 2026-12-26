@@ -14,6 +14,15 @@
 namespace mge {
 
     Application::Application(ApplicationConfig config) : m_config(std::move(config)) {
+        if (const char* env = std::getenv("MGE_REPLAY"); env && *env) {
+            m_replayFailed = !m_replay.play(env, !envFlag("MGE_REPLAY_FAST"));
+            if (!m_replayFailed) { // As the window was: positions of the mouse are in its pixels
+                m_config.width = m_replay.info().width;
+                m_config.height = m_replay.info().height;
+            }
+        } else if (const char* file = std::getenv("MGE_RECORD"); file && *file) {
+            m_replayFailed = !m_replay.record(file);
+        }
         m_viewport = {static_cast<unsigned>(std::max(m_config.width, 0)),
                       static_cast<unsigned>(std::max(m_config.height, 0))};
         // Crash reports of any game, also of one that doesn't install them (#539)
@@ -120,7 +129,10 @@ namespace mge {
         if (!m_assets) {
             m_assets = std::unique_ptr<AssetManager, void (*)(AssetManager*)>(
                 new AssetManager(&jobs()), [](AssetManager* assets) { delete assets; });
-            m_updateAssets = [](AssetManager& assets) { assets.update(); };
+            m_updateAssets = [](AssetManager& assets, bool wait) {
+                if (wait) assets.finishAll();
+                assets.update();
+            };
         }
         return *m_assets;
     }
@@ -194,6 +206,11 @@ namespace mge {
         // Before any module: GPU drivers may hold a file descriptor per allocation (#447)
         if (const OpenFileLimit files = raiseOpenFileLimit(); files.after != files.before)
             MGE_LOG_INFO("App", "Open file limit raised from ", files.before, " to ", files.after);
+        if (m_replayFailed) {
+            MGE_LOG_FATAL("Replay", m_replay.error());
+            return 1;
+        }
+        m_replay.setInfo(m_config.title, m_config.width, m_config.height, m_config.tickRate);
         // "Running" from the start: this way a requestStop() in onInit (or in a module) is respected
         // and the loop never runs (previously m_running = true was overwritten after onInit).
         m_running = true;
@@ -237,16 +254,19 @@ namespace mge {
                     for (const auto& module : m_modules) module->onFrameBegin(*this);
                 }
                 // A module may have requested stop (e.g., the window was closed)
+                const double now = m_clock->now();
+                double frameSeconds = now - lastTime;
+                lastTime = now;
+                if (m_running && !m_replay.beginFrame(frameSeconds)) m_running = false; // It was the last one
                 if (!m_running) {
                     frameAborted = true;
                 } else {
-                    const double now = m_clock->now();
-                    advanceTime(now - lastTime); // onFixedUpdate 0..N times
-                    lastTime = now;
+                    advanceTime(frameSeconds); // onFixedUpdate 0..N times
 
                     if (m_updateAssets) {
                         MGE_PROFILE_SCOPE(m_profiler, "assets");
-                        m_updateAssets(*m_assets);
+                        // With a replay they are ready in the same frame each time, however long they take
+                        m_updateAssets(*m_assets, m_replay.mode() != Replay::Mode::Off);
                     }
                     {
                         MGE_PROFILE_SCOPE(m_profiler, "update");
@@ -258,6 +278,8 @@ namespace mge {
                         MGE_PROFILE_SCOPE(m_profiler, "events");
                         m_events.dispatch();
                     }
+
+                    m_replay.endFrame(m_world.registry());
 
                     CameraSystem::update(m_world.registry(), m_viewport);
 
@@ -292,8 +314,9 @@ namespace mge {
                              " before frame ", m_inspectFrame, "; writing the last state");
             writeInspection();
         }
+        const bool sameAsRecorded = m_replay.finish();
         shutdownGame();
-        return m_exitCode;
+        return m_exitCode == 0 && !sameAsRecorded ? 1 : m_exitCode;
     }
 
     void Application::shutdownGame() {

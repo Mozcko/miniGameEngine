@@ -8,6 +8,7 @@
 #include <mge/core/Json.h>
 #include <mge/core/Module.h>
 #include <mge/core/Profiler.h>
+#include <mge/core/Replay.h>
 #include <mge/core/Time.h>
 #include <mge/core/Tween.h>
 #include <mge/core/ecs/World.h>
@@ -108,6 +109,11 @@ namespace mge {
         // generating/meshing chunks, etc. Destroyed with the Application, after onShutdown.
         JobSystem& jobs();
 
+        // Records the input of the run, or plays one back (#537, <mge/core/Replay.h>). MGE_RECORD=<file> and
+        // MGE_REPLAY=<file> do it for any game (MGE_REPLAY_FAST=1: not in real time). When the state isn't as
+        // it was, run() returns 1.
+        Replay& replay() { return m_replay; }
+
         // Asset manager (#219), created on first request on top of jobs(); run() calls its update() every
         // frame before the update phase. Modules register their loaders (e.g. registerGraphicsAssetLoaders).
         AssetManager& assets();
@@ -183,6 +189,8 @@ namespace mge {
         int m_exitCode = 0;
         Time m_time;
         Profiler m_profiler;
+        Replay m_replay;
+        bool m_replayFailed = false; // MGE_RECORD or MGE_REPLAY couldn't start
         const Reflection* m_reflection = nullptr;
         std::vector<std::pair<std::string, std::function<json::Value()>>> m_inspectSections;
         std::uint64_t m_inspectFrame = 0; // MGE_INSPECT (#360)
@@ -196,7 +204,7 @@ namespace mge {
         // by assets(), so games that never call it don't link the asset manager (size budgets,
         // --gc-sections).
         std::unique_ptr<AssetManager, void (*)(AssetManager*)> m_assets{nullptr, nullptr};
-        void (*m_updateAssets)(AssetManager&) = nullptr;
+        void (*m_updateAssets)(AssetManager&, bool wait) = nullptr;
         glm::uvec2 m_viewport{0, 0};
         double m_fixedDeltaSeconds = 1.0 / 60.0; // Full precision for the accumulator
         std::unique_ptr<Clock> m_clock;

@@ -154,6 +154,7 @@ namespace mge {
     };
 
     struct InputBinding;
+    struct InputCodec; // Replay.cpp
 
     // Keyboard, mouse, gamepad, and text input state for the current frame, with per-frame edges.
     class InputState {
@@ -227,6 +228,7 @@ namespace mge {
         const TextComposition& textComposition() const { return m_textComposition; }
 
     private:
+        friend struct InputCodec;
         static constexpr std::size_t kKeyCount = static_cast<std::size_t>(Key::Count);
         static constexpr std::size_t kButtonCount = static_cast<std::size_t>(MouseButton::Count);
         static constexpr std::size_t kGamepadButtonCount = static_cast<std::size_t>(GamepadButton::Count);
