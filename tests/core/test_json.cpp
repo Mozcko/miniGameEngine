@@ -29,6 +29,16 @@ TEST_CASE("Json: parses every value type") {
     CHECK(v["a"][99].isNull());
 }
 
+TEST_CASE("Json: numbers that no int can hold become the nearest one") {
+    const json::ParseResult result = json::parse("[1e30, -1e30, 2.9, -2.9, \"7\"]");
+    REQUIRE(result);
+    CHECK((*result.value)[0].asInt() == 2147483647);
+    CHECK((*result.value)[1].asInt() == -2147483647 - 1);
+    CHECK((*result.value)[2].asInt() == 2);
+    CHECK((*result.value)[3].asInt() == -2);
+    CHECK((*result.value)[4].asInt(5) == 5);
+}
+
 TEST_CASE("Json: reports errors with a position") {
     for (const char* bad : {"", "{", "[1,]", "{\"a\" 1}", "tru", "01", "1.", "\"abc", "[1] 2", "{\"a\":1,}",
                             "\"\\x\"", "\"\\ud800\"", "-", "{1: 2}"}) {

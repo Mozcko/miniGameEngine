@@ -202,6 +202,7 @@ namespace mge::python {
         addWaterMethods(cls);
         addFogMethods(cls);
         addLighting2DMethods(cls);
+        addRigMethods(cls);
         const auto scene = [](PyRenderer& r) -> PyScenePass& { return r.app().scene(); };
         cls.def(
                "set_post",

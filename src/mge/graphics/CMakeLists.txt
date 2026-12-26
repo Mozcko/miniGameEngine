@@ -36,6 +36,7 @@ add_library(mge_graphics STATIC
     Renderer2D.h Renderer2D.cpp
     UiDraw.h UiDraw.cpp
     TilemapDraw.h TilemapDraw.cpp
+    RigDraw.h RigDraw.cpp
     DebugOverlay.h DebugOverlay.cpp
     DayNight.h DayNight.cpp
     Sky.h Sky.cpp
@@ -116,6 +117,7 @@ mge_install_headers(graphics
     SdfRenderer.h
     Sky.h
     TilemapDraw.h
+    RigDraw.h
     Texture2D.h
     TextureCache.h
     TtfFont.h

@@ -137,6 +137,10 @@ int main(int argc, char** argv) {
         printf("Running test: c:fonts: loading, measuring, outlines and the font of the UI\n");
         if (test_c_fonts() != 0) return 1;
     }
+    if (!filter || strcmp(filter, "rigs") == 0) {
+        printf("Running test: c:rigs: 2D characters: clips, pieces, goals and events\n");
+        if (test_c_rigs() != 0) return 1;
+    }
     if (filter && strcmp(filter, "video") == 0) { /* Not in builds with -DMGE_VIDEO=OFF */
         printf("Running test: c:video: opening, playing, jumping and the end\n");
         if (test_c_video() != 0) return 1;
@@ -168,6 +172,7 @@ int main(int argc, char** argv) {
     if (filter && strcmp(filter, "water_gpu") == 0) return test_c_water_gpu();
     if (filter && strcmp(filter, "fog_gpu") == 0) return test_c_fog_gpu();
     if (filter && strcmp(filter, "lights2d_gpu") == 0) return test_c_lights2d_gpu();
+    if (filter && strcmp(filter, "rigs_gpu") == 0) return test_c_rigs_gpu();
     if (filter && strcmp(filter, "terrain_gpu") == 0) return test_c_terrain_gpu();
     if (filter && strcmp(filter, "lights_gpu") == 0) return test_c_lights_gpu();
 
