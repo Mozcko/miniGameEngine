@@ -3798,6 +3798,29 @@ class Lighting2D:
         The light there, as built, for a surface that faces the camera: is the player in the dark?
         """
 
+def user_data_path(organization: str, application: str) -> str:
+    """The folder of the player for saves and settings, created if missing."""
+
+def install_crash_reports(directory: str, application: str = '', max_reports: int = 10, signals: bool = True) -> None:
+    """
+    As early as possible: when the program dies, for an exception that nobody caught or in native code, a text file is left in directory with the reason, the stack, the last log messages and the notes of the game. signals=False: not for native code, for programs with handlers of their own, like faulthandler.
+    """
+
+def remove_crash_reports() -> None: ...
+
+def set_crash_note(key: str, value: str) -> None:
+    """
+    A line of the report: the level, the seed... Up to 32 keys; an empty value removes one.
+    """
+
+def write_crash_report(reason: str) -> str:
+    """
+    Writes one now, for errors that the game catches. Its path; empty if they aren't installed.
+    """
+
+def find_crash_reports(directory: str) -> list[str]:
+    """Those in a directory, the newest first, to tell the player about them."""
+
 class Mesh:
     @staticmethod
     def create_cube(size: float = 1.0, app: Application | None = None) -> Mesh: ...

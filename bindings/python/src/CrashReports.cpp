@@ -57,8 +57,11 @@ namespace mge::python {
             "the game. signals=False: not for native code, for programs with handlers of their own, like "
             "faulthandler.");
         m.def("remove_crash_reports", &removeCrashReports);
-        m.def("set_crash_note", &setCrashNote, nb::arg("key"), nb::arg("value"),
-              "A line of the report: the level, the seed... Up to 32 keys; an empty value removes one.");
+        m.def(
+            "set_crash_note",
+            [](const std::string& key, const std::string& value) { setCrashNote(key, value); },
+            nb::arg("key"), nb::arg("value"),
+            "A line of the report: the level, the seed... Up to 32 keys; an empty value removes one.");
         m.def(
             "write_crash_report", [](const std::string& reason) { return writeCrashReport(reason).string(); },
             nb::arg("reason"),

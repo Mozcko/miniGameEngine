@@ -36,7 +36,9 @@ namespace mge::cli {
 
         // The report's own functions, on top of those of the game
         bool isReporter(const std::string& place) {
-            return place.find("CrashReport.cpp") != std::string::npos;
+            return place.find("CrashReport.cpp") != std::string::npos ||
+                   place.rfind("__GI___sigaction", 0) == 0 ||
+                   place.rfind("__restore_rt", 0) == 0; // How Linux calls it
         }
     } // namespace
 
@@ -75,6 +77,13 @@ namespace mge::cli {
                 places.back().push_back(line.substr(kInlined.size()));
             }
         }
+        for (auto& place : places)
+            for (std::string& text : place)
+                for (const std::string_view unknown :
+                     {" at ??:?", " at :?"}) // The name is known, but not the line
+                    if (text.size() > unknown.size() &&
+                        text.compare(text.size() - unknown.size(), unknown.size(), unknown) == 0)
+                        text.resize(text.size() - unknown.size());
         for (auto& place : places)
             place.erase(std::remove_if(place.begin(), place.end(),
                                        [](const std::string& text) { return text.rfind("??", 0) == 0; }),

@@ -370,8 +370,9 @@ TEST_CASE("cli: frames of a crash report, and what addr2line says of them (#539)
 
     const auto places = parseAddr2line("0x0000000000001234: fly() at /src/Bird.cpp:10\n"
                                        " (inlined by) Game::update(float) at /src/Game.cpp:77\n"
-                                       "0x0000000000005678: ?? ??:0\n");
-    REQUIRE(places.size() == 2);
+                                       "0x0000000000005678: ?? ??:0\n0x0000000000009abc: _start at ??:?\n");
+    REQUIRE(places.size() == 3);
+    CHECK(places[2] == std::vector<std::string>{"_start"});
     CHECK(places[0] ==
           std::vector<std::string>{"fly() at /src/Bird.cpp:10", "Game::update(float) at /src/Game.cpp:77"});
     CHECK(places[1].empty());
