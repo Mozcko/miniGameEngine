@@ -54,7 +54,7 @@ namespace mge {
         std::vector<std::string> targetNames; // Morph target names (glTF extras.targetNames)
         bool skinned =
             false; // A primitive has JOINTS_0/WEIGHTS_0 (set by modelStructure too, without GPU data)
-        std::size_t morphTargetCount() const; // Largest target count of the primitives
+        std::size_t morphTargetCount() const; // The largest of the primitives
     };
 
     // Scene-graph node preserved for ECS instantiation.
@@ -186,5 +186,10 @@ namespace mge {
     // The same models as shadow casters (#211), inside ShadowMap::render's callback; static model meshes cast
     // with pass.submit(queue) from enqueueModelEntities. Transparent primitives don't cast.
     void drawSkinnedModels(Registry& registry, ShadowPass& pass, const JointPalette& palette);
+
+    // Of a character whose skinned and morphed nodes are below `root` (or are it), for its FaceRig and its
+    // GestureLibrary (#544): the names of its morph targets, and its clips. Null: nothing below has a skin
+    std::vector<std::string> morphTargetsBelow(Registry& registry, Entity root);
+    const std::vector<AnimationClip>* clipsBelow(Registry& registry, Entity root);
 
 } // namespace mge

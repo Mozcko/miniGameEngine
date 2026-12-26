@@ -502,6 +502,7 @@ namespace mge {
     }
 
     std::size_t GpuModelMesh::morphTargetCount() const {
+        if (primitives.empty()) return std::max(morphWeights.size(), targetNames.size()); // No GPU data
         std::size_t count = 0;
         for (const GpuModelPrimitive& prim : primitives)
             count = std::max<std::size_t>(count, prim.morph.targetCount);
@@ -671,6 +672,39 @@ namespace mge {
                 }
             }
         });
+    }
+
+    namespace {
+        bool isBelow(Registry& registry, Entity entity, Entity root) {
+            for (int steps = 0; steps < 256 && registry.valid(entity); ++steps) { // Cycles
+                if (entity == root) return true;
+                const Parent* parent = registry.tryGet<Parent>(entity);
+                if (!parent) break;
+                entity = parent->entity;
+            }
+            return false;
+        }
+    } // namespace
+
+    std::vector<std::string> morphTargetsBelow(Registry& registry, Entity root) {
+        std::vector<std::string> names;
+        registry.each<MorphWeights>([&](Entity entity, MorphWeights& morph) {
+            if (!isBelow(registry, entity, root)) return;
+            for (const std::string& name : morph.names)
+                if (std::find(names.begin(), names.end(), name) == names.end()) names.push_back(name);
+        });
+        return names;
+    }
+
+    const std::vector<AnimationClip>* clipsBelow(Registry& registry, Entity root) {
+        const std::vector<AnimationClip>* clips = nullptr;
+        registry.each<SkinnedModelComponent>([&](Entity entity, SkinnedModelComponent& skinned) {
+            if (clips || !skinned.model || !isBelow(registry, entity, root)) return;
+            const auto skin = static_cast<std::size_t>(skinned.skinIndex);
+            if (skinned.skinIndex >= 0 && skin < skinned.model->skins.size())
+                clips = &skinned.model->skins[skin].clips;
+        });
+        return clips;
     }
 
 } // namespace mge

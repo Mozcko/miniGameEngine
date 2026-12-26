@@ -100,6 +100,7 @@ namespace mge::c_impl {
     void shutdownEffects(mge_app& app);
     // Models.cpp (#377): animators and poses step and joints upload before on_render; models draw at its end
     void prepareModels(mge_app& app, float dt);
+    void updateActing(mge_app& app, float dt); // Before their poses
     bool anyModels(const mge_app& app);
     void enqueueModels(mge_app& app, mge::RenderQueue& queue);
     void drawModels(mge_app& app, mge::MeshRenderer& renderer, mge::RenderQueue& queue,

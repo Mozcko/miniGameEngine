@@ -43,6 +43,12 @@ namespace mge {
         }
     } // namespace
 
+    glm::quat turnFromDegrees(const glm::vec3& degrees) {
+        const glm::vec3 r = glm::radians(degrees);
+        return glm::angleAxis(r.y, glm::vec3(0, 1, 0)) * glm::angleAxis(r.x, glm::vec3(1, 0, 0)) *
+               glm::angleAxis(r.z, glm::vec3(0, 0, 1));
+    }
+
     void AnimationOverlay::play(ClipPlay clip) {
         insertBySource(clips, std::move(clip));
     }

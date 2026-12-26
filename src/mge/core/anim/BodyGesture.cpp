@@ -306,12 +306,8 @@ namespace mge {
             overlay.play(
                 {gesture.clip, time * gesture.speed, false, weight, gesture.joint, source, gesture.blend});
         for (const BodyGesture::Turn& turn : gesture.turns) {
-            const glm::vec3 r = glm::radians(degreesAt(turn.keys, time) * weight);
-            overlay.addTurn(turn.joint,
-                            glm::angleAxis(r.y, glm::vec3(0, 1, 0)) *
-                                glm::angleAxis(r.x, glm::vec3(1, 0, 0)) *
-                                glm::angleAxis(r.z, glm::vec3(0, 0, 1)),
-                            1.0f, source, true);
+            overlay.addTurn(turn.joint, turnFromDegrees(degreesAt(turn.keys, time) * weight), 1.0f, source,
+                            true);
         }
     }
 

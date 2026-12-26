@@ -383,21 +383,13 @@ namespace mge {
                     for (const Emotion::Turn& same : other.turns)
                         if (same.joint == turn.joint) degrees += same.degrees * weight / sum;
                 });
-                const glm::vec3 r = glm::radians(degrees);
-                overlay.turn(turn.joint,
-                             glm::angleAxis(r.y, glm::vec3(0, 1, 0)) *
-                                 glm::angleAxis(r.x, glm::vec3(1, 0, 0)) *
-                                 glm::angleAxis(r.z, glm::vec3(0, 0, 1)),
-                             there, OverlaySource::Emotion, true);
+                overlay.turn(turn.joint, turnFromDegrees(degrees), there, OverlaySource::Emotion, true);
             }
         });
 
         for (const std::string& target : rig.blink) overlay.set(target, 1.0f, lids, OverlaySource::Eyes);
-        const glm::vec2 r = glm::radians(eyes);
-        for (const std::string& eye : rig.eyes)
-            overlay.turn(eye,
-                         glm::angleAxis(r.x, glm::vec3(0, 1, 0)) * glm::angleAxis(-r.y, glm::vec3(1, 0, 0)),
-                         1.0f, OverlaySource::Eyes, true);
+        const glm::quat look = turnFromDegrees({-eyes.y, eyes.x, 0.0f});
+        for (const std::string& eye : rig.eyes) overlay.turn(eye, look, 1.0f, OverlaySource::Eyes, true);
     }
 
     void updateFaces(Registry& registry, float dt) {

@@ -86,6 +86,9 @@ namespace mge {
         bool empty() const { return clips.empty() && morphs.empty() && turns.empty(); }
     };
 
+    // Around the axes of the character: x nods, y turns, z tilts
+    glm::quat turnFromDegrees(const glm::vec3& degrees);
+
     // That of the entity, or of the nearest one above it that has one. Null: none
     const AnimationOverlay* findOverlay(Registry& registry, Entity entity);
 
