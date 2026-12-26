@@ -797,6 +797,11 @@ impl App {
             None => check(unsafe { sys::mge_renderer_set_post(self.raw, std::ptr::null()) }),
         }
     }
+    /// For a cut to another camera or place, before the next frame is drawn: TAA forgets the frames before it and
+    /// the jump isn't blurred as motion. A camera that turns more than 30 degrees at once does it by itself.
+    pub fn reset_history(&mut self) -> Result<()> {
+        check(unsafe { sys::mge_renderer_reset_history(self.raw) })
+    }
     /// Sun shadows for the recorded 3D draws.
     pub fn set_shadows(&mut self, settings: &ShadowSettings) -> Result<()> {
         let raw = settings.to_raw();
@@ -1626,6 +1631,8 @@ pub enum Antialiasing {
     None,
     Fxaa,
     Smaa,
+    /// Averages the last frames: also quiets what flickers. FXAA with several window views
+    Taa,
 }
 
 /// Post-processing settings ([`App::set_post`]); `Default` = every effect off.
@@ -1643,6 +1650,8 @@ pub struct PostSettings {
     pub contrast: f32,
     /// < 1 renders smaller and upscales (pixelated look)
     pub render_scale: f32,
+    /// 0 = off, 0.5 = the shutter is open half of the frame, as in films
+    pub motion_blur: f32,
 }
 
 impl Default for PostSettings {
@@ -1674,12 +1683,14 @@ impl PostSettings {
             antialiasing: match raw.antialiasing {
                 sys::MGE_AA_FXAA => Antialiasing::Fxaa,
                 sys::MGE_AA_SMAA => Antialiasing::Smaa,
+                sys::MGE_AA_TAA => Antialiasing::Taa,
                 _ => Antialiasing::None,
             },
             vignette: raw.vignette,
             saturation: raw.saturation,
             contrast: raw.contrast,
             render_scale: raw.render_scale,
+            motion_blur: raw.motion_blur,
         }
     }
     fn to_raw(self) -> sys::mge_post_settings {
@@ -1698,11 +1709,13 @@ impl PostSettings {
                 Antialiasing::None => sys::MGE_AA_NONE,
                 Antialiasing::Fxaa => sys::MGE_AA_FXAA,
                 Antialiasing::Smaa => sys::MGE_AA_SMAA,
+                Antialiasing::Taa => sys::MGE_AA_TAA,
             },
             vignette: self.vignette,
             saturation: self.saturation,
             contrast: self.contrast,
             render_scale: self.render_scale,
+            motion_blur: self.motion_blur,
         }
     }
 }

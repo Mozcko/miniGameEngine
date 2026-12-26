@@ -549,6 +549,9 @@ With thousands of meshes, let the GPU cull and draw the queue: `m_scene = std::m
 Particles by the hundred thousand (snow, rain, embers) go on the GPU, where they can also land on what the camera sees:
 `GpuParticleEmitter` takes the same settings as `ParticleEmitter` (`src/mge/graphics/README.md`; `examples/blizzard`).
 
+Smooth edges and film-like motion come from `PostProcess`: `Antialiasing::Taa` and `motionBlur` (`src/mge/graphics/README.md`,
+Temporal antialiasing; key 5 in `examples/postfx`).
+
 ### Lighting & Atmospheric Fog
 
 Set scene lighting through `mge::Lighting`:

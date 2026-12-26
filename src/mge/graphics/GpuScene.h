@@ -90,6 +90,17 @@ namespace mge {
 
         // --- For tools and tests ---
 
+        // Objects whose model matrix changed since the last call; the first call only starts to watch them.
+        // For MotionVectors
+        struct Moved {
+            const GpuMesh* mesh = nullptr;
+            const Texture2D* texture = nullptr;
+            MeshPass pass = MeshPass::Opaque;
+            glm::mat4 now{1.0f};
+            glm::mat4 before{1.0f};
+        };
+        std::vector<Moved> takeMoved();
+
         struct Uploads {
             std::uint32_t objects = 0;  // Sent to the GPU
             std::uint32_t rebuilds = 0; // Times that the list of draws was made again
@@ -218,6 +229,10 @@ namespace mge {
         // What the GPU doesn't have yet
         std::vector<Id> m_changed;
         std::vector<std::uint8_t> m_isChanged;
+        // For takeMoved
+        void noteMove(Id id);
+        bool m_watchMoves = false;
+        std::unordered_map<Id, glm::mat4> m_movedFrom;
         bool m_groupsChanged = true;
         bool m_materialsChanged = true;
         std::vector<Material> m_materialTable;

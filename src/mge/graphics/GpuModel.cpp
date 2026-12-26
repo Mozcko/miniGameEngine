@@ -488,6 +488,7 @@ namespace mge {
                     DrawItem item{&prim.mesh, worldTf.matrix,
                                   tex,        prim.pass,
                                   center,     modelMaterial(prim, comp.material, comp.useModelMaterial)};
+                    item.object = (std::uint64_t(e.index) + 1) << 32 | e.generation;
                     if (morph && prim.morph.valid())
                         item.morph = MorphDraw::select(prim.morph, morph->weights);
                     queue.add(item);

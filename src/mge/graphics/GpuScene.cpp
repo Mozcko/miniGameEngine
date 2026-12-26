@@ -273,20 +273,45 @@ namespace mge {
 
     bool GpuScene::set(Id id, const DrawItem& item) {
         if (id >= m_slots.size() || m_slots[id].mesh == kNone || !accepts(item)) return false;
-        if (!same(id, item)) assign(id, item);
+        if (same(id, item)) return true;
+        if (m_meshes.slots[m_slots[id].mesh].value.mesh == item.mesh) {
+            if (m_objects[id].model != item.model) noteMove(id);
+        } else {
+            m_movedFrom.erase(id); // Something else
+        }
+        assign(id, item);
         return true;
     }
 
     void GpuScene::setModel(Id id, const glm::mat4& model) {
         if (id >= m_slots.size() || m_slots[id].mesh == kNone || m_objects[id].model == model) return;
+        noteMove(id);
         m_objects[id].model = model;
         touch(id);
+    }
+
+    void GpuScene::noteMove(Id id) {
+        if (m_watchMoves) m_movedFrom.try_emplace(id, m_objects[id].model);
+    }
+
+    std::vector<GpuScene::Moved> GpuScene::takeMoved() {
+        m_watchMoves = true;
+        std::vector<Moved> result;
+        for (const auto& [id, before] : m_movedFrom) {
+            const Slot& slot = m_slots[id];
+            result.push_back({m_meshes.slots[slot.mesh].value.mesh,
+                              m_materials.slots[slot.material].value.texture,
+                              m_groups.slots[slot.group].value.pass, m_objects[id].model, before});
+        }
+        m_movedFrom.clear();
+        return result;
     }
 
     void GpuScene::remove(Id id) {
         if (id >= m_slots.size() || m_slots[id].mesh == kNone) return;
         release(m_slots[id]);
         m_slots[id] = {};
+        m_movedFrom.erase(id);
         m_free.push_back(id);
         m_size--;
         m_groupsChanged = true;
@@ -303,6 +328,7 @@ namespace mge {
         m_groups.clear();
         m_changed.clear();
         m_isChanged.clear();
+        m_movedFrom.clear();
         m_groupsChanged = m_materialsChanged = true;
         m_fromQueue = false;
         m_queueRevision = 0;

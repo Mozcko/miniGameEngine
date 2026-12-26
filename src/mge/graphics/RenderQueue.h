@@ -124,6 +124,9 @@ namespace mge {
         MeshMaterial material{};
         MorphDraw morph{}; // Morph targets (#368): count > 0 → MeshRenderer::drawMorphed (never instanced)
         std::uint32_t sequence = 0; // Set by RenderQueue::add: how many it got before this one
+        // Who this is, to find it in the last frame for its motion (MotionVectors, #523): any number that
+        // stays with it, such as its entity. 0: whatever was in the same place
+        std::uint64_t object = 0;
     };
 
     // Per-frame draw queue. sort() orders it for correct and fast rendering:

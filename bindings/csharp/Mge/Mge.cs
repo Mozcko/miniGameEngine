@@ -528,6 +528,10 @@ public sealed unsafe class App
         else Check(Native.SetPost(Live, null));
     }
 
+    /// <summary>For a cut to another camera or place, before the next frame is drawn: TAA forgets the frames before
+    /// it and the jump isn't blurred as motion. A camera that turns more than 30 degrees at once does it by itself.</summary>
+    public void ResetHistory() => Check(Native.ResetHistory(Live));
+
     /// <summary>Sun shadows for the recorded 3D draws.</summary>
     public void SetShadows(ShadowSettings settings)
     {
@@ -1107,7 +1111,8 @@ public sealed class Texture : SafeHandle
 }
 
 public enum Tonemap { None = 0, Aces = 1, AgX = 2 }
-public enum Antialiasing { None = 0, Fxaa = 1, Smaa = 2 }
+/// <summary>Taa averages the last frames: it also quiets what flickers (FXAA with several window views).</summary>
+public enum Antialiasing { None = 0, Fxaa = 1, Smaa = 2, Taa = 3 }
 
 /// <summary>Post-processing settings (App.SetPost). Default = every effect off; Modern = bloom, ACES, FXAA, vignette.</summary>
 public record struct PostSettings
@@ -1122,6 +1127,8 @@ public record struct PostSettings
     public float Saturation, Contrast;
     /// <summary>&lt; 1 renders smaller and upscales (pixelated look).</summary>
     public float RenderScale;
+    /// <summary>0 = off, 0.5 = the shutter is open half of the frame, as in films.</summary>
+    public float MotionBlur;
 
     public static unsafe PostSettings Default
     {
@@ -1146,13 +1153,14 @@ public record struct PostSettings
         Bloom = n.Bloom != 0, BloomThreshold = n.BloomThreshold, BloomIntensity = n.BloomIntensity,
         Tonemap = (Tonemap)n.Tonemap, Exposure = n.Exposure, Antialiasing = (Antialiasing)n.Antialiasing,
         Vignette = n.Vignette, Saturation = n.Saturation, Contrast = n.Contrast, RenderScale = n.RenderScale,
+        MotionBlur = n.MotionBlur,
     };
     internal readonly unsafe NativePostSettings ToNative() => new()
     {
         StructSize = (nuint)sizeof(NativePostSettings), Bloom = (byte)(Bloom ? 1 : 0),
         BloomThreshold = BloomThreshold, BloomIntensity = BloomIntensity, Tonemap = (int)Tonemap, Exposure = Exposure,
         Antialiasing = (int)Antialiasing, Vignette = Vignette, Saturation = Saturation, Contrast = Contrast,
-        RenderScale = RenderScale,
+        RenderScale = RenderScale, MotionBlur = MotionBlur,
     };
 }
 

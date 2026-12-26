@@ -45,6 +45,7 @@ int test_c_fx_gpu(void);
 int test_c_voxel(void);
 int test_c_model(void);
 int test_c_render(void);
+int test_c_motion_gpu(void);
 int test_c_views(void);
 int test_c_views_gpu(void);
 int test_c_lights_gpu(void);

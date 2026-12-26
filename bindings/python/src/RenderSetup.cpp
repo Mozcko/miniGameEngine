@@ -182,6 +182,12 @@ namespace mge::python {
                nb::arg("settings").none(),
                "Post-processing (off until the first call). None turns every effect off again.")
             .def(
+                "reset_history", [scene](PyRenderer& r) { scene(r).resetHistory(); },
+                "For a cut to another camera or place, before the next frame is drawn: TAA forgets the "
+                "frames "
+                "before it and the jump isn't blurred as motion. A camera that turns more than 30 degrees at "
+                "once does it by itself.")
+            .def(
                 "set_shadows",
                 [scene](PyRenderer& r, const std::optional<mge::ShadowSettings>& settings) {
                     scene(r).setShadows(settings);
@@ -255,7 +261,9 @@ namespace mge::python {
         nb::enum_<mge::Antialiasing>(m, "Antialiasing")
             .value("NONE", mge::Antialiasing::None)
             .value("FXAA", mge::Antialiasing::Fxaa)
-            .value("SMAA", mge::Antialiasing::Smaa);
+            .value("SMAA", mge::Antialiasing::Smaa)
+            .value("TAA", mge::Antialiasing::Taa,
+                   "Averages the last frames: also quiets what flickers. FXAA with several window views.");
 
         using Progress = PyScenePass::AssetProgress;
         nb::class_<Progress>(m, "AssetProgress")
@@ -351,7 +359,7 @@ namespace mge::python {
                 "__init__",
                 [](Post* self, bool bloom, float bloomThreshold, float bloomIntensity, mge::Tonemap tonemap,
                    float exposure, mge::Antialiasing antialiasing, float vignette, float saturation,
-                   float contrast, float renderScale) {
+                   float contrast, float renderScale, float motionBlur) {
                     new (self) Post();
                     self->bloom = bloom;
                     self->bloomThreshold = bloomThreshold;
@@ -362,12 +370,13 @@ namespace mge::python {
                     self->vignette = vignette;
                     setGrade(*self, saturation, contrast);
                     self->renderScale = renderScale;
+                    self->motionBlur = motionBlur;
                 },
                 nb::arg("bloom") = false, nb::arg("bloom_threshold") = Post{}.bloomThreshold,
                 nb::arg("bloom_intensity") = Post{}.bloomIntensity, nb::arg("tonemap") = mge::Tonemap::None,
                 nb::arg("exposure") = 1.0f, nb::arg("antialiasing") = mge::Antialiasing::None,
                 nb::arg("vignette") = 0.0f, nb::arg("saturation") = 1.0f, nb::arg("contrast") = 1.0f,
-                nb::arg("render_scale") = 1.0f, "Every effect off by default.")
+                nb::arg("render_scale") = 1.0f, nb::arg("motion_blur") = 0.0f, "Every effect off by default.")
             .def_static(
                 "modern",
                 []() {
@@ -392,6 +401,8 @@ namespace mge::python {
                 "contrast", [](const Post& s) { return s.grade.contrast; },
                 [](Post& s, float v) { setGrade(s, s.grade.saturation, v); }, "1 = unchanged.")
             .def_rw("render_scale", &Post::renderScale, "Below 1 renders smaller and upscales (pixelated).")
+            .def_rw("motion_blur", &Post::motionBlur,
+                    "0 = off, 0.5 = the shutter is open half of the frame, as in films.")
             .def_rw("ssao", &Post::ssao, "Ambient occlusion (perspective cameras).")
             .def_rw("ssao_radius", &Post::ssaoRadius)
             .def_rw("ssao_intensity", &Post::ssaoIntensity);

@@ -75,6 +75,7 @@ namespace mge::c_impl {
                 scene.target = app.post->beginScene(frame->width, frame->height);
                 scene.width = app.post->sceneWidth();
                 scene.height = app.post->sceneHeight();
+                scene.post = app.post.get();
             }
             scene.lighting = frameLighting(app);
             scene.clearColor = glm::vec4(app.skyEnabled ? sky.zenithColor : scene.lighting.fogColor, 1.0f);

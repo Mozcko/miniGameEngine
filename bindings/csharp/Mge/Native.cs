@@ -63,7 +63,7 @@ public struct NativePostSettings
     public int Tonemap;
     public float Exposure;
     public int Antialiasing;
-    public float Vignette, Saturation, Contrast, RenderScale;
+    public float Vignette, Saturation, Contrast, RenderScale, MotionBlur;
 }
 
 [StructLayout(LayoutKind.Sequential)]
@@ -376,6 +376,7 @@ public static unsafe partial class Native
     [LibraryImport(Library, EntryPoint = "mge_post_settings_default")] public static partial void PostSettingsDefault(NativePostSettings* settings);
     [LibraryImport(Library, EntryPoint = "mge_post_settings_modern")] public static partial void PostSettingsModern(NativePostSettings* settings);
     [LibraryImport(Library, EntryPoint = "mge_renderer_set_post")] public static partial int SetPost(nint app, NativePostSettings* settings);
+    [LibraryImport(Library, EntryPoint = "mge_renderer_reset_history")] public static partial int ResetHistory(nint app);
     [LibraryImport(Library, EntryPoint = "mge_point_light_default")] public static partial void PointLightDefault(NativePointLight* light);
     [LibraryImport(Library, EntryPoint = "mge_spot_light_default")] public static partial void SpotLightDefault(NativeSpotLight* light);
     [LibraryImport(Library, EntryPoint = "mge_point_light_set")] public static partial int PointLightSet(nint app, ulong entity, NativePointLight* light);

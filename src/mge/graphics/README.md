@@ -20,7 +20,8 @@ by default (`MODULES platform gpu graphics audio`).
 | `RenderTexture.h/.cpp` | `RenderTexture`: a texture to draw into, that meshes and the UI can show (#528) |
 | `SceneViews.h/.cpp` | `SceneView`, `SceneFrame`, `SceneViews`: draws a scene from several cameras, with a shadow map for each (#528) |
 | `AssetLoaders.h/.cpp` | `registerGraphicsAssetLoaders(assets, device)`: AssetManager loaders for `Texture2D` (`decodeImageFile` on a worker) and `GpuModel` (glTF parse on a worker) (#219) |
-| `PostProcess.h/.cpp` | `PostProcess`: HDR scene target + bloom, tonemap (ACES/AgX), grading LUT, vignette, palette quantize/dither, low-res render scale, FXAA or SMAA 1x (`antialiasing`, #369), SSAO from the scene depth (`setDepth(renderer.depthTexture(), projection)`, #366), depth of field (`dof`, #408) and game passes (`mge/post.glsl`; LDR or HDR stage with optional depth, #408); `PostSettings::modern()/ps1()` (#215) |
+| `PostProcess.h/.cpp` | `PostProcess`: HDR scene target + bloom, tonemap (ACES/AgX), grading LUT, vignette, palette quantize/dither, low-res render scale, FXAA, SMAA 1x (#369) or TAA (#523) (`antialiasing`), motion blur (`motionBlur`, #523), SSAO from the scene depth (`setDepth(renderer.depthTexture(), projection)`, #366), depth of field (`dof`, #408) and game passes (`mge/post.glsl`; LDR or HDR stage with optional depth, #408); `PostSettings::modern()/ps1()` (#215) |
+| `MotionVectors.h/.cpp` | `MotionVectors`: where each pixel was in the last frame, for TAA and motion blur (#523) |
 | `ShadowMap.h/.cpp` | `ShadowMap`, `ShadowPass`: cascaded sun shadow maps (depth array, casters per cascade), sampled by MeshRenderer; `drawSkinnedModels(registry, pass, palette)` for skinned glTF casters (#211); shadowed spot and point lights in an atlas (last layer, `atlasTiles`² tiles): `render(cmd, cascades, casters, lights, camera)` (#365; the single-spot overload of #212 remains) |
 | `JointPalette.h/.cpp` | `JointPalette`: joint matrices of all skinned instances of a frame in one storage buffer (`clear`, `add`, `upload` before the render pass) (#201) |
 | `DebugDraw.h/.cpp` | `DebugLines` (CPU line builder: line, aabb, sphere, axes, frustum) and `DebugDraw` (+ GPU buffer, `flush(renderer)`) |
@@ -210,6 +211,47 @@ m_ui->image(&m_map.texture(), {10, 10}, {128, 128});
 - **Cost:** everything is drawn again for each view. `stats()` counts them all. The views of one pass need a shadow map each.
 
 The example [`split_screen`](../../../examples/split_screen/SplitScreenApp.cpp) has all of them.
+
+## Temporal antialiasing and motion blur – `PostProcess` (#523)
+
+```cpp
+PostSettings settings = PostSettings::modern();
+settings.antialiasing = Antialiasing::Taa;
+settings.motionBlur = 0.5f; // The shutter is open half of the frame, as in films
+post.setSettings(settings);
+
+// Each frame
+SDL_GPUTexture* scene = post.beginScene(frame->width, frame->height);
+const CameraMatrices camera = post.setCamera(viewCamera(view, projection)); // Draw everything with this one
+renderer.setMotion(post.motion());
+renderer.begin(*frame->cmd, scene, post.sceneWidth(), post.sceneHeight());
+renderer.setCamera(camera.viewProjection, eye);
+// …
+renderer.end();
+post.setDepth(renderer.depthTexture(), projection);
+post.apply(*frame->cmd, frame->swapchain, time);
+```
+
+With `SceneViews`, set `SceneFrame::post` instead: it makes the calls between `beginScene` and `apply`. The calls do nothing
+while neither effect is on, so they can stay in the frame.
+
+- **How:** TAA draws each frame a fraction of a pixel aside and mixes it with the average of the last ones
+  (`taaBlend`: the share of the new frame). Each pixel looks for its colour where it was in the last frame. What the
+  pixels around it don't show now is not kept, so nothing leaves a trail.
+- **What moves:** the camera, and opaque and cutout meshes whose model, joints or morph weights changed, whether they are
+  drawn alone, by a `RenderQueue` or by a `GpuScene`. A mesh is found again by `DrawItem::object` (`enqueueModelEntities`
+  sets it), else by its place in the queue, else by how many times it was drawn before in the frame. Set `object` if what
+  you draw comes and goes.
+- **What doesn't:** instanced meshes and crowds (`InstanceBuffer`) count as resting, and particles and blended meshes move
+  with what is behind them.
+- **Cuts:** call `post.resetHistory()` when the camera jumps to another place. If it turns more than 30° in a frame, that
+  happens by itself.
+- **One camera:** with split screen, or without `setCamera` or a depth, TAA is FXAA and there is no motion blur.
+- **`MGE_DETERMINISTIC=1`** turns the jitter off (`setJitter`): a still image is then the same as without antialiasing, and
+  snapshots don't depend on the number of the frame.
+- **Cost:** an image of motions, two of history, and the meshes that moved drawn once more.
+
+The example [`postfx`](../../../examples/postfx/README.md) has both (key 5).
 
 ## Debug draw – `<mge/graphics/DebugDraw.h>` (#38)
 

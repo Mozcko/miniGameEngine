@@ -16,6 +16,7 @@ add_library(mge_graphics STATIC
     InstanceBuffer.h InstanceBuffer.cpp
     DynamicMesh.h DynamicMesh.cpp
     ShadowMap.h ShadowMap.cpp
+    MotionVectors.h MotionVectors.cpp
     PostProcess.h PostProcess.cpp
     RenderQueue.h RenderQueue.cpp
     Lighting.h
@@ -63,7 +64,10 @@ mge_add_shaders(mge_graphics SHADERS shaders/mesh.vert shaders/mesh_skinned.vert
     shaders/mesh_scene.vert shaders/mesh_scene.frag shaders/mesh_scene_cutout.frag
     shaders/scene_cull.comp shaders/scene_count.comp shaders/scene_list.comp shaders/scene_commands.comp
     shaders/scene_depth.comp shaders/scene_pyramid.comp
-    shaders/particles_simulate.comp shaders/particles_sort.comp shaders/particles_gpu.vert)
+    shaders/particles_simulate.comp shaders/particles_sort.comp shaders/particles_gpu.vert
+    shaders/motion.vert shaders/motion_skinned.vert shaders/motion_morph.vert shaders/motion_skinned_morph.vert
+    shaders/motion.frag shaders/motion_cutout.frag shaders/motion_camera.frag
+    shaders/post_taa.frag shaders/post_motion_tiles.frag shaders/post_motion_spread.frag shaders/post_motion_blur.frag)
 
 # For <mge/mge.h>: anything linking this module sees MGE_HAS_GRAPHICS
 target_compile_definitions(mge_graphics INTERFACE MGE_HAS_GRAPHICS=1)
@@ -99,5 +103,6 @@ mge_install_headers(graphics
     DynamicMesh.h
     InstanceBuffer.h
     ShadowMap.h
+    MotionVectors.h
     PostProcess.h
 )
