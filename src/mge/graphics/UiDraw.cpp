@@ -1,5 +1,7 @@
 #include <mge/graphics/UiDraw.h>
 
+#include <algorithm>
+
 namespace mge {
 
     void drawUi(Renderer2D& renderer, const ui::DrawList& list, const std::vector<UiFont>& fonts) {
@@ -8,6 +10,10 @@ namespace mge {
             case ui::DrawCommand::Kind::Rect: renderer.rect(cmd.rect.pos, cmd.rect.size, cmd.color); break;
             case ui::DrawCommand::Kind::RectOutline:
                 renderer.rectOutline(cmd.rect.pos, cmd.rect.size, cmd.color, cmd.thickness);
+                break;
+            case ui::DrawCommand::Kind::Circle:
+                renderer.circle(cmd.rect.center(), std::min(cmd.rect.size.x, cmd.rect.size.y) * 0.5f,
+                                cmd.color);
                 break;
             case ui::DrawCommand::Kind::Text: {
                 const GpuFont* gpu = &renderer.builtinFont();

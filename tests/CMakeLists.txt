@@ -64,6 +64,7 @@ add_executable(mge_core_tests
     core/test_asset_pack.cpp
     core/test_ai.cpp
     core/test_input.cpp
+    core/test_touch.cpp
     core/test_input_math.cpp
     core/test_jobs.cpp
     core/test_task_graph.cpp
@@ -396,7 +397,7 @@ mge_set_warnings(mge_narrative_tests)
 doctest_discover_tests(mge_narrative_tests TEST_PREFIX "narrative: ")
 
 # UI (#207): headless layout, widgets and focus navigation
-add_executable(mge_ui_tests test_main.cpp ui/test_ui.cpp)
+add_executable(mge_ui_tests test_main.cpp ui/test_ui.cpp ui/test_touch_controls.cpp)
 target_link_libraries(mge_ui_tests PRIVATE mge_ui doctest_header)
 mge_set_warnings(mge_ui_tests)
 doctest_discover_tests(mge_ui_tests TEST_PREFIX "ui: ")
@@ -547,6 +548,7 @@ if(MGE_BUILD_MODULES)
         c/test_c_water.c
         c/test_c_crash.c
         c/test_c_replay.c
+        c/test_c_touch.c
         c/test_c_fog.c
         c/test_c_lights2d.c
         c/read_png.cpp
@@ -612,6 +614,7 @@ if(MGE_BUILD_MODULES)
     add_test(NAME "c:replay: recorded, played and another state" COMMAND mge_c_tests replay)
     set_tests_properties("c:replay: recorded, played and another state" PROPERTIES
         ENVIRONMENT "MGE_USER_DATA_DIR=${CMAKE_CURRENT_BINARY_DIR}/user-data-c;ASAN_OPTIONS=detect_leaks=0:abort_on_error=1")
+    add_test(NAME "c:touch: fingers, gestures and controls on the screen" COMMAND mge_c_tests touch)
     add_test(NAME "c:water: waves, probes and settings" COMMAND mge_c_tests water)
     add_test(NAME "c:water: a pool and a mirror on the GPU" COMMAND mge_c_tests water_gpu)
     set_tests_properties("c:water: a pool and a mirror on the GPU" PROPERTIES

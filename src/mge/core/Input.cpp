@@ -91,6 +91,13 @@ namespace mge {
         m_mouseDelta = {};
         m_wheel = 0.0f;
         m_textInput.clear();
+        m_touches.erase(std::remove_if(m_touches.begin(), m_touches.end(),
+                                       [](const Touch& touch) { return touch.ended; }),
+                        m_touches.end());
+        for (Touch& touch : m_touches) {
+            touch.began = false;
+            touch.delta = {};
+        }
         for (GamepadState& pad : m_gamepads) {
             pad.previousButtons = pad.buttons;
         }
@@ -105,7 +112,8 @@ namespace mge {
     void InputState::setMouseButton(MouseButton button, bool down) {
         if (button == MouseButton::Count) return;
         m_buttons[index(button)] = down;
-        if (down) m_lastDevice = InputDevice::KeyboardMouse;
+        // With fingers on the screen, the mouse is one of them
+        if (down && m_touches.empty()) m_lastDevice = InputDevice::KeyboardMouse;
     }
 
     void InputState::setMousePosition(float x, float y) {
@@ -115,7 +123,7 @@ namespace mge {
     void InputState::addMouseDelta(float dx, float dy) {
         m_mouseDelta.x += dx;
         m_mouseDelta.y += dy;
-        if (dx != 0.0f || dy != 0.0f) m_lastDevice = InputDevice::KeyboardMouse;
+        if ((dx != 0.0f || dy != 0.0f) && m_touches.empty()) m_lastDevice = InputDevice::KeyboardMouse;
     }
 
     void InputState::addWheel(float amount) {
@@ -155,6 +163,40 @@ namespace mge {
         }
     }
 
+    void InputState::setTouch(std::uint64_t id, float x, float y, float pressure) {
+        m_lastDevice = InputDevice::Touch;
+        for (Touch& touch : m_touches) {
+            if (touch.id != id || touch.ended) continue;
+            touch.delta.x += x - touch.position.x;
+            touch.delta.y += y - touch.position.y;
+            touch.position = {x, y};
+            touch.pressure = pressure;
+            return;
+        }
+        if (m_touches.size() >= kMaxTouches) return;
+        Touch touch;
+        touch.id = id;
+        touch.position = touch.start = {x, y};
+        touch.pressure = pressure;
+        touch.began = true;
+        m_touches.push_back(touch);
+    }
+
+    void InputState::endTouch(std::uint64_t id, bool cancelled) {
+        for (Touch& touch : m_touches) {
+            if (touch.id != id || touch.ended) continue;
+            touch.ended = true;
+            touch.cancelled = cancelled;
+        }
+    }
+
+    const Touch* InputState::touch(std::uint64_t id) const {
+        const Touch* found = nullptr;
+        for (const Touch& touch : m_touches)
+            if (touch.id == id) found = &touch; // The last one: it may have ended and begun again
+        return found;
+    }
+
     void InputState::addTextInput(const std::string& utf8) {
         m_textInput.append(utf8);
     }
@@ -177,6 +219,8 @@ namespace mge {
         m_wheel = 0.0f;
         m_textInput.clear();
         m_textComposition = {};
+        for (Touch& touch : m_touches)
+            if (!touch.ended) touch.ended = touch.cancelled = true;
         for (GamepadState& pad : m_gamepads) {
             pad.buttons.fill(false);
             pad.axes.fill(0.0f);

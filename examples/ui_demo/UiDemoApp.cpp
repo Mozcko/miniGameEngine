@@ -1,8 +1,9 @@
 // UI toolkit demo (#207): a tiny 2D arena with a HUD (health bar, floating damage numbers) and menus built
 // with mge::ui – pause menu, settings (volume sliders, player name, key rebinding in a scroll list) and an
 // inventory grid with drag & drop and tooltips. Everything works with mouse, keyboard or gamepad (D-pad / A /
-// B / Start). UI_DEMO_SCREEN=pause|settings|inventory|capture|quit starts on that screen (smoke tests). Zero
-// assets.
+// B / Start). With the fingers (#536): a stick, two buttons, and gestures on the arena; MGE_MOUSE_TOUCH=1 for
+// the mouse. UI_DEMO_SCREEN=touch|pause|settings|inventory|capture|quit starts on that screen (smoke tests).
+// Zero assets.
 #include <mge/mge.h>
 
 #include <glm/gtc/matrix_transform.hpp>
@@ -92,6 +93,7 @@ namespace {
 
             if (const char* env = std::getenv("UI_DEMO_SCREEN")) {
                 const std::string_view s(env);
+                if (s == "touch") m_touchControls = true;
                 if (s == "pause") m_screen = Screen::Pause;
                 if (s == "settings") m_screen = Screen::Settings;
                 if (s == "inventory") m_screen = Screen::Inventory;
@@ -108,7 +110,9 @@ namespace {
             m_numbers.update(dt);
             if (m_screen == Screen::Game) {
                 const glm::vec2 move{m_platform->axis("MoveX"), m_platform->axis("MoveY")};
-                m_player += move * 220.0f * dt;
+                m_player += (move + m_stick + m_dash) * 220.0f * dt;
+                m_dash *= std::exp(-6.0f * dt);
+                gestures();
                 m_player = glm::clamp(m_player, glm::vec2(40.0f), m_arena - glm::vec2(40.0f));
                 m_hp = std::min(100.0f, m_hp + 4.0f * dt);
                 m_hitTimer -= dt;
@@ -160,13 +164,59 @@ namespace {
         }
 
     private:
+        // Fingers on the arena, not on the controls. The controls come with the first one, and go with a key.
+        void gestures() {
+            const mge::InputState& input = m_platform->input();
+            const mge::InputDevice device = input.lastUsedDevice();
+            if (device != m_device) m_touchControls = device == mge::InputDevice::Touch;
+            m_device = device;
+            m_gestures.update(input, time().unscaledDelta(),
+                              [this](const mge::Touch& touch) { return m_ui.wantsTouch(touch); });
+            for (const mge::Gesture& gesture : m_gestures.events()) {
+                const glm::vec2 at{gesture.position.x, gesture.position.y};
+                switch (gesture.type) {
+                case mge::GestureType::Tap:
+                    m_numbers.add({at, 0.0f}, gesture.taps > 1 ? "x" + std::to_string(gesture.taps) : "tap",
+                                  {0.6f, 0.9f, 1.0f, 1.0f});
+                    break;
+                case mge::GestureType::LongPress: go(Screen::Pause); break;
+                case mge::GestureType::Swipe: {
+                    const mge::Vec2f direction = gesture.direction();
+                    m_dash = glm::vec2(direction.x, direction.y) * 6.0f;
+                    click();
+                    break;
+                }
+                }
+            }
+            const mge::TouchTransform& fingers = m_gestures.transform();
+            m_size = std::clamp(m_size * fingers.scale, 0.5f, 6.0f);
+            m_angle += fingers.rotation;
+        }
+
+        // For the thumbs: the stick anywhere at the left, the buttons at the right
+        void touchControls(const glm::vec2& screen) {
+            m_stick =
+                m_ui.touchStick("move", {{0.0f, screen.y * 0.35f}, {screen.x * 0.4f, screen.y * 0.65f}});
+            const glm::vec2 corner = screen - glm::vec2(130.0f);
+            if (m_ui.touchButton("Dash", {corner, glm::vec2(100.0f)}))
+                m_dash =
+                    (glm::length(m_stick) > 0.0f ? glm::normalize(m_stick) : glm::vec2(1.0f, 0.0f)) * 6.0f;
+            if (m_ui.touchButton("II", {{screen.x - 70.0f, 20.0f}, glm::vec2(50.0f)})) go(Screen::Pause);
+        }
+
         void drawArena() {
             for (int i = 0; i < 12; ++i) {
                 const float x = std::fmod(float(i) * 173.0f, m_arena.x);
                 m_ui2d->rect({x, std::fmod(float(i) * 97.0f, m_arena.y)}, {60, 60},
                              {0.14f, 0.18f, 0.16f, 1.0f});
             }
-            m_ui2d->rect(m_player - glm::vec2(16.0f), glm::vec2(32.0f), {0.35f, 0.7f, 0.95f, 1.0f});
+            std::array<glm::vec2, 4> corners{};
+            for (std::size_t i = 0; i < corners.size(); ++i) {
+                const float angle = m_angle + glm::radians(45.0f + 90.0f * float(i));
+                corners[i] =
+                    m_player + m_size * 16.0f * 1.41421f * glm::vec2(std::cos(angle), std::sin(angle));
+            }
+            m_ui2d->polygon(corners.data(), corners.size(), {0.35f, 0.7f, 0.95f, 1.0f});
         }
 
         void buildUi(const glm::vec2& screen) {
@@ -186,8 +236,11 @@ namespace {
                        muted);
             m_ui.endPanel();
 
+            m_stick = glm::vec2(0.0f);
             switch (m_screen) {
-            case Screen::Game: break;
+            case Screen::Game:
+                if (m_touchControls) touchControls(screen);
+                break;
             case Screen::Pause: pauseMenu(); break;
             case Screen::Settings: settings(); break;
             case Screen::Inventory: inventory(); break;
@@ -380,6 +433,13 @@ namespace {
         int m_capturing = -1;
         glm::vec2 m_arena{1280, 720};
         glm::vec2 m_player{640, 360};
+        mge::Gestures m_gestures;
+        mge::InputDevice m_device = mge::InputDevice::KeyboardMouse;
+        bool m_touchControls = false;
+        glm::vec2 m_stick{0.0f};
+        glm::vec2 m_dash{0.0f};
+        float m_size = 1.0f; // Of the player, with two fingers
+        float m_angle = 0.0f;
         float m_hp = 100.0f;
         float m_hitTimer = 1.0f;
         float m_master = 0.8f;

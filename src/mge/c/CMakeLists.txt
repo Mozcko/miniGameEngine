@@ -29,6 +29,7 @@ add_library(mge_c STATIC
     Lighting2D.cpp
     CrashReports.cpp
     Replays.cpp
+    Touch.cpp
     VoxelPhysics.cpp
     Worlds.cpp
     mge_c.h
@@ -112,6 +113,7 @@ if(MGE_BUILD_C_SHARED)
         Lighting2D.cpp
     CrashReports.cpp
     Replays.cpp
+    Touch.cpp
         VoxelPhysics.cpp
         Worlds.cpp
         mge_c.h

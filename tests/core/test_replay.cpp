@@ -67,9 +67,15 @@ namespace {
                 number(input.gamepadAxisRaw(GamepadAxis(i), pad));
         }
         text += "|" + input.textInput() + "|" + input.textComposition().text +
-                std::to_string(input.textComposition().cursor) +
-                (input.lastUsedDevice() == InputDevice::Gamepad ? "g" : "k") +
+                std::to_string(input.textComposition().cursor) + std::to_string(int(input.lastUsedDevice())) +
                 std::to_string(input.lastUsedGamepad());
+        for (const Touch& touch : input.touches()) {
+            text += "|" + std::to_string(touch.id) + (touch.began ? "b" : "") + (touch.ended ? "e" : "") +
+                    (touch.cancelled ? "c" : "");
+            for (const float value : {touch.position.x, touch.position.y, touch.start.x, touch.start.y,
+                                      touch.delta.x, touch.delta.y, touch.pressure})
+                number(value);
+        }
         return text;
     }
 
@@ -97,6 +103,9 @@ namespace {
         if (frame == 30) input.setGamepadConnected(1, false);
         if (frame == 20) input.addTextInput("añ");
         if (frame == 21) input.setTextComposition("か", 1, 0);
+        if (frame >= 14 && frame < 24) input.setTouch(1ULL << 40U, float(frame), 7.0f, 0.5f);
+        if (frame == 24) input.endTouch(1ULL << 40U);
+        if (frame == 22 || frame == 23) input.setTouch(2, 1.0f, float(frame));
         if (frame == 25) input.clear();
         if (frame ==
             26) { // Pressed and seen before this frame began, as games do that inject input themselves

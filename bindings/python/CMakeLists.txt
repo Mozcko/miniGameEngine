@@ -70,6 +70,7 @@ nanobind_add_module(_mge NB_STATIC STABLE_ABI NB_SUPPRESS_WARNINGS
     src/Lighting2D.cpp
     src/CrashReports.cpp
     src/Replays.cpp
+    src/Touch.cpp
     src/Ui.cpp
     src/Voxel.cpp
     src/Worlds.cpp

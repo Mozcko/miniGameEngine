@@ -2,7 +2,7 @@
 # mge_graphics (drawUi with Renderer2D); tested without a window.
 add_library(mge_ui STATIC
     TextLayout.h TextLayout.cpp
-    Ui.h Ui.cpp
+    Ui.h Ui.cpp TouchControls.cpp
     DialogueBox.h DialogueBox.cpp
 )
 add_library(mge::ui ALIAS mge_ui)
