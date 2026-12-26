@@ -120,12 +120,13 @@ namespace mge {
         // To a point, and there it turns to `yaw` (degrees); without one, it stays as it arrives
         bool walk(const StageSet& stage, const Transform& at, const glm::vec3& point,
                   std::optional<float> yaw, const Walk& how);
-        void turn(const Transform& at, float yaw); // On the spot
-        void turn(const Transform& at, const glm::vec3& point);
+        void turn(const Transform& at, float yaw, float seconds = 0.0f); // On the spot
+        void turn(const Transform& at, const glm::vec3& point, float seconds = 0.0f);
         void stand(const Transform& at);   // Out of its pose
         void place(const StageMark& mark); // At once
         void finish();                     // Of what it's doing now: as if the time had passed
-        void stop();                       // Forgets all of it; its Transform stays where it is
+        void letGo(); // Something else moves its Transform from now on. It stays in its pose
+        void stop();  // Forgets all of it; its Transform stays where it is
 
         bool busy() const { return m_ordered && m_time < m_plan.duration; } // It is still on its way
         float secondsLeft() const { return busy() ? m_plan.duration - m_time : 0.0f; }

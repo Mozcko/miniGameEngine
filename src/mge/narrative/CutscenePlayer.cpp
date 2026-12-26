@@ -247,6 +247,11 @@ namespace mge::narrative {
         }
         for (const CutsceneSection::TransformTrack& track : section->transforms) remember(registry, track);
         leaveStagings(registry);
+        for (const CutsceneSection::TransformTrack& track : section->transforms) {
+            const Entity entity = actor(track.actor);
+            if (Staging* staging = registry.valid(entity) ? registry.tryGet<Staging>(entity) : nullptr)
+                staging->letGo();
+        }
         meetActors(registry);
     }
 
@@ -794,9 +799,9 @@ namespace mge::narrative {
             return staging.walk(stage, at, point, key.facing, how);
         case Act::Turn:
             if (key.facing)
-                staging.turn(at, *key.facing);
+                staging.turn(at, *key.facing, key.seconds);
             else
-                staging.turn(at, mark ? mark->position : point);
+                staging.turn(at, mark ? mark->position : point, key.seconds);
             return true;
         case Act::Stand: staging.stand(at); return true;
         case Act::Place: {

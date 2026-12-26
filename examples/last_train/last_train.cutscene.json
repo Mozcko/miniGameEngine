@@ -27,17 +27,10 @@
           {"time": 8, "shot": "two"}
         ]},
         {"type": "sound", "cues": [{"time": 0, "id": "night"}]},
-        {"type": "animation", "actor": "Ana", "clips": [
-          {"time": 0, "clip": "sit", "in": 0, "loop": true},
-          {"time": 7.6, "clip": "stand_up", "in": 0.2},
-          {"time": 9, "clip": "idle", "in": 0.3, "loop": true}
-        ]},
-        {"type": "transform", "actor": "Ana", "keys": [
-          {"time": 0, "position": [0.35, 0, -2.12], "rotation": [0, 0, 0]},
-          {"time": 7.7},
-          {"time": 8.9, "position": [0.35, 0, -1.72], "ease": "inOutSine"},
-          {"time": 9.2},
-          {"time": 9.9, "rotation": [0, -72, 0], "ease": "inOutSine"}
+        {"type": "stage", "actor": "Ana", "keys": [
+          {"time": 0, "do": "place", "to": "bench"},
+          {"time": 7.5, "do": "stand"},
+          {"time": 8.9, "do": "turn", "to": "Ben"}
         ]},
         {"type": "look", "actor": "Ana", "keys": [
           {"time": 0, "position": [2.2, 0, 0.6], "in": 0},
@@ -51,13 +44,9 @@
           {"time": 6.6, "emotion": "happy", "intensity": 0.7, "in": 0.8},
           {"time": 8, "emotion": "happy", "intensity": 0.35, "in": 1}
         ]},
-        {"type": "animation", "actor": "Ben", "clips": [
-          {"time": 0, "clip": "walk", "in": 0, "loop": true},
-          {"time": 7.8, "clip": "idle", "in": 0.35, "loop": true}
-        ]},
-        {"type": "transform", "actor": "Ben", "keys": [
-          {"time": 0, "position": [-12.7, 0, -1.35], "rotation": [0, 90, 0]},
-          {"time": 7.9, "position": [-0.85, 0, -1.35]}
+        {"type": "stage", "actor": "Ben", "keys": [
+          {"time": 0, "do": "place", "to": "far_end"},
+          {"time": 0, "do": "walk", "to": "by_the_bench"}
         ]},
         {"type": "look", "actor": "Ben", "keys": [{"time": 4, "target": "Ana", "in": 0.8}]},
         {"type": "event", "cues": [{"time": 7.9, "name": "met"}]}
@@ -68,41 +57,22 @@
       "duration": 1,
       "tracks": [
         {"type": "camera", "keys": [{"time": 0, "shot": "ana"}]},
-        {"type": "animation", "actor": "Ana", "clips": [{"time": 0, "clip": "idle", "in": 0.3, "loop": true}]},
-        {"type": "animation", "actor": "Ben", "clips": [{"time": 0, "clip": "idle", "in": 0.3, "offset": 1.7, "loop": true}]},
         {"type": "dialogue", "cues": [{"time": 0.5, "node": "Platform"}]}
       ]
     },
     "leave": {
-      "duration": 17,
+      "next": "depart",
+      "duration": 10.5,
       "tracks": [
         {"type": "camera", "keys": [{"time": 0, "shot": "train"}, {"time": 10, "shot": "end"}]},
         {"type": "sound", "cues": [{"time": 0, "id": "train"}, {"time": 9.5, "id": "doors"}]},
         {"type": "transform", "actor": "Train", "keys": [
           {"time": 0, "position": [46, 0, 0]},
-          {"time": 5, "position": [0, 0, 0], "ease": "outCubic"},
-          {"time": 10.5},
-          {"time": 17, "position": [-60, 0, 0], "ease": "inCubic"}
+          {"time": 5, "position": [0, 0, 0], "ease": "outCubic"}
         ]},
-        {"type": "animation", "actor": "Ana", "clips": [
-          {"time": 0, "clip": "idle", "in": 0.3, "loop": true},
-          {"time": 5.6, "clip": "walk", "in": 0.3, "loop": true},
-          {"time": 7.6, "clip": "wave", "in": 0.3},
-          {"time": 9.8, "clip": "idle", "in": 0.3, "loop": true}
-        ]},
-        {"type": "transform", "actor": "Ana", "keys": [
-          {"time": 5.2},
-          {"time": 5.7, "rotation": [0, 0, 0], "ease": "inOutSine"},
-          {"time": 7.9, "position": [0.35, 0, 1.45]},
-          {"time": 8.3, "rotation": [0, -160, 0], "ease": "inOutSine"},
-          {"time": 10.5},
-          {"time": 17, "position": [-59.65, 0, 1.45], "ease": "inCubic"}
-        ]},
-        {"type": "animation", "actor": "Ben", "clips": [{"time": 0, "clip": "idle", "in": 0.3, "loop": true}]},
-        {"type": "transform", "actor": "Ben", "keys": [
-          {"time": 6.5}, {"time": 7.3, "rotation": [0, 25, 0], "ease": "inOutSine"},
-          {"time": 11}, {"time": 14, "rotation": [0, -70, 0], "ease": "inOutSine"}
-        ]},
+        {"type": "stage", "actor": "Ana", "keys": [{"time": 5.1, "do": "walk", "to": "train_door"}]},
+        {"type": "animation", "actor": "Ana", "clips": [{"time": 8, "clip": "wave", "in": 0.3, "out": 0.3, "duration": 2.4}]},
+        {"type": "stage", "actor": "Ben", "keys": [{"time": 6.4, "do": "turn", "facing": 25, "seconds": 0.8}]},
         {"type": "look", "actor": "Ana", "keys": [
           {"time": 1.2, "target": "Train", "position": [-3, 1.5, 0]},
           {"time": 4.6, "target": "Ben"},
@@ -111,13 +81,21 @@
         ]},
         {"type": "look", "actor": "Ben", "keys": [
           {"time": 1.7, "target": "Train", "position": [-3, 1.5, 0], "in": 0.7},
-          {"time": 4, "target": "Ana"},
-          {"time": 15.4, "position": [-1.2, 0, 1], "in": 1}
+          {"time": 4, "target": "Ana"}
         ]},
-        {"type": "gesture", "actor": "Ben", "cues": [{"time": 11.6, "name": "nod", "weight": 0.7}]},
         {"type": "emotion", "actor": "Ben", "keys": [{"time": 0, "emotion": "sad", "in": 1}]},
-        {"type": "emotion", "actor": "Ana", "keys": [{"time": 7.6, "emotion": "happy", "intensity": 0.6}]},
-        {"type": "event", "cues": [{"time": 16.5, "name": "ending", "args": ["leave"]}]}
+        {"type": "emotion", "actor": "Ana", "keys": [{"time": 7.6, "emotion": "happy", "intensity": 0.6}]}
+      ]
+    },
+    "depart": {
+      "duration": 6.5,
+      "tracks": [
+        {"type": "transform", "actor": "Train", "keys": [{"time": 6.5, "position": [-60, 0, 0], "ease": "inCubic"}]},
+        {"type": "transform", "actor": "Ana", "keys": [{"time": 6.5, "position": [-59.65, 0, 1.45], "ease": "inCubic"}]},
+        {"type": "stage", "actor": "Ben", "keys": [{"time": 0.5, "do": "turn", "facing": -70, "seconds": 3}]},
+        {"type": "look", "actor": "Ben", "keys": [{"time": 4.9, "position": [-1.2, 0, 1], "in": 1}]},
+        {"type": "gesture", "actor": "Ben", "cues": [{"time": 1.1, "name": "nod", "weight": 0.7}]},
+        {"type": "event", "cues": [{"time": 6, "name": "ending", "args": ["leave"]}]}
       ]
     },
     "stay": {
@@ -129,11 +107,7 @@
           {"time": 2.5, "position": [70, 0, 0]},
           {"time": 11, "position": [-90, 0, 0]}
         ]},
-        {"type": "animation", "actor": "Ana", "clips": [
-          {"time": 0, "clip": "idle", "in": 0.3, "loop": true},
-          {"time": 1.2, "clip": "nod", "in": 0.2, "out": 0.2, "duration": 1},
-          {"time": 2.2, "clip": "idle", "in": 0.2, "loop": true}
-        ]},
+        {"type": "animation", "actor": "Ana", "clips": [{"time": 1.2, "clip": "nod", "in": 0.2, "out": 0.2, "duration": 1}]},
         {"type": "look", "actor": "Ana", "keys": [
           {"time": 0, "target": "Ben"},
           {"time": 3.2, "target": "Train", "position": [0, 1.5, 0]},
@@ -145,7 +119,6 @@
           {"time": 8.2, "target": "Ana", "in": 0.7}
         ]},
         {"type": "emotion", "actor": "Ana", "keys": [{"time": 0.6, "emotion": "happy", "in": 1.4}]},
-        {"type": "animation", "actor": "Ben", "clips": [{"time": 0, "clip": "idle", "in": 0.3, "loop": true}]},
         {"type": "emotion", "actor": "Ben", "keys": [{"time": 2, "emotion": "happy", "intensity": 0.8, "in": 2}]},
         {"type": "event", "cues": [{"time": 14.5, "name": "ending", "args": ["stay"]}]}
       ]

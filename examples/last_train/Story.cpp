@@ -5,8 +5,11 @@
 #include <mge/core/anim/Attention.h>
 #include <mge/core/anim/BodyGesture.h>
 #include <mge/core/anim/Face.h>
+#include <mge/core/anim/Staging.h>
 #include <mge/core/ecs/Camera.h>
 #include <mge/core/ecs/Transform.h>
+#include <mge/gltf/GltfAnimation.h>
+#include <examples/last_train/People.h>
 
 #include <SceneData.h>
 
@@ -60,6 +63,21 @@ namespace last_train {
             rig.eyes = {"eye_l", "eye_r"};
             return rig;
         }
+        // Both have the same skeleton and clips
+        std::shared_ptr<const mge::StageMoves> moves() {
+            auto out = std::make_shared<mge::StageMoves>();
+            out->idle = "idle";
+            out->gaits["walk"] = {"walk", 1.5f};
+            mge::StagePose sit;
+            sit.loop = "sit";
+            sit.exit = "stand_up"; // And backwards to sit down
+            sit.approach = 0.4f;
+            out->poses["sit"] = sit;
+            const mge::GltfModel model = person({});
+            if (const auto skeleton = mge::buildSkeleton(model, 0))
+                out->useClips(mge::buildAnimationClips(model, 0), *skeleton);
+            return out;
+        }
     } // namespace
 
     Story::Story(mge::Registry& registry, const std::filesystem::path& folder)
@@ -76,6 +94,7 @@ namespace last_train {
             registry.add<mge::Attention>(person); // LastTrainApp says with which joints
             registry.add<mge::LipSync>(person).shapes = own.rig.visemes;
         }
+        setTheStage();
         m_stage.bind("Ana", m_ana);
         m_stage.bind("Ben", m_ben);
         m_player.bind("Ana", m_ana);
@@ -84,6 +103,19 @@ namespace last_train {
         m_player.setCamera(m_camera);
         m_player.setDialogue(&m_runner);
         m_valid = load(folder);
+    }
+
+    // Where they go (#546). The bench looks to the rails
+    void Story::setTheStage() {
+        auto stage = std::make_shared<mge::StageSet>();
+        stage->marks["bench"] = {{0.35f, 0.0f, -2.12f}, mge::facing(0.0f), "sit"};
+        stage->marks["by_the_bench"] = {{-0.85f, 0.0f, -1.35f}, mge::facing(90.0f), {}};
+        stage->marks["far_end"] = {{-12.2f, 0.0f, -1.35f}, mge::facing(90.0f), {}};
+        stage->marks["train_door"] = {{0.35f, 0.0f, 1.45f}, mge::facing(-160.0f), {}};
+        const std::shared_ptr<const mge::StageMoves> known = moves();
+        for (const mge::Entity person : {m_ana, m_ben}) m_registry.add<mge::Staging>(person).moves = known;
+        m_player.setStage(stage);
+        m_stage.place = stage;
     }
 
     bool Story::load(const std::filesystem::path& folder) {
@@ -127,6 +159,7 @@ namespace last_train {
         m_player.update(m_registry, dt);
         handleEvents();
         m_stage.update(m_registry, m_runner);
+        mge::updateStaging(m_registry, dt);
         mge::updateAttention(m_registry, dt);
         mge::updateFaces(m_registry, dt);
         mge::updateBodyGestures(m_registry, dt);
@@ -140,10 +173,12 @@ namespace last_train {
     }
 
     void Story::handleCommands() {
-        while (m_runner.running() && m_runner.step() == mge::DialogueRunner::Step::Command) {
+        while (m_runner.running() && m_runner.step() == mge::DialogueRunner::Step::Command &&
+               !m_stage.waiting(m_registry)) {
             if (!m_player.handleCommand(m_runner.command()) &&
                 !m_stage.handleCommand(m_registry, m_runner.command()))
                 MGE_LOG_WARN("LastTrain", "Unknown command: ", m_runner.command().name);
+            if (m_stage.waiting(m_registry)) break;
             m_runner.advance();
         }
     }
@@ -154,6 +189,8 @@ namespace last_train {
             if (event.type == Type::Sound) m_sounds.push_back(event.id);
             if (event.type == Type::Event && event.id == "ending" && !event.args.empty())
                 m_ending = event.args[0];
+            else if (event.type == Type::Event && event.skipped) // A command of the dialogue, maybe
+                m_stage.handleCommand(m_registry, {event.id, event.args}, true);
         }
     }
 

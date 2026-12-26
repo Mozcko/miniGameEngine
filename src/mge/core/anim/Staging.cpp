@@ -380,17 +380,17 @@ namespace mge {
         return go(stage, at, {point, facing(yaw.value_or(0.0f)), {}}, yaw.has_value(), how);
     }
 
-    void Staging::turn(const Transform& at, float yaw) {
+    void Staging::turn(const Transform& at, float yaw, float seconds) {
         Plan plan = leave(at);
         plan.stop = plan.to = plan.start;
         plan.yawTo = yaw;
-        schedule(plan, true, 0.0f);
+        schedule(plan, true, seconds);
         order(std::move(plan));
     }
 
-    void Staging::turn(const Transform& at, const glm::vec3& point) {
+    void Staging::turn(const Transform& at, const glm::vec3& point, float seconds) {
         const Plan plan = leave(at);
-        turn(at, yawTowards(plan.start, point, plan.yawFrom));
+        turn(at, yawTowards(plan.start, point, plan.yawFrom), seconds);
     }
 
     void Staging::stand(const Transform& at) {
@@ -422,6 +422,11 @@ namespace mge {
     void Staging::finish() {
         m_time = std::max(m_time, m_plan.duration);
         m_hadBefore = false;
+    }
+
+    void Staging::letGo() {
+        finish();
+        m_settled = true;
     }
 
     void Staging::stop() {
