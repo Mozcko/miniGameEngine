@@ -313,7 +313,10 @@ namespace {
         glm::vec3 freePlace() {
             for (;;) {
                 const float edge = kHalf - 1.2f;
-                const glm::vec3 place(m_random.range(-edge, edge), 0.0f, m_random.range(-edge, edge));
+                // One by one: compilers call the arguments of a function in different orders
+                const float z = m_random.range(-edge, edge);
+                const float x = m_random.range(-edge, edge);
+                const glm::vec3 place(x, 0.0f, z);
                 const auto isNear = [&](const glm::vec3& other) {
                     return glm::distance(place, other) < 1.6f;
                 };
