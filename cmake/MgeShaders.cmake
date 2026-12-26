@@ -47,6 +47,7 @@ else()
 endif()
 
 set(MGE_EMBED_SPIRV_SCRIPT "${CMAKE_CURRENT_LIST_DIR}/MgeEmbedSpirv.cmake" CACHE INTERNAL "")
+set(MGE_MSL_BINDINGS_SCRIPT "${CMAKE_CURRENT_LIST_DIR}/MgeMslBindings.cmake" CACHE INTERNAL "")
 
 # MSL shader generation (for Metal on macOS): SPIR-V → MSL via spirv-cross.
 # Enabled by default on Apple platforms; off elsewhere so Linux/Windows need no extra tool.
@@ -136,11 +137,12 @@ function(mge_add_shaders target)
                 COMMAND ${CMAKE_COMMAND} -E make_directory "${out_dir}"
                 COMMAND ${MGE_GLSLANG_COMMAND} -V ${stage_flag} --target-env vulkan1.0 --quiet
                         ${include_args} --depfile "${depfile}" -o "${spirv}" "${source}"
-                COMMAND ${MGE_SPIRV_CROSS_EXECUTABLE} "${spirv}" --msl --msl-version 20100 --output "${msl}"
+                COMMAND ${MGE_SPIRV_CROSS_EXECUTABLE} "${spirv}" --msl --msl-version 20100
+                        --msl-decoration-binding --output "${msl}"
                 COMMAND ${CMAKE_COMMAND} -DINPUT=${spirv} -DMSL_INPUT=${msl} -DOUTPUT=${header}
                         -DSOURCE_NAME=${file_name} ${source_arg} ${hot_reload_args} -P "${MGE_EMBED_SPIRV_SCRIPT}"
                 DEPFILE "${depfile}"
-                DEPENDS "${source}" "${MGE_EMBED_SPIRV_SCRIPT}" ${MGE_GLSLANG_TARGET}
+                DEPENDS "${source}" "${MGE_EMBED_SPIRV_SCRIPT}" "${MGE_MSL_BINDINGS_SCRIPT}" ${MGE_GLSLANG_TARGET}
                 COMMENT "Shader ${file_name} → embedded SPIR-V + MSL"
                 VERBATIM)
         else()

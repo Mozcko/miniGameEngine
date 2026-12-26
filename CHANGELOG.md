@@ -236,6 +236,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   single pixel all over (#528).
 - Meshes, debug lines and particles are cut off at the near and far planes of the camera. They were drawn at their depth instead,
   so that what is behind a mirror covered its image (#528).
+- Shaders on Metal got their uniforms and textures in the order of first use, not in SDL GPU's: a mesh was drawn with the
+  shadow map as its texture. The slots now follow the bindings of the GLSL, with a test that needs no Mac.
 - Bodies that rotate: fast boxes no longer stop dead at the seams of a mesh or at edges that they pass over, and two hinges
   between the same two bodies hold as one instead of fighting each other (#511).
 - `mge_mesh_upload` and `Mesh.upload` (Python, Rust, C#) crashed with a GPU: they now make a white mesh with smooth normals. A

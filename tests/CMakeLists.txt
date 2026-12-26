@@ -497,6 +497,10 @@ if(MGE_BUILD_CLI AND TARGET headless_smoke)
         TIMEOUT 120 PASS_REGULAR_EXPRESSION "Frame 10 \\| headless.*Entities: [0-9]+.*Profiler")
 endif()
 
+# Metal shaders: no Mac needed (the slots, not the pictures)
+add_test(NAME "shaders: Metal resources in the slots SDL GPU binds to"
+    COMMAND ${CMAKE_COMMAND} -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/test_msl_bindings.cmake)
+
 # --- C API (mge_c) tests in pure C99 (no doctest) ---
 if(MGE_BUILD_MODULES)
     add_executable(mge_c_tests
