@@ -187,9 +187,9 @@ overlay.draw(ui);                                             // between ui.begi
   `maxMs` and `averageWaitMs` cover the whole history.
 - **Graph:** one bar per frame, newest on the right; green up to 16.7 ms, yellow up to 33.3 ms,
   red above. White guides mark 60 and 30 FPS, and bars are clipped at 50 ms.
-- **CPU vs GPU:** SDL GPU has no timestamp queries, so GPU time can't be measured. The second line
-  shows **CPU** (frame minus wait) and **wait** (`GpuFrame::acquireMs`, time blocked acquiring the
-  swapchain image: vsync or a busy GPU).
+- **CPU vs GPU:** the second line shows **CPU** (frame minus wait) and **wait** (`GpuFrame::acquireMs`,
+  time blocked acquiring the swapchain image: vsync or a busy GPU). With `MGE_GPU_TIMING=1` the profiler
+  table also has a `gpu.` line for each pass ([GPU times](../gpu/README.md#gpu-times-530)).
 - **Counters:** `setCounter(name, value)` adds or updates a line; an empty name prints only the
   value (hints). `removeCounter(name)`.
 - **Cost:** everything is one draw call. `build(batch, font, texture, pos, scale)` is the

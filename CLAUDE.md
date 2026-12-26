@@ -170,8 +170,7 @@ Localization (#221, core): `Localization loc; loc.loadCsvFile("text/strings.csv"
 2D UI (#42): `Renderer2D ui(device, format)`; per frame `ui.begin(w, h, round(frame->displayScale))`, `rect/rectOutline/line/image/
 text/pushClip`, then `ui.flush(cmd, swapchain)` after the 3D pass (loads, doesn't clear). Logical pixels, origin top‑left, y down.
 `Batch2D` = the CPU part (testable); untextured quads use `uv = kNoTexture`, so rects and text share one draw call.
-Overlay (#43): `DebugOverlay` (`addFrame(ms, frame->acquireMs)`, `setCounter(name, value)`, `draw(ui)`); no GPU timestamps in SDL GPU,
-so it shows CPU vs swapchain wait, plus the profiler table (`setProfile`, see Profiling). Sandbox: F1 (on in Debug, off in Release;
+Overlay (#43): `DebugOverlay` (`addFrame(ms, frame->acquireMs)`, `setCounter(name, value)`, `draw(ui)`); it shows CPU vs swapchain wait, plus the profiler table (`setProfile`, see Profiling). Sandbox: F1 (on in Debug, off in Release;
 `SANDBOX_DEBUG=1` turns it on); F11 toggles the game HUD (crosshair, hotbar, mode, hour).
 
 ## 2D toolkit (#216)
@@ -396,7 +395,8 @@ default. `JoltWorld.cpp` is compiled with `-fno-rtti` (Jolt's interfaces). Examp
 with `MGE_PROFILE=0`, compiled out with `-DMGE_PROFILING=OFF`; optional Tracy `-DMGE_TRACY=ON` (scope names must be literals; `MGE_PROFILE_SCOPE_AT` takes names built at run time).
 Heap allocations (#494): `MGE_COUNT_ALLOCATIONS` (dev/ci presets) counts them per scope and frame; per-frame engine code must not
 allocate after warm-up (`tests/physics/test_steady_state.cpp`): use `ScratchVector<T>` for temporary lists.
-No GPU timestamps (SDL GPU has none). Inspection (#360): `MGE_INSPECT=<frame>:<file>` / `mge inspect` → JSON (world, profiler,
+GPU times (#530): `MGE_GPU_TIMING=1`, `mge inspect --gpu` or `GpuModule::setTiming` → "gpu.<pass>" profiler lines (submits and waits per pass: SDL GPU has no
+timestamps); every engine pass gets a `GpuScope(cmd, "name")` around it (also a debug group for RenderDoc). Inspection (#360): `MGE_INSPECT=<frame>:<file>` / `mge inspect` → JSON (world, profiler,
 `addInspectSection` sections; `setReflection` names game components). Screenshots (#357): `MGE_CAPTURE=<frames>:<dir>` (+ `MGE_CAPTURE_EXIT=1`,
 `MGE_DETERMINISTIC=1`) or `mge capture --frames 90` – never add per-game capture code. Visual tests (#358): `snapshots.json` +
 `snapshots/<name>.png` → `mge snapshot [--update]` (CTest `snapshot: <example>`). PNG I/O: `readPng`/`writePng(…, PngCompression::Deflate)`. Benchmarks: `bench/mge_bench [--json f] [--filter s] [--quick]` (noise, ECS, voxel, streaming,

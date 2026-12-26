@@ -9,7 +9,7 @@
 
 namespace mge::cli {
 
-    // mge inspect [--frame N] [--out file] [--json] [--preset p] [--binary exe] [-- game args] (#360)
+    // mge inspect [--frame N] [--out file] [--gpu] [--json] [--preset p] [--binary exe] [-- game args] (#360)
     int cmdInspect(int argc, char* argv[]);
 
     // mge capture [--frames 60,120] [--out dir] [--preset p] [--binary exe] [--realtime] [-- game args]

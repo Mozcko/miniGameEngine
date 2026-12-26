@@ -3,6 +3,7 @@
 #include <mge/core/Module.h>
 #include <mge/gpu/CommandBuffer.h>
 #include <mge/gpu/GpuDevice.h>
+#include <mge/gpu/GpuTimer.h>
 
 #include <cstdint>
 #include <filesystem>
@@ -58,7 +59,15 @@ namespace mge {
         // stops after the last.
         bool capturing() const { return m_capturing; }
 
+        // GPU times (#530): from the next frame on, each GpuScope is a "gpu.<name>" line of the profiler. The
+        // frames take longer, see GpuTimer. MGE_GPU_TIMING=1 starts with it.
+        void setTiming(bool timing) { m_timing = timing; }
+        bool timing() const { return m_timing; }
+
     private:
+        // The one that belongs to the swapchain image: the game's, unless the frame is timed
+        CommandBuffer& presentCmd() { return m_timer ? m_presentCmd : m_cmd; }
+        void showOffscreen(); // In the window
         void finishCapture(Application& app);
 
         GpuDeviceOptions m_options;
@@ -72,9 +81,14 @@ namespace mge {
         std::filesystem::path m_captureDir;
         bool m_captureExit = false;
         bool m_capturing = false;
-        GpuTexture m_captureTarget;
-        std::uint32_t m_captureWidth = 0, m_captureHeight = 0;
-        SDL_GPUTexture* m_realSwapchain = nullptr;
-        std::uint64_t m_nextShaderPoll = 0; // SDL_GetTicks() ms
+        // GPU times
+        bool m_timing = false;
+        std::unique_ptr<GpuTimer> m_timer; // For this frame
+        CommandBuffer m_presentCmd;
+        // What the game draws into on a captured or timed frame
+        GpuTexture m_offscreen;
+        std::uint32_t m_offscreenWidth = 0, m_offscreenHeight = 0;
+        SDL_GPUTexture* m_realSwapchain = nullptr; // Null on the others
+        std::uint64_t m_nextShaderPoll = 0;        // SDL_GetTicks() ms
     };
 }

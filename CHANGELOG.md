@@ -189,6 +189,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   node tree, skins and clips without GPU data: `modelStructure(gltf)` (mge_graphics) and `GpuModelMesh::skinned`.
 - Zig and Odin examples use a feature from the new C API groups: the Zig cube pops with a tween on `Space`, and the
   Odin example solves a maze with grid A* (`mge.grid_find_path`, new foreign declarations) (#383).
+- GPU times for each pass: `mge inspect --gpu` or `MGE_GPU_TIMING=1` adds `gpu.shadows`, `gpu.scene`, `gpu.post.bloom`… to the
+  profiler and the performance overlay, in every language; `GpuModule::setTiming` does it while playing. `GpuScope` names a
+  game's own passes, here and in RenderDoc, Nsight and the like (#530).
 
 ### Changed
 - ADR 0015: rigid bodies that rotate and joints go in the engine's own `mge_physics`; Jolt stays optional (#506).
@@ -260,6 +263,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   destructor after it, which corrupted the heap at exit (#449).
 - C games never showed their 2D layer (`mge_ui_rect/text/image`): the flush was gated on the previous flush's vertex count,
   which starts at 0. `examples/c_hello` now shows its text and a UI slider.
+- The scene's depth is kept after its pass, as SSAO and depth of field read it: on GPUs that render in tiles (Apple, mobile) it
+  could be lost (#530).
 
 ## [1.5.0] - 2026-12-21
 

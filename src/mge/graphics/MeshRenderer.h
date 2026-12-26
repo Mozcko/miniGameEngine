@@ -5,6 +5,7 @@
 #include <mge/gpu/CommandBuffer.h>
 #include <mge/gpu/GpuDevice.h>
 #include <mge/gpu/GpuMesh.h>
+#include <mge/gpu/GpuTimer.h>
 #include <mge/graphics/InstanceBuffer.h>
 #include <mge/graphics/JointPalette.h>
 #include <mge/graphics/MorphTargets.h>
@@ -14,8 +15,8 @@
 #include <mge/graphics/Texture2D.h>
 
 #include <array>
-
 #include <cstdint>
+#include <optional>
 
 #include <glm/glm.hpp>
 
@@ -192,7 +193,8 @@ namespace mge {
         std::uint32_t m_depthHeight = 0;
 
         CommandBuffer* m_cmd = nullptr;
-        bool m_keepColor = false; // beginOverlay
+        bool m_keepColor = false;        // beginOverlay
+        std::optional<GpuScope> m_scope; // Around the pass
         RenderPass m_pass;
         const SDL_GPUGraphicsPipeline* m_boundPipeline = nullptr;
         glm::mat4 m_viewProjection = glm::mat4(1.0f);

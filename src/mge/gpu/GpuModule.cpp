@@ -46,12 +46,17 @@ namespace mge {
                              "'): use <frame>[,<frame>...]:<dir>; ignored");
             }
         }
+        m_timing = envFlag("MGE_GPU_TIMING");
+        if (m_timing)
+            MGE_LOG_INFO("Gpu",
+                         "MGE_GPU_TIMING: the profiler shows GPU times; the frame rate is lower than usual");
         // Inspection files (MGE_INSPECT, #360): driver, swapchain and live GPU resources
         app.addInspectSection("gpu", [this] {
             json::Value::Object gpu;
             if (!m_device) return json::Value(std::move(gpu));
             gpu["driver"] = std::string(m_device->driverName() ? m_device->driverName() : "");
             gpu["vsync"] = m_vsync;
+            gpu["timing"] = m_timing;
             gpu["width"] = double(m_frame.width);
             gpu["height"] = double(m_frame.height);
             json::Value::Object resources;
@@ -92,12 +97,15 @@ namespace mge {
             m_device->reloadChangedShaders();
         }
         m_frame = {};
-        m_cmd = m_device->acquireCommandBuffer();
-        if (!m_cmd) return;
+        m_realSwapchain = nullptr;
+        if (m_timing != (m_timer != nullptr))
+            m_timer = m_timing ? std::make_unique<GpuTimer>(*m_device) : nullptr;
+        presentCmd() = m_device->acquireCommandBuffer();
+        if (!presentCmd()) return;
         SDL_GPUTexture* swapchain = nullptr;
         std::uint32_t width = 0, height = 0;
         const auto waitStart = std::chrono::steady_clock::now();
-        if (!SDL_WaitAndAcquireGPUSwapchainTexture(m_cmd.get(), m_platform->getWindow().getSDLWindow(),
+        if (!SDL_WaitAndAcquireGPUSwapchainTexture(presentCmd().get(), m_platform->getWindow().getSDLWindow(),
                                                    &swapchain, &width, &height)) {
             MGE_LOG_ERROR("Gpu", "Failed to acquire swapchain texture: ", SDL_GetError());
             return;
@@ -109,63 +117,75 @@ namespace mge {
         m_frame = {&m_cmd, swapchain, width, height, scale > 0.0f ? scale : 1.0f, acquireMs};
         if (swapchain) app.setViewport({width, height}); // Cameras (CameraSystem) follow the actual size
 
-        // Capture frame: the game draws into an offscreen texture that can be read back (swapchain images
-        // can't)
+        // On some frames the game draws into an offscreen texture: swapchain images can't be read back for a
+        // capture, nor used by the several command buffers of a timed frame
         m_capturing = false;
-        if (swapchain &&
-            std::binary_search(m_captureFrames.begin(), m_captureFrames.end(), app.getFrameCount() + 1)) {
-            if (!m_captureTarget || m_captureWidth != width || m_captureHeight != height) {
-                m_captureTarget = m_device->createRenderTarget(width, height, swapchainFormat());
-                m_captureWidth = width;
-                m_captureHeight = height;
+        const bool capture =
+            std::binary_search(m_captureFrames.begin(), m_captureFrames.end(), app.getFrameCount() + 1);
+        if (swapchain && (capture || m_timer)) {
+            if (!m_offscreen || m_offscreenWidth != width || m_offscreenHeight != height) {
+                m_offscreen = m_device->createRenderTarget(width, height, swapchainFormat());
+                m_offscreenWidth = width;
+                m_offscreenHeight = height;
             }
-            if (m_captureTarget) {
+            if (m_offscreen) {
                 m_realSwapchain = swapchain;
-                m_frame.swapchain = m_captureTarget.get();
-                m_capturing = true;
+                m_frame.swapchain = m_offscreen.get();
+                m_capturing = capture;
+            }
+        }
+        if (m_timer) {
+            if (m_realSwapchain) m_cmd = m_device->acquireCommandBuffer();
+            if (m_cmd) {
+                m_timer->beginFrame(m_cmd);
+            } else {
+                m_frame = {};
             }
         }
     }
 
     void GpuModule::onFrameEnd(Application& app) {
+        if (m_timer && m_frame.cmd) m_timer->endFrame(m_cmd, app.profiler());
+        if (m_realSwapchain) showOffscreen();
         if (m_capturing) {
             finishCapture(app);
         } else {
-            m_cmd.submit();
+            presentCmd().submit();
         }
         m_frame = {};
     }
 
-    void GpuModule::finishCapture(Application& app) {
-        m_capturing = false;
-        // Show the captured image in the window too
+    void GpuModule::showOffscreen() {
         SDL_GPUBlitInfo blit{};
-        blit.source.texture = m_captureTarget.get();
-        blit.source.w = m_captureWidth;
-        blit.source.h = m_captureHeight;
+        blit.source.texture = m_offscreen.get();
+        blit.source.w = m_offscreenWidth;
+        blit.source.h = m_offscreenHeight;
         blit.destination.texture = m_realSwapchain;
-        blit.destination.w = m_captureWidth;
-        blit.destination.h = m_captureHeight;
+        blit.destination.w = m_offscreenWidth;
+        blit.destination.h = m_offscreenHeight;
         blit.load_op = SDL_GPU_LOADOP_DONT_CARE;
         blit.filter = SDL_GPU_FILTER_NEAREST;
-        SDL_BlitGPUTexture(m_cmd.get(), &blit);
-        m_cmd.submitAndWait();
-        m_realSwapchain = nullptr;
+        SDL_BlitGPUTexture(presentCmd().get(), &blit);
+    }
+
+    void GpuModule::finishCapture(Application& app) {
+        m_capturing = false;
+        presentCmd().submitAndWait();
 
         const std::uint64_t frame = app.getFrameCount() + 1;
         const std::string stem = "frame_" + std::to_string(frame);
         std::error_code error;
         std::filesystem::create_directories(m_captureDir, error);
         const Image image =
-            downloadImage(*m_device, m_captureTarget, m_captureWidth, m_captureHeight, swapchainFormat());
+            downloadImage(*m_device, m_offscreen, m_offscreenWidth, m_offscreenHeight, swapchainFormat());
         if (image.empty() || !writePng(image, m_captureDir / (stem + ".png"), PngCompression::Deflate)) {
             MGE_LOG_ERROR("Gpu", "MGE_CAPTURE: could not write ", (m_captureDir / (stem + ".png")).string());
         } else {
             json::Value::Object info;
             info["frame"] = double(frame);
             info["image"] = stem + ".png";
-            info["width"] = double(m_captureWidth);
-            info["height"] = double(m_captureHeight);
+            info["width"] = double(m_offscreenWidth);
+            info["height"] = double(m_offscreenHeight);
             info["time"] = app.time().elapsed();
             info["fixedDelta"] = double(app.time().fixedDelta());
             info["deterministic"] = envFlag("MGE_DETERMINISTIC");
@@ -184,10 +204,12 @@ namespace mge {
 
     void GpuModule::onShutdown(Application& /*app*/) {
         m_cmd.cancel();
+        m_presentCmd.cancel();
         m_frame = {};
+        m_timer.reset();
         if (m_device) {
             m_device->waitIdle();
-            m_captureTarget = {};
+            m_offscreen = {};
             m_device->tracker().releaseAll();
             SDL_ReleaseWindowFromGPUDevice(m_device->get(), m_platform->getWindow().getSDLWindow());
             m_device.reset();

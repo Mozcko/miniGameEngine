@@ -22,6 +22,7 @@ namespace mge {
     struct DepthTarget {
         SDL_GPUTexture* texture = nullptr;
         float clearDepth = 1.0f;
+        bool store = false; // Kept after the pass, for shaders that read it
     };
 
     // Read-write storage buffer binding in a compute pass
@@ -47,6 +48,7 @@ namespace mge {
     };
 
     class CommandBuffer;
+    class GpuTimer;
 
     // Open compute pass (compute shaders): ends on destruction (RAII)
     class ComputePass {
@@ -175,6 +177,11 @@ namespace mge {
 
     private:
         friend class ComputePass;
+        friend class GpuScope;
+        friend class GpuTimer;
+        void beginScope(const char* name, bool whole);
+        void endScope();
+        SDL_GPUCommandBuffer* release();
         void setActiveComputePass(ComputePass* pass) { m_activeComputePass = pass; }
         void clearActiveComputePass(ComputePass* pass) {
             if (m_activeComputePass == pass) m_activeComputePass = nullptr;
@@ -185,5 +192,6 @@ namespace mge {
         SDL_GPUCommandBuffer* m_cmd = nullptr;
         SDL_GPUComputePass* m_computePass = nullptr;
         ComputePass* m_activeComputePass = nullptr;
+        GpuTimer* m_timer = nullptr; // Only while a frame is being timed
     };
 }

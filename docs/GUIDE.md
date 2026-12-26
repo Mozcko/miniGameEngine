@@ -786,6 +786,12 @@ void simulateWorld() {
 }
 ```
 
+### What the GPU Spends Its Time On
+
+`mge inspect --gpu`, or `MGE_GPU_TIMING=1` and the performance overlay, shows a line per pass: `gpu.shadows`, `gpu.scene`,
+`gpu.post.bloom`… Name your own passes with `mge::GpuScope`. The game runs slower meanwhile, so compare passes and not frame rates
+([details, and how to use RenderDoc or Nsight](../src/mge/gpu/README.md#gpu-times-530)).
+
 ### Heavy Loops on Every Core
 
 Once the profiler shows a heavy loop, share it out among the worker threads of `jobs()`:

@@ -214,6 +214,7 @@ if(MGE_BUILD_MODULES)
         gpu/test_gpu_noise.cpp
         gpu/test_gpu_shaders.cpp
         gpu/test_gpu_swapchain.cpp
+        gpu/test_gpu_timer.cpp
     )
     target_link_libraries(mge_gpu_tests PRIVATE mge_gpu doctest_header)
     mge_add_shaders(mge_gpu_tests SHADERS
@@ -237,13 +238,24 @@ if(MGE_BUILD_MODULES)
     # Engine frame capture (#357): MGE_CAPTURE on the SDF demo, twice, bit-identical. Not "gpu:" so the macOS job
     # (which runs "^gpu:" tests without SDL_VIDEODRIVER=offscreen) skips it, like the smoke tests
     if(TARGET sdf_scene)
-        add_test(NAME "capture: MGE_CAPTURE writes PNG + JSON, identical across runs"
+        add_test(NAME "capture: MGE_CAPTURE writes PNG + JSON, identical across runs and with GPU times"
                  COMMAND ${CMAKE_COMMAND} -DGAME=$<TARGET_FILE:sdf_scene> -DOUT=${CMAKE_CURRENT_BINARY_DIR}/capture
                          -DFRAMES=30,60 -P ${CMAKE_CURRENT_SOURCE_DIR}/scripts/CheckCapture.cmake
                  WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/smoke-cwd)
-        set_tests_properties("capture: MGE_CAPTURE writes PNG + JSON, identical across runs" PROPERTIES
+        set_tests_properties("capture: MGE_CAPTURE writes PNG + JSON, identical across runs and with GPU times" PROPERTIES
             LABELS gpu TIMEOUT 180
             ENVIRONMENT "SDL_VIDEODRIVER=offscreen;SDL_AUDIODRIVER=dummy;ASAN_OPTIONS=detect_leaks=0:abort_on_error=1")
+        # GPU times (#530): the passes of the engine are in the profiler
+        if(TARGET mge)
+            add_test(NAME "cli: mge inspect --gpu sdf_scene"
+                     COMMAND mge inspect --gpu --binary $<TARGET_FILE:sdf_scene> --frame 5
+                             --out ${CMAKE_CURRENT_BINARY_DIR}/inspect-gpu.json
+                     WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/smoke-cwd)
+            set_tests_properties("cli: mge inspect --gpu sdf_scene" PROPERTIES
+                LABELS gpu TIMEOUT 120 PASS_REGULAR_EXPRESSION "gpu\\.frame.*gpu\\.scene.*\"timing\":true"
+                FAIL_REGULAR_EXPRESSION "Validation Error"
+                ENVIRONMENT "SDL_VIDEODRIVER=offscreen;SDL_AUDIODRIVER=dummy;ASAN_OPTIONS=detect_leaks=0:abort_on_error=1")
+        endif()
     endif()
 
     # Visual snapshots (#358): `mge snapshot` per example with a snapshots.json (goldens in examples/<x>/snapshots/;

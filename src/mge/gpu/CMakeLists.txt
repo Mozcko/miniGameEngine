@@ -11,6 +11,7 @@ add_library(mge_gpu STATIC
     GpuModule.h GpuModule.cpp
     GpuNoiseField.h GpuNoiseField.cpp
     GpuResourceTracker.h
+    GpuTimer.h GpuTimer.cpp
     ShaderHotReload.h ShaderHotReload.cpp
     Swapchain.h Swapchain.cpp
 )
@@ -44,6 +45,7 @@ mge_install_headers(gpu
     GpuModule.h
     GpuNoiseField.h
     GpuResourceTracker.h
+    GpuTimer.h
     Handles.h
     Pipeline.h
     Shader.h

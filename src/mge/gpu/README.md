@@ -21,6 +21,7 @@ The high‑level renderer (textures, mesh drawing) is [`mge_graphics`](../graphi
 | `CommandBuffer.h/.cpp` | `CommandBuffer`, `RenderPass`, `CopyPass`, `ColorTarget`, `DepthTarget` |
 | `GpuMesh.h/.cpp` | `GpuVertex` (48 B), `interleave(MeshData)`, vertex layout for pipelines, `GpuMesh`; `GpuSkinVertex` (24 B, slot 1) + `GpuSkinnedMesh` and their layout (`GraphicsPipelineDesc::skinnedVertexInput`) (#201) |
 | `GpuModule.h/.cpp` | `GpuModule`, `GpuFrame` |
+| `GpuTimer.h/.cpp` | `GpuScope` (names a pass), `GpuTimer` (how long the GPU takes for each) (#530) |
 | `Swapchain.h/.cpp` | `choosePresentMode`, `chooseDepthFormat`, `presentModeName` (pure selection logic, tested without a GPU) |
 
 ## Using it in a game
@@ -152,6 +153,42 @@ reported by the validation layers.
     that end at scope exit.
   - Compute operations: `beginComputePass`, `bindComputePipeline`, `bindStorageBuffers`,
     `pushComputeUniform`, `dispatch`, `endComputePass`.
+
+## GPU times (#530)
+How long the GPU takes for each pass:
+```bash
+mge inspect --gpu                    # or MGE_GPU_TIMING=1 with any game, also in C, Python, Rust, C#…
+```
+```
+  gpu.frame: 68.652 / 133.053, 1
+  gpu.post: 39.798 / 69.559, 1       # The ones below are part of it
+  gpu.scene: 21.965 / 34.586, 1
+  gpu.post.bloom: 11.691 / 22.196, 1
+  gpu.post.ssao: 10.126 / 17.217, 1
+  gpu.shadows: 5.151 / 22.023, 1
+```
+They are lines of the [profiler](../core/README.md), so the performance overlay shows them as well, and
+`getModule<GpuModule>()->setTiming(true)` turns them on while playing.
+- **The passes of the engine have names:** `shadows`, `scene` (`MeshRenderer`), `post` with its parts, `ui` (`Renderer2D`),
+  `environment`. What is in `gpu.frame` and in none of them are uploads and passes without a name.
+- **For the game's own passes:** a scope around the pass, not inside of it. The name is a literal.
+  ```cpp
+  const mge::GpuScope scope(*frame->cmd, "fog");      // "gpu.fog"
+  mge::RenderPass pass = frame->cmd->beginRenderPass(target);
+  ```
+  Scopes nest, and the outer one includes the others. `GpuScope::Kind::Whole` doesn't time the ones inside.
+- **SDL GPU has no timestamps,** so the work of each scope is submitted and waited for. The image is the same, but the
+  frame rate drops and passes that would overlap don't: compare the passes with each other, and with themselves after a
+  change. When it's off a scope costs next to nothing. While it's on, the native command buffer changes at every scope: take
+  `cmd->get()` when it's needed instead of keeping it.
+- **For exact times, down to each draw,** open the game in a graphics debugger. The scopes are its debug groups (Vulkan needs
+  `VK_EXT_debug_utils`, which such tools provide; D3D12 needs `WinPixEventRuntime.dll` next to the game):
+  - **RenderDoc** (Linux and Windows): launch the game from it, F12 captures a frame. In the Event Browser, the clock button
+    measures the duration of every event and group.
+  - **NVIDIA Nsight Graphics** ("GPU Trace") and **AMD Radeon GPU Profiler** (capture with the Radeon Developer Panel): times of
+    the frame as it really runs, with the overlaps.
+  - **Xcode** (macOS): "Capture GPU Workload" in the debug bar, grouped by encoder.
+- What was looked at, and its limits: [`docs/KNOWN_ISSUES.md`](../../../docs/KNOWN_ISSUES.md#gpu-times-530).
 
 ## Coordinate conventions
 SDL GPU uses the same conventions on every backend, converting for Vulkan internally:

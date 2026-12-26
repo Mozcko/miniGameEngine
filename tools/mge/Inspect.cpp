@@ -35,6 +35,8 @@ namespace mge::cli {
                 << "Options:\n"
                 << "  --frame <n>    Frame after which the file is written (default: 120; 0 = end of run)\n"
                 << "  --out <file>   Inspection file (default: <build dir>/inspect.json)\n"
+                << "  --gpu          Measure how long the GPU takes for each pass too (gpu.* scopes; "
+                   "slower)\n"
                 << "  --json         Print the file itself instead of the summary\n"
                 << "  --preset <p>   Build preset (default: dev)\n"
                 << "  --binary <exe> Run this executable instead of building the project\n"
@@ -99,6 +101,7 @@ namespace mge::cli {
         std::filesystem::path outFile;
         std::filesystem::path binary;
         bool printJson = false;
+        bool gpuTimes = false;
         std::vector<std::string> gameArgs;
         for (int i = 0; i < argc; ++i) {
             const std::string_view arg = argv[i];
@@ -116,6 +119,8 @@ namespace mge::cli {
                 return 0;
             } else if (arg == "--json") {
                 printJson = true;
+            } else if (arg == "--gpu") {
+                gpuTimes = true;
             } else if (arg == "--frame") {
                 const char* v = value("--frame");
                 if (!v) return 1;
@@ -170,6 +175,7 @@ namespace mge::cli {
         std::error_code error;
         std::filesystem::remove(outFile, error); // A stale file must not pass for this run's
         setEnvironmentVariable("MGE_INSPECT", frame + ":" + outFile.string());
+        if (gpuTimes) setEnvironmentVariable("MGE_GPU_TIMING", "1");
         // Stop right after the inspected frame unless the caller already caps the run
         if (frame != "0" && !std::getenv("MGE_MAX_FRAMES"))
             setEnvironmentVariable("MGE_MAX_FRAMES", std::to_string(std::stoull(frame)));
