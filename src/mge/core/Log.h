@@ -47,6 +47,10 @@ namespace mge {
         // Replaces the message destination (nullptr = default stderr). Useful in tests.
         static void setSink(LogSink sink);
 
+        // Also gets every message that is written, wherever the sink sends it (nullptr = nobody). Called with
+        // the log's mutex: it must not log. Crash reports keep the last messages with it (#539).
+        static void setObserver(void (*observer)(const LogRecord&));
+
         // Output format for the default sink (default: Text, or Json when the
         // MGE_LOG_FORMAT=json environment variable is set at startup). Sinks installed with
         // setSink() always receive the structured LogRecord, whatever the format is.

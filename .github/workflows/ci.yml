@@ -780,11 +780,11 @@ jobs:
 
       - name: Build mge CLI and CLI tests
         shell: pwsh
-        run: cmake --build build-cli-win --config Release --target mge mge_cli_tests
+        run: cmake --build build-cli-win --config Release --target mge mge_cli_tests mge_crash_tests
 
-      - name: Run mge CLI unit and wizard tests
+      - name: Run mge CLI, wizard and crash report tests
         shell: pwsh
-        run: ctest --test-dir build-cli-win -C Release -R "^cli:" --output-on-failure
+        run: ctest --test-dir build-cli-win -C Release -R "^(cli|crash):" --output-on-failure
 
       - name: Smoke test mge.exe commands
         shell: pwsh

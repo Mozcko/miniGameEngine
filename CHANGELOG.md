@@ -235,6 +235,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   sprites and tilemaps, also made of a picture by code (`Lighting2D`, `renderer2D.setLighting`, `texgen::normalMap`; components
   `Light2D` and `Occluder2D`). `lightAt` tells the game if somebody is in the dark. In C with `mge_lighting2d_*` and
   `mge_ui_sprite`, also in Python, Rust and C#. In `examples/platformer2d`, L makes it night (#529).
+- Crash reports: `installCrashReports({userDataPath("Studio", "Game") / "crashes", "Game 1.0"})`, or `MGE_CRASH_DIR=<folder>`
+  for any game. When it dies (invalid memory, `abort()`, an exception that nobody caught, a stack overflow) or at the first
+  `MGE_LOG_FATAL`, a text file has the reason, the stack, the last 64 log messages, the build, the graphics card and the notes
+  of the game (`setCrashNote`). `mge crash <file>` adds functions and lines to the stack. Linux, macOS and Windows; in C with
+  `mge_crash_reports_*`, also in Python, Rust and C# with their own exceptions (#539).
 
 ### Changed
 - ADR 0015: rigid bodies that rotate and joints go in the engine's own `mge_physics`; Jolt stays optional (#506).

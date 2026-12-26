@@ -155,11 +155,17 @@ from mge._mge import (
     asset_exists,
     decal_transform,
     ease,
+    find_crash_reports,
     find_grid_path,
     formation_offsets,
+    install_crash_reports,
     jolt_available,
     mount_asset_pack,
+    remove_crash_reports,
+    set_crash_note,
     unmount_asset_packs,
+    user_data_path,
+    write_crash_report,
 )
 
 __all__ = [
@@ -319,9 +325,15 @@ __all__ = [
     "asset_exists",
     "decal_transform",
     "ease",
+    "find_crash_reports",
     "find_grid_path",
     "formation_offsets",
+    "install_crash_reports",
     "jolt_available",
     "mount_asset_pack",
+    "remove_crash_reports",
+    "set_crash_note",
     "unmount_asset_packs",
+    "user_data_path",
+    "write_crash_report",
 ]

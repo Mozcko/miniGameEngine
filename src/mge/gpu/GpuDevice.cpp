@@ -1,5 +1,6 @@
 #include <mge/gpu/GpuDevice.h>
 
+#include <mge/core/CrashReport.h>
 #include <mge/core/Log.h>
 #include <mge/gpu/ShaderHotReload.h>
 #include <mge/gpu/Swapchain.h>
@@ -125,6 +126,8 @@ namespace mge {
                      : result->m_depthFormat == SDL_GPU_TEXTUREFORMAT_D24_UNORM ? "D24"
                                                                                 : "D16",
                      options.debug ? ", debug mode (validation if layers are installed)" : "");
+        setCrashNote("gpu",
+                     Log::format(SDL_GetGPUDeviceDriver(device), ", ", name, ", ", driver, " ", version));
         const char* hotReloadEnv = std::getenv("MGE_SHADER_HOT_RELOAD");
         const bool hotReloadWanted = !(hotReloadEnv && std::string(hotReloadEnv) == "0");
         if (!shaderCompilerPath().empty() && hotReloadWanted) {

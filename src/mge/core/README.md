@@ -17,6 +17,7 @@ by the CI `core-only` job, which builds this target on a machine without SDL/GL 
 | `LightGrid.h/.cpp` | `mge` | What a camera sees, cut into 16 × 9 × 24 clusters for local lights (#520): `LightGrid(viewProjection, lights)` reaches from the nearest to the farthest light; `clusterAt(point)`, `clusterBounds(cell)`, `visible(light)`, `lightReaches(light, box)`. `mge_graphics` fills the clusters on the GPU with the same math |
 | `ecs/` | `mge` | Lightweight ECS: `Entity`, `Registry` (sparse sets, views), `Transform`/`Parent`/`WorldTransform` + `TransformSystem`, `World` (systems per phase) |
 | `Log.h/.cpp` | `mge` | Logging (`MGE_LOG_*` macros, levels, categories, sinks) and assertions (`MGE_ASSERT`, `MGE_VERIFY`) |
+| `CrashReport.h/.cpp` | `mge` | Reports of programs that die (#539): reason, stack, last log messages and notes, [below](#crash-reports--mgecorecrashreporth-539) |
 | `serial/Reflection.h/.cpp` | `mge` | `Reflection`, `MGE_REFLECT`, `FieldCodec<T>`, `SerialContext`, `registerCoreComponents`: opt-in component reflection (#208, ADR 0007); `reflectRuntime(name).field(name, RuntimeFieldType, offset)` for runtime (C API) components by raw layout |
 | `serial/Scene.h/.cpp` | `mge` | `saveScene` / `loadScene` / `instantiatePrefab`: JSON scenes and prefabs with entity remapping (#208); `dumpWorld` read-only inspection dump with component counts (#343) |
 | `serial/SaveFile.h/.cpp` | `mge` | `writeSaveFile` / `readSaveFile` (versioned, CRC-32, atomic, migrations), `encodeBinary` / `decodeBinary`, `crc32` (#208) |
@@ -379,6 +380,40 @@ Rule: engine and game code never use `std::cout`, `std::cerr`, `printf` or `exit
 macros and return errors to the caller.
 
 ---
+
+## Crash reports – `<mge/core/CrashReport.h>` (#539)
+
+```cpp
+MyGame() {
+    mge::installCrashReports({mge::userDataPath("Studio", "MyGame") / "crashes", "My Game 1.2"}); // As early as possible
+    …
+}
+mge::setCrashNote("level", "The Cave"); // What helps to understand it. GpuDevice sets "gpu" itself.
+
+// At the start: did it crash the last time? The newest first.
+const auto reports = mge::findCrashReports(mge::userDataPath("Studio", "MyGame") / "crashes");
+```
+
+A report is a text file, `crash-<date>-<time>-<process>-<n>.txt`: the reason, the time, the build, the notes, the stack and the
+last 64 log messages. It is written when the program dies, and at the first `MGE_LOG_FATAL` (not at the next ones, which are
+often its consequences). `writeCrashReport(reason)` writes one whenever the game wants. Nothing is sent anywhere.
+
+- **What it catches:** invalid memory, illegal instructions, division by zero, `abort()` and failed `MGE_ASSERT`s, exceptions
+  that nobody caught (with their `what()`), and stack overflows of the main thread.
+- **Then the program dies as before:** the handlers that were there are called after the report, so core dumps, debuggers and
+  sanitizers go on working.
+- The handler uses memory that was there before, and no locks: the crash may have been inside `malloc`.
+- **The stack** has the file and the address in it, so games can be shipped without symbols. On Linux `mge crash <report>` turns
+  them into functions and lines, with the program or, with `--binary`, the same build before it was stripped. On macOS:
+  `atos -o <program> -offset <address>`; on Windows a debugger with the `.pdb`: `ln <program>+<address>`.
+- The folder is made when there is something to write. The newest `maxReports` (10) are kept.
+- `MGE_CRASH_DIR=<folder>` does it for any game, also for one that doesn't install them, and wins over the game's folder.
+
+| Platform | Signals or system exceptions | Stack |
+|----------|------------------------------|-------|
+| Linux (glibc), macOS | yes | yes |
+| Windows | yes | yes |
+| Android, other C libraries | yes | no |
 
 ## Time – fixed timestep (`mge::Time`, `mge::Clock`)
 

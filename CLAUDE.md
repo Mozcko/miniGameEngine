@@ -552,6 +552,10 @@ defaults to `SandboxTerrain::kDefaultSeed` (1337).
 (Debug), `MGE_VERIFY` (always, returns bool). No `std::cout`/`cerr`/`printf`/`exit()` anywhere: log
 and return an error instead. `Window::isValid()`, `GpuDevice::create` (nullptr), `Texture2D` (invalid) report failure.
 
+Crash reports (#539, core `CrashReport.h`): `installCrashReports({directory, "Game 1.0"})` or `MGE_CRASH_DIR=<dir>`; written by signals, `std::terminate` and the
+first `MGE_LOG_FATAL` (through `Log::setObserver`); `setCrashNote(key, value)`; read with `mge crash <file>`. What a signal handler calls can't allocate, lock or log.
+C: `mge_crash_reports_*`, `mge_user_data_path`. Tests: `mge_crash_tests` (a child that dies; also in the CI's Windows job).
+
 ## Gotchas you will trip on (details in docs/KNOWN_ISSUES.md)
 - Chunks stream through `ChunkStreamer` (#57): load/mesh on worker threads, unload with hysteresis, pooled storage. Frustum culling via `CameraMatrices::frustum` (`Frustum::fromViewProjection`, `DepthRange::ZeroToOne` by default), drawing only.
 - Headless runs: `SDL_VIDEODRIVER=offscreen SDL_AUDIODRIVER=dummy` (Vulkan through `VK_EXT_headless_surface`).

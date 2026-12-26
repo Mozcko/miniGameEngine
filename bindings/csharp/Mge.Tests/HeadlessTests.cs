@@ -45,6 +45,24 @@ public class HeadlessTests
     }
 
     [Fact]
+    public void CrashReportsAreWritten()
+    {
+        string directory = Path.Combine(Path.GetTempPath(), $"mge-cs-crash-{Environment.ProcessId}");
+        Assert.Null(CrashReports.Write("not installed"));
+        CrashReports.Install(directory, "C# test");
+        CrashReports.SetNote("level", "7");
+        string path = CrashReports.Write("a save that can't be read")!;
+        Assert.Equal(path, CrashReports.Newest(directory));
+        string text = File.ReadAllText(path);
+        CrashReports.Remove();
+        Directory.Delete(directory, true);
+        Assert.Contains("Crash report of C# test", text);
+        Assert.Contains("a save that can't be read", text);
+        Assert.Contains("level: 7", text);
+        Assert.Null(CrashReports.Newest(directory));
+    }
+
+    [Fact]
     public void RunsHeadlessWithEntitiesComponentsAndCallbacks()
     {
         var sim = new Sim();

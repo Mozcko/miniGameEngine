@@ -86,6 +86,19 @@ add_executable(mge_core_tests
 )
 target_link_libraries(mge_core_tests PRIVATE mge_core doctest_header)
 mge_set_warnings(mge_core_tests)
+add_executable(mge_crash_child core/crash_child.cpp) # Dies on purpose (#539)
+target_link_libraries(mge_crash_child PRIVATE mge_core)
+mge_set_warnings(mge_crash_child)
+if(MGE_SANITIZERS AND NOT MSVC)
+    target_compile_options(mge_crash_child PRIVATE -fno-sanitize=undefined) # Would end it before the signal
+endif()
+# A program of their own, that the CI's Windows job builds too
+add_executable(mge_crash_tests test_main.cpp core/test_crash_report.cpp)
+target_link_libraries(mge_crash_tests PRIVATE mge_core doctest_header)
+mge_set_warnings(mge_crash_tests)
+add_dependencies(mge_crash_tests mge_crash_child)
+target_compile_definitions(mge_crash_tests PRIVATE MGE_CRASH_CHILD="$<TARGET_FILE:mge_crash_child>")
+doctest_discover_tests(mge_crash_tests TEST_PREFIX "crash: ")
 doctest_discover_tests(mge_core_tests TEST_PREFIX "core: ")
 
 # --- Headless module tests (no SDL or GPU): always built ---
@@ -534,6 +547,7 @@ if(MGE_BUILD_MODULES)
         c/test_c_decals.c
         c/test_c_terrain.c
         c/test_c_water.c
+        c/test_c_crash.c
         c/test_c_fog.c
         c/test_c_lights2d.c
         c/read_png.cpp
@@ -593,6 +607,9 @@ if(MGE_BUILD_MODULES)
     set_tests_properties("c:decals: on a floor on the GPU" PROPERTIES
         LABELS gpu SKIP_RETURN_CODE 77 FAIL_REGULAR_EXPRESSION "Validation Error"
         ENVIRONMENT "SDL_VIDEODRIVER=offscreen;SDL_AUDIODRIVER=dummy;ASAN_OPTIONS=detect_leaks=0:abort_on_error=1;MGE_CAPTURE=3:${CMAKE_CURRENT_BINARY_DIR}/capture-c-decals")
+    add_test(NAME "c:crash: reports, notes and the folder of the player" COMMAND mge_c_tests crash)
+    set_tests_properties("c:crash: reports, notes and the folder of the player" PROPERTIES
+        ENVIRONMENT "MGE_USER_DATA_DIR=${CMAKE_CURRENT_BINARY_DIR}/user-data-c;ASAN_OPTIONS=detect_leaks=0:abort_on_error=1")
     add_test(NAME "c:water: waves, probes and settings" COMMAND mge_c_tests water)
     add_test(NAME "c:water: a pool and a mirror on the GPU" COMMAND mge_c_tests water_gpu)
     set_tests_properties("c:water: a pool and a mirror on the GPU" PROPERTIES

@@ -619,6 +619,16 @@ hit = physics.raycast(mge.Vec3(0, 10, 0), mge.Vec3(0, -1, 0))  # JoltRayHit (bod
   - `world.load_chunk(cx, cy, cz)`
   - `hit = world.raycast(origin, direction, max_dist=50.0)` -> `RaycastResult` (`hit`, `point`, `block_pos`, `normal`, `distance`, `block_id`).
 
+### Crash Reports
+```python
+folder = mge.user_data_path("Studio", "Snake") + "/crashes"
+mge.install_crash_reports(folder, "Snake 1.0")  # As early as possible
+mge.set_crash_note("level", "7")
+```
+When the program dies, a text file there has the reason, the stack, the last log messages and these notes (#539): with the
+traceback of a Python exception that nobody caught, or for a crash in native code. `mge.find_crash_reports(folder)` lists them,
+the newest first; `mge.write_crash_report(reason)` writes one for an error that the game catches.
+
 ### Localization & Dialogue (headless)
 - **`mge.Localization()`**: CSV tables (`key,en,es,…`).
   - `loc.load_csv(text)`, `loc.load_csv_file("text/strings.csv")` (asset root, packs first; `EngineError` when malformed)
