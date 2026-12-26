@@ -60,6 +60,9 @@
       },
       "type": "object"
     },
+    "language": {
+      "type": "string"
+    },
     "sections": {
       "additionalProperties": {
         "additionalProperties": false,
@@ -135,6 +138,9 @@
                       "duration": {
                         "minimum": 0,
                         "type": "number"
+                      },
+                      "file": {
+                        "type": "string"
                       },
                       "hold": {
                         "type": "boolean"
@@ -356,6 +362,7 @@
                     "sound",
                     "line",
                     "dialogue",
+                    "visemes",
                     "event"
                   ],
                   "type": "string"
@@ -544,6 +551,9 @@
                 "duration": {
                   "minimum": 0,
                   "type": "number"
+                },
+                "file": {
+                  "type": "string"
                 },
                 "hold": {
                   "type": "boolean"
@@ -765,6 +775,7 @@
               "sound",
               "line",
               "dialogue",
+              "visemes",
               "event"
             ],
             "type": "string"

@@ -2,6 +2,7 @@
 
 #include <mge/core/Json.h>
 #include <mge/core/Log.h>
+#include <mge/core/anim/LipSync.h>
 #include <mge/core/ecs/Camera.h>
 #include <mge/core/ecs/Transform.h>
 
@@ -27,6 +28,26 @@ namespace last_train {
             registry.add<mge::Transform>(entity).position = at;
             return entity;
         }
+        // With the shapes that the faces of People.cpp have
+        mge::VisemeSet mouth() {
+            using V = mge::Viseme;
+            mge::VisemeSet set;
+            set.set("jawOpen", {{V::Aa, 0.75f},
+                                {V::E, 0.45f},
+                                {V::Oh, 0.55f},
+                                {V::Ih, 0.25f},
+                                {V::Ou, 0.25f},
+                                {V::Rr, 0.25f},
+                                {V::Th, 0.25f},
+                                {V::Dd, 0.2f},
+                                {V::Kk, 0.25f},
+                                {V::Nn, 0.2f},
+                                {V::Ch, 0.15f},
+                                {V::Ss, 0.1f}});
+            set.set("wide", {{V::E, 0.5f}, {V::Ih, 0.7f}, {V::Ss, 0.5f}, {V::Dd, 0.2f}, {V::Nn, 0.2f}});
+            set.set("round", {{V::Ou, 0.9f}, {V::Oh, 0.6f}, {V::Ch, 0.5f}, {V::Rr, 0.35f}});
+            return set;
+        }
     } // namespace
 
     Story::Story(mge::Registry& registry, const std::filesystem::path& folder)
@@ -34,6 +55,7 @@ namespace last_train {
           m_ben(actor(registry, {-12.0f, 0.0f, -1.35f})), m_train(actor(registry, {80.0f, 0.0f, 0.0f})),
           m_camera(actor(registry, {0.0f, 1.6f, 2.0f})) {
         registry.add<mge::Camera>(m_camera);
+        for (const mge::Entity person : {m_ana, m_ben}) registry.add<mge::LipSync>(person).shapes = mouth();
         m_player.bind("Ana", m_ana);
         m_player.bind("Ben", m_ben);
         m_player.bind("Train", m_train);
@@ -74,6 +96,7 @@ namespace last_train {
     void Story::start() {
         m_ending.clear();
         m_runner = mge::DialogueRunner(m_program);
+        m_said = 0;
         m_registry.get<mge::Transform>(m_train).position = {80.0f, 0.0f, 0.0f};
         m_player.play();
     }
@@ -82,6 +105,24 @@ namespace last_train {
         handleCommands();
         m_player.update(m_registry, dt);
         handleEvents();
+        sayLine();
+        mge::updateLipSync(m_registry, dt);
+    }
+
+    // Nobody has recorded them: the mouths go by the letters
+    void Story::sayLine() {
+        if (!m_runner.running() || m_runner.step() != mge::DialogueRunner::Step::Line ||
+            m_runner.stepCount() == m_said)
+            return;
+        m_said = m_runner.stepCount();
+        const mge::DialogueLine& line = m_runner.line();
+        for (const mge::Entity person : {m_ana, m_ben}) {
+            mge::LipSync& lips = m_registry.get<mge::LipSync>(person);
+            if (m_player.actor(line.speaker) == person)
+                lips.speak(mge::visemesFromText(line.text));
+            else
+                lips.stop();
+        }
     }
 
     void Story::skip() {

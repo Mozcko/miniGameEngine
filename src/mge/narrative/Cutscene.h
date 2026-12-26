@@ -104,7 +104,8 @@ namespace mge::narrative {
             std::string target;
             std::vector<CutsceneCurveKey> keys;
         };
-        // For the LipSync of the actor (#542). Speakers without a track of their own have one from their lines
+        // For the LipSync of the actor (#542). Speakers without a track of their own have one from their
+        // lines
         struct VisemeCue {
             float time = 0.0f;
             std::shared_ptr<const VisemeTrack> track;
@@ -112,6 +113,7 @@ namespace mge::narrative {
         struct SpeechTrack {
             std::string actor;
             std::vector<VisemeCue> cues;
+            bool fromLines = false;
         };
         float duration = 0.0f; // From its tracks, if the file doesn't say it
         std::string next;      // Empty: the cutscene ends

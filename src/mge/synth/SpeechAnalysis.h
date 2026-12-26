@@ -7,7 +7,7 @@
 #include <vector>
 
 // From a voice to what its mouth does (#542). What `mge lipsync` runs; a game can do it too, on a worker, for
-// lines that are recorded or generated while it runs: a minute of voice takes about a tenth of a second.
+// lines that are recorded or generated while it runs: a minute of voice takes a second or two.
 namespace mge {
 
     struct SpeechOptions {

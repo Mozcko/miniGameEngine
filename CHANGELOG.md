@@ -21,6 +21,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   bounds, shake, screen/world conversions); parity 150 → 173 of 367 (#383).
 - Python bindings: navigation (`NavMesh` with off-mesh links, raycast and nearest point; `find_grid_path`; `FlowField`);
   parity 173 → 190 of 367 (#383).
+- Lip sync: `mge lipsync voice.ogg [--text …]` writes what the mouth does during a recorded voice (`*.visemes.json`; tracks of
+  Rhubarb and Amazon Polly load too), and the core component `LipSync` plays it on the morph targets of a character (Oculus,
+  ARKit or its own) or on a jaw joint, with coarticulation. Without a recording, `visemesFromText` goes by the letters, in
+  English or Spanish; with only its loudness, `setLevel` opens the mouth. Cutscenes have a track `visemes`, and their actors say
+  their lines by themselves. `mge_synth` has the analysis, `analyseSpeech`. JSON numbers are written with the digits that they
+  need: 0.1 and not 0.10000000000000001 (#542).
 - Python bindings: scenes (`World.save_scene`/`load_scene`, `scene_to_json`/`scene_from_json`, and
   `register_component` to save Python component classes), `FloatingOrigin` and `CellStreamer`; core
   `Reflection::reflectCustom` for components stored outside the registry; parity 190 → 210 of 367 (#383).

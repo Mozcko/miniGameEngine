@@ -12,9 +12,9 @@
 namespace mge {
 
     namespace {
-        constexpr int kRate = 16000;     // What is analysed
-        constexpr int kHop = 160;        // 10 ms
-        constexpr std::size_t kSize = 512; // Of the spectrum: 32 ms
+        constexpr int kRate = 16000;                    // What is analysed
+        constexpr int kHop = 160;                       // 10 ms
+        constexpr std::size_t kSize = 512;              // Of the spectrum: 32 ms
         constexpr std::size_t kMostSteps = 200'000'000; // Bytes, while a text is followed
         constexpr float kPi = 3.14159265f;
         constexpr float kHopSeconds = float(kHop) / float(kRate);
@@ -24,7 +24,8 @@ namespace mge {
             const std::size_t frames = samples.size() / std::size_t(channels);
             std::vector<float> mono(frames, 0.0f);
             for (std::size_t i = 0; i < frames; ++i) {
-                for (int c = 0; c < channels; ++c) mono[i] += samples[i * std::size_t(channels) + std::size_t(c)];
+                for (int c = 0; c < channels; ++c)
+                    mono[i] += samples[i * std::size_t(channels) + std::size_t(c)];
                 mono[i] /= float(channels);
             }
             if (rate == kRate) return mono;
@@ -39,7 +40,8 @@ namespace mge {
                 for (std::ptrdiff_t k = middle - reach; k <= middle + reach; ++k) {
                     if (k < 0 || k >= std::ptrdiff_t(frames)) continue;
                     const double x = at - double(k), w = x / (reach + 1);
-                    const double s = std::abs(x) < 1e-9 ? cut : std::sin(double(kPi) * x * cut) / (double(kPi) * x);
+                    const double s =
+                        std::abs(x) < 1e-9 ? cut : std::sin(double(kPi) * x * cut) / (double(kPi) * x);
                     sum += double(mono[std::size_t(k)]) * s * (0.5 + 0.5 * std::cos(double(kPi) * w));
                 }
                 out[i] = float(sum);
@@ -117,9 +119,9 @@ namespace mge {
             float level = -100.0f; // dB below the loud parts
             float voice = 0.0f;    // How periodic it is
             float pitch = 0.0f;
-            float low = 0.0f;  // Part of the energy below 500 Hz
-            float high = 0.0f; // Above 3.4 kHz
-            float hiss = 0.0f; // Hz: the middle of what is above 1.5 kHz
+            float low = 0.0f;           // Part of the energy below 500 Hz
+            float high = 0.0f;          // Above 3.4 kHz
+            float hiss = 0.0f;          // Hz: the middle of what is above 1.5 kHz
             float f1 = 0.0f, f2 = 0.0f; // Resonances; 0: none
         };
 
@@ -229,7 +231,8 @@ namespace mge {
                 case Viseme::Ou: return vowel(f, 330.0f, 800.0f) + quiet + hoarse + 0.1f;
                 case Viseme::Rr: return vowel(f, 420.0f, 1300.0f) + quiet + hoarse + 0.5f;
                 case Viseme::Nn: // Through the nose: only the lowest part
-                    return over(-f.low, -0.88f, 0.12f) + over(-f.f2, -1200.0f, 400.0f) + quiet + hoarse + 0.5f;
+                    return over(-f.low, -0.88f, 0.12f) + over(-f.f2, -1200.0f, 400.0f) + quiet + hoarse +
+                           0.5f;
                 case Viseme::Ss: return hiss(f, 5200.0f, 0.55f);
                 case Viseme::Ch: return hiss(f, 3500.0f, 0.3f);
                 case Viseme::Ff: return hiss(f, 4400.0f, 0.3f) + over(f.level, -20.0f, 7.0f) + 0.4f;
@@ -244,15 +247,16 @@ namespace mge {
 
         private:
             float vowel(const Frame& f, float f1, float f2) const {
-                const float shape =
-                    f.f1 > 0.0f ? std::min(square(std::log2(f.f1 / (f1 * m_scale)) / 0.35f) +
-                                               square(std::log2(f.f2 / (f2 * m_scale)) / 0.3f),
-                                           9.0f)
-                                : 5.0f;
+                const float shape = f.f1 > 0.0f
+                                        ? std::min(square(std::log2(f.f1 / (f1 * m_scale)) / 0.35f) +
+                                                       square(std::log2(f.f2 / (f2 * m_scale)) / 0.3f),
+                                                   9.0f)
+                                        : 5.0f;
                 return shape + over(f.high, 0.35f, 0.15f);
             }
             static float hiss(const Frame& f, float hz, float high) {
-                return over(-f.high, -high, 0.15f) + square(std::log2(std::max(f.hiss, 100.0f) / hz) / 0.35f) +
+                return over(-f.high, -high, 0.15f) +
+                       square(std::log2(std::max(f.hiss, 100.0f) / hz) / 0.35f) +
                        over(-f.level, 34.0f, 6.0f) + 0.7f * f.voice;
             }
 
@@ -266,7 +270,8 @@ namespace mge {
             std::vector<std::array<std::uint8_t, kVisemeCount>> from(frames.size());
             Costs total{};
             for (std::size_t f = 0; f < frames.size(); ++f) {
-                const auto cheapest = std::size_t(std::min_element(total.begin(), total.end()) - total.begin());
+                const auto cheapest =
+                    std::size_t(std::min_element(total.begin(), total.end()) - total.begin());
                 Costs next{};
                 for (std::size_t v = 0; v < kVisemeCount; ++v) {
                     const bool stays = total[v] <= total[cheapest] + kChange;
@@ -294,8 +299,10 @@ namespace mge {
                 bool first;    // Of the frames that a sound takes at least
             };
             // 30 ms for each sound, or less if there are too many for the recording
-            const std::size_t sounds = std::size_t(std::count_if(
-                text.keys.begin(), text.keys.end(), [](const VisemeKey& key) { return key.viseme != Viseme::Silence; }));
+            const std::size_t sounds =
+                std::size_t(std::count_if(text.keys.begin(), text.keys.end(), [](const VisemeKey& key) {
+                    return key.viseme != Viseme::Silence;
+                }));
             const std::size_t least = sounds > 0 ? std::min<std::size_t>(frames.size() / (sounds * 2), 3) : 0;
             if (least == 0) return {}; // It can't be this text
             std::vector<State> states = {{Viseme::Silence, 0.0f, true, true}};
@@ -321,9 +328,11 @@ namespace mge {
                 for (std::size_t s = 0; s < count; ++s) {
                     std::uint8_t step = 0;
                     // Staying long in one costs a little, so that they share the time
-                    float best = total[s] + (states[s].optional ? 0.0f : 0.004f / std::max(states[s].seconds, 0.02f));
+                    float best =
+                        total[s] + (states[s].optional ? 0.0f : 0.004f / std::max(states[s].seconds, 0.02f));
                     const auto enter = [&](std::size_t back) {
-                        const float cost = total[s - back] + (states[s].optional && states[s].seconds <= 0.0f ? kPause : 0.0f);
+                        const float cost = total[s - back] +
+                                           (states[s].optional && states[s].seconds <= 0.0f ? kPause : 0.0f);
                         if (cost < best) {
                             best = cost;
                             step = static_cast<std::uint8_t>(back);
@@ -360,7 +369,8 @@ namespace mge {
         if (!text.keys.empty()) path = align(frames, fit, text);
         if (path.empty()) {
             path = guess(frames, fit);
-            for (std::size_t f = path.size(); f-- > 0;) { // Nobody sees less than 30 ms: the next one takes it
+            for (std::size_t f = path.size();
+                 f-- > 0;) { // Nobody sees less than 30 ms: the next one takes it
                 std::size_t begin = f;
                 while (begin > 0 && path[begin - 1] == path[f]) --begin;
                 if (f - begin < 2 && f + 1 < path.size())
@@ -373,12 +383,18 @@ namespace mge {
         // Runs of the same, with their loudness
         for (std::size_t f = 0; f < path.size();) {
             std::size_t end = f;
-            float level = -100.0f;
-            for (; end < path.size() && path[end] == path[f]; ++end) level = std::max(level, frames[end].level);
+            float level = -100.0f, quietest = 0.0f;
+            for (; end < path.size() && path[end] == path[f]; ++end) {
+                level = std::max(level, frames[end].level);
+                quietest = std::min(quietest, frames[end].level);
+            }
             VisemeKey key{float(f) * kHopSeconds, path[f], 1.0f};
-            // A short silence inside a word is a closed mouth: p, t, k
+            // A short silence inside a word is a closed mouth. Without the text, p, t and k are the same:
+            // lips that close are what is missed most if it isn't there
             const float seconds = float(end - f) * kHopSeconds;
-            if (path[f] == Viseme::Silence && text.keys.empty() && f > 0 && end < path.size() && seconds < 0.12f)
+            const bool closed = path[f] == Viseme::Silence || path[f] == Viseme::Dd || path[f] == Viseme::Kk;
+            if (closed && quietest < -45.0f && text.keys.empty() && f > 0 && end < path.size() &&
+                seconds < 0.12f)
                 key.viseme = Viseme::Pp;
             else if (visemeOpening(path[f]) > 0.28f) // Vowels: quiet ones open less
                 key.weight = std::round(std::clamp(1.0f + level / 40.0f, 0.4f, 1.0f) * 100.0f) / 100.0f;

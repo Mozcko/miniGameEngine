@@ -50,7 +50,8 @@ namespace mge {
                 const std::string here = "/visemes/" + std::to_string(i) + ": ";
                 const json::Value& item = list[i];
                 if (!item.isArray() || item.size() < 2 || item.size() > 3 || !item[0].isNumber())
-                    return fail(error, here + "expected [seconds, \"viseme\"] or [seconds, \"viseme\", weight]");
+                    return fail(error,
+                                here + "expected [seconds, \"viseme\"] or [seconds, \"viseme\", weight]");
                 const std::optional<Viseme> viseme = findViseme(item[1].asString());
                 if (!viseme) return fail(error, here + "unknown viseme \"" + item[1].asString() + "\"");
                 track.keys.push_back({float(item[0].asNumber()), *viseme,
@@ -79,7 +80,8 @@ namespace mge {
                 case 'H': key.viseme = Viseme::Nn; break;
                 case 'X': break;
                 default:
-                    return fail(error, "/mouthCues/" + std::to_string(i) + ": unknown shape \"" + shape + "\"");
+                    return fail(error,
+                                "/mouthCues/" + std::to_string(i) + ": unknown shape \"" + shape + "\"");
                 }
                 track.keys.push_back(key);
                 track.duration = std::max(track.duration, float(cues[i]["end"].asNumber()));
@@ -93,12 +95,24 @@ namespace mge {
                 const char* name;
                 Viseme viseme;
             };
-            static constexpr std::array<Pair, 18> kPolly = {
-                {{"sil", Viseme::Silence}, {"p", Viseme::Pp}, {"f", Viseme::Ff}, {"T", Viseme::Th},
-                 {"t", Viseme::Dd},        {"k", Viseme::Kk}, {"S", Viseme::Ch}, {"s", Viseme::Ss},
-                 {"r", Viseme::Rr},        {"l", Viseme::Nn}, {"a", Viseme::Aa}, {"@", Viseme::E},
-                 {"e", Viseme::E},         {"E", Viseme::E},  {"i", Viseme::Ih}, {"o", Viseme::Oh},
-                 {"O", Viseme::Oh},        {"u", Viseme::Ou}}};
+            static constexpr std::array<Pair, 18> kPolly = {{{"sil", Viseme::Silence},
+                                                             {"p", Viseme::Pp},
+                                                             {"f", Viseme::Ff},
+                                                             {"T", Viseme::Th},
+                                                             {"t", Viseme::Dd},
+                                                             {"k", Viseme::Kk},
+                                                             {"S", Viseme::Ch},
+                                                             {"s", Viseme::Ss},
+                                                             {"r", Viseme::Rr},
+                                                             {"l", Viseme::Nn},
+                                                             {"a", Viseme::Aa},
+                                                             {"@", Viseme::E},
+                                                             {"e", Viseme::E},
+                                                             {"E", Viseme::E},
+                                                             {"i", Viseme::Ih},
+                                                             {"o", Viseme::Oh},
+                                                             {"O", Viseme::Oh},
+                                                             {"u", Viseme::Ou}}};
             for (const Pair& pair : kPolly)
                 if (name == pair.name) return pair.viseme;
             return std::nullopt;
@@ -140,35 +154,59 @@ namespace mge {
         // The longest that fits is taken
         const std::vector<Spelling>& spellings(bool spanish) {
             using V = Viseme;
-            static const std::vector<Spelling> kCommon = {
-                {"b", {{V::Pp, 1}}},          {"p", {{V::Pp, 1}}},
-                {"m", {{V::Pp, 1.1f}}},       {"f", {{V::Ff, 1}}},
-                {"t", {{V::Dd, 0.9f}}},       {"d", {{V::Dd, 0.9f}}},
-                {"k", {{V::Kk, 1}}},          {"c", {{V::Kk, 1}}},
-                {"g", {{V::Kk, 1}}},          {"q", {{V::Kk, 1}}},
-                {"ch", {{V::Ch, 1.2f}}},      {"s", {{V::Ss, 1}}},
-                {"x", {{V::Kk, 0.7f}, {V::Ss, 0.8f}}},
-                {"n", {{V::Nn, 0.9f}}},       {"l", {{V::Nn, 0.9f}}},
-                {"r", {{V::Rr, 0.9f}}},       {"a", {{V::Aa, kVowel}}},
-                {"e", {{V::E, kVowel}}},      {"i", {{V::Ih, kVowel}}},
-                {"o", {{V::Oh, kVowel}}},     {"u", {{V::Ou, kVowel}}},
-                {"á", {{V::Aa, 2.3f}}},       {"é", {{V::E, 2.3f}}},
-                {"í", {{V::Ih, 2.3f}}},       {"ó", {{V::Oh, 2.3f}}},
-                {"ú", {{V::Ou, 2.3f}}},       {"ü", {{V::Ou, 1}}},
-                {"ñ", {{V::Nn, 1.1f}}},       {"ç", {{V::Ss, 1}}},
-                {"w", {{V::Ou, 0.9f}}},       {"ce", {{V::Ss, 1}, {V::E, kVowel}}},
-                {"ci", {{V::Ss, 1}, {V::Ih, kVowel}}}};
+            static const std::vector<Spelling> kCommon = {{"b", {{V::Pp, 1}}},
+                                                          {"p", {{V::Pp, 1}}},
+                                                          {"m", {{V::Pp, 1.1f}}},
+                                                          {"f", {{V::Ff, 1}}},
+                                                          {"t", {{V::Dd, 0.9f}}},
+                                                          {"d", {{V::Dd, 0.9f}}},
+                                                          {"k", {{V::Kk, 1}}},
+                                                          {"c", {{V::Kk, 1}}},
+                                                          {"g", {{V::Kk, 1}}},
+                                                          {"q", {{V::Kk, 1}}},
+                                                          {"ch", {{V::Ch, 1.2f}}},
+                                                          {"s", {{V::Ss, 1}}},
+                                                          {"x", {{V::Kk, 0.7f}, {V::Ss, 0.8f}}},
+                                                          {"n", {{V::Nn, 0.9f}}},
+                                                          {"l", {{V::Nn, 0.9f}}},
+                                                          {"r", {{V::Rr, 0.9f}}},
+                                                          {"a", {{V::Aa, kVowel}}},
+                                                          {"e", {{V::E, kVowel}}},
+                                                          {"i", {{V::Ih, kVowel}}},
+                                                          {"o", {{V::Oh, kVowel}}},
+                                                          {"u", {{V::Ou, kVowel}}},
+                                                          {"á", {{V::Aa, 2.3f}}},
+                                                          {"é", {{V::E, 2.3f}}},
+                                                          {"í", {{V::Ih, 2.3f}}},
+                                                          {"ó", {{V::Oh, 2.3f}}},
+                                                          {"ú", {{V::Ou, 2.3f}}},
+                                                          {"ü", {{V::Ou, 1}}},
+                                                          {"ñ", {{V::Nn, 1.1f}}},
+                                                          {"ç", {{V::Ss, 1}}},
+                                                          {"w", {{V::Ou, 0.9f}}},
+                                                          {"ce", {{V::Ss, 1}, {V::E, kVowel}}},
+                                                          {"ci", {{V::Ss, 1}, {V::Ih, kVowel}}}};
             static const std::vector<Spelling> kEnglish = {
-                {"v", {{V::Ff, 1}}},          {"z", {{V::Ss, 1}}},
-                {"j", {{V::Ch, 1}}},          {"h", {{V::E, 0.4f}}},
-                {"y", {{V::Ih, 1}}},          {"th", {{V::Th, 1}}},
-                {"sh", {{V::Ch, 1.2f}}},      {"ph", {{V::Ff, 1}}},
-                {"wh", {{V::Ou, 0.9f}}},      {"ck", {{V::Kk, 1}}},
-                {"gh", {}},                   {"kn", {{V::Nn, 0.9f}}},
-                {"wr", {{V::Rr, 0.9f}}},      {"qu", {{V::Kk, 0.9f}, {V::Ou, 0.7f}}},
+                {"you", {{V::Ih, 0.6f}, {V::Ou, 2}}},
+                {"v", {{V::Ff, 1}}},
+                {"z", {{V::Ss, 1}}},
+                {"j", {{V::Ch, 1}}},
+                {"h", {{V::E, 0.4f}}},
+                {"y", {{V::Ih, 1}}},
+                {"th", {{V::Th, 1}}},
+                {"sh", {{V::Ch, 1.2f}}},
+                {"ph", {{V::Ff, 1}}},
+                {"wh", {{V::Ou, 0.9f}}},
+                {"ck", {{V::Kk, 1}}},
+                {"gh", {}},
+                {"kn", {{V::Nn, 0.9f}}},
+                {"wr", {{V::Rr, 0.9f}}},
+                {"qu", {{V::Kk, 0.9f}, {V::Ou, 0.7f}}},
                 {"ng", {{V::Nn, 0.7f}, {V::Kk, 0.6f}}},
-                {"ee", {{V::Ih, 2.3f}}},      {"ea", {{V::Ih, 2.2f}}},
-                {"oo", {{V::Ou, 2.2f}}},      {"ou", {{V::Aa, 1.3f}, {V::Ou, 1.1f}}},
+                {"ee", {{V::Ih, 2.3f}}},
+                {"ea", {{V::Ih, 2.2f}}},
+                {"oo", {{V::Ou, 2.2f}}},
+                {"ou", {{V::Aa, 1.3f}, {V::Ou, 1.1f}}},
                 {"ow", {{V::Oh, 1.4f}, {V::Ou, 1}}},
                 {"oa", {{V::Oh, 1.4f}, {V::Ou, 0.9f}}},
                 {"ai", {{V::E, 1.4f}, {V::Ih, 1}}},
@@ -177,15 +215,19 @@ namespace mge {
                 {"igh", {{V::Aa, 1.5f}, {V::Ih, 1.1f}}},
                 {"oi", {{V::Oh, 1.4f}, {V::Ih, 1}}},
                 {"oy", {{V::Oh, 1.4f}, {V::Ih, 1}}},
-                {"au", {{V::Oh, 2}}},         {"aw", {{V::Oh, 2}}},
+                {"au", {{V::Oh, 2}}},
+                {"aw", {{V::Oh, 2}}},
                 {"tion", {{V::Ch, 1.1f}, {V::E, 0.8f}, {V::Nn, 0.9f}}}};
-            static const std::vector<Spelling> kSpanish = {
-                {"v", {{V::Pp, 1}}},          {"z", {{V::Ss, 1}}},
-                {"j", {{V::Kk, 1}}},          {"h", {}},
-                {"y", {{V::Ih, 0.9f}}},       {"ll", {{V::Ih, 0.9f}}},
-                {"rr", {{V::Rr, 1.4f}}},      {"qu", {{V::Kk, 1}}},
-                {"gue", {{V::Kk, 1}, {V::E, kVowel}}},
-                {"gui", {{V::Kk, 1}, {V::Ih, kVowel}}}};
+            static const std::vector<Spelling> kSpanish = {{"v", {{V::Pp, 1}}},
+                                                           {"z", {{V::Ss, 1}}},
+                                                           {"j", {{V::Kk, 1}}},
+                                                           {"h", {}},
+                                                           {"y", {{V::Ih, 0.9f}}},
+                                                           {"ll", {{V::Ih, 0.9f}}},
+                                                           {"rr", {{V::Rr, 1.4f}}},
+                                                           {"qu", {{V::Kk, 1}}},
+                                                           {"gue", {{V::Kk, 1}, {V::E, kVowel}}},
+                                                           {"gui", {{V::Kk, 1}, {V::Ih, kVowel}}}};
             static const auto join = [](const std::vector<Spelling>& own) {
                 std::vector<Spelling> all = own;
                 all.insert(all.end(), kCommon.begin(), kCommon.end());
@@ -471,8 +513,8 @@ namespace mge {
         };
         for (const VisemeSet::Shape& shape : set.shapes) {
             // Those of the last frame are written over, without another copy of the name
-            const auto there = std::find_if(
-                overlay.morphs.begin(), overlay.morphs.end(), [&](const MorphPlay& play) {
+            const auto there =
+                std::find_if(overlay.morphs.begin(), overlay.morphs.end(), [&](const MorphPlay& play) {
                     return play.source == OverlaySource::Face && play.target == shape.target;
                 });
             if (there != overlay.morphs.end()) {
@@ -483,10 +525,10 @@ namespace mge {
             }
         }
         if (!set.jaw.empty())
-            overlay.turn({set.jaw,
-                          glm::angleAxis(glm::radians(set.jawDegrees * sum(kOpening)),
-                                         glm::normalize(set.jawAxis)),
-                          speaking, OverlaySource::Face});
+            overlay.turn(
+                {set.jaw,
+                 glm::angleAxis(glm::radians(set.jawDegrees * sum(kOpening)), glm::normalize(set.jawAxis)),
+                 speaking, OverlaySource::Face});
     }
 
     void LipSync::speak(Handle<VisemeTrack> track, float offset) {

@@ -18,6 +18,7 @@ core‑only and ThreadSanitizer CI jobs, so everything here is tested without a 
 | `Sfx.h/.cpp` | `SfxParams`, `renderSfx`, `sfx::` presets (jump, coin, hurt, explosion, powerUp, click), `randomize`, `mutate` |
 | `Music.h/.cpp` | `NoteEvent`, `Pattern`, `parsePattern`, `noteFromName`, `Song`, `songs::` (example songs) |
 | `Offline.h/.cpp` | `renderOffline`, `writeWav` (16‑bit PCM, no deps), `analysis::` (rms, peak, frequency, tone amplitude, spectral centroid, onsets) |
+| `SpeechAnalysis.h/.cpp` | `analyseSpeech(samples, channels, rate, {text, language})` → `VisemeTrack`: what a mouth does during a recorded voice (#542) |
 
 ## Format
 Float32 in [−1, 1], stereo interleaved (L, R, L, R…), 48 kHz by default (a `Mixer` constructor
@@ -251,6 +252,14 @@ Audio can be produced and checked without a device:
 - echo + vibrato + a falling pitch slide;
 - `sfx_*`: every preset and three random effects (#48);
 - `song_platformer`, `song_sandbox_ambient`: one loop of each example song plus 2 s (#49).
+
+## Speech to visemes (#542)
+`analyseSpeech` is what `mge lipsync` runs; a game can do it too, on a worker, for voices that it gets while it runs (a minute of
+voice takes a second or two at most). Every 10 ms it measures the level, the pitch, the hiss and the first two formants (linear
+prediction), and finds the cheapest sequence of visemes for all of them, in which changing also costs. With the text, the sounds
+keep the order of its letters and only their times are looked for. Without it, p, t and k can't be told from each other (all are
+a silence): they become closed lips. The analysis is one of energy and resonances, without a model of a language: loud music or
+several people at once confuse it.
 
 ## Tests
 `tests/synth/test_mixer.cpp`:

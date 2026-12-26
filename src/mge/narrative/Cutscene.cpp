@@ -333,7 +333,8 @@ namespace mge::narrative {
                         m_r.error(at, "it needs a \"file\" or a \"text\"");
                     }
                     until(time(*item) + mouth.duration);
-                    track.cues.push_back({time(*item), std::make_shared<const VisemeTrack>(std::move(mouth))});
+                    track.cues.push_back(
+                        {time(*item), std::make_shared<const VisemeTrack>(std::move(mouth))});
                 }
                 m_section.visemes.push_back(std::move(track));
             }
@@ -342,7 +343,8 @@ namespace mge::narrative {
             void speakLines() {
                 const std::size_t written = m_section.visemes.size();
                 for (const CutsceneCue& cue : m_section.cues) {
-                    if (cue.type != CutsceneCue::Type::Line || cue.speaker.empty() || cue.text.empty()) continue;
+                    if (cue.type != CutsceneCue::Type::Line || cue.speaker.empty() || cue.text.empty())
+                        continue;
                     const auto begin = m_section.visemes.begin();
                     const auto own = begin + std::ptrdiff_t(written);
                     const auto theirs = [&](const auto& track) { return track.actor == cue.speaker; };
@@ -352,7 +354,7 @@ namespace mge::narrative {
                         mouth = visemesFromText(cue.text, cue.duration, m_cutscene.language);
                     auto track = std::find_if(own, m_section.visemes.end(), theirs);
                     if (track == m_section.visemes.end())
-                        track = m_section.visemes.insert(track, {cue.speaker, {}});
+                        track = m_section.visemes.insert(track, {cue.speaker, {}, true});
                     track->cues.push_back({cue.time, std::make_shared<const VisemeTrack>(std::move(mouth))});
                 }
             }
@@ -435,7 +437,8 @@ namespace mge::narrative {
             for (const auto& track : entry.second.animations) names.insert(track.actor);
             for (const auto& track : entry.second.transforms) names.insert(track.actor);
             for (const auto& track : entry.second.morphs) names.insert(track.actor);
-            for (const auto& track : entry.second.visemes) names.insert(track.actor);
+            for (const auto& track : entry.second.visemes)
+                if (!track.fromLines) names.insert(track.actor); // A narrator may have no body
         }
         return {names.begin(), names.end()};
     }

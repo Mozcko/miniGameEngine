@@ -250,6 +250,18 @@ TEST_CASE("validate: chapter continuity and #line:id parity across files (#415)"
     fs::remove_all(dir);
 }
 
+TEST_CASE("validate: visemes (#542)") {
+    CHECK(detectFileKind("vo/ana_1.visemes.json", "{}") == FileKind::Visemes);
+    CHECK(detectFileKind("x.json", R"({"format": "mge-visemes"})") == FileKind::Visemes);
+    CHECK(validateVisemesText(R"({"format": "mge-visemes", "duration": 1, "visemes": [[0, "aa"]]})", "a")
+              .empty());
+    const std::vector<Diagnostic> d =
+        validateVisemesText(R"({"format": "mge-visemes", "visemes": [[0, "ooh"]]})", "a.visemes.json");
+    REQUIRE(d.size() == 1);
+    CHECK(d[0].code == "visemes.invalid");
+    CHECK(d[0].message.find("ooh") != std::string::npos);
+}
+
 TEST_CASE("validate: cutscenes (#541)") {
     const fs::path schemaFile = fs::path(MGE_SOURCE_DIR) / "docs" / "schemas" / "cutscene.schema.json";
     const std::string generated = mge::json::write(mge::narrative::cutsceneSchema(), 2) + "\n";

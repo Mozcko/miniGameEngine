@@ -19,7 +19,8 @@ namespace mge::cli {
     };
 
     // WAV (PCM of 8 to 32 bits, or float) or Ogg Vorbis
-    std::optional<Recording> readRecording(const std::vector<std::uint8_t>& bytes, std::string* error = nullptr);
+    std::optional<Recording> readRecording(const std::vector<std::uint8_t>& bytes,
+                                           std::string* error = nullptr);
 
     int cmdLipSync(int argc, char* argv[]);
 

@@ -2,6 +2,7 @@
 #include <doctest/doctest.h>
 
 #include <mge/core/AssetManager.h>
+#include <mge/core/anim/LipSync.h>
 #include <mge/core/ecs/Camera.h>
 #include <mge/core/ecs/Registry.h>
 #include <mge/core/ecs/Transform.h>
@@ -318,6 +319,75 @@ TEST_CASE("cutscene: a moment is the same wherever it's reached from (#541)") {
     sought.events.clear();
     sought.update(0.0f);
     CHECK(sought.ids(Type::Sound) == std::vector<std::string>{"rain"}); // From the start again
+}
+
+TEST_CASE("cutscene: mouths say the lines (#542)") {
+    const char* const scene = R"({"format": "mge-cutscene", "language": "es", "sections": {
+        "main": {"next": "end", "tracks": [
+            {"type": "visemes", "actor": "Ana", "cues": [{"time": 3, "text": "Oh", "duration": 1},
+                                                         {"time": 1, "file": "ana_1.visemes.json"}]},
+            {"type": "line", "cues": [
+                {"time": 0.5, "speaker": "Ana", "text": "Not this one", "duration": 1},
+                {"time": 2, "speaker": "Ben", "text": "Mamá.", "duration": 9},
+                {"time": 2, "speaker": "Narrator", "text": "It rains.", "duration": 1}]}]},
+        "end": {"duration": 1, "tracks": []}}})";
+    std::vector<std::string> errors;
+    const auto files = [](const std::string& path) -> std::optional<json::Value> {
+        if (path != "ana_1.visemes.json") return std::nullopt;
+        return *json::parse(
+                    R"({"format": "mge-visemes", "duration": 1, "visemes": [[0, "aa"], [0.5, "PP"]]})")
+                    .value;
+    };
+    const std::optional<Cutscene> cutscene = parseCutscene(*json::parse(scene).value, &errors, files);
+    REQUIRE_MESSAGE(cutscene, (errors.empty() ? std::string() : errors.front()));
+    CHECK(cutscene->actors() == std::vector<std::string>{"Ana"});
+
+    Stage s;
+    s.player.setCutscene(std::make_shared<const Cutscene>(*cutscene));
+    s.registry.add<LipSync>(s.ana);
+    s.registry.add<LipSync>(s.ben);
+    const auto lips = [&](Entity entity) -> LipSync& { return s.registry.get<LipSync>(entity); };
+    const auto update = [&](float dt) {
+        s.update(dt);
+        updateLipSync(s.registry, dt);
+    };
+    s.player.play();
+    update(0.75f);
+    CHECK_FALSE(lips(s.ana).speaking()); // The one that is written wins over what the line would give
+    update(0.5f);
+    CHECK(lips(s.ana).weights()[Viseme::Aa] > 0.95f);
+    update(0.5f);
+    CHECK(lips(s.ana).weights()[Viseme::Pp] > 0.95f);
+    update(0.5f);
+    CHECK_FALSE(lips(s.ana).speaking());
+    const VisemeTrack mama = visemesFromText("Mamá.", 0.0f, "es");
+    CHECK(lips(s.ben).speaking());
+    CHECK(lips(s.ben).track()->duration == doctest::Approx(mama.duration)); // Not the 9 s of its text
+
+    // The same from anywhere
+    const VisemeWeights there = lips(s.ben).weights();
+    s.player.seek(s.registry, 0.0f);
+    s.player.seek(s.registry, 2.25f);
+    updateLipSync(s.registry, 0.0f);
+    CHECK(lips(s.ben).weights().amount == there.amount);
+
+    lips(s.ben).speak(visemesFromText("No.", 5.0f)); // The game gives him something else to say
+    update(0.1f);
+    CHECK(lips(s.ben).track()->duration == doctest::Approx(5.0f));
+    update(1.0f);
+    CHECK(lips(s.ana).speaking());
+    s.player.stop(s.registry);
+    CHECK_FALSE(lips(s.ana).speaking());
+    CHECK(lips(s.ben).speaking());
+
+    CHECK_FALSE(parseCutscene(*json::parse(R"({"format": "mge-cutscene", "tracks": [{"type": "visemes",
+        "actor": "Ana", "cues": [{"time": 0}, {"time": 1, "file": "gone.visemes.json"}]}]})")
+                                   .value,
+                              &errors, files)
+                    .has_value());
+    REQUIRE(errors.size() == 2);
+    CHECK(errors[0].find("/tracks/0/cues/0: ") == 0);
+    CHECK(errors[1].find("/tracks/0/cues/1/file: ") == 0);
 }
 
 TEST_CASE("cutscene: waiting, pausing, stopping (#541)") {

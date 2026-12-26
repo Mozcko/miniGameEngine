@@ -23,17 +23,18 @@ namespace mge::cli {
 
     namespace {
         void printHelp() {
-            std::cout << "Usage: mge lipsync <voice.ogg|voice.wav>... [options]\n\n"
-                         "Writes what a mouth does during each recording, <name>.visemes.json, for\n"
-                         "lips.speak(assets.load<VisemeTrack>(\"vo/<name>.visemes.json\")). It works without a\n"
-                         "text; with what is said it is more exact.\n\n"
-                         "Options:\n"
-                         "  --text <words>            What is said\n"
-                         "  --text-file <file>        The same, from a UTF-8 file\n"
-                         "  --strings <table.csv>     Of many: the text whose key is the name of the recording\n"
-                         "  --language <en|es>        How the text is read, and the column of the table\n"
-                         "                            (default: en)\n"
-                         "  -o, --output <file>       For a single one. Default: next to the recording\n";
+            std::cout
+                << "Usage: mge lipsync <voice.ogg|voice.wav>... [options]\n\n"
+                   "Writes what a mouth does during each recording, <name>.visemes.json, for\n"
+                   "lips.speak(assets.load<VisemeTrack>(\"vo/<name>.visemes.json\")). It works without a\n"
+                   "text; with what is said it is more exact.\n\n"
+                   "Options:\n"
+                   "  --text <words>            What is said\n"
+                   "  --text-file <file>        The same, from a UTF-8 file\n"
+                   "  --strings <table.csv>     Of many: the text whose key is the name of the recording\n"
+                   "  --language <en|es>        How the text is read, and the column of the table\n"
+                   "                            (default: en)\n"
+                   "  -o, --output <file>       For a single one. Default: next to the recording\n";
         }
 
         bool fail(std::string* error, const char* message) {
@@ -52,7 +53,8 @@ namespace mge::cli {
             for (std::size_t at = 12; at + 8 <= bytes.size();) {
                 const std::uint8_t* chunk = bytes.data() + at;
                 const std::size_t left = bytes.size() - at - 8;
-                const std::size_t size = std::min<std::size_t>(little(chunk + 4, 4), left); // Cut short: what is there
+                const std::size_t size =
+                    std::min<std::size_t>(little(chunk + 4, 4), left); // Cut short: what is there
                 const std::uint8_t* data = chunk + 8;
                 if (std::memcmp(chunk, "fmt ", 4) == 0 && size >= 16) {
                     format = little(data, 2);
@@ -91,12 +93,13 @@ namespace mge::cli {
         bool readOgg(const std::vector<std::uint8_t>& bytes, Recording& out, std::string* error) {
             if (bytes.size() > std::size_t(std::numeric_limits<int>::max())) return fail(error, "too long");
             short* pcm = nullptr;
-            const int frames = mgeDecodeVorbisMemory(bytes.data(), int(bytes.size()), &out.channels,
-                                                     &out.sampleRate, &pcm);
+            const int frames =
+                mgeDecodeVorbisMemory(bytes.data(), int(bytes.size()), &out.channels, &out.sampleRate, &pcm);
             const bool ok = frames > 0 && pcm && out.channels > 0;
             if (ok) {
                 out.samples.resize(std::size_t(frames) * std::size_t(out.channels));
-                for (std::size_t i = 0; i < out.samples.size(); ++i) out.samples[i] = float(pcm[i]) / 32768.0f;
+                for (std::size_t i = 0; i < out.samples.size(); ++i)
+                    out.samples[i] = float(pcm[i]) / 32768.0f;
             }
             std::free(pcm); // stb_vorbis allocates with malloc
             return ok || fail(error, "not an Ogg Vorbis file that can be read (Opus isn't Vorbis)");
@@ -121,7 +124,8 @@ namespace mge::cli {
             ok = readOgg(bytes, out, error);
         else
             fail(error, "neither WAV nor Ogg Vorbis");
-        if (ok && (out.channels <= 0 || out.channels > 64 || out.sampleRate < 1000 || out.sampleRate > 768000))
+        if (ok &&
+            (out.channels <= 0 || out.channels > 64 || out.sampleRate < 1000 || out.sampleRate > 768000))
             ok = fail(error, "its channels or its sample rate make no sense");
         if (!ok) return std::nullopt;
         return out;

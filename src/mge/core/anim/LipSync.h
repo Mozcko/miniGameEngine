@@ -91,7 +91,8 @@ namespace mge {
     // A guess from the letters, for lines without a voice, or whose voice is a recording that nobody has
     // analysed. seconds: how long it lasts; 0: as long as it takes to say it. Letters are read as in English,
     // or in Spanish ("es"). Tags in braces ({b}, {p=0.3}) are left out
-    VisemeTrack visemesFromText(std::string_view text, float seconds = 0.0f, std::string_view language = "en");
+    VisemeTrack visemesFromText(std::string_view text, float seconds = 0.0f,
+                                std::string_view language = "en");
 
     // What each viseme does to a face
     struct VisemeSet {
