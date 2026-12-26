@@ -18,6 +18,7 @@ works from any working directory. The root is logged at startup and can be overr
 | `levels/` | `level1..4.txt` ASCII 2D tile maps | `examples/platformer2d` | [levels/README.md](levels/README.md) |
 | `fonts/` | `inter.json` + `inter.png` (Inter, made by `mge font`) | `examples/dialogue` with `DIALOGUE_FONT`, tests | [fonts/README.md](fonts/README.md) |
 | `videos/` | `race.mpg` + `race.vtt` (recorded from `examples/racing`) | `examples/drive_in`, tests | [videos/README.md](videos/README.md) |
+| `rigs/` | `fox_ske.json` + `fox_tex.json` + `fox_tex.png` (made by `scripts/make-fox-rig.py`) | `examples/paper_stage`, tests | [rigs/README.md](rigs/README.md) |
 
 The sounds, music and levels come from an earlier 2D platformer phase (commit "version1.0 with 2d
 and 3d assets"). They are **kept on purpose** as test data for the 2D path: `examples/platformer2d`

@@ -436,6 +436,29 @@ Point and spot lights, soft shadows and normal maps for what is drawn in 2D (#52
 map of a picture whose bright parts stand out. `lighting.light_at(point)` tells how much light there is, also in headless apps
 (after `build(min, max)`).
 
+### 2D characters on skeletons
+```python
+def on_init(self):
+    rig = mge.Rig.load("rigs/fox_ske.json")  # DragonBones; rig.clips, rig.skins
+    self.picture = mge.Texture2D.load(rig.texture)
+    self.fox = mge.RigPlayer(rig)
+    return True
+
+def on_update(self, dt):
+    self.place = mge.RigPlace(self.position, scale=mge.Vec2(self.facing, 1))
+    self.fox.play("run" if self.running else "idle")  # Blends when it changes
+    if self.greets:
+        self.fox.play("wave", layer=1)  # Over it, until it ends
+    self.fox.set_goal("head", self.place.to_local(self.mouse), facing=1.3, max_turn=0.6)
+    self.fox.update(dt)
+    if self.fox.fired("step"):
+        self.step_sound()
+
+def on_render(self):
+    self.renderer.draw_rig(self.picture, self.fox, self.place)
+```
+Also `set_skin`, `set_piece`, `set_color`, and `joint(name, place)` for what it holds (#534).
+
 ### UI Toolkit
 ```python
 def on_render(self):

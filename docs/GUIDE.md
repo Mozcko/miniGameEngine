@@ -638,6 +638,22 @@ m_ui->setLit(false);                               // The HUD
 `m_lighting.lightAt(player)` tells how much light there is, for example for guards that only see who isn't in the dark. More in
 `src/mge/graphics/README.md`; `examples/platformer2d` has a night (L).
 
+2D characters can move on skeletons instead of frame by frame (#534). Draw and animate them in DragonBones, export JSON, and:
+```cpp
+m_rig = std::make_shared<const mge::Rig2D>(*mge::loadRig2D("rigs/fox_ske.json")); // onInit; nullopt if it can't be read
+m_fox = mge::RigPlayer2D(m_rig);
+m_picture = mge::Texture2D::fromFile(m_gpu->device(), m_rig->texture);
+
+m_fox.play(running ? "run" : "idle");              // onUpdate: blends when it changes
+m_fox.update(dt);
+
+mge::RigDraw where;                                // onRender
+where.position = m_position;
+where.scale = {lookingLeft ? -1.0f : 1.0f, 1.0f};
+mge::drawRig2D(*m_ui, &m_picture, m_fox, where);
+```
+Clips in layers, heads that look at something, swapping pieces and events: `src/mge/core/README.md`. Example: `examples/paper_stage`.
+
 ---
 
 ## 9. Physics & Collisions

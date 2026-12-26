@@ -40,6 +40,8 @@ by the CI `core-only` job, which builds this target on a machine without SDL/GL 
 | `2d/SpriteSheet.h/.cpp` | `mge` | `SpriteSheet` (grid or named frames, pivots, durations, `uv()`), `SpriteAnimation` (loop / once / ping-pong), `SpriteAnimator`, `parseAsepriteJson` (frame tags → animations) (#216) |
 | `2d/Tilemap.h/.cpp` | `mge` | `Tilemap`: layers of Tiled-style tile ids (flip bits), runtime edits with dirty chunks, orthogonal / isometric / hexagonal projections, tilesets with animated tiles and properties, object layers, `autotileMask4`, `parseTiledJson` (.tmj) (#216) |
 | `2d/Lighting2D.h/.cpp` | `mge` | Lights for 2D games (#529): components `Light2D` and `Occluder2D`, and `Lighting2D`: which lights reach which part of the view, their shadows, and `lightAt(point)`. Drawn by `Renderer2D::setLighting` ([graphics](../graphics/README.md)) |
+| `2d/Rig2D.h/.cpp` | `mge` | 2D characters on skeletons (#534, [below](#2d-characters)): `Rig2D` (bones, pieces, skins, clips) and `RigPlayer2D` (plays them). Drawn by `drawRig2D` ([graphics](../graphics/README.md)) |
+| `2d/DragonBones.h/.cpp` | `mge` | `loadRig2D`, `parseDragonBones`, `registerRig2DLoader`: reads them from the files of DragonBones |
 | `ChaseCamera.h/.cpp` | `mge` | `ChaseCamera`: follows a vehicle from behind, with delay in the turns, a wider view at speed, look back and a collision probe (#511) |
 | `Particles.h/.cpp` | `mge` | Particle emitters (shapes, curves, fixed pools, deterministic), `addParticleSystem`, presets (#213) |
 | `Decals.h/.cpp` | `mge` | `Decal` component, `placeDecal`, `decalTransform`, `addDecalSystem` (lifetimes), `gatherDecals`: where decals are; `DecalSet` in mge_graphics draws them (#524) |
@@ -534,3 +536,33 @@ void doWork() {
   - CMake option `MGE_TRACY` (default `OFF`): when `ON`, fetches Tracy Profiler, enables `TRACY_ENABLE`, emits `ZoneScopedN(name)` in `MGE_PROFILE_SCOPE` (requiring string literals; `MGE_PROFILE_SCOPE_AT` takes any name), and marks frame boundaries with `FrameMark` in `Profiler::endFrame()`.
 - **Heap allocations (#494):** with the CMake option `MGE_COUNT_ALLOCATIONS` (default `OFF`, `ON` in the `dev` and `ci` presets) the global `operator new` is replaced by one that counts. `Entry::allocations` has those of the main thread in the last frame (scopes inside included) and `frameAllocations()` those of every thread; `DebugOverlay` and `mge inspect` show both. When `OFF` they are always 0 and cost nothing. The engine's systems allocate only while they warm up (`tests/physics/test_steady_state.cpp` checks it); for a temporary list in code that runs every frame, use `ScratchVector<T>`.
 - **GPU times (#530):** `MGE_GPU_TIMING=1` or `mge inspect --gpu` adds a `gpu.` line for each pass ([how](../gpu/README.md#gpu-times-530)). `add(name, site, ticks, allocations, calls)` takes anything measured elsewhere.
+
+## 2D characters
+`<mge/core/2d/Rig2D.h>`, `<mge/core/2d/DragonBones.h>` (#534): cut-out characters that move with bones instead of frame by frame.
+Pixels with y down, angles in radians, clockwise.
+
+```cpp
+std::optional<mge::Rig2D> file = mge::loadRig2D("rigs/fox_ske.json"); // Or assets().load<Rig2D>(...)
+auto rig = std::make_shared<const mge::Rig2D>(std::move(*file));      // One for all the foxes
+mge::RigPlayer2D fox(rig);                                            // Each of them; also a component
+
+fox.play("run");                       // Blends from what it was doing
+mge::RigPlay2D over;
+over.layer = 1;
+fox.play("wave", over);                // Over it, only what this clip moves, until it ends
+fox.update(dt);                        // Or addRig2DSystem(world) for components
+if (fox.fired("step")) playStep();     // Events of the clips
+```
+
+- **Layers.** 0 is the whole body. The others leave by themselves at the end of a one-shot clip; `joint` limits one to an arm.
+- **Goals.** `setGoal("head", goal)` turns a joint to a point after the clips: `facing` is what looks there and `maxTurn` how far
+  it may go. With `twoBones`, the parent turns too and the tip gets there: arms that reach, feet on the ground.
+- **Pieces.** `setSkin`, `setPiece("hand", "sword")` (any piece of the rig, `""` = nothing) and `setColor`, over what the clips do.
+- **Joints.** `jointMatrix("hand")` and `jointTip` say where things are, for what it holds. They are in the rig's space:
+  `combine2D(place, matrix)` for the world, and `inverse2D` for the way back.
+- **Without a player.** `sampleRig`, `blendRigPoses`, `applyRigGoal` and `rigJointMatrices` are the parts of it; `evaluateRigAnimator`
+  takes the pose from an `Animator`, for games that have their states in an `AnimatorController`.
+
+The files are those that [DragonBones](https://github.com/DragonBones) exports as JSON (data 4 and 5): `hero_ske.json`, `hero_tex.json`
+and `hero_tex.png`. What the importer leaves out, with one warning, is listed in `DragonBones.h`: armatures inside slots, sheared
+bones, blend modes and a few more. A rig can also be built in code: `Rig2D` is plain data, and `finish()` checks it.

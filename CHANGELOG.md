@@ -259,6 +259,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Batch2D::text` takes `TextEffects` (also with the other fonts). For the whole UI, dialogues and subtitles:
   `Context::setFont` and `Style::textEffects`. `mge pack --compress-textures` leaves those atlases alone. In C with
   `mge_font_*`, `mge_ui_text_font` and `mge_ui_set_font`, also in Python, Rust and C# (#533).
+- 2D characters on skeletons, drawn in DragonBones (a free editor with an open JSON format): `loadRig2D` reads bones, pictures,
+  meshes that bend, skins and clips. `RigPlayer2D` (a component or a member) blends clips, plays others over them in layers, turns
+  joints to a goal (a head that looks, feet on the ground), changes pieces and colours, and tells events; `drawRig2D` draws it in
+  the same batch as sprites, with 2D lights. It reuses `Skeleton`, `AnimationClip` and `AnimatorController`. Example
+  `examples/paper_stage`. In C with `mge_rig_*`, also in Python, Rust and C# (#534).
 - Video files: the optional module `mge_video` (`-DMGE_VIDEO`, on by default; games that don't link it don't grow) plays
   MPEG-1 with MP2 sound. `VideoPlayer` decodes on the job system and follows its sound, which goes through the mixer;
   `VideoTexture` is its picture, for the UI, sprites or materials. New in `mge_synth`: `Mixer::attachStream` for streams

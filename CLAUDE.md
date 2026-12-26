@@ -222,6 +222,11 @@ Lights (#529): core `2d/Lighting2D.h` (`Light2D`/`Occluder2D` components; `Light
 `Renderer2D::setLighting(lighting, camera2D, &jobs)` after `begin`, `setLit(false)` for the HUD, `SpriteDraw::normalMap`, `TilemapDrawOptions::normalMaps`,
 `texgen::normalMap`. Cells and shadow rows are made on the CPU: change `Lighting2D.cpp` and `mge/lighting2d.glsl` together. C: `mge_lighting2d_*`, `mge_ui_sprite`.
 
+Skeletons (#534): core `2d/Rig2D.h` (`Rig2D` data on `Skeleton`/`AnimationClip` + `finish()`; `RigPlayer2D`: `play(clip, {layer, fade, joint…})`, `update`, `fired`, `setGoal`
+(look, two-bone IK), `setSkin/setPiece/setColor`, `jointMatrix`; `addRig2DSystem`; `evaluateRigAnimator`), `2d/DragonBones.h` (`loadRig2D("rigs/x_ske.json")`,
+`registerRig2DLoader`), graphics `drawRig2D(batch, &texture, player, RigDraw)` (`Batch2D::triangles`). y down, clockwise. `assets/rigs/fox_*` come from
+`scripts/make-fox-rig.py`. C: `mge_rig_*`, `mge_ui_rig`. Example `examples/paper_stage`.
+
 ## Audio (M5)
 `mge_synth` (headless, always built): `Mixer` — game thread enqueues POD commands in a lock‑free `SpscQueue` (`playTone`,
 `playSample`, `stopAll`; volume/mute are atomics); the audio thread runs `render(out, frames)`: **no allocations, locks or logging**,
