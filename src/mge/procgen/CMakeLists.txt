@@ -12,6 +12,7 @@ add_library(mge_procgen STATIC
     Brdf.h Brdf.cpp
     Heightfield.h Heightfield.cpp
     SplatMap.h SplatMap.cpp
+    TerrainLod.h TerrainLod.cpp
     Noise.h Noise.cpp NoiseBatch.cpp
     Sdf.h Sdf.cpp
     detail/MeshBuilding.h detail/MeshBuilding.cpp
@@ -42,6 +43,7 @@ mge_install_headers(procgen
     Font.h
     Heightfield.h
     SplatMap.h
+    TerrainLod.h
     Image.h
     Ktx2.h
     Deflate.h

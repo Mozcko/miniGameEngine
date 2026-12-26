@@ -99,7 +99,7 @@ add_executable(mge_procgen_tests
     procgen/test_primitives.cpp
     procgen/test_mesh_ops.cpp
     procgen/test_noise.cpp
-    procgen/test_heightfield.cpp
+    procgen/test_heightfield.cpp procgen/test_terrain_lod.cpp
     procgen/test_sdf.cpp
 )
 target_link_libraries(mge_procgen_tests PRIVATE mge_procgen doctest_header)
@@ -294,6 +294,7 @@ if(MGE_BUILD_MODULES)
         render/test_local_lights.cpp
         render/test_light_clusters.cpp
         render/test_decals.cpp
+        render/test_terrain.cpp
         render/test_gpu_scene.cpp
         render/test_gpu_particles.cpp
         render/test_temporal.cpp

@@ -57,6 +57,7 @@ namespace mge {
 
     class MotionVectors;
     class RenderTexture;
+    class Terrain;
 
     // Draws meshes (GpuMesh) with texture × vertex color, camera, and depth. Back-face culling
     // with counter-clockwise front faces (like MeshData), unless MeshMaterial::doubleSided. The material
@@ -185,6 +186,10 @@ namespace mge {
                                   const MeshMaterial& material = {});
         // Draws batchQueue() output: instanced batches from `instances`, single transparent items with draw()
         void submit(const std::vector<InstanceBatch>& batches, const InstanceBuffer& instances);
+        // The part of a terrain in view (#525), after its update() before begin(). Its levels of detail are
+        // chosen around the position given to setCamera; motion vectors take it as resting. False if it isn't
+        // ready, or if the GPU can't (logged)
+        bool draw(const Terrain& terrain);
         // Line list (pairs of GpuVertex, position + color) with depth testing and no depth write.
         // Used by DebugDraw::flush
         void drawLines(const GpuBuffer& vertices, std::uint32_t vertexCount);
@@ -231,6 +236,7 @@ namespace mge {
         // [kind][pass][doubleSided]; double-sided pipelines are created on first use
         std::array<GpuGraphicsPipeline, kMeshKindCount * kMeshPassCount * 2> m_pipelines;
         GpuGraphicsPipeline m_lines;
+        GpuGraphicsPipeline m_terrain; // On first use
         GpuSampler m_sampler;
         GpuSampler m_materialSampler;                             // Linear + repeat for the PBR maps (#363)
         std::unordered_map<std::uint32_t, GpuSampler> m_samplers; // TextureSampler::key() → sampler (#407)
@@ -281,6 +287,10 @@ namespace mge {
         // Binds the pipeline, pushes the lighting and material if needed and binds the textures
         void prepareDraw(SDL_GPUGraphicsPipeline* pipeline, const Texture2D* texture,
                          const MeshMaterial& material);
+        // What all of them have in common: the pipeline and the lighting
+        void prepareLighting(SDL_GPUGraphicsPipeline* pipeline);
+        // albedo, metallic-roughness, normal, occlusion, emissive, or what terrain.frag has there; then the rest
+        void bindTextures(const std::array<SDL_GPUTextureSamplerBinding, 5>& material);
         void countDraw(MeshPass pass, std::uint32_t indexCount);
         void pushLocalLights();
         void pushShadows();

@@ -79,6 +79,10 @@ namespace mge {
         // Copies RGBA8 pixels from the CPU to a texture region (rows in texture order)
         bool uploadToTexture(const GpuTexture& texture, std::uint32_t x, std::uint32_t y, std::uint32_t width,
                              std::uint32_t height, const void* rgba);
+        // The same for any format and layer: size bytes, tightly packed (#525)
+        bool uploadTextureRegion(const GpuTexture& texture, const glm::uvec2& position,
+                                 const glm::uvec2& extent, const void* data, std::size_t size,
+                                 std::uint32_t layer = 0, std::uint32_t mipLevel = 0);
         // Copies a whole mip level of one layer (a cubemap face, an array slice) from tightly packed pixels
         // of bytesPerPixel bytes each, e.g. 16 for RGBA32_FLOAT (#364)
         bool uploadTextureLayer(const GpuTexture& texture, std::uint32_t width, std::uint32_t height,
