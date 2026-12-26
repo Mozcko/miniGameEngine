@@ -1004,6 +1004,105 @@ MGE_C_API int mge_subtitle_track_count(const mge_subtitle_track* track);
  * cutscene. NULL takes it away. The app keeps what it needs: the track may be destroyed any time. */
 MGE_C_API void mge_subtitle_follow(mge_app* app, const mge_subtitle_track* track, float seconds);
 
+/* --- 2D characters on skeletons (#534) ---
+ * Made in DragonBones (hero_ske.json, hero_tex.json and hero_tex.png). A mge_rig is the file, one for all who
+ * look like it; a mge_rig_player is one of them. Pixels with y down, angles in radians, clockwise.
+ *
+ *   mge_rig* rig = mge_rig_load("rigs/fox_ske.json", NULL);
+ *   mge_texture* texture = mge_texture_load(app, mge_rig_texture(rig));
+ *   mge_rig_player* fox = mge_rig_player_create(rig);
+ *   mge_rig_player_play(fox, "run", NULL);
+ *   mge_rig_player_update(fox, dt);                   on_update
+ *   mge_ui_rig(app, texture, fox, &where);            on_render
+ */
+typedef struct mge_rig mge_rig;
+typedef struct mge_rig_player mge_rig_player;
+
+/* Relative to the asset root, also in packs. armature: which one of the file, NULL = the first. NULL: it
+ * can't be read, see mge_last_error */
+MGE_C_API mge_rig* mge_rig_load(const char* path, const char* armature);
+/* The two files as text; atlas: NULL if it is inside the first one */
+MGE_C_API mge_rig* mge_rig_parse(const char* skeleton, const char* atlas, const char* armature);
+MGE_C_API void mge_rig_destroy(mge_rig* rig); /* Its players go on */
+/* Strings of a rig are its own: valid until it and its players are destroyed */
+MGE_C_API const char* mge_rig_texture(const mge_rig* rig); /* The path of its picture; "" without one */
+MGE_C_API int mge_rig_clip_count(const mge_rig* rig);
+MGE_C_API const char* mge_rig_clip_name(const mge_rig* rig, int clip); /* NULL: there is no such clip */
+MGE_C_API float mge_rig_clip_duration(const mge_rig* rig, int clip);   /* Seconds */
+MGE_C_API int mge_rig_skin_count(const mge_rig* rig);
+MGE_C_API const char* mge_rig_skin_name(const mge_rig* rig, int skin);
+
+typedef struct mge_rig_play_params {
+    size_t struct_size;
+    int layer;         /* Above 0: over what the lower ones do, only what the clip moves, until it ends */
+    float fade;        /* Seconds to blend in; below 0 (default): what the clip says, or 0.15 */
+    float speed;       /* 1 */
+    int loop;          /* 1 or 0; -1 (default): what the clip says */
+    const char* joint; /* Only this joint and those after it; NULL: all */
+    bool restart;      /* Even if it is already playing */
+} mge_rig_play_params;
+
+typedef struct mge_rig_goal {
+    size_t struct_size;
+    float target[2];    /* In the rig's space: mge_rig_to_local */
+    bool two_bones;     /* The parent turns too, so that the tip gets there: an arm, a leg */
+    bool bend_positive; /* Which way that elbow or knee goes */
+    float weight;       /* 0..1, 1 */
+    float facing;       /* Without two_bones: what looks there, as an angle from the bone */
+    float max_turn;     /* ...and how far it may turn from where the clips have it */
+} mge_rig_goal;
+
+typedef struct mge_rig_place {
+    size_t struct_size;
+    float position[2]; /* Of the rig's origin, in logical pixels */
+    float rotation;
+    float scale[2]; /* -1, 1 looks the other way */
+    float tint[4];
+    bool nearest;            /* Pixel art */
+    mge_texture* normal_map; /* As in mge_sprite */
+} mge_rig_place;
+
+MGE_C_API void mge_rig_play_params_default(mge_rig_play_params* params);
+MGE_C_API void mge_rig_goal_default(mge_rig_goal* goal);
+MGE_C_API void mge_rig_place_default(mge_rig_place* place);
+
+MGE_C_API mge_rig_player* mge_rig_player_create(const mge_rig* rig); /* Playing its default clip, if any */
+MGE_C_API void mge_rig_player_destroy(mge_rig_player* player);
+/* Each frame, with the time since the last one */
+MGE_C_API void mge_rig_player_update(mge_rig_player* player, float dt);
+/* params: NULL = the default ones. A clip that is already playing goes on, with this speed */
+MGE_C_API mge_result mge_rig_player_play(mge_rig_player* player, const char* clip,
+                                         const mge_rig_play_params* params);
+MGE_C_API void mge_rig_player_stop(mge_rig_player* player, int layer, float fade);
+MGE_C_API void mge_rig_player_set_speed(mge_rig_player* player, float speed, int layer);
+MGE_C_API void mge_rig_player_set_time(mge_rig_player* player, float seconds, int layer);
+MGE_C_API const char* mge_rig_player_clip(const mge_rig_player* player, int layer); /* NULL: none */
+MGE_C_API float mge_rig_player_time(const mge_rig_player* player, int layer);
+/* A one-shot clip at its end, or no clip */
+MGE_C_API bool mge_rig_player_finished(const mge_rig_player* player, int layer);
+/* Seen from the next update on */
+MGE_C_API mge_result mge_rig_player_set_skin(mge_rig_player* player, const char* skin);
+/* Any piece of the rig instead of what the clips show there; "": nothing, NULL: what the clips show again */
+MGE_C_API mge_result mge_rig_player_set_piece(mge_rig_player* player, const char* slot, const char* piece);
+/* On top of the clips' colour (multiplied); rgba */
+MGE_C_API mge_result mge_rig_player_set_color(mge_rig_player* player, const char* slot, const float color[4]);
+/* The joint turns to a point in every update, after the clips. goal: NULL = no more */
+MGE_C_API mge_result mge_rig_player_set_goal(mge_rig_player* player, const char* joint,
+                                             const mge_rig_goal* goal);
+/* Markers that the clips passed in the last update */
+MGE_C_API int mge_rig_player_event_count(const mge_rig_player* player);
+MGE_C_API const char* mge_rig_player_event(const mge_rig_player* player, int index);
+MGE_C_API bool mge_rig_player_fired(const mge_rig_player* player, const char* event);
+/* Where a joint and the far end of its bone are, for what it holds. place: NULL = in the rig's space. Any out
+ * may be NULL. false: there is no such joint */
+MGE_C_API bool mge_rig_player_joint(const mge_rig_player* player, const char* joint,
+                                    const mge_rig_place* place, float out_position[2], float out_tip[2]);
+/* From logical pixels to the rig's space, for goals */
+MGE_C_API void mge_rig_to_local(const mge_rig_place* place, float x, float y, float* out_x, float* out_y);
+/* In on_render, in the same batches as mge_ui_sprite */
+MGE_C_API mge_result mge_ui_rig(mge_app* app, mge_texture* texture, const mge_rig_player* player,
+                                const mge_rig_place* place);
+
 /* --- Video (#532) --- */
 /* MPEG-1 files with MP2 sound: ffmpeg -i in.mp4 -c:v mpeg1video -q:v 4 -c:a mp2 -b:a 128k -f mpeg out.mpg
  * The sound goes through the mixer of the app and the pictures follow it. */

@@ -56,6 +56,8 @@ int test_c_touch(void);
 int test_c_accessibility(void);
 int test_c_fonts(void);
 int test_c_video(void);
+int test_c_rigs(void);
+int test_c_rigs_gpu(void);
 int test_c_water_gpu(void);
 int test_c_fog(void);
 int test_c_fog_gpu(void);

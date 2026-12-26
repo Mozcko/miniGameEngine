@@ -297,7 +297,7 @@ if(MGE_BUILD_MODULES)
     # Visual snapshots (#358): `mge snapshot` per example with a snapshots.json (goldens in examples/<x>/snapshots/;
     # diffs in <build>/snapshots/<x>/). MGE_UPDATE_GOLDEN=1 rewrites the goldens
     foreach(example sdf_scene action2d action3d catapult noir_room outpost spell_arena split_screen blizzard target_range highlands lagoon_hall misty_chapel ui_demo dialogue
-            postfx drive_in)
+            postfx drive_in paper_stage)
         if(TARGET mge AND TARGET ${example} AND EXISTS ${PROJECT_SOURCE_DIR}/examples/${example}/snapshots.json)
             add_test(NAME "snapshot: ${example}"
                      COMMAND $<TARGET_FILE:mge> snapshot --binary $<TARGET_FILE:${example}>
@@ -576,6 +576,7 @@ if(MGE_BUILD_MODULES)
         c/test_c_accessibility.c
         c/test_c_fonts.c
         c/test_c_video.c
+        c/test_c_rigs.c
         c/test_c_fog.c
         c/test_c_lights2d.c
         c/read_png.cpp
@@ -626,7 +627,8 @@ if(MGE_BUILD_MODULES)
     file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/capture-c ${CMAKE_CURRENT_BINARY_DIR}/capture-c-views
         ${CMAKE_CURRENT_BINARY_DIR}/capture-c-fx ${CMAKE_CURRENT_BINARY_DIR}/capture-c-motion
         ${CMAKE_CURRENT_BINARY_DIR}/capture-c-decals ${CMAKE_CURRENT_BINARY_DIR}/capture-c-terrain
-        ${CMAKE_CURRENT_BINARY_DIR}/capture-c-water ${CMAKE_CURRENT_BINARY_DIR}/capture-c-fog ${CMAKE_CURRENT_BINARY_DIR}/capture-c-lights2d)
+        ${CMAKE_CURRENT_BINARY_DIR}/capture-c-water ${CMAKE_CURRENT_BINARY_DIR}/capture-c-fog ${CMAKE_CURRENT_BINARY_DIR}/capture-c-lights2d
+        ${CMAKE_CURRENT_BINARY_DIR}/capture-c-rigs)
     set_tests_properties("c:lights: 196 point lights on the GPU" PROPERTIES
         LABELS gpu SKIP_RETURN_CODE 77 FAIL_REGULAR_EXPRESSION "Validation Error"
         ENVIRONMENT "SDL_VIDEODRIVER=offscreen;SDL_AUDIODRIVER=dummy;ASAN_OPTIONS=detect_leaks=0:abort_on_error=1;MGE_CAPTURE=2:${CMAKE_CURRENT_BINARY_DIR}/capture-c")
@@ -644,6 +646,11 @@ if(MGE_BUILD_MODULES)
     add_test(NAME "c:touch: fingers, gestures and controls on the screen" COMMAND mge_c_tests touch)
     add_test(NAME "c:accessibility: colour vision, size of the text and subtitles" COMMAND mge_c_tests accessibility)
     add_test(NAME "c:fonts: loading, measuring, outlines and the font of the UI" COMMAND mge_c_tests fonts)
+    add_test(NAME "c:rigs: 2D characters: clips, pieces, goals and events" COMMAND mge_c_tests rigs)
+    add_test(NAME "c:rigs: drawn on the GPU" COMMAND mge_c_tests rigs_gpu)
+    set_tests_properties("c:rigs: drawn on the GPU" PROPERTIES
+        LABELS gpu SKIP_RETURN_CODE 77 FAIL_REGULAR_EXPRESSION "Validation Error"
+        ENVIRONMENT "SDL_VIDEODRIVER=offscreen;SDL_AUDIODRIVER=dummy;ASAN_OPTIONS=detect_leaks=0:abort_on_error=1;MGE_CAPTURE=3:${CMAKE_CURRENT_BINARY_DIR}/capture-c-rigs")
     if(MGE_VIDEO)
         add_test(NAME "c:video: opening, playing, jumping and the end" COMMAND mge_c_tests video)
     endif()

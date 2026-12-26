@@ -529,6 +529,14 @@ public sealed unsafe class App
         Check(Native.UiSprite(Live, texture.Handle, &n));
         GC.KeepAlive(sprite.NormalMap);
     }
+    /// <summary>In Render, in the same batches as Sprite. texture: the one of Rig.Texture.</summary>
+    public void Rig(Texture texture, RigPlayer player, RigPlace place)
+    {
+        NativeRigPlace n = place.ToNative();
+        Check(Native.UiRig(Live, texture.Handle, player.Raw, &n));
+        GC.KeepAlive(place.NormalMap);
+        GC.KeepAlive(player);
+    }
     /// <summary>In Render, for what is drawn in 2D in this frame. camera: the one it is drawn through; null: the world is
     /// the logical pixels of the window.</summary>
     public void SetLighting2D(Lighting2D lighting, Camera2D? camera = null) =>

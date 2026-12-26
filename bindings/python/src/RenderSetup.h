@@ -179,6 +179,7 @@ namespace mge::python {
     void addWaterMethods(nanobind::class_<PyRenderer>& cls);
     // Sprites and 2D lights (#529), in Lighting2D.cpp
     void addLighting2DMethods(nanobind::class_<PyRenderer>& cls);
+    void addRigMethods(nanobind::class_<PyRenderer>& cls); // Rigs.cpp
     // Volumetric fog (#527), in VolumetricFog.cpp
     void addFogMethods(nanobind::class_<PyRenderer>& cls);
 

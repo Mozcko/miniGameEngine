@@ -27,6 +27,7 @@ add_library(mge_c STATIC
     Water.cpp
     VolumetricFog.cpp
     Lighting2D.cpp
+    Rigs.cpp
     CrashReports.cpp
     Replays.cpp
     Touch.cpp
@@ -119,6 +120,7 @@ if(MGE_BUILD_C_SHARED)
         Water.cpp
         VolumetricFog.cpp
         Lighting2D.cpp
+        Rigs.cpp
     CrashReports.cpp
     Replays.cpp
     Touch.cpp
