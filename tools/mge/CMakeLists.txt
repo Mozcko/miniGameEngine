@@ -21,6 +21,7 @@ add_library(mge_cli_core STATIC
     Project.h Project.cpp
     Doctor.h Doctor.cpp
     Inspect.h Inspect.cpp
+    Crash.h Crash.cpp
     Validate.h Validate.cpp
     Snapshot.h Snapshot.cpp
     TextureTools.h TextureTools.cpp

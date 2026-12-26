@@ -117,6 +117,10 @@ int main(int argc, char** argv) {
         printf("Running test: c:fog: settings\n");
         if (test_c_fog() != 0) return 1;
     }
+    if (!filter || strcmp(filter, "crash") == 0) {
+        printf("Running test: c:crash: reports, notes and the folder of the player\n");
+        if (test_c_crash_reports() != 0) return 1;
+    }
     if (!filter || strcmp(filter, "water") == 0) {
         printf("Running test: c:water: waves, probes and settings\n");
         if (test_c_water() != 0) return 1;

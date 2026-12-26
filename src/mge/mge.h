@@ -17,6 +17,7 @@
 #include <mge/core/Assets.h>
 #include <mge/core/Camera2D.h>
 #include <mge/core/Clock.h>
+#include <mge/core/CrashReport.h>
 #include <mge/core/Decals.h>
 #include <mge/core/ReflectionProbe.h>
 #include <mge/core/Water.h>

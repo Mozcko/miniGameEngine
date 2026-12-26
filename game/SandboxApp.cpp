@@ -48,6 +48,7 @@ public:
     SandboxApp()
         : mge::Application(makeConfig()), m_blocks(sandbox::registerSandboxBlocks(m_registry)),
           m_world(m_registry, makeTerrain()) {
+        mge::installCrashReports({mge::userDataPath("miniGameEngine", "sandbox") / "crashes", "Sandbox"});
         // Modules used by the sandbox (initialization order; shut down in reverse).
         // The window is claimed by SDL GPU (Vulkan) in GpuModule
         addModule<PlatformModule>();

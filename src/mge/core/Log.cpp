@@ -20,6 +20,7 @@ namespace mge {
 #endif
             LogFormat format = LogFormat::Text;
             LogSink sink;
+            void (*observer)(const LogRecord&) = nullptr;
             AssertHandler assertHandler;
             std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
 
@@ -128,6 +129,11 @@ namespace mge {
         state().sink = std::move(sink);
     }
 
+    void Log::setObserver(void (*observer)(const LogRecord&)) {
+        std::lock_guard<std::mutex> lock(state().mutex);
+        state().observer = observer;
+    }
+
     void Log::setLogFormat(LogFormat format) {
         std::lock_guard<std::mutex> lock(state().mutex);
         state().format = format;
@@ -151,6 +157,7 @@ namespace mge {
             state().sink(record);
         else
             writeToStderr(record);
+        if (state().observer) state().observer(record);
     }
 
     const char* Log::levelName(LogLevel level) {

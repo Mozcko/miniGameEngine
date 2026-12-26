@@ -199,4 +199,11 @@ __all__ = [
     # 2D lights (#529)
     "Light2D",
     "Lighting2D",
+    # Crash reports (#539)
+    "user_data_path",
+    "install_crash_reports",
+    "remove_crash_reports",
+    "set_crash_note",
+    "write_crash_report",
+    "find_crash_reports",
 ]

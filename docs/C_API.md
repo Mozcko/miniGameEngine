@@ -219,6 +219,15 @@ mge_add_c_game(my_c_game
 | `mge_time_set_scale(app, scale)` | Sets time scale multiplier (1.0 = normal, 0.0 = pause). |
 | `mge_parallel_for(app, count, grain, fn, user_data)` | Calls `fn(first, last, user_data)` for blocks of `grain` items on this thread and on workers, and returns when all are done. Each block should only write what belongs to its items, and not call the API. |
 
+### Crash Reports
+
+| Function | Description |
+|----------|-------------|
+| `mge_crash_reports_install(directory, application, max_reports, signals)` | When the program dies, a text file with the reason, the stack, the last log messages and the notes ([details](../src/mge/core/README.md#crash-reports--mgecorecrashreporth-539), #539). Before `mge_app_run`. |
+| `mge_crash_reports_note(key, value)`, `mge_crash_reports_write(reason)` | A line of the report; one that the game writes itself. |
+| `mge_crash_reports_newest(directory)`, `mge_crash_reports_remove()` | To tell the player about it; not any more. |
+| `mge_user_data_path(organization, application)` | The folder of the player for saves, settings and these reports. |
+
 ### Input
 | Function | Description |
 | :--- | :--- |

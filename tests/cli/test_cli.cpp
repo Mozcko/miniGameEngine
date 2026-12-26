@@ -2,6 +2,7 @@
 
 #include "Colors.h"
 #include "Commands.h"
+#include "Crash.h"
 #include "Doctor.h"
 #include "Inspect.h"
 #include "Process.h"
@@ -353,6 +354,31 @@ TEST_CASE("cli: mge pack writes an archive and lists it (#219)") {
         CHECK(mge::cli::cmdPack(1, argv) == 1);
     }
     std::filesystem::remove_all(dir);
+}
+
+TEST_CASE("cli: frames of a crash report, and what addr2line says of them (#539)") {
+    const auto frame = parseCrashFrame("  7 /home/a b/game +0x1a2b _ZN4game3runEv");
+    REQUIRE(frame);
+    CHECK(frame->index == 7);
+    CHECK(frame->module == "/home/a b/game");
+    CHECK(frame->offset == 0x1a2b);
+    CHECK(frame->name == "_ZN4game3runEv");
+    CHECK(parseCrashFrame(" 12 C:\\game.exe +0x10")->offset == 0x10);
+    CHECK(!parseCrashFrame("  3 ? 0x1234"));
+    CHECK(!parseCrashFrame("seed: 42"));
+    CHECK(!parseCrashFrame(""));
+
+    const auto places = parseAddr2line("0x0000000000001234: fly() at /src/Bird.cpp:10\n"
+                                       " (inlined by) Game::update(float) at /src/Game.cpp:77\n"
+                                       "0x0000000000005678: ?? ??:0\n");
+    REQUIRE(places.size() == 2);
+    CHECK(places[0] ==
+          std::vector<std::string>{"fly() at /src/Bird.cpp:10", "Game::update(float) at /src/Game.cpp:77"});
+    CHECK(places[1].empty());
+
+    const std::string report =
+        "Reason: signal 11\n\nStack:\n  0 /nowhere/game +0x12 main\n\nLast messages:\n[0.1] hi\n";
+    CHECK(symbolizeCrashReport(report) == report); // As it is without the program
 }
 
 TEST_CASE("cli: inspect summary of an inspection file (#360)") {

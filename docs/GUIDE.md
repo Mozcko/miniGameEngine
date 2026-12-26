@@ -890,6 +890,15 @@ To turn captures into tests, list frames in a `snapshots.json` next to `CMakeLis
 once to record `snapshots/<name>.png`; from then on `mge snapshot` fails (exit code 1) when a frame drifts past the
 tolerance, and writes a diff image with the changed pixels in red (#358, `docs/CLI.md`).
 
+### Crash Reports
+
+```cpp
+mge::installCrashReports({mge::userDataPath("Studio", "MyGame") / "crashes", "My Game 1.2"}); // In the constructor
+mge::setCrashNote("level", "The Cave");
+```
+When the game dies, a text file in that folder has the reason, the stack, the last log messages and these notes (#539).
+`mge crash <file>` shows the functions and lines. More in `src/mge/core/README.md`.
+
 ---
 
 ## 12. Assets: Code vs Files
