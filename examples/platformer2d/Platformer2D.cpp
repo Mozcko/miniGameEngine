@@ -71,6 +71,16 @@ namespace {
             m_night = night && std::string(night) == "1";
             m_overlay.setVisible(false);
             if (!loadLevel(0)) return false;
+            // The game isn't made of entities: what a replay (#537) compares after each frame
+            replay().setStateHash([this] {
+                return mge::StateHash()
+                    .add(m_levelIndex)
+                    .add(m_game->playerPosition())
+                    .add(m_game->playerVelocity())
+                    .add(m_game->coins())
+                    .add(m_game->deaths())
+                    .value();
+            });
             MGE_LOG_INFO(
                 "Platformer",
                 "A/D: move, Space: jump, 1-4: level, L: lights, S: sounds, F1: performance, Esc: quit");

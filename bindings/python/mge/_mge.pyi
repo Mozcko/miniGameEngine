@@ -2280,6 +2280,51 @@ class QuestLog:
     def update(self, dt: float) -> None:
         """Time limits, without a running application."""
 
+class ReplayMode(enum.Enum):
+    OFF = 0
+
+    RECORDING = 1
+
+    PLAYING = 2
+
+class Replay:
+    """
+    Application.replay: the input and the time of each frame in a file; played back, the game does the same again. Without code: MGE_RECORD=<file> and MGE_REPLAY=<file>.
+    """
+
+    def record(self, path: str) -> None:
+        """In on_init. The file has what was recorded up to a crash."""
+
+    def play(self, path: str, real_time: bool = False) -> None:
+        """
+        In on_init. The application stops at its end. real_time: as fast as it was, to watch it; if not, as fast as it can.
+        """
+
+    @property
+    def mode(self) -> ReplayMode: ...
+
+    def value(self, name: str, now: int) -> int:
+        """
+        Something that is different each time: a seed, the date. Recording or without a replay this is now; playing, what it was then. Ask in the same order for the same name.
+        """
+
+    def add_state(self, *values) -> None:
+        """
+        In on_update: this is part of the state that is compared after each frame, for a game that keeps it outside of entities. Numbers, strings, lists... whatever has the same repr() when it is the same. Without any call, what is compared is the Transform of every entity.
+        """
+
+    @property
+    def frame(self) -> int:
+        """Recorded or played so far."""
+
+    @property
+    def frame_count(self) -> int:
+        """Of the file that is played."""
+
+    @property
+    def diverged_at(self) -> int:
+        """The first frame that had another state (from 1), or 0."""
+
 class FogState(enum.Enum):
     HIDDEN = 0
 
@@ -6469,6 +6514,10 @@ class Application:
         """
         Calls callback(QuestEvent) after on_update for each event; returns the subscription id, for unsubscribe.
         """
+
+    @property
+    def replay(self) -> Replay:
+        """Records and plays the input (MGE_RECORD, MGE_REPLAY)."""
 
     @property
     def screen_view(self) -> ScreenView:

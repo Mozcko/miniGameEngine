@@ -815,6 +815,7 @@ namespace mge::cli {
                   << "  texture   Compress PNG textures to KTX2 (BC7 / ASTC) with mipmaps\n"
                   << "  inspect   Run the game and summarize its state (ECS, profiler, render) as JSON\n"
                   << "  capture   Run the game offscreen and save chosen frames as PNG + JSON\n"
+                  << "  replay    Play a recorded run of the game again and tell if it was the same\n"
                   << "  crash     Read a crash report, with functions and lines in its stack\n"
                   << "  validate  Check scenes, prefabs, dialogue, localization CSVs and packs\n"
                   << "  snapshot  Compare captured frames with golden images (snapshots.json)\n"

@@ -8,12 +8,14 @@
 #include "RenderSetup.h"
 #include "Ui.h"
 
+#include <mge/core/Replay.h>
 #include <mge/gameplay/Abilities.h>
 #include <mge/gameplay/Inventory.h>
 #include <mge/gameplay/Quests.h>
 
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <variant>
@@ -124,6 +126,13 @@ namespace mge::python {
         void update();
     };
 
+    // Application.replay (#537, Replays.cpp)
+    struct PyReplay {
+        PyApplication* app;
+        std::optional<mge::StateHash> state; // What add_state() got this frame
+        mge::Replay& replay() const;
+    };
+
     class PyApplication : public mge::Application {
     public:
         NB_TRAMPOLINE(mge::Application, 5);
@@ -160,6 +169,7 @@ namespace mge::python {
             if (!m_abilities) m_abilities = std::make_unique<PyAbilities>(this);
             return *m_abilities;
         }
+        PyReplay& replays() { return m_replays; }
         PyItems& items() { // The same
             if (!m_items) m_items = std::make_unique<PyItems>(this);
             return *m_items;
@@ -192,6 +202,7 @@ namespace mge::python {
         PyUi m_ui{this};
         std::unique_ptr<PyAbilities> m_abilities;
         std::unique_ptr<PyItems> m_items;
+        PyReplay m_replays{this, {}};
         std::unique_ptr<mge::QuestLog> m_quests;
 
         PyRenderer m_renderer{this};

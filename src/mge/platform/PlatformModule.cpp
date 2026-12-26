@@ -23,6 +23,7 @@ namespace mge {
             return false;
         }
 
+        app.replay().setInput(&m_input);
         const ApplicationConfig& config = app.getConfig();
         m_window = std::make_unique<Window>(config.title, config.width, config.height);
         if (!m_window->isValid()) {

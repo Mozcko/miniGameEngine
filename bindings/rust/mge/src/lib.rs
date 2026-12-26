@@ -40,6 +40,7 @@ pub mod net;
 pub mod physics;
 pub mod physics2d;
 pub mod quests;
+pub mod replay;
 pub mod soft_body;
 pub mod strategy;
 pub mod terrain;

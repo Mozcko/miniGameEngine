@@ -66,6 +66,7 @@ add_library(mge_core STATIC
     SpscQueue.h
     Clock.h Clock.cpp
     CrashReport.h CrashReport.cpp
+    Replay.h Replay.cpp
     FrameLimiter.h FrameLimiter.cpp
     EventBus.h EventBus.cpp
     FlyController.h FlyController.cpp
@@ -175,6 +176,7 @@ mge_install_headers(core
     TaskGraph.h
     Clock.h
     CrashReport.h
+    Replay.h
     FrameLimiter.h
     EventBus.h
     FlyController.h
