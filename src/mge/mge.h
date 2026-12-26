@@ -7,6 +7,8 @@
 
 // --- Core (always) ---
 #include <mge/Version.h>
+#include <mge/core/2d/DragonBones.h>
+#include <mge/core/2d/Rig2D.h>
 #include <mge/core/2d/SpriteSheet.h>
 #include <mge/core/2d/Lighting2D.h>
 #include <mge/core/2d/Tilemap.h>
@@ -281,6 +283,7 @@
 #include <mge/graphics/Sky.h>
 #include <mge/graphics/Terrain.h>
 #include <mge/graphics/Texture2D.h>
+#include <mge/graphics/RigDraw.h>
 #include <mge/graphics/TilemapDraw.h>
 #include <mge/graphics/TtfFont.h>
 #include <mge/graphics/UiDraw.h>

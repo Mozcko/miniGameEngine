@@ -240,6 +240,21 @@ mge_add_c_game(my_c_game
 | `mge_ui_wants_touch(app, &touch)` | This finger landed on a control or a panel. |
 | `mge_input_set_mouse_touch(app, on)`, `mge_test_inject_touch(app, id, x, y, down)` | The mouse as a finger (also `MGE_MOUSE_TOUCH=1`), and fingers for tests. |
 
+### 2D characters on skeletons
+Files of DragonBones (#534). Pixels with y down, angles in radians, clockwise.
+
+| Function | Description |
+|----------|-------------|
+| `mge_rig_load(path, armature)`, `mge_rig_parse(skeleton, atlas, armature)`, `mge_rig_destroy(rig)` | The file: one for all who look like it. `NULL` on failure. |
+| `mge_rig_texture`, `mge_rig_clip_count/name/duration`, `mge_rig_skin_count/name` | What is in it. |
+| `mge_rig_player_create(rig)`, `mge_rig_player_destroy`, `mge_rig_player_update(player, dt)` | One character. It outlives its rig. |
+| `mge_rig_player_play(player, clip, &params)`, `mge_rig_play_params_default`, `mge_rig_player_stop(player, layer, fade)` | Blends into a clip; `params.layer` above 0 plays it over the others. `NULL`: the default parameters. |
+| `mge_rig_player_set_speed`, `mge_rig_player_set_time`, `mge_rig_player_clip`, `mge_rig_player_time`, `mge_rig_player_finished` | Of a layer. |
+| `mge_rig_player_set_skin`, `mge_rig_player_set_piece(player, slot, piece)`, `mge_rig_player_set_color` | `piece`: `""` = nothing, `NULL` = what the clips show. |
+| `mge_rig_player_set_goal(player, joint, &goal)`, `mge_rig_goal_default` | A joint turns to a point: a head that looks, an arm that reaches. `NULL`: no more. |
+| `mge_rig_player_event_count`, `mge_rig_player_event`, `mge_rig_player_fired(player, event)` | Markers that the clips passed in the last update. |
+| `mge_rig_player_joint(player, joint, &place, position, tip)`, `mge_rig_to_local(&place, x, y, &out_x, &out_y)` | Where a joint is, for what it holds, and from pixels to the rig's space, for goals. |
+
 ### Video
 | Function | Description |
 |----------|-------------|
@@ -360,6 +375,7 @@ mge_add_c_game(my_c_game
 | `mge_texture_destroy(texture)` | Frees texture GPU memory. |
 | `mge_ui_image(app, texture, x, y, w, h, color)` | Renders textured 2D sprite. |
 | `mge_ui_sprite(app, texture, &sprite)`, `mge_sprite_default` | The same with pivot, rotation, a part of the texture and a normal map (#529). |
+| `mge_ui_rig(app, texture, player, &place)`, `mge_rig_place_default` | A [2D character](#2d-characters-on-skeletons), in the same batch as the sprites (#534). |
 | `mge_lighting2d_{create,destroy,clear,add_light,add_occluder,add_tiles,set_ambient,set_depth}`, `mge_light2d_default` | Point and spot lights for `mge_ui_*`, and what stops them (#529). |
 | `mge_ui_set_lighting2d(app, lighting, camera)`, `mge_ui_set_lit(app, lit)` | Draws this frame's 2D with them; `false` for the HUD. |
 | `mge_lighting2d_build(lighting, min, max)`, `mge_lighting2d_light_at` | How much light there is somewhere, also headless. |

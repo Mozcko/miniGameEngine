@@ -45,7 +45,7 @@ namespace mge::json {
         // Typed reads with a fallback when the type does not match
         bool asBool(bool fallback = false) const { return isBool() ? m_bool : fallback; }
         double asNumber(double fallback = 0.0) const { return isNumber() ? m_number : fallback; }
-        int asInt(int fallback = 0) const { return isNumber() ? static_cast<int>(m_number) : fallback; }
+        int asInt(int fallback = 0) const; // Without decimals; the nearest one if it is too large
         const std::string& asString() const;
         const Array& asArray() const;
         const Object& asObject() const;

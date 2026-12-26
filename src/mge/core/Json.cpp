@@ -1,8 +1,10 @@
 #include <mge/core/Json.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <limits>
 
 namespace mge::json {
 
@@ -358,6 +360,12 @@ namespace mge::json {
 
     } // namespace
 
+    int Value::asInt(int fallback) const {
+        constexpr double kLowest = std::numeric_limits<int>::min();
+        constexpr double kHighest = std::numeric_limits<int>::max();
+        if (!isNumber() || std::isnan(m_number)) return fallback;
+        return static_cast<int>(std::clamp(m_number, kLowest, kHighest));
+    }
     const std::string& Value::asString() const {
         static const std::string kEmpty;
         return isString() ? m_string : kEmpty;

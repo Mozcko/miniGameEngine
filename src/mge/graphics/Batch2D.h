@@ -33,6 +33,18 @@ namespace mge {
         const Texture2D* normalMap = nullptr;
     };
 
+    // A mesh cut from a picture, for Batch2D::triangles (#534): `points` on the screen, already in their
+    // place
+    struct TrianglesDraw {
+        const glm::vec2* points = nullptr;
+        const glm::vec2* uvs = nullptr; // As many as points; Texture2D convention, as in SpriteDraw
+        const std::uint16_t* indices = nullptr;
+        std::size_t indexCount = 0; // Three per triangle
+        glm::vec4 tint{1.0f};
+        bool nearest = false;
+        const Texture2D* normalMap = nullptr; // As in SpriteDraw
+    };
+
     struct Rect2D {
         glm::vec2 pos{0.0f};
         glm::vec2 size{0.0f};
@@ -95,6 +107,8 @@ namespace mge {
         // texture and is clipped like image() (pushClip uses a GPU scissor, so rotated sprites are clipped
         // exactly).
         void sprite(const Texture2D* texture, const SpriteDraw& draw);
+        // Any mesh, in the same batches as the sprites of its texture (drawRig2D uses it)
+        void triangles(const Texture2D* texture, const TrianglesDraw& draw);
         // Text using font (its atlas already uploaded to atlasTexture). pos = top-left of the first line;
         // '\n' moves down a line. Returns the occupied size (like Font::measure)
         glm::vec2 text(const Font& font, const Texture2D* atlasTexture, const glm::vec2& pos,
@@ -137,6 +151,8 @@ namespace mge {
                   const glm::vec2& uv1, const glm::vec4& color);
         void quadCorners(const Source* source, const glm::vec2 corners[4], const glm::vec2 uvs[4],
                          const glm::vec4& color);
+        // Starts the next six vertices; nullptr: all of it is clipped away
+        Draw2DCommand* beginPrimitive(const Source* source);
         Draw2DCommand& commandFor(const Source* source, const std::optional<Rect2D>& clip);
         glm::vec2 textLayer(const Font& font, const Source& source, const glm::vec2& pos,
                             std::string_view text, const glm::vec4& color, float scale);

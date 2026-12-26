@@ -4346,6 +4346,143 @@ class Video:
     @property
     def has_audio(self) -> bool: ...
 
+class Rig:
+    """
+    A 2D character made in DragonBones: bones, pictures, meshes, skins and clips. One for all who look like it; each of them is a RigPlayer. Pixels with y down, angles in radians, clockwise.
+    """
+
+    @staticmethod
+    def load(path: str, armature: str = '') -> Rig:
+        """
+        hero_ske.json, with hero_tex.json next to it. Relative to the asset root, also in packs. armature: which one of the file; empty: the first. Raises EngineError.
+        """
+
+    @staticmethod
+    def parse(skeleton: str, atlas: str = '', armature: str = '') -> Rig:
+        """
+        The two files as text; atlas can be inside the first one. Raises EngineError.
+        """
+
+    @property
+    def texture(self) -> str:
+        """The path of its picture, for Texture2D.load; empty without one."""
+
+    @property
+    def clips(self) -> list[str]: ...
+
+    @property
+    def skins(self) -> list[str]: ...
+
+    @property
+    def slots(self) -> list[str]: ...
+
+    def clip_duration(self, clip: str) -> float:
+        """Seconds."""
+
+class RigPlace:
+    """Where a rig is drawn, and how."""
+
+    def __init__(self, position: Vec2 = ..., rotation: float = 0.0, scale: Vec2 = ..., tint: Vec4 = ..., nearest: bool = False, normal_map: Texture2D | None = None) -> None:
+        """
+        position: of the rig's origin, in logical pixels. scale: Vec2(-1, 1) looks the other way.
+        """
+
+    @property
+    def position(self) -> Vec2: ...
+
+    @position.setter
+    def position(self, arg: Vec2, /) -> None: ...
+
+    @property
+    def rotation(self) -> float: ...
+
+    @rotation.setter
+    def rotation(self, arg: float, /) -> None: ...
+
+    @property
+    def scale(self) -> Vec2: ...
+
+    @scale.setter
+    def scale(self, arg: Vec2, /) -> None: ...
+
+    @property
+    def tint(self) -> Vec4: ...
+
+    @tint.setter
+    def tint(self, arg: Vec4, /) -> None: ...
+
+    @property
+    def nearest(self) -> bool: ...
+
+    @nearest.setter
+    def nearest(self, arg: bool, /) -> None: ...
+
+    @property
+    def normal_map(self) -> Texture2D: ...
+
+    @normal_map.setter
+    def normal_map(self, arg: Texture2D | None, /) -> None: ...
+
+    def to_local(self, point: Vec2) -> Vec2:
+        """From logical pixels to the rig's space, for RigPlayer.set_goal."""
+
+class RigPlayer:
+    """One character: its clips play in layers, each blending into the next."""
+
+    def __init__(self, rig: Rig) -> None:
+        """Playing the default clip of the file, if any."""
+
+    def update(self, dt: float) -> None:
+        """Each frame, with the time since the last one."""
+
+    def play(self, clip: str, layer: int = 0, fade: float = -1.0, speed: float = 1.0, loop: bool | None = None, joint: str = '', restart: bool = False) -> None:
+        """
+        One that is already playing goes on. layer: above 0, over what the lower ones do, only what the clip moves, until it ends. fade: seconds to blend in; below 0, what the clip says or 0.15. loop: None = what the clip says. joint: only it and those after it. Raises KeyError.
+        """
+
+    def stop(self, layer: int = 0, fade: float = 0.15000000596046448) -> None: ...
+
+    def set_speed(self, speed: float, layer: int = 0) -> None: ...
+
+    def set_time(self, seconds: float, layer: int = 0) -> None: ...
+
+    def clip(self, layer: int = 0) -> str | None:
+        """The one that is playing, or None."""
+
+    def time(self, layer: int = 0) -> float: ...
+
+    def finished(self, layer: int = 0) -> bool:
+        """A one-shot clip at its end, or no clip."""
+
+    def set_skin(self, skin: str) -> None:
+        """Seen from the next update on. Raises KeyError."""
+
+    def set_piece(self, slot: str, piece: str | None) -> None:
+        """
+        Any piece of the rig instead of what the clips show there; "": nothing, None: what the clips show again. Raises KeyError.
+        """
+
+    def set_color(self, slot: str, color: Vec4) -> None:
+        """On top of the clips' colour (multiplied). Raises KeyError."""
+
+    def set_goal(self, joint: str, target: Vec2, two_bones: bool = False, bend_positive: bool = True, weight: float = 1.0, facing: float = 0.0, max_turn: float = 3.1415927410125732) -> None:
+        """
+        The joint turns to a point of the rig's space (RigPlace.to_local) in every update, after the clips: a head that looks, an arm that reaches. two_bones: its parent turns too, so that the tip gets there; bend_positive: which way that elbow goes. facing: what looks there, as an angle from the bone; max_turn: how far from where the clips have it. Raises KeyError.
+        """
+
+    def clear_goal(self, joint: str) -> None: ...
+
+    @property
+    def events(self) -> list[str]:
+        """Markers that the clips passed in the last update."""
+
+    def fired(self, event: str) -> bool: ...
+
+    def joint(self, joint: str, place: RigPlace | None = None) -> tuple[Vec2, Vec2]:
+        """
+        Where it and the far end of its bone are, for what it holds; without place, in the rig's space. Raises KeyError.
+        """
+
 class Mesh:
     @staticmethod
     def create_cube(size: float = 1.0, app: Application | None = None) -> Mesh: ...
@@ -4514,6 +4651,11 @@ class Renderer:
     def set_lit(self, lit: bool) -> None:
         """
         False: what is drawn in 2D from here on isn't lit, like a HUD. Each frame begins with True.
+        """
+
+    def draw_rig(self, texture: Texture2D, player: RigPlayer, place: RigPlace) -> None:
+        """
+        In on_render, in the same batches as draw_sprite. texture: the one of Rig.texture.
         """
 
     def set_post(self, settings: PostSettings | None) -> None:
