@@ -26,6 +26,7 @@ namespace mge::python {
 
     class PyAudio;
     class PySequence;
+    class PyVideo; // Videos.cpp
 
     class InputState {
     public:
@@ -192,6 +193,10 @@ namespace mge::python {
         void addSequence(PySequence* sequence) { m_sequences.push_back(sequence); }
         void removeSequence(PySequence* sequence);
         void updateSequences(float dt);
+        // Videos (Videos.cpp), closed when the app goes away
+        void addVideo(PyVideo* video) { m_videos.push_back(video); }
+        void removeVideo(PyVideo* video);
+        void closeVideos();
         // First exception raised by a tween, sequence or event callback: stops the app, run() raises it
         void setCallbackError(nanobind::python_error& error);
         void raisePendingCallbackError();
@@ -218,6 +223,7 @@ namespace mge::python {
         std::unique_ptr<PyWorld> m_pyWorld;
         std::unique_ptr<PyAudio> m_pyAudio;
         std::vector<PySequence*> m_sequences;
+        std::vector<PyVideo*> m_videos;
         std::unique_ptr<nanobind::python_error> m_callbackError;
     };
 

@@ -50,7 +50,7 @@ No globbing: every target lists its sources explicitly – add new files to that
 - `src/mge/<module>/` = one static lib each: `mge_core` (headless, **no SDL/GPU** – CI `core-only` job
   builds it with `-DMGE_BUILD_MODULES=OFF`, together with the headless `mge_procgen`/`mge_voxel`/`mge_physics`/`mge_synth`/`mge_gameplay`),
   `mge_physics` (headless: swept voxel collision, character controller, rigid bodies), `mge_platform` (PlatformModule),
-  `mge_gpu` (GpuModule, SDL3 GPU), `mge_graphics` (Texture2D, MeshRenderer), `mge_synth` (headless audio: Mixer, samples), `mge_audio` (AudioModule: the mixer on the SDL audio device), `mge_main` (main(), core‑only).
+  `mge_gpu` (GpuModule, SDL3 GPU), `mge_graphics` (Texture2D, MeshRenderer), `mge_synth` (headless audio: Mixer, samples), `mge_audio` (AudioModule: the mixer on the SDL audio device), `mge_video` (optional: video files), `mge_main` (main(), core‑only).
 - Each engine library provides an alias `mge::<module>` (e.g. `mge::core`, `mge::platform`, `mge::main`). Out-of-tree consumers use the
   installed package (`-DMGE_INSTALL=ON`, needs a system SDL3; `find_package(mge 1.0)`) or `FetchContent` (`GIT_TAG v1.5.0`)
   (#103, `docs/USING_THE_ENGINE.md`, sample `samples/consumer`). Install rules: public headers listed per module with
@@ -253,6 +253,11 @@ loadMusicStream("music/x.ogg")` (`VorbisStreamDecoder`: stb_vorbis block decode 
 Voice-over (#409): `AudioModule::playVoiceStream("vo/line.ogg", gain)` / `stopVoiceStream` / `voiceStreamPlaying` / `voiceLevel()` (lip
 sync) – one replaceable stream on the Voice bus (`Mixer::playVoiceStream(stream*)`), no sample/stream slots; `setDucking(DuckingSettings)`
 ducks Music under Voice (`duckingGain()`, on top of bus volumes); `Mixer::busLevel(bus)`; `analysis::amplitudeEnvelope`.
+
+## Video (#532, `mge_video`, headless, optional `MGE_VIDEO`)
+`VideoPlayer video; video.open("videos/x.mpg", {&jobs(), &audio->mixer()})`, `update(dt)`, `pixels()`, `time()`, `seek`, `ended()`; `VideoTexture::update(device, video)` →
+`texture()` (header only, needs mge_graphics). MPEG-1 + MP2 only (`third_party/pl_mpeg`, patched: see its README); convert with the command in `docs/ASSETS.md`.
+The sound is the clock (`AudioStream::playedFrames`, `Mixer::attachStream(shared_ptr, bus)`); under `MGE_DETERMINISTIC=1` it is `dt`. C: `mge_video_*`. Example `examples/drive_in`.
 
 ## UI toolkit (#207, `mge_ui`, headless, ADR 0008)
 `<mge/ui/Ui.h>`: `ui::Context ui;` per frame `ui.begin(screen, ui::uiInputFrom(platform->input()), safeArea)` → widgets →

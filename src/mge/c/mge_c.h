@@ -1004,6 +1004,53 @@ MGE_C_API int mge_subtitle_track_count(const mge_subtitle_track* track);
  * cutscene. NULL takes it away. The app keeps what it needs: the track may be destroyed any time. */
 MGE_C_API void mge_subtitle_follow(mge_app* app, const mge_subtitle_track* track, float seconds);
 
+/* --- Video (#532) --- */
+/* MPEG-1 files with MP2 sound: ffmpeg -i in.mp4 -c:v mpeg1video -q:v 4 -c:a mp2 -b:a 128k -f mpeg out.mpg
+ * The sound goes through the mixer of the app and the pictures follow it. */
+typedef struct mge_video mge_video;
+
+typedef struct mge_video_params {
+    size_t struct_size;
+    float volume;
+    bool loop;
+    bool paused; /* Stays at the first picture until mge_video_play */
+    bool silent;
+    int32_t frames_ahead; /* Decoded in advance, for scenes that are slow to decode */
+} mge_video_params;
+
+typedef struct mge_video_info {
+    int32_t width, height; /* Pixels */
+    float pixel_aspect;    /* How wide they are for their height; 1 in almost every file */
+    double frame_rate, seconds;
+    bool has_audio;
+} mge_video_info;
+
+MGE_C_API void mge_video_params_default(mge_video_params* params);
+/* Relative to the asset root, also in packs; params may be NULL. NULL if it can't be played (mge_last_error),
+ * or if the engine was built with -DMGE_VIDEO=OFF. */
+MGE_C_API mge_video* mge_video_open(mge_app* app, const char* path, const mge_video_params* params);
+/* Also its texture */
+MGE_C_API void mge_video_destroy(mge_video* video);
+/* Each frame, in on_update, with the time since the last one. true: there is a new picture */
+MGE_C_API bool mge_video_update(mge_video* video, float dt);
+/* The picture, for mge_ui_image, materials or sprites. It is of the video: don't destroy it. NULL until the
+ * first one is decoded, a few milliseconds after opening it, and in headless apps. */
+MGE_C_API mge_texture* mge_video_texture(mge_video* video);
+/* The same as RGBA8, row 0 at the top; valid until the next update */
+MGE_C_API const uint8_t* mge_video_pixels(const mge_video* video);
+/* From the start if it had ended */
+MGE_C_API void mge_video_play(mge_video* video);
+MGE_C_API void mge_video_pause(mge_video* video);
+MGE_C_API void mge_video_seek(mge_video* video, double seconds);
+MGE_C_API void mge_video_set_loop(mge_video* video, bool loop);
+MGE_C_API void mge_video_set_volume(mge_video* video, float volume);
+MGE_C_API bool mge_video_is_playing(const mge_video* video);
+/* Also true for NULL, so that a game that waits for the end goes on */
+MGE_C_API bool mge_video_ended(const mge_video* video);
+/* Seconds, for mge_subtitle_follow */
+MGE_C_API double mge_video_time(const mge_video* video);
+MGE_C_API bool mge_video_get_info(const mge_video* video, mge_video_info* out);
+
 /* --- Audio --- */
 typedef enum mge_sfx_preset {
     MGE_SFX_JUMP = 0,

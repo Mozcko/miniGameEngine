@@ -48,6 +48,7 @@ pub mod strategy;
 pub mod terrain;
 pub mod touch;
 pub mod vehicle;
+pub mod video;
 pub mod views;
 pub mod water;
 pub mod worlds;

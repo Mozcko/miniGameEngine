@@ -32,6 +32,7 @@ add_library(mge_c STATIC
     Touch.cpp
     Accessibility.cpp
     Fonts.cpp
+    Videos.cpp
     VoxelPhysics.cpp
     Worlds.cpp
     mge_c.h
@@ -67,6 +68,11 @@ if(MGE_BUILD_MODULES)
         mge_graphics
         mge_audio
     )
+endif()
+
+# Without it (-DMGE_VIDEO=OFF), mge_video_open fails
+if(TARGET mge_video)
+    target_link_libraries(mge_c PUBLIC mge_video)
 endif()
 
 mge_set_warnings(mge_c)
@@ -118,6 +124,7 @@ if(MGE_BUILD_C_SHARED)
     Touch.cpp
     Accessibility.cpp
     Fonts.cpp
+    Videos.cpp
         VoxelPhysics.cpp
         Worlds.cpp
         mge_c.h
@@ -149,6 +156,9 @@ if(MGE_BUILD_C_SHARED)
             mge_graphics
             mge_audio
         )
+    endif()
+    if(TARGET mge_video)
+        target_link_libraries(mge_c_shared PUBLIC mge_video)
     endif()
     set_target_properties(mge_c_shared PROPERTIES
         OUTPUT_NAME mge_c

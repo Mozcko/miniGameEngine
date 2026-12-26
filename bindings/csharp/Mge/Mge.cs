@@ -1167,7 +1167,7 @@ public readonly record struct AssetProgress(uint Requested, uint Completed, uint
 /// <summary>A GPU texture, released by Dispose (or the finalizer). Factories return null when it can't be created.</summary>
 public sealed class Texture : SafeHandle
 {
-    private Texture(nint raw) : base(0, true) => SetHandle(raw);
+    private Texture(nint raw, bool owned = true) : base(0, owned) => SetHandle(raw);
     public override bool IsInvalid => handle == 0;
     public nint Handle => handle;
     protected override bool ReleaseHandle()
@@ -1176,6 +1176,7 @@ public sealed class Texture : SafeHandle
         return true;
     }
     private static Texture? Wrap(nint raw) => raw == 0 ? null : new Texture(raw);
+    internal static Texture Borrow(nint raw) => new(raw, false);
 
     /// <summary>A PNG / JPG / … file relative to the asset root (or absolute).</summary>
     public static Texture? Load(App app, string path) => Wrap(Native.TextureLoad(app.Raw, path));

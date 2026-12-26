@@ -304,6 +304,7 @@ namespace mge::python {
         }
         for (PySequence* sequence : m_sequences) sequence->detach();
         m_sequences.clear();
+        closeVideos();
     }
 
     void PyApplication::removeSequence(PySequence* sequence) {
@@ -467,6 +468,7 @@ namespace mge::python {
             for (PySequence* sequence : m_sequences) sequence->clear();
             m_particles.shutdown();
         }
+        closeVideos();
 
         m_models.shutdown();
         m_scene.shutdown();

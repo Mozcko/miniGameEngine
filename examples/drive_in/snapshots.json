@@ -1,0 +1,4 @@
+[
+  {"name": "field", "frame": 260, "tolerance": 6, "maxDifferentFraction": 0.02},
+  {"name": "window", "frame": 60, "tolerance": 6, "maxDifferentFraction": 0.02, "env": {"DRIVE_IN_FULL": "1"}}
+]

@@ -647,6 +647,23 @@ def on_render(self):
 ```
 `input.touches` has the fingers themselves. At the desk, `MGE_MOUSE_TOUCH=1` makes a finger of the mouse, and two with Ctrl (#536).
 
+### Video
+```python
+def on_init(self):
+    self.intro = mge.Video.open("videos/intro.mpg")  # MPEG-1 with MP2 sound; see docs/ASSETS.md
+    return True
+
+def on_update(self, dt):
+    self.intro.update(dt)
+    if self.intro.ended:
+        self.start_game()
+
+def on_render(self):
+    if self.intro.texture:
+        self.renderer.draw_image(self.intro.texture, 0, 0, self.viewport.x, self.viewport.y)
+```
+Also `play`, `pause`, `seek`, `loop`, `volume`, `time` (for subtitles), `size`, and `pixels` (#532).
+
 ### Fonts
 ```python
 def on_init(self):

@@ -30,6 +30,7 @@ namespace mge::python {
         initLighting2D(m);
         initCrashReports(m);
         initFonts(m);
+        initVideos(m);
         initRender(m);
         initAudio(m);
         initVoxel(m);
