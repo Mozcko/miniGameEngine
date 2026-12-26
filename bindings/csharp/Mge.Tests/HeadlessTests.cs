@@ -358,6 +358,13 @@ public class HeadlessTests
             Assert.Equal(spot, app.GetSpotLight(lamp));
             app.RemoveSpotLight(lamp);
             Assert.False(app.HasSpotLight(lamp));
+            app.SetDecalMaterial("hole", DecalMaterial.Default);
+            Decal hole = Decal.Default with { Material = "hole", Size = new(0.1f, 0.1f, 0.2f), Order = -3 };
+            app.SetDecal(lamp, hole);
+            Assert.Equal(hole, app.GetDecal(lamp));
+            app.RemoveDecal(lamp);
+            Assert.False(app.HasDecal(lamp));
+            Assert.Equal("hole", app.GetDecal(app.PlaceDecal(hole, new(1, 2, 3), new(0, 1, 0)))?.Material);
 
             // Settings round-trip through the C defaults; headless set calls are harmless
             Assert.False(PostSettings.Default.Bloom);

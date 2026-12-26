@@ -75,6 +75,26 @@ public unsafe struct NativePointLight
 }
 
 [StructLayout(LayoutKind.Sequential)]
+public struct NativeDecalMaterial
+{
+    public nuint StructSize;
+    public nint Albedo, Normal, MetallicRoughness;
+    public float Roughness, Metallic, NormalScale, AlbedoStrength, Emissive;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+public unsafe struct NativeDecal
+{
+    public nint Material; // const char* (UTF-8)
+    public fixed float Size[3];
+    public fixed float Color[4];
+    public float MaxAngle;
+    public int Order;
+    public float Lifetime, Fade, Age;
+    public byte Enabled;
+}
+
+[StructLayout(LayoutKind.Sequential)]
 public unsafe struct NativeSpotLight
 {
     public fixed float Color[3];
@@ -377,6 +397,17 @@ public static unsafe partial class Native
     [LibraryImport(Library, EntryPoint = "mge_post_settings_modern")] public static partial void PostSettingsModern(NativePostSettings* settings);
     [LibraryImport(Library, EntryPoint = "mge_renderer_set_post")] public static partial int SetPost(nint app, NativePostSettings* settings);
     [LibraryImport(Library, EntryPoint = "mge_renderer_reset_history")] public static partial int ResetHistory(nint app);
+    [LibraryImport(Library, EntryPoint = "mge_decal_material_default")] public static partial void DecalMaterialDefault(NativeDecalMaterial* material);
+    [LibraryImport(Library, EntryPoint = "mge_decal_material_set", StringMarshalling = StringMarshalling.Utf8)]
+    public static partial int DecalMaterialSet(nint app, string name, NativeDecalMaterial* material);
+    [LibraryImport(Library, EntryPoint = "mge_decal_default")] public static partial void DecalDefault(NativeDecal* decal);
+    [LibraryImport(Library, EntryPoint = "mge_decal_set")] public static partial int DecalSet(nint app, ulong entity, NativeDecal* decal);
+    [LibraryImport(Library, EntryPoint = "mge_decal_get")] public static partial int DecalGet(nint app, ulong entity, NativeDecal* decal);
+    [LibraryImport(Library, EntryPoint = "mge_decal_has")]
+    [return: MarshalAs(UnmanagedType.U1)] public static partial bool DecalHas(nint app, ulong entity);
+    [LibraryImport(Library, EntryPoint = "mge_decal_remove")] public static partial void DecalRemove(nint app, ulong entity);
+    [LibraryImport(Library, EntryPoint = "mge_decal_place")]
+    public static partial ulong DecalPlace(nint app, NativeDecal* decal, float* point, float* normal, float angle);
     [LibraryImport(Library, EntryPoint = "mge_point_light_default")] public static partial void PointLightDefault(NativePointLight* light);
     [LibraryImport(Library, EntryPoint = "mge_spot_light_default")] public static partial void SpotLightDefault(NativeSpotLight* light);
     [LibraryImport(Library, EntryPoint = "mge_point_light_set")] public static partial int PointLightSet(nint app, ulong entity, NativePointLight* light);

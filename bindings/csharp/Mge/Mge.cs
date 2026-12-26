@@ -577,6 +577,39 @@ public sealed unsafe class App
     /// <summary>With auto lighting the sun, ambient and fog follow the time of day.</summary>
     public void SetSkyAutoLighting(bool enabled) => Native.SkySetAutoLighting(Live, enabled);
 
+    /// <summary>Adds a material for the decals that name it, or changes it. The textures are copied.</summary>
+    public void SetDecalMaterial(string name, DecalMaterial material)
+    {
+        NativeDecalMaterial n = material.ToNative();
+        Check(Native.DecalMaterialSet(Live, name, &n));
+        GC.KeepAlive(material);
+    }
+    public void SetDecal(Entity e, Decal decal)
+    {
+        fixed (byte* material = System.Text.Encoding.UTF8.GetBytes(decal.Material + "\0"))
+        {
+            NativeDecal n = decal.ToNative((nint)material);
+            Check(Native.DecalSet(Live, e.Value, &n));
+        }
+    }
+    public Decal? GetDecal(Entity e)
+    {
+        NativeDecal n;
+        return Native.DecalGet(Live, e.Value, &n) == 0 ? Decal.FromNative(n) : null;
+    }
+    public bool HasDecal(Entity e) => Native.DecalHas(Live, e.Value);
+    public void RemoveDecal(Entity e) => Native.DecalRemove(Live, e.Value);
+    /// <summary>A new entity with the decal on a surface, such as where a ray hit: upright on a wall, and turned
+    /// counter-clockwise by angle degrees.</summary>
+    public Entity PlaceDecal(Decal decal, Vector3 point, Vector3 normal, float angle = 0)
+    {
+        fixed (byte* material = System.Text.Encoding.UTF8.GetBytes(decal.Material + "\0"))
+        {
+            NativeDecal n = decal.ToNative((nint)material);
+            return new Entity(Native.DecalPlace(Live, &n, &point.X, &normal.X, angle));
+        }
+    }
+
     public void SetPointLight(Entity e, PointLight light)
     {
         NativePointLight n = light.ToNative();
@@ -1193,6 +1226,88 @@ public record struct PointLight
         n.Color[0] = Color.R; n.Color[1] = Color.G; n.Color[2] = Color.B;
         n.Intensity = Intensity; n.Range = Range;
         n.Enabled = (byte)(Enabled ? 1 : 0); n.CastShadow = (byte)(CastShadow ? 1 : 0);
+        return n;
+    }
+}
+
+/// <summary>What a decal looks like, for App.SetDecalMaterial.</summary>
+public record struct DecalMaterial
+{
+    /// <summary>Its alpha says where there is something.</summary>
+    public Texture? Albedo;
+    public Texture? Normal;
+    /// <summary>g: roughness, b: metallic; times the next two.</summary>
+    public Texture? MetallicRoughness;
+    public float Roughness, Metallic, NormalScale;
+    /// <summary>0: changes only the normal and the roughness.</summary>
+    public float AlbedoStrength;
+    /// <summary>How much of the colour shines by itself.</summary>
+    public float Emissive;
+
+    public static unsafe DecalMaterial Default
+    {
+        get
+        {
+            NativeDecalMaterial n;
+            Native.DecalMaterialDefault(&n);
+            return new()
+            {
+                Roughness = n.Roughness, Metallic = n.Metallic, NormalScale = n.NormalScale,
+                AlbedoStrength = n.AlbedoStrength, Emissive = n.Emissive,
+            };
+        }
+    }
+    internal readonly unsafe NativeDecalMaterial ToNative() => new()
+    {
+        StructSize = (nuint)sizeof(NativeDecalMaterial), Albedo = Albedo?.Handle ?? 0, Normal = Normal?.Handle ?? 0,
+        MetallicRoughness = MetallicRoughness?.Handle ?? 0, Roughness = Roughness, Metallic = Metallic,
+        NormalScale = NormalScale, AlbedoStrength = AlbedoStrength, Emissive = Emissive,
+    };
+}
+
+/// <summary>A component: a picture projected onto the surfaces in a box around its entity's Transform, looking along
+/// its +Z.</summary>
+public record struct Decal
+{
+    /// <summary>Of App.SetDecalMaterial.</summary>
+    public string Material;
+    /// <summary>Width, height, and depth of what it covers.</summary>
+    public Vector3 Size;
+    /// <summary>Times that of the material; A is the opacity.</summary>
+    public (float R, float G, float B, float A) Color;
+    /// <summary>Surfaces turned away by more degrees than this don't get it. 180: all do.</summary>
+    public float MaxAngle;
+    /// <summary>Higher ones cover lower ones; at the same order, newer ones.</summary>
+    public int Order;
+    /// <summary>Seconds until the entity is destroyed; 0 = never. Fade: how many of them it takes to disappear.</summary>
+    public float Lifetime, Fade;
+    /// <summary>Grows by itself.</summary>
+    public float Age;
+    public bool Enabled;
+
+    public static unsafe Decal Default
+    {
+        get
+        {
+            NativeDecal n;
+            Native.DecalDefault(&n);
+            return FromNative(n);
+        }
+    }
+    internal static unsafe Decal FromNative(NativeDecal n) => new()
+    {
+        Material = Marshal.PtrToStringUTF8(n.Material) ?? "", Size = new(n.Size[0], n.Size[1], n.Size[2]),
+        Color = (n.Color[0], n.Color[1], n.Color[2], n.Color[3]), MaxAngle = n.MaxAngle, Order = n.Order,
+        Lifetime = n.Lifetime, Fade = n.Fade, Age = n.Age, Enabled = n.Enabled != 0,
+    };
+    internal readonly unsafe NativeDecal ToNative(nint material)
+    {
+        NativeDecal n = default;
+        n.Material = material;
+        n.Size[0] = Size.X; n.Size[1] = Size.Y; n.Size[2] = Size.Z;
+        n.Color[0] = Color.R; n.Color[1] = Color.G; n.Color[2] = Color.B; n.Color[3] = Color.A;
+        n.MaxAngle = MaxAngle; n.Order = Order; n.Lifetime = Lifetime; n.Fade = Fade; n.Age = Age;
+        n.Enabled = (byte)(Enabled ? 1 : 0);
         return n;
     }
 }

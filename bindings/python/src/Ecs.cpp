@@ -6,6 +6,7 @@
 #include <mge/gameplay/FogOfWar.h>
 #include <mge/gameplay/GroupOrders.h>
 #include <mge/gameplay/Selection.h>
+#include <mge/core/Decals.h>
 #include <mge/core/LocalLights.h>
 #include <mge/physics/PhysicsWorld2D.h>
 #include <mge/physics/SoftBody.h>
@@ -35,8 +36,8 @@ namespace mge::python {
                          Tag<mge::RigidBody>{}, Tag<mge::RigidBody2D>{}, Tag<mge::Vehicle>{},
                          Tag<mge::SoftBody>{}, Tag<mge::Attributes>{}, Tag<mge::Abilities>{},
                          Tag<mge::Inventory>{}, Tag<mge::Collider2D>{}, Tag<mge::PointLight>{},
-                         Tag<mge::SpotLight>{}, Tag<mge::FogViewer>{}, Tag<mge::Selectable>{},
-                         Tag<mge::NavAgent>{}, Tag<mge::UnitOrders>{});
+                         Tag<mge::SpotLight>{}, Tag<mge::Decal>{}, Tag<mge::FogViewer>{},
+                         Tag<mge::Selectable>{}, Tag<mge::NavAgent>{}, Tag<mge::UnitOrders>{});
         }
 
         // Calls fn(Tag<T>) for the engine component `type` names; false when it is a Python class

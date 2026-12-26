@@ -579,6 +579,49 @@ MGE_C_API mge_result mge_spot_light_get(mge_app* app, mge_entity entity, mge_spo
 MGE_C_API bool mge_spot_light_has(mge_app* app, mge_entity entity);
 MGE_C_API void mge_spot_light_remove(mge_app* app, mge_entity entity);
 
+/* Decals (#524): pictures projected onto whatever surfaces are inside a box, such as bullet holes, blood or
+ * signs. They change the colour, normal and roughness before the lighting. First a material, with a name;
+ * then components, in any number. */
+typedef struct mge_decal_material {
+    size_t struct_size;
+    /* Copied, so they may be destroyed afterwards. NULL: none */
+    const mge_texture* albedo;             /* Its alpha says where there is something */
+    const mge_texture* normal;             /* Tangent space, +Y up */
+    const mge_texture* metallic_roughness; /* g: roughness, b: metallic; times the next two */
+    float roughness;                       /* Default 1. For surfaces of glTF models */
+    float metallic;
+    float normal_scale;
+    float albedo_strength; /* 0: changes only the normal and the roughness; default 1 */
+    float emissive;        /* How much of the colour shines by itself; default 0 */
+} mge_decal_material;
+
+/* Component: the box is around the entity's Transform, and the picture looks along its +Z */
+typedef struct mge_decal {
+    const char* material; /* From mge_decal_get: valid until the component changes */
+    float size[3];        /* Width, height, and depth of what it covers */
+    float color[4];       /* Times that of the material; a: opacity */
+    float max_angle;      /* Surfaces turned away by more degrees than this don't get it. 180: all do */
+    int32_t order;        /* Higher ones cover lower ones; at the same order, newer ones */
+    float lifetime;       /* Seconds until the entity is destroyed; 0 = never */
+    float fade;           /* Of those, how many it takes to disappear */
+    float age;            /* Grows by itself */
+    bool enabled;
+} mge_decal;
+
+MGE_C_API void mge_decal_material_default(mge_decal_material* material);
+/* Adds a material, or changes the one with that name. NULL: a box full of the colour of the decal */
+MGE_C_API mge_result mge_decal_material_set(mge_app* app, const char* name,
+                                            const mge_decal_material* material);
+MGE_C_API void mge_decal_default(mge_decal* decal);
+MGE_C_API mge_result mge_decal_set(mge_app* app, mge_entity entity, const mge_decal* decal);
+MGE_C_API mge_result mge_decal_get(mge_app* app, mge_entity entity, mge_decal* out_decal);
+MGE_C_API bool mge_decal_has(mge_app* app, mge_entity entity);
+MGE_C_API void mge_decal_remove(mge_app* app, mge_entity entity);
+/* A new entity with the decal on a surface, such as where a ray hit: upright on a wall, and turned
+ * counter-clockwise by `angle` degrees. MGE_NULL_ENTITY if an argument is invalid */
+MGE_C_API mge_entity mge_decal_place(mge_app* app, const mge_decal* decal, const float point[3],
+                                     const float normal[3], float angle);
+
 /* Sun shadows (cascaded shadow maps from mge_lighting's sun direction) for the recorded 3D draws and the glTF
  * models. */
 typedef struct mge_shadow_settings {

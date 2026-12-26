@@ -90,6 +90,8 @@ namespace mge::c_impl {
                 app.gpuScene = std::make_unique<GpuScene>(app.gpu->device());
             }
             app.meshRenderer->setGpuScene(app.gpuScene.get());
+            if (app.decals) app.decals->update(app.world->registry());
+            app.meshRenderer->setDecals(app.decals.get());
             // All draws that a view shows, for the GPU to choose: one queue for views with the same layers
             std::map<std::uint32_t, RenderQueue> queues;
             const auto queueOf = [&](std::uint32_t layers) -> RenderQueue& {
