@@ -7,6 +7,8 @@
 #include <mge/gpu/GpuDevice.h>
 #include <mge/gpu/GpuMesh.h>
 #include <mge/gpu/GpuTimer.h>
+#include <mge/graphics/SceneCopy.h>
+#include <mge/graphics/Water.h>
 #include <mge/graphics/DecalSet.h>
 #include <mge/graphics/GpuScene.h>
 #include <mge/graphics/InstanceBuffer.h>
@@ -58,6 +60,20 @@ namespace mge {
     class MotionVectors;
     class RenderTexture;
     class Terrain;
+    class ReflectionProbes;
+
+    // Reflections of what is in view (#526) on PBR materials and terrain, over those of the probes and the
+    // environment. They are traced through the image of the last frame, so the scene has to be drawn into
+    // a texture (PostProcess::beginScene), and not right into the window. Water has its own
+    // (WaterMaterial::screenReflections), which don't need this.
+    struct ScreenReflectionSettings {
+        bool enabled = false;
+        float maxDistance = 30.0f;  // How far away a surface sees something, in metres
+        float maxRoughness = 0.45f; // Rougher surfaces don't have them
+        float thickness = 0.4f;     // How far behind something a ray still hits it, in metres
+        float intensity = 1.0f;     // 1: they replace the other reflections
+        int steps = 40;             // Along each ray, up to 256: fewer are faster and miss thin things
+    };
 
     // Draws meshes (GpuMesh) with texture × vertex color, camera, and depth. Back-face culling
     // with counter-clockwise front faces (like MeshData), unless MeshMaterial::doubleSided. The material
@@ -96,6 +112,7 @@ namespace mge {
             m_lightGridDirty = true;
             m_shadowsDirty = true; // The view depth uses the camera forward
             keepDepthCamera();
+            beginView();
         }
         // Lighting and fog (#33). Defaults to Lighting::unlit(): texture × vertex color as-is
         void setLighting(const Lighting& lighting) {
@@ -123,6 +140,19 @@ namespace mge {
             m_decals = decals;
             m_lightGridDirty = true;
         }
+        // Pictures of the surroundings (#526) for what reflects: update() them each frame before begin(). The
+        // 16 probes nearest to the camera, of those in view, are used. Not owned; nullptr = none
+        void setReflectionProbes(const ReflectionProbes* probes) {
+            m_probes = probes;
+            m_lightingDirty = true;
+        }
+        const ReflectionProbes* reflectionProbes() const { return m_probes; }
+        // Of what is in view, off by default
+        void setScreenReflections(const ScreenReflectionSettings& settings) {
+            m_screenReflections = settings;
+            m_lightingDirty = true;
+        }
+        const ScreenReflectionSettings& screenReflections() const { return m_screenReflections; }
         // Sun shadows (#211): the shadow map rendered this frame (its last render()'s cascades), or nullptr.
         // The pointer is kept: set it before each frame's draws (and nullptr to turn shadows off)
         void setShadows(const ShadowMap* shadows) {
@@ -190,6 +220,12 @@ namespace mge {
         // chosen around the position given to setCamera; motion vectors take it as resting. False if it isn't
         // ready, or if the GPU can't (logged)
         bool draw(const Terrain& terrain);
+        // Water (#526): the mesh lies along x and z, and the waves of the material move it at that time (in
+        // seconds). After everything opaque and before what is transparent: the scene so far is copied, once
+        // for each camera, and seen through the water and in it. That takes a target that shaders can read
+        // (PostProcess::beginScene, a RenderTexture); right on the window the water is only blended over
+        // what is there. Motion vectors take it as resting. False if the GPU can't (logged)
+        bool drawWater(const GpuMesh& mesh, const glm::mat4& model, const WaterMaterial& water, double time);
         // Line list (pairs of GpuVertex, position + color) with depth testing and no depth write.
         // Used by DebugDraw::flush
         void drawLines(const GpuBuffer& vertices, std::uint32_t vertexCount);
@@ -237,6 +273,8 @@ namespace mge {
         std::array<GpuGraphicsPipeline, kMeshKindCount * kMeshPassCount * 2> m_pipelines;
         GpuGraphicsPipeline m_lines;
         GpuGraphicsPipeline m_terrain; // On first use
+        GpuGraphicsPipeline m_water;
+        GpuGraphicsPipeline m_blendedWater; // Without an image of the scene
         GpuSampler m_sampler;
         GpuSampler m_materialSampler;                             // Linear + repeat for the PBR maps (#363)
         std::unordered_map<std::uint32_t, GpuSampler> m_samplers; // TextureSampler::key() → sampler (#407)
@@ -276,6 +314,28 @@ namespace mge {
         GpuTexture m_noShadows; // 1×1 depth array bound when there is no shadow map
         // m_lighting.environment once it is usable, else nullptr
         const EnvironmentMap* environment() const;
+        const ReflectionProbes* m_probes = nullptr;
+        GpuTexture m_noProbes;
+        // Images of the scene (#526): with everything up to the water, and the whole last frame
+        ScreenReflectionSettings m_screenReflections;
+        SceneCopy m_sceneCopy;
+        SceneCopy m_lastFrame;
+        struct CopiedView { // The part of a copy that a camera saw
+            PixelRect rect;
+            glm::mat4 viewProjection{1.0f};
+        };
+        std::vector<CopiedView> m_lastViews; // In m_lastFrame
+        std::vector<CopiedView> m_passViews; // Of this pass so far
+        SDL_GPUTexture* m_target = nullptr;
+        glm::uvec2 m_targetSize{0};
+        bool m_wholeFrame = false;       // The pass is one for m_lastFrame
+        bool m_copied = false;           // m_sceneCopy is of this camera
+        bool m_waterReflections = false; // While water is drawn
+        bool m_waterDrawn = false;
+        void beginView();
+        bool copyScene();
+        // What the shaders see now: the copy, the part of it, or nullptr
+        const SceneCopy* shownScene(CopiedView& view) const;
         GpuTexture m_noEnvironment; // 1×1 black cubemap bound when there is no EnvironmentMap (#364)
         GpuSampler m_shadowSampler;
         RenderStats m_stats;

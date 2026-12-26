@@ -9,6 +9,10 @@ add_library(mge_graphics STATIC
     DecalSet.h DecalSet.cpp
     detail/MaterialLayers.h detail/MaterialLayers.cpp
     Terrain.h Terrain.cpp
+    detail/EnvironmentFilter.h detail/EnvironmentFilter.cpp
+    SceneCopy.h SceneCopy.cpp
+    ReflectionProbes.h ReflectionProbes.cpp
+    Water.h
     GpuScene.h GpuScene.cpp
     GpuParticles.h GpuParticles.cpp
     InspectRenderer.h InspectRenderer.cpp
@@ -64,6 +68,7 @@ mge_add_shaders(mge_graphics SHADERS shaders/mesh.vert shaders/mesh_skinned.vert
     shaders/post_smaa_edges.frag shaders/post_smaa_weights.frag shaders/post_smaa_blend.frag
     shaders/env_sky.comp shaders/env_equirect.comp shaders/env_irradiance.comp shaders/env_specular.comp
     shaders/env_brdf_lut.comp shaders/light_clusters.comp shaders/decal_pack.frag
+    shaders/scene_copy.comp shaders/probe_face.comp shaders/water.vert shaders/water.frag
     shaders/terrain.vert shaders/terrain.frag
     shaders/mesh_scene.vert shaders/mesh_scene.frag shaders/mesh_scene_cutout.frag
     shaders/scene_cull.comp shaders/scene_count.comp shaders/scene_list.comp shaders/scene_commands.comp
@@ -93,6 +98,9 @@ mge_install_headers(graphics
     DecalSet.h
     detail/MaterialLayers.h
     Terrain.h
+    SceneCopy.h
+    ReflectionProbes.h
+    Water.h
     GpuScene.h
     GpuParticles.h
     InspectRenderer.h

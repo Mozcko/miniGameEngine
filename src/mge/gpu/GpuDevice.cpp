@@ -181,6 +181,12 @@ namespace mge {
         return createTexture(info);
     }
 
+    bool GpuDevice::canSampleDepth() const {
+        return SDL_GPUTextureSupportsFormat(m_device, m_depthFormat, SDL_GPU_TEXTURETYPE_2D,
+                                            SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET |
+                                                SDL_GPU_TEXTUREUSAGE_SAMPLER);
+    }
+
     GpuTexture GpuDevice::createDepthTarget(std::uint32_t width, std::uint32_t height) {
         return createDepthTarget(width, height, false);
     }
@@ -190,9 +196,7 @@ namespace mge {
         info.type = SDL_GPU_TEXTURETYPE_2D;
         info.format = m_depthFormat;
         info.usage = SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET;
-        if (sampled && SDL_GPUTextureSupportsFormat(m_device, m_depthFormat, SDL_GPU_TEXTURETYPE_2D,
-                                                    info.usage | SDL_GPU_TEXTUREUSAGE_SAMPLER))
-            info.usage |= SDL_GPU_TEXTUREUSAGE_SAMPLER;
+        if (sampled && canSampleDepth()) info.usage |= SDL_GPU_TEXTUREUSAGE_SAMPLER;
         info.width = width;
         info.height = height;
         info.layer_count_or_depth = 1;

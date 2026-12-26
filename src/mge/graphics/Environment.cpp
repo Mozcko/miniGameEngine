@@ -3,11 +3,10 @@
 #include <mge/core/Assets.h>
 #include <mge/core/Log.h>
 #include <mge/gpu/GpuTimer.h>
+#include <mge/graphics/detail/EnvironmentFilter.h>
 
 #include <shaders/env_brdf_lut_comp.h>
 #include <shaders/env_equirect_comp.h>
-#include <shaders/env_irradiance_comp.h>
-#include <shaders/env_specular_comp.h>
 #include <shaders/env_sky_comp.h>
 
 #include <algorithm>
@@ -24,21 +23,8 @@
 namespace mge {
 
     namespace {
-        constexpr SDL_GPUTextureFormat kFormat = SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT;
-        constexpr std::uint32_t kGroupSize = 8;
-
-        std::uint32_t log2Floor(std::uint32_t v) {
-            std::uint32_t r = 0;
-            while (v > 1) {
-                v >>= 1;
-                ++r;
-            }
-            return r;
-        }
-
-        std::uint32_t groups(std::uint32_t size) {
-            return (size + kGroupSize - 1) / kGroupSize;
-        }
+        using detail::EnvironmentFilter;
+        constexpr SDL_GPUTextureFormat kFormat = EnvironmentFilter::kFormat;
 
         // env_sky.comp's Params block
         struct SkyParams {
@@ -51,22 +37,6 @@ namespace mge {
             glm::vec4 face;
         };
 
-        struct SpecularParams {
-            glm::vec4 face;
-            glm::vec4 samples;
-        };
-
-        GpuComputePipeline makePipeline(GpuDevice& device, const ShaderCode& code, std::uint32_t samplers) {
-            ComputePipelineDesc desc;
-            desc.bytecode = code;
-            desc.threadcountX = kGroupSize;
-            desc.threadcountY = kGroupSize;
-            desc.samplers = samplers;
-            desc.readwriteStorageTextures = 1;
-            desc.uniformBuffers = 1;
-            return device.createComputePipeline(desc);
-        }
-
         GpuTexture makeTexture(GpuDevice& device, SDL_GPUTextureType type, std::uint32_t size,
                                std::uint32_t mips, SDL_GPUTextureUsageFlags extraUsage = 0) {
             SDL_GPUTextureCreateInfo info{};
@@ -78,15 +48,6 @@ namespace mge {
             info.layer_count_or_depth = type == SDL_GPU_TEXTURETYPE_CUBE ? 6 : 1;
             info.num_levels = mips;
             return device.createTexture(info);
-        }
-
-        // One compute pass writing mip `mip` of layer `layer` of `target`
-        ComputePass beginWrite(CommandBuffer& cmd, const GpuTexture& target, std::uint32_t layer,
-                               std::uint32_t mip) {
-            StorageTextureBinding binding(target.get());
-            binding.layer = layer;
-            binding.mipLevel = mip;
-            return cmd.beginComputePass(&binding, 1);
         }
 
         float maxDifference(const glm::vec3& a, const glm::vec3& b) {
@@ -107,9 +68,10 @@ namespace mge {
 
     EnvironmentMap::EnvironmentMap(GpuDevice& device, const EnvironmentSettings& settings)
         : m_device(&device), m_settings(settings) {
-        m_settings.size = std::max<std::uint32_t>(1u << log2Floor(std::max(m_settings.size, 4u)), 4u);
+        m_settings.size =
+            std::max<std::uint32_t>(1u << EnvironmentFilter::log2Floor(std::max(m_settings.size, 4u)), 4u);
         m_settings.irradianceSize = std::max(m_settings.irradianceSize, 1u);
-        m_environmentMips = log2Floor(m_settings.size) + 1;
+        m_environmentMips = EnvironmentFilter::log2Floor(m_settings.size) + 1;
         m_settings.specularMips = std::clamp(m_settings.specularMips, 1u, m_environmentMips);
         m_settings.specularSamples = std::max(m_settings.specularSamples, 1u);
         m_settings.brdfLutSize = std::max(m_settings.brdfLutSize, 1u);
@@ -124,11 +86,10 @@ namespace mge {
                           "EnvironmentMap: RGBA16F cubemaps can't be compute-written on this GPU");
             return;
         }
-        m_skyPipeline = makePipeline(device, shaders::kEnvSkyComp, 0);
-        m_equirectPipeline = makePipeline(device, shaders::kEnvEquirectComp, 1);
-        m_irradiancePipeline = makePipeline(device, shaders::kEnvIrradianceComp, 1);
-        m_specularPipeline = makePipeline(device, shaders::kEnvSpecularComp, 1);
-        m_brdfPipeline = makePipeline(device, shaders::kEnvBrdfLutComp, 0);
+        m_skyPipeline = EnvironmentFilter::makePipeline(device, shaders::kEnvSkyComp, 0);
+        m_equirectPipeline = EnvironmentFilter::makePipeline(device, shaders::kEnvEquirectComp, 1);
+        m_filter = std::make_unique<EnvironmentFilter>(device);
+        m_brdfPipeline = EnvironmentFilter::makePipeline(device, shaders::kEnvBrdfLutComp, 0);
 
         // COLOR_TARGET: SDL generates the mip chain with blits
         m_environment = makeTexture(device, SDL_GPU_TEXTURETYPE_CUBE, m_settings.size, m_environmentMips,
@@ -157,21 +118,25 @@ namespace mge {
         bakeBrdfLut();
     }
 
+    EnvironmentMap::EnvironmentMap(EnvironmentMap&&) noexcept = default;
+    EnvironmentMap& EnvironmentMap::operator=(EnvironmentMap&&) noexcept = default;
+    EnvironmentMap::~EnvironmentMap() = default;
+
     bool EnvironmentMap::valid() const {
-        return m_skyPipeline && m_equirectPipeline && m_irradiancePipeline && m_specularPipeline &&
-               m_brdfPipeline && m_environment && m_irradiance && m_specular && m_brdfLut && m_sampler &&
-               m_equirectSampler;
+        return m_skyPipeline && m_equirectPipeline && m_filter && m_filter->valid() && m_brdfPipeline &&
+               m_environment && m_irradiance && m_specular && m_brdfLut && m_sampler && m_equirectSampler;
     }
 
     void EnvironmentMap::bakeBrdfLut() {
         CommandBuffer cmd = m_device->acquireCommandBuffer();
         if (!cmd) return;
         {
-            ComputePass pass = beginWrite(cmd, m_brdfLut, 0, 0);
+            ComputePass pass = EnvironmentFilter::beginWrite(cmd, m_brdfLut, 0, 0);
             pass.bindPipeline(m_brdfPipeline);
             pass.pushUniform(
                 0, glm::vec4(float(m_settings.brdfLutSize), float(m_settings.brdfLutSamples), 0, 0));
-            pass.dispatch(groups(m_settings.brdfLutSize), groups(m_settings.brdfLutSize));
+            pass.dispatch(EnvironmentFilter::groups(m_settings.brdfLutSize),
+                          EnvironmentFilter::groups(m_settings.brdfLutSize));
         }
         cmd.submit();
     }
@@ -277,51 +242,31 @@ namespace mge {
                                glm::vec4(s.sunSize, s.sunGlow, s.starsIntensity, float(s.starsSeed)),
                                glm::vec4(float(face), float(m_settings.size),
                                          m_settings.sunDisc ? 1.0f : 0.0f, m_settings.stars ? 1.0f : 0.0f)};
-        ComputePass pass = beginWrite(cmd, m_environment, face, 0);
+        ComputePass pass = EnvironmentFilter::beginWrite(cmd, m_environment, face, 0);
         pass.bindPipeline(m_skyPipeline);
         pass.pushUniform(0, params);
-        pass.dispatch(groups(m_settings.size), groups(m_settings.size));
+        pass.dispatch(EnvironmentFilter::groups(m_settings.size), EnvironmentFilter::groups(m_settings.size));
     }
 
     void EnvironmentMap::bakeEquirectFace(CommandBuffer& cmd, std::uint32_t face) {
-        ComputePass pass = beginWrite(cmd, m_environment, face, 0);
+        ComputePass pass = EnvironmentFilter::beginWrite(cmd, m_environment, face, 0);
         pass.bindPipeline(m_equirectPipeline);
         const SDL_GPUTextureSamplerBinding source{m_equirect.get(), m_equirectSampler.get()};
         pass.bindSamplers(0, &source, 1);
         pass.pushUniform(0, glm::vec4(float(face), float(m_settings.size), 0.0f, 0.0f));
-        pass.dispatch(groups(m_settings.size), groups(m_settings.size));
+        pass.dispatch(EnvironmentFilter::groups(m_settings.size), EnvironmentFilter::groups(m_settings.size));
     }
 
     void EnvironmentMap::bakeIrradiance(CommandBuffer& cmd) {
-        // Sum over a mip of at most 8 × 8 texels per face: exact for that mip, and cheap
-        const std::uint32_t sourceMip = m_environmentMips > 4 ? m_environmentMips - 4 : 0;
-        const std::uint32_t sourceSize = std::max(m_settings.size >> sourceMip, 1u);
-        const SDL_GPUTextureSamplerBinding source{m_environment.get(), m_sampler.get()};
-        for (std::uint32_t face = 0; face < 6; ++face) {
-            ComputePass pass = beginWrite(cmd, m_irradiance, face, 0);
-            pass.bindPipeline(m_irradiancePipeline);
-            pass.bindSamplers(0, &source, 1);
-            pass.pushUniform(0, glm::vec4(float(face), float(m_settings.irradianceSize), float(sourceSize),
-                                          float(sourceMip)));
-            pass.dispatch(groups(m_settings.irradianceSize), groups(m_settings.irradianceSize));
-        }
+        m_filter->irradiance(cmd, {&m_environment, m_sampler.get(), m_settings.size}, m_irradiance, 0, 0,
+                             m_settings.irradianceSize);
     }
 
     void EnvironmentMap::bakeSpecularMip(CommandBuffer& cmd, std::uint32_t mip) {
-        const std::uint32_t size = std::max(m_settings.size >> mip, 1u);
         const float roughness =
             m_settings.specularMips > 1 ? float(mip) / float(m_settings.specularMips - 1) : 0.0f;
-        const SDL_GPUTextureSamplerBinding source{m_environment.get(), m_sampler.get()};
-        for (std::uint32_t face = 0; face < 6; ++face) {
-            ComputePass pass = beginWrite(cmd, m_specular, face, mip);
-            pass.bindPipeline(m_specularPipeline);
-            pass.bindSamplers(0, &source, 1);
-            const SpecularParams params{
-                glm::vec4(float(face), float(size), roughness, float(m_settings.size)),
-                glm::vec4(float(m_settings.specularSamples), float(m_environmentMips - 1), 0.0f, 0.0f)};
-            pass.pushUniform(0, params);
-            pass.dispatch(groups(size), groups(size));
-        }
+        m_filter->specular(cmd, {&m_environment, m_sampler.get(), m_settings.size}, m_specular, 0, mip,
+                           std::max(m_settings.size >> mip, 1u), roughness, m_settings.specularSamples);
     }
 
 } // namespace mge
