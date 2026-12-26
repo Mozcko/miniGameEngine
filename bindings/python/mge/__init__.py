@@ -194,4 +194,6 @@ __all__ = [
     "ReflectionProbe",
     "ScreenReflections",
     "Water",
+    # Volumetric fog (#527)
+    "VolumetricFog",
 ]

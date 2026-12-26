@@ -545,6 +545,8 @@ PYTHON_MAP = {
     "mge_renderer_refresh_probes": "Renderer.refresh_probes",
     "mge_renderer_set_screen_reflections": "Renderer.set_screen_reflections",
     "mge_screen_reflections_default": "ScreenReflections.__init__",
+    "mge_renderer_set_volumetric_fog": "Renderer.set_volumetric_fog",
+    "mge_volumetric_fog_default": "VolumetricFog.__init__",
     "mge_decal_material_default": "DecalMaterial.__init__",
     "mge_decal_material_set": "Renderer.set_decal_material",
     "mge_decal_default": "Decal.__init__",

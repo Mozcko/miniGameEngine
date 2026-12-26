@@ -166,7 +166,7 @@ TEST_CASE("Render: even fog dims what is behind it and adds its own light (#527)
     fog.density = 0.06f;
     fog.color = {0.9f, 1.0f, 0.5f};
     fog.distance = 40.0f;
-    fog.size = {32, 32, 48};
+    fog.cells = {32, 32, 48};
     const auto expect = [&](const Eye& eye, const Wall& wall, bool orthographic = false) {
         return [&, eye, wall, orthographic](std::uint32_t x, std::uint32_t y) {
             const glm::vec3 far01 = eye.unproject(float(x), float(y), 1.0f);
@@ -242,7 +242,7 @@ TEST_CASE("Render: the sun comes through a hole in shafts (#527)") {
     fog.density = 0.08f;
     fog.anisotropy = 0.6f;
     fog.distance = 25.0f;
-    fog.size = {96, 96, 64};
+    fog.cells = {96, 96, 64};
     fog.samples = 4;
     renderer.setVolumetricFog(fog);
     const glm::vec3 toSun = -lighting.sunDirection;
@@ -300,7 +300,7 @@ TEST_CASE("Render: local lights glow in fog that gets thinner upwards (#527)") {
     fog.baseHeight = 0.5f;
     fog.heightFalloff = 0.4f;
     fog.distance = 20.0f;
-    fog.size = {96, 96, 96};
+    fog.cells = {96, 96, 96};
     fog.samples = 2;
     renderer.setVolumetricFog(fog);
     const Wall wall{-9.0f};
@@ -353,7 +353,7 @@ TEST_CASE("Render: sky and particles are in the fog too, and each camera has its
     fog.enabled = true;
     fog.density = 0.05f;
     fog.distance = 20.0f;
-    fog.size = {16, 16, 32};
+    fog.cells = {16, 16, 32};
     renderer.setVolumetricFog(fog);
     const Eye eye({0, 0, 0}, {0, 0, -1});
     const auto fogged = [&](const glm::vec3& behind, float metres) {

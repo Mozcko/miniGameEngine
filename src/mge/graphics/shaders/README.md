@@ -72,7 +72,8 @@ Common directional lighting, hemispherical ambient lighting, and distance fog. U
 - **Functions**:
   - `vec3 calculateLighting(vec3 albedo, vec3 normal)`: Computes hemisphere ambient + Lambertian sun diffuse.
   - `float calculateFogFactor(vec3 worldPosition)`: Computes linear fog factor in `[0, 1]` based on distance to `cameraPosition`.
-  - `vec3 applyFog(vec3 litColor, vec3 worldPosition)`: Blends `litColor` with `fogColor` according to the fog factor.
+  - `vec3 applyFog(vec3 litColor, vec3 worldPosition)`: Blends `litColor` with `fogColor` according to the fog factor, then puts
+    the volumetric fog (#527) before it when `MGE_FOG_VOLUME_BINDING` is defined (the binding in set 2 of its texture; `mge/fog.glsl`).
   - `vec3 applyLightingAndFog(vec3 albedo, vec3 normal, vec3 worldPosition)`: Complete shading pipeline combining lighting and fog.
 
 ---

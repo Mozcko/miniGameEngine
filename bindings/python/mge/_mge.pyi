@@ -3579,6 +3579,116 @@ class ScreenReflections:
     @steps.setter
     def steps(self, arg: int, /) -> None: ...
 
+class VolumetricFog:
+    def __init__(self, enabled: bool = True, density: float = 0.019999999552965164, color: Vec3 = ..., anisotropy: float = 0.4000000059604645, sun: float = 1.0, local_lights: float = 1.0, ambient: float = 1.0, base_height: float = 0.0, height_falloff: float = 0.0, distance: float = 80.0, noise: float = 0.0, noise_size: float = 8.0, wind: Vec3 = ..., cells: tuple[int, int, int] = (160, 90, 64), samples: int = 2) -> None:
+        """
+        For Renderer.set_volumetric_fog. Fog with a body: the sun, through its shadows, and the local lights are seen in it as shafts and halos. The fog of Lighting is a colour that grows with distance; both can be on.
+        """
+
+    @property
+    def enabled(self) -> bool: ...
+
+    @enabled.setter
+    def enabled(self, arg: bool, /) -> None: ...
+
+    @property
+    def density(self) -> float:
+        """Of the light that is lost in each metre."""
+
+    @density.setter
+    def density(self, arg: float, /) -> None: ...
+
+    @property
+    def color(self) -> Vec3:
+        """Of the light that it sends on; darker: smoke."""
+
+    @color.setter
+    def color(self, arg: Vec3, /) -> None: ...
+
+    @property
+    def anisotropy(self) -> float:
+        """0: to all sides; towards 1: on ahead, a glow around the sun."""
+
+    @anisotropy.setter
+    def anisotropy(self, arg: float, /) -> None: ...
+
+    @property
+    def sun(self) -> float:
+        """How much of the sun is seen in it."""
+
+    @sun.setter
+    def sun(self, arg: float, /) -> None: ...
+
+    @property
+    def local_lights(self) -> float:
+        """How much of the local lights is seen in it."""
+
+    @local_lights.setter
+    def local_lights(self, arg: float, /) -> None: ...
+
+    @property
+    def ambient(self) -> float:
+        """How much of the ambient light is seen in it."""
+
+    @ambient.setter
+    def ambient(self, arg: float, /) -> None: ...
+
+    @property
+    def base_height(self) -> float:
+        """Up to there it is this dense, in metres."""
+
+    @base_height.setter
+    def base_height(self, arg: float, /) -> None: ...
+
+    @property
+    def height_falloff(self) -> float:
+        """Above, times exp(-falloff * metres). 0: the same everywhere."""
+
+    @height_falloff.setter
+    def height_falloff(self, arg: float, /) -> None: ...
+
+    @property
+    def distance(self) -> float:
+        """In metres. What is farther away gets the fog up to there."""
+
+    @distance.setter
+    def distance(self, arg: float, /) -> None: ...
+
+    @property
+    def noise(self) -> float:
+        """Banks of fog. 0: even; 1: with holes."""
+
+    @noise.setter
+    def noise(self, arg: float, /) -> None: ...
+
+    @property
+    def noise_size(self) -> float:
+        """In metres."""
+
+    @noise_size.setter
+    def noise_size(self, arg: float, /) -> None: ...
+
+    @property
+    def wind(self) -> Vec3:
+        """Moves the banks, in metres per second."""
+
+    @wind.setter
+    def wind(self, arg: Vec3, /) -> None: ...
+
+    @property
+    def cells(self) -> tuple[int, int, int]:
+        """Across, up and into the picture."""
+
+    @cells.setter
+    def cells(self, arg: tuple[int, int, int], /) -> None: ...
+
+    @property
+    def samples(self) -> int:
+        """In each cell, up to 16: more for thin shafts."""
+
+    @samples.setter
+    def samples(self, arg: int, /) -> None: ...
+
 class Mesh:
     @staticmethod
     def create_cube(size: float = 1.0, app: Application | None = None) -> Mesh: ...
@@ -3721,6 +3831,11 @@ class Renderer:
     def refresh_probes(self) -> None:
         """
         Takes the pictures of all ReflectionProbes again, after the light or the scene changed.
+        """
+
+    def set_volumetric_fog(self, settings: VolumetricFog | None) -> None:
+        """
+        Fog with shafts of light, on everything that is drawn in 3D. None turns it off, as it is at first.
         """
 
     def set_post(self, settings: PostSettings | None) -> None:

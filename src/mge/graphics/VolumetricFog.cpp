@@ -118,7 +118,7 @@ namespace mge {
         FogUniform fog;
         glm::vec4 depthPlane;
         if (m_failed || !cmd || !valid() || !describeCamera(viewProjection, depthPlane, fog)) return false;
-        const glm::uvec3 size = glm::clamp(settings.size, glm::uvec3(1), kMaxSize);
+        const glm::uvec3 size = glm::clamp(settings.cells, glm::uvec3(1), kMaxSize);
         if (!prepare(size)) {
             MGE_LOG_ERROR("Graphics", "The GPU can't make volumetric fog: there is none");
             m_failed = true;

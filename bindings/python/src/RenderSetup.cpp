@@ -200,6 +200,7 @@ namespace mge::python {
     void addRenderSetupMethods(nb::class_<PyRenderer>& cls) {
         addViewMethods(cls);
         addWaterMethods(cls);
+        addFogMethods(cls);
         const auto scene = [](PyRenderer& r) -> PyScenePass& { return r.app().scene(); };
         cls.def(
                "set_post",

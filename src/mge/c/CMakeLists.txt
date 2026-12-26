@@ -25,6 +25,7 @@ add_library(mge_c STATIC
     RenderSetup.cpp
     Views.cpp
     Water.cpp
+    VolumetricFog.cpp
     VoxelPhysics.cpp
     Worlds.cpp
     mge_c.h
@@ -104,6 +105,7 @@ if(MGE_BUILD_C_SHARED)
         RenderSetup.cpp
         Views.cpp
         Water.cpp
+        VolumetricFog.cpp
         VoxelPhysics.cpp
         Worlds.cpp
         mge_c.h

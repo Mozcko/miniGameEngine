@@ -19,14 +19,14 @@ namespace mge {
         float sun = 1.0f;            // How much of each light is seen in it
         float localLights = 1.0f;
         float ambient = 1.0f;
-        float baseHeight = 0.0f;         // Up to there it is this dense
-        float heightFalloff = 0.0f;      // Above, exp(-falloff × metres): 0 = the same everywhere
-        float distance = 80.0f;          // Metres; what is farther away gets the fog up to there
-        float noise = 0.0f;              // Banks of fog: 0 = even, 1 = with holes
-        float noiseSize = 8.0f;          // Metres
-        glm::vec3 wind = {0.5f, 0, 0};   // Metres per second
-        glm::uvec3 size = {160, 90, 64}; // Cells across, up and into the picture (up to 512, 512 and 256)
-        std::uint32_t samples = 2;       // In each cell, up to 16: more for thin shafts
+        float baseHeight = 0.0f;          // Up to there it is this dense
+        float heightFalloff = 0.0f;       // Above, exp(-falloff × metres): 0 = the same everywhere
+        float distance = 80.0f;           // Metres; what is farther away gets the fog up to there
+        float noise = 0.0f;               // Banks of fog: 0 = even, 1 = with holes
+        float noiseSize = 8.0f;           // Metres
+        glm::vec3 wind = {0.5f, 0, 0};    // Metres per second
+        glm::uvec3 cells = {160, 90, 64}; // Across, up and into the picture (up to 512, 512 and 256)
+        std::uint32_t samples = 2;        // In each cell, up to 16: more for thin shafts
     };
 
     // The fog that one camera sees, on the GPU: cells that hold the light and the extinction between them and

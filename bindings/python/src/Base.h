@@ -47,6 +47,7 @@ namespace mge::python {
     void initRenderSetup(nanobind::module_& m);
     void initViews(nanobind::module_& m);
     void initWater(nanobind::module_& m);
+    void initVolumetricFog(nanobind::module_& m);
     void initModels(nanobind::module_& m);
     void initParticles(nanobind::module_& m);
     void initUi(nanobind::module_& m);

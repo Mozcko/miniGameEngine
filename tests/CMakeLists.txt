@@ -532,6 +532,7 @@ if(MGE_BUILD_MODULES)
         c/test_c_decals.c
         c/test_c_terrain.c
         c/test_c_water.c
+        c/test_c_fog.c
         c/read_png.cpp
         c/test_c_safety.c
         c/test_c_nav.c
@@ -580,7 +581,7 @@ if(MGE_BUILD_MODULES)
     file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/capture-c ${CMAKE_CURRENT_BINARY_DIR}/capture-c-views
         ${CMAKE_CURRENT_BINARY_DIR}/capture-c-fx ${CMAKE_CURRENT_BINARY_DIR}/capture-c-motion
         ${CMAKE_CURRENT_BINARY_DIR}/capture-c-decals ${CMAKE_CURRENT_BINARY_DIR}/capture-c-terrain
-        ${CMAKE_CURRENT_BINARY_DIR}/capture-c-water)
+        ${CMAKE_CURRENT_BINARY_DIR}/capture-c-water ${CMAKE_CURRENT_BINARY_DIR}/capture-c-fog)
     set_tests_properties("c:lights: 196 point lights on the GPU" PROPERTIES
         LABELS gpu SKIP_RETURN_CODE 77 FAIL_REGULAR_EXPRESSION "Validation Error"
         ENVIRONMENT "SDL_VIDEODRIVER=offscreen;SDL_AUDIODRIVER=dummy;ASAN_OPTIONS=detect_leaks=0:abort_on_error=1;MGE_CAPTURE=2:${CMAKE_CURRENT_BINARY_DIR}/capture-c")
@@ -594,6 +595,11 @@ if(MGE_BUILD_MODULES)
     set_tests_properties("c:water: a pool and a mirror on the GPU" PROPERTIES
         LABELS gpu SKIP_RETURN_CODE 77 FAIL_REGULAR_EXPRESSION "Validation Error"
         ENVIRONMENT "SDL_VIDEODRIVER=offscreen;SDL_AUDIODRIVER=dummy;ASAN_OPTIONS=detect_leaks=0:abort_on_error=1;MGE_CAPTURE=3:${CMAKE_CURRENT_BINARY_DIR}/capture-c-water")
+    add_test(NAME "c:fog: settings" COMMAND mge_c_tests fog)
+    add_test(NAME "c:fog: smoke in front of boxes on the GPU" COMMAND mge_c_tests fog_gpu)
+    set_tests_properties("c:fog: smoke in front of boxes on the GPU" PROPERTIES
+        LABELS gpu SKIP_RETURN_CODE 77 FAIL_REGULAR_EXPRESSION "Validation Error"
+        ENVIRONMENT "SDL_VIDEODRIVER=offscreen;SDL_AUDIODRIVER=dummy;ASAN_OPTIONS=detect_leaks=0:abort_on_error=1;MGE_CAPTURE=3:${CMAKE_CURRENT_BINARY_DIR}/capture-c-fog")
     add_test(NAME "c:terrain: heights, layers and standing on it" COMMAND mge_c_tests terrain)
     add_test(NAME "c:terrain: painted on the GPU" COMMAND mge_c_tests terrain_gpu)
     set_tests_properties("c:terrain: painted on the GPU" PROPERTIES

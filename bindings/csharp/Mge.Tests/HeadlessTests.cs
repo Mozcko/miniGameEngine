@@ -366,6 +366,11 @@ public class HeadlessTests
             app.RefreshProbes();
             app.SetScreenReflections(ScreenReflections.Default);
             app.SetScreenReflections(null);
+            VolumetricFog fog = VolumetricFog.Default with { Noise = 0.5f };
+            Assert.Equal((160u, 90u, 64u), fog.Cells);
+            Assert.Equal(1f, fog.Color.Y);
+            app.SetVolumetricFog(fog);
+            app.SetVolumetricFog(null);
             Water water = Water.Default;
             Assert.Contains(Enumerable.Range(0, 50), x => water.HeightAt(x, 0, 1) > 0.01f);
             Assert.True(water.NormalAt(0, 0, 1).Y > 0.9f);

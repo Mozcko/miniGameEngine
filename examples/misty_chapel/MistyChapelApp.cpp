@@ -326,8 +326,7 @@ namespace {
         mge::Lighting lightNow() const {
             mge::Lighting light;
             light.fog = false;
-            light.sunDirection =
-                glm::normalize(glm::vec3(-0.8f, -0.72f, 0.4f)); // Through the right windows
+            light.sunDirection = glm::normalize(glm::vec3(-0.8f, -0.72f, 0.4f)); // Through the right windows
             if (m_night) {
                 light.sunColor = glm::vec3(0.35f, 0.5f, 0.9f); // The moon
                 light.skyAmbient = {0.05f, 0.07f, 0.12f};

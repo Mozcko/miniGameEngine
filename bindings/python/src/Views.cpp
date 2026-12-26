@@ -152,6 +152,7 @@ namespace mge::python {
             if (!(view.layers & 1u)) return;
             m_app->models().castSkinned(pass);
         };
+        m_meshRenderer->setVolumetricFog(m_volumetricFog, m_app->time().elapsed());
         updateReflections(scene, draw, castShadows);
         const bool drawn = m_sceneViews->render(*m_meshRenderer, scene, views, draw, castShadows);
         if (!drawn || !m_post) return;
