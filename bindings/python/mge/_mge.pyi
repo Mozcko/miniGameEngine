@@ -2484,6 +2484,199 @@ class TouchButton:
 
     def __bool__(self) -> bool: ...
 
+class ColorDeficiency(enum.Enum):
+    """Which cones are missing or weak."""
+
+    NONE = 0
+
+    PROTAN = 1
+
+    DEUTAN = 2
+
+    TRITAN = 3
+
+    ACHROMAT = 4
+
+class ColorVision:
+    """
+    simulate=True: the game as somebody with it sees it, to check it. False: what they can't tell apart is moved to colours that they can, as an option for the player.
+    """
+
+    def __init__(self, deficiency: ColorDeficiency, simulate: bool = False, strength: float = 1.0) -> None: ...
+
+    @property
+    def deficiency(self) -> ColorDeficiency: ...
+
+    @deficiency.setter
+    def deficiency(self, arg: ColorDeficiency, /) -> None: ...
+
+    @property
+    def simulate(self) -> bool: ...
+
+    @simulate.setter
+    def simulate(self, arg: bool, /) -> None: ...
+
+    @property
+    def strength(self) -> float:
+        """0-1: most people have a part of it."""
+
+    @strength.setter
+    def strength(self, arg: float, /) -> None: ...
+
+def apply_color_vision(vision: ColorVision, color: _Sequence[float]) -> list[float]:
+    """
+    What Application.set_color_vision does, for one colour: to choose or test a palette.
+    """
+
+def contrast_ratio(a: _Sequence[float], b: _Sequence[float]) -> float:
+    """
+    Of two colours, 1 to 21 (WCAG 2): text needs 4.5, or 3 if it is large, and 7 with high contrast.
+    """
+
+class SubtitleSettings:
+    """Subtitles.settings: options for the player."""
+
+    @property
+    def enabled(self) -> bool: ...
+
+    @enabled.setter
+    def enabled(self, arg: bool, /) -> None: ...
+
+    @property
+    def captions(self) -> bool:
+        """Also sounds, [Door creaks]."""
+
+    @captions.setter
+    def captions(self, arg: bool, /) -> None: ...
+
+    @property
+    def speaker_names(self) -> bool: ...
+
+    @speaker_names.setter
+    def speaker_names(self, arg: bool, /) -> None: ...
+
+    @property
+    def speaker_colors(self) -> bool: ...
+
+    @speaker_colors.setter
+    def speaker_colors(self, arg: bool, /) -> None: ...
+
+    @property
+    def text_scale(self) -> float:
+        """On top of the scales of the UI."""
+
+    @text_scale.setter
+    def text_scale(self, arg: float, /) -> None: ...
+
+    @property
+    def background(self) -> float:
+        """0-1: the box behind the text."""
+
+    @background.setter
+    def background(self, arg: float, /) -> None: ...
+
+    @property
+    def characters_per_second(self) -> float:
+        """To read; only for lines without a length."""
+
+    @characters_per_second.setter
+    def characters_per_second(self, arg: float, /) -> None: ...
+
+    @property
+    def min_seconds(self) -> float: ...
+
+    @min_seconds.setter
+    def min_seconds(self, arg: float, /) -> None: ...
+
+    @property
+    def max_seconds(self) -> float: ...
+
+    @max_seconds.setter
+    def max_seconds(self, arg: float, /) -> None: ...
+
+    @property
+    def characters_per_line(self) -> int: ...
+
+    @characters_per_line.setter
+    def characters_per_line(self, arg: int, /) -> None: ...
+
+    @property
+    def lines(self) -> int:
+        """Longer texts are shown in parts."""
+
+    @lines.setter
+    def lines(self, arg: int, /) -> None: ...
+
+class SubtitleCue:
+    """One that is shown."""
+
+    @property
+    def speaker(self) -> str: ...
+
+    @property
+    def text(self) -> str: ...
+
+    @property
+    def caption(self) -> bool:
+        """A sound, not a voice."""
+
+    @property
+    def start(self) -> float: ...
+
+    @property
+    def end(self) -> float: ...
+
+class SubtitleTrack:
+    """An .srt or .vtt file, for a video or a cutscene."""
+
+    @staticmethod
+    def load(path: str) -> SubtitleTrack:
+        """Relative to the asset root, also in packs."""
+
+    @staticmethod
+    def parse(text: str) -> SubtitleTrack: ...
+
+    @property
+    def cues(self) -> list[SubtitleCue]: ...
+
+class Subtitles:
+    """
+    Application.subtitles: who says what, for as long as it takes to say or to read. They move on with the time of the game. Texts may have {#ffcc00}colour{/} and {b}bold{/b}.
+    """
+
+    @property
+    def settings(self) -> SubtitleSettings: ...
+
+    def say(self, speaker: str, text: str, seconds: float = 0.0, delay: float = 0.0) -> None:
+        """
+        seconds: how long the voice speaks, 0 = as long as it takes to read. Another line of the same speaker ends the one before; those of others are shown together.
+        """
+
+    def caption(self, sound: str, seconds: float = 0.0, delay: float = 0.0) -> None:
+        """A sound that matters."""
+
+    def follow(self, track: SubtitleTrack | None, seconds: float = 0.0) -> None:
+        """
+        What the track has at this second, instead of the last call: each frame, with the time of the video or cutscene. None takes it away.
+        """
+
+    def clear(self) -> None:
+        """Skipped: also what is still to come."""
+
+    @property
+    def visible(self) -> list[SubtitleCue]:
+        """Oldest first."""
+
+    def set_speaker_color(self, speaker: str, color: _Sequence[float]) -> None:
+        """
+        Without one of their own, speakers get one of a few that differ also for the colour-blind.
+        """
+
+    def draw(self, bottom: float = 40.0) -> None:
+        """
+        Between ui.begin and ui.end. bottom: left free below, x the scale of the UI.
+        """
+
 class FogState(enum.Enum):
     HIDDEN = 0
 
@@ -5818,6 +6011,16 @@ class Ui:
     def scale(self, arg: float, /) -> None: ...
 
     @property
+    def text_scale(self) -> float:
+        """Of the texts alone, on top of scale; widgets grow with them."""
+
+    @text_scale.setter
+    def text_scale(self, arg: float, /) -> None: ...
+
+    def set_high_contrast(self, on: bool) -> None:
+        """White, black and yellow with outlines, or the normal colours again."""
+
+    @property
     def back_pressed(self) -> bool:
         """Escape or gamepad East: close the menu."""
 
@@ -6769,6 +6972,15 @@ class Application:
     @property
     def ui(self) -> Ui:
         """The immediate-mode UI, built in on_render."""
+
+    @property
+    def subtitles(self) -> Subtitles:
+        """Who says what; drawn with subtitles.draw() inside of the UI."""
+
+    def set_color_vision(self, vision: ColorVision | None) -> None:
+        """
+        A filter over the whole image, also the UI, for or like somebody who is colour-blind; None turns it off. MGE_COLOR_VISION=deutan starts any game with it.
+        """
 
     @property
     def viewport(self) -> tuple: ...

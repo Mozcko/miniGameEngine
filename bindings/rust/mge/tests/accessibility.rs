@@ -4,7 +4,8 @@ use mge::{App, Config, Game};
 use std::cell::Cell;
 use std::rc::Rc;
 
-const TRACK: &str = "1\n00:00:01,000 --> 00:00:02,000\nANA: Hello\n\n2\n00:00:03,000 --> 00:00:04,000\n[Thunder]\n";
+const TRACK: &str =
+    "1\n00:00:01,000 --> 00:00:02,000\nANA: Hello\n\n2\n00:00:03,000 --> 00:00:04,000\n[Thunder]\n";
 
 #[derive(Default)]
 struct Talk {
