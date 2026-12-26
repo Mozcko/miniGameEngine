@@ -117,7 +117,7 @@ namespace mge {
         Table m_places; // Where an object is in m_before
         std::uint32_t m_queues = 0;
         bool m_forgotten = false; // Until the next render()
-        GpuBuffer m_joints; // The joints of m_now, and then those of m_before
+        GpuBuffer m_joints;       // The joints of m_now, and then those of m_before
         std::uint32_t m_jointCapacity = 0;
         std::vector<glm::mat4> m_jointUpload;
         struct Moved {

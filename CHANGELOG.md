@@ -208,6 +208,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   each one, so a pixel only adds up its neighbours. A mesh or an instanced batch is no longer limited to 32 lights, the CPU
   doesn't pick lights per draw, and pictures with few lights stay the same. `LightGrid` (core), `LightClusters`,
   `stats().localLights`, `CommandBuffer::submitBefore` (#520).
+- Temporal antialiasing (`Antialiasing::Taa`), which averages the last frames and so also quiets what flickers, and motion
+  blur (`PostSettings::motionBlur`). Both follow the camera and the meshes that move, are skinned or morph
+  (`MotionVectors`, filled by `renderer.setMotion(post.motion())`); `SceneFrame::post` does all of it for `SceneViews`. In
+  C with `MGE_AA_TAA`, `motion_blur` and `mge_renderer_reset_history` for cuts, also in Python, Rust and C#. Key 5 in
+  `examples/postfx` (#523).
 
 ### Changed
 - ADR 0015: rigid bodies that rotate and joints go in the engine's own `mge_physics`; Jolt stays optional (#506).
