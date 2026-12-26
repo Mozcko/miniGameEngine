@@ -86,33 +86,61 @@ float calculateShadow(vec3 worldPosition, vec3 n) {
 #endif
 
 #ifdef MGE_LOCAL_LIGHTS
-// Local point/spot lights (#212): up to 8 per draw, chosen on the CPU (MeshRenderer::setLocalLights).
-// Fragment: set 3, binding 1.
-#define MGE_MAX_LOCAL_LIGHTS 32u // = kMaxLightsPerDraw (LocalLights.h)
+// Local point/spot lights (#212, #520): the view is cut into clusters, each with the list of lights that may
+// reach it (LightClusters fills them before the pass), so the number of lights in the scene doesn't matter.
+// Fragment: set 3, binding 1, and storage buffers after the samplers of mesh_shading.glsl.
+#include "mge/light_clusters.glsl"
 layout(set = 3, binding = 1) uniform LocalLights {
-    uvec4 localLightCount;                      // x: lights in use
-    vec4 localPositionRange[MGE_MAX_LOCAL_LIGHTS]; // xyz: position, w: range
-    vec4 localColor[MGE_MAX_LOCAL_LIGHTS];         // rgb: color × intensity, w: cos(inner angle)
-    vec4 localDirection[MGE_MAX_LOCAL_LIGHTS];     // xyz: spot direction, w: cos(outer angle), ≤ -1 = point light
-    vec4 localShadow[MGE_MAX_LOCAL_LIGHTS];        // x: first shadow atlas slot (< 0: unshadowed), y: slots (1 or 6)
+    mat4 localLightClip;    // World to clip space
+    vec4 localLightDepth;   // dot(it, (world, 1)) = depth
+    vec4 localLightSlices;  // x: where the lights begin, y: end (nothing is lit outside), slice = z × f(depth) + w
+    vec4 localLightOptions; // x: 1 = perspective: f = log2, else f(depth) = depth
 };
+layout(std430, set = 2, binding = 9) readonly buffer LocalLightList {
+    ClusteredLight localLights[];
+};
+layout(std430, set = 2, binding = 10) readonly buffer LocalLightClusters {
+    uint localLightClusters[];
+};
+
+// Where the list of the cluster around a point begins, and how many lights are on it
+uint localLightsAround(vec3 worldPosition, out uint count) {
+    count = 0u;
+    vec4 p = vec4(worldPosition, 1.0);
+    float depth = dot(localLightDepth, p);
+    if (!(depth >= localLightSlices.x && depth <= localLightSlices.y)) return 0u;
+    vec4 clip = localLightClip * p;
+    vec2 tile = (clip.xy / clip.w * 0.5 + 0.5) * vec2(MGE_LIGHT_GRID.xy);
+    float slice = (localLightOptions.x > 0.5 ? log2(max(depth, 1e-20)) : depth) * localLightSlices.z +
+                  localLightSlices.w;
+    uvec3 cell = uvec3(clamp(vec3(tile, slice), vec3(0.0), vec3(MGE_LIGHT_GRID) - 0.5));
+    uint list = (cell.x + MGE_LIGHT_GRID.x * (cell.y + MGE_LIGHT_GRID.y * cell.z)) * MGE_LIGHT_CLUSTER_WORDS;
+    count = min(localLightClusters[list], MGE_MAX_CLUSTER_LIGHTS);
+    return list + 1u;
+}
+
+// Index into localLights of light i of a list
+uint localLightAt(uint list, uint i) {
+    uint pair = localLightClusters[list + i / 2u];
+    return (i & 1u) == 0u ? pair & 0xffffu : pair >> 16u;
+}
 
 // Light reaching worldPosition from local light i (colour × range falloff × spot cone × shadow), and the
 // direction toward it in l. Falloff (1 − (d/range)²)², soft spot cone
 vec3 localLightRadiance(uint i, vec3 worldPosition, vec3 n, out vec3 l) {
-    vec3 toLight = localPositionRange[i].xyz - worldPosition;
+    vec3 toLight = localLights[i].positionRange.xyz - worldPosition;
     float d = length(toLight);
-    float range = localPositionRange[i].w;
+    float range = localLights[i].positionRange.w;
     float x = clamp(1.0 - (d * d) / (range * range), 0.0, 1.0);
     l = toLight / max(d, 1e-4);
     float cone = 1.0;
-    if (localDirection[i].w > -1.0)
-        cone = smoothstep(localDirection[i].w, localColor[i].w, dot(-l, localDirection[i].xyz));
+    if (localLights[i].direction.w > -1.0)
+        cone = smoothstep(localLights[i].direction.w, localLights[i].color.w, dot(-l, localLights[i].direction.xyz));
     float shadow = 1.0;
 #ifdef MGE_SHADOWS
-    int slot = int(localShadow[i].x);
+    int slot = int(localLights[i].shadow.x);
     if (slot >= 0) {
-        if (localShadow[i].y > 1.5) { // Point light: the cube face along the major axis of light → point
+        if (localLights[i].shadow.y > 1.5) { // Point light: the cube face along the major axis of light → point
             vec3 d = -toLight;
             vec3 a = abs(d);
             if (a.x >= a.y && a.x >= a.z) slot += d.x > 0.0 ? 0 : 1;
@@ -122,15 +150,17 @@ vec3 localLightRadiance(uint i, vec3 worldPosition, vec3 n, out vec3 l) {
         shadow = sampleShadowSlot(slot, worldPosition, n);
     }
 #endif
-    return localColor[i].rgb * (x * x) * cone * shadow;
+    return localLights[i].color.rgb * (x * x) * cone * shadow;
 }
 
 // Lambert from each local light
 vec3 calculateLocalLights(vec3 n, vec3 worldPosition) {
     vec3 sum = vec3(0.0);
-    for (uint i = 0u; i < min(localLightCount.x, MGE_MAX_LOCAL_LIGHTS); ++i) {
+    uint count;
+    uint list = localLightsAround(worldPosition, count);
+    for (uint i = 0u; i < count; ++i) {
         vec3 l;
-        vec3 radiance = localLightRadiance(i, worldPosition, n, l);
+        vec3 radiance = localLightRadiance(localLightAt(list, i), worldPosition, n, l);
         sum += radiance * max(dot(n, l), 0.0);
     }
     return sum;
@@ -276,9 +306,11 @@ vec3 calculatePbrLighting(PbrSurface s, vec3 worldPosition) {
     if (dot(s.normal, toSun.xyz) > 0.0)
         color += pbrDirect(s, v, toSun.xyz, sunColor.rgb * sunVisibility(worldPosition, s.normal));
 #ifdef MGE_LOCAL_LIGHTS
-    for (uint i = 0u; i < min(localLightCount.x, MGE_MAX_LOCAL_LIGHTS); ++i) {
+    uint count;
+    uint list = localLightsAround(worldPosition, count);
+    for (uint i = 0u; i < count; ++i) {
         vec3 l;
-        vec3 radiance = localLightRadiance(i, worldPosition, s.normal, l);
+        vec3 radiance = localLightRadiance(localLightAt(list, i), worldPosition, s.normal, l);
         color += pbrDirect(s, v, l, radiance);
     }
 #endif

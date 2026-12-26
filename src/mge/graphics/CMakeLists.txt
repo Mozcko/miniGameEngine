@@ -5,6 +5,7 @@ add_library(mge_graphics STATIC
     TextureCache.h TextureCache.cpp
     AssetLoaders.h AssetLoaders.cpp
     MeshRenderer.h MeshRenderer.cpp
+    LightClusters.h LightClusters.cpp
     InspectRenderer.h InspectRenderer.cpp
     RenderTexture.h RenderTexture.cpp
     SceneViews.h SceneViews.cpp
@@ -56,7 +57,7 @@ mge_add_shaders(mge_graphics SHADERS shaders/mesh.vert shaders/mesh_skinned.vert
     shaders/post_fxaa.frag shaders/post_ssao.frag shaders/post_ssao_blur.frag shaders/post_dof.frag
     shaders/post_smaa_edges.frag shaders/post_smaa_weights.frag shaders/post_smaa_blend.frag
     shaders/env_sky.comp shaders/env_equirect.comp shaders/env_irradiance.comp shaders/env_specular.comp
-    shaders/env_brdf_lut.comp)
+    shaders/env_brdf_lut.comp shaders/light_clusters.comp)
 
 # For <mge/mge.h>: anything linking this module sees MGE_HAS_GRAPHICS
 target_compile_definitions(mge_graphics INTERFACE MGE_HAS_GRAPHICS=1)
@@ -74,6 +75,7 @@ mge_install_headers(graphics
     GpuModel.h
     Lighting.h
     MeshRenderer.h
+    LightClusters.h
     InspectRenderer.h
     RenderTexture.h
     SceneViews.h

@@ -46,6 +46,10 @@ int test_c_model(void);
 int test_c_render(void);
 int test_c_views(void);
 int test_c_views_gpu(void);
+int test_c_lights_gpu(void);
+
+/* read_png.cpp */
+uint8_t* testReadPng(const char* path, int* width, int* height);
 int test_c_safety(void);
 int test_c_nav(void);
 int test_c_physics(void);

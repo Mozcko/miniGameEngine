@@ -10,6 +10,7 @@
 #include <mge/graphics/InstanceBuffer.h>
 #include <mge/graphics/JointPalette.h>
 #include <mge/graphics/MorphTargets.h>
+#include <mge/graphics/LightClusters.h>
 #include <mge/graphics/Lighting.h>
 #include <mge/graphics/RenderQueue.h>
 #include <mge/graphics/ShadowMap.h>
@@ -27,13 +28,15 @@ namespace mge {
     struct RenderStats {
         std::array<std::uint32_t, kMeshPassCount> drawCalls{};
         std::array<std::uint64_t, kMeshPassCount> triangles{};
-        std::uint32_t localLightUploads = 0; // Per-draw light lists sent (only when the selection changes)
+        std::uint32_t localLights = 0;       // In view, of those set (#520); summed over the cameras
+        std::uint32_t localLightUploads = 0; // Times they were sorted into clusters: once for each camera
         std::uint64_t instances = 0;         // Instances drawn by drawInstanced (#214)
         std::uint32_t totalDrawCalls() const { return drawCalls[0] + drawCalls[1] + drawCalls[2]; }
         std::uint64_t totalTriangles() const { return triangles[0] + triangles[1] + triangles[2]; }
     };
-    // {"drawCalls", "triangles", "instances", "localLightUploads", "passes": {name: {drawCalls, triangles}}},
-    // for inspection files: app.addInspectSection("render", [&] { return renderStatsJson(renderer.stats());
+    // {"drawCalls", "triangles", "instances", "localLights", "localLightUploads", "passes": {name:
+    // {drawCalls, triangles}}}, for inspection files: app.addInspectSection("render", [&] { return
+    // renderStatsJson(renderer.stats());
     // }) (#360)
     json::Value renderStatsJson(const RenderStats& stats);
 
@@ -73,6 +76,7 @@ namespace mge {
             m_viewProjection = viewProjection;
             m_cameraPosition = cameraPosition;
             m_lightingDirty = true;
+            m_lightGridDirty = true;
             m_shadowsDirty = true; // The view depth uses the camera forward
         }
         // Lighting and fog (#33). Defaults to Lighting::unlit(): texture × vertex color as-is
@@ -84,13 +88,12 @@ namespace mge {
         // The depth buffer of the last begin() (sampleable where the format allows): for
         // PostProcess::setDepth (SSAO, #366). Valid after end(), until the next begin() with another size
         SDL_GPUTexture* depthTexture() const { return m_passDepth; }
-        // Point/spot lights for this frame (#212; e.g. gatherLocalLights(world.registry(), lights)). Each
-        // draw uses the up to 32 (kMaxLightsPerDraw) that reach its bounding sphere (an instanced draw: the
-        // sphere around all its instances; batchQueue's cellSize keeps that local, #452). Kept until changed;
-        // empty = none.
+        // Point/spot lights for this frame (#212; e.g. gatherLocalLights(world.registry(), lights)), as many
+        // as you like: each pixel adds up those of its part of the view (#520: LightClusters, up to 126
+        // there). Kept until changed; empty = none.
         void setLocalLights(const std::vector<LocalLight>& lights) {
             m_localLights = lights;
-            m_localLightsDirty = true;
+            m_lightGridDirty = true;
         }
         const std::vector<LocalLight>& localLights() const { return m_localLights; }
         // Sun shadows (#211): the shadow map rendered this frame (its last render()'s cascades), or nullptr.
@@ -98,7 +101,7 @@ namespace mge {
         void setShadows(const ShadowMap* shadows) {
             m_shadows = shadows;
             m_shadowsDirty = true;
-            m_localLightsDirty = true; // Which local light has the spot shadow (#212)
+            m_lightGridDirty = true; // Which local light has the spot shadow (#212)
         }
         // texture == nullptr → white (vertex color only)
         void draw(const GpuMesh& mesh, const glm::mat4& model, const Texture2D* texture = nullptr,
@@ -212,9 +215,9 @@ namespace mge {
         Lighting m_lighting = Lighting::unlit();
         bool m_lightingDirty = true;
         std::vector<LocalLight> m_localLights;
-        std::array<std::uint32_t, kMaxLightsPerDraw> m_pushedLights{};
-        std::size_t m_pushedLightCount = 0;
-        bool m_localLightsDirty = true;
+        LightClusters m_clusters;
+        bool m_lightGridDirty = true;   // The camera, the lights or their shadows changed
+        bool m_localLightsDirty = true; // Only the uniform has to be pushed again
         const ShadowMap* m_shadows = nullptr;
         bool m_shadowsDirty = true;
         GpuTexture m_noShadows; // 1×1 depth array bound when there is no shadow map
@@ -232,11 +235,7 @@ namespace mge {
         void prepareDraw(SDL_GPUGraphicsPipeline* pipeline, const Texture2D* texture,
                          const MeshMaterial& material);
         void countDraw(MeshPass pass, std::uint32_t indexCount);
-        // Picks the local lights reaching the mesh's bounds and pushes them when they changed
-        void pushLocalLights(const GpuMesh& mesh, const glm::mat4& model);
-        void pushLocalLights(const glm::vec3& center, float radius);
-        void pushInstanceLights(const GpuMesh& mesh, const InstanceBuffer& instances, std::uint32_t first,
-                                std::uint32_t count);
+        void pushLocalLights();
         void pushShadows();
     };
 }

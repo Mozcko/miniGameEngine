@@ -30,6 +30,7 @@ add_library(mge_core STATIC
     TaskGraph.h TaskGraph.cpp
     Particles.h Particles.cpp
     LocalLights.h LocalLights.cpp
+    LightGrid.h LightGrid.cpp
     ShadowAtlas.h ShadowAtlas.cpp
     ai/BehaviorTree.h ai/BehaviorTree.cpp
     ai/Perception.h ai/Perception.cpp
@@ -193,6 +194,7 @@ mge_install_headers(core
     ecs/World.h
     Particles.h
     LocalLights.h
+    LightGrid.h
     ShadowAtlas.h
     ai/BehaviorTree.h
     ai/Perception.h

@@ -81,6 +81,7 @@ namespace mge {
         for (int i = 0; i < 6; i++) {
             glm::vec3 normal(raw[i]);
             float length = glm::length(normal);
+            if (!(length > 0.0f)) length = 1.0f; // No far plane (infinitePerspective): everything is inside
             frustum.m_planes[static_cast<std::size_t>(i)] = Plane{normal / length, raw[i].w / length};
         }
         return frustum;

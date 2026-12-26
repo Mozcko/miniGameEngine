@@ -76,9 +76,8 @@ namespace mge {
     // morphed items (#368) and transparent items (back-to-front) stay single draws, after the instanced
     // batches. Instances are appended to `instances`.
     // cellSize > 0 also splits groups by the world-space grid cell (of that size) holding each item's bounds
-    // centre (#452): an instanced draw takes the local lights that reach the sphere around all its
-    // instances, so a batch spanning a whole level picks its 8 lights among every light of the level. With
-    // local lights, use about twice their range; 0 (default) groups across any distance.
+    // centre (#452), for a game that culls or sorts batches by place; 0 (default) groups across any
+    // distance. Local lights don't need it (#520).
     std::vector<InstanceBatch> batchQueue(const RenderQueue& queue, std::vector<MeshInstance>& instances,
                                           float cellSize = 0.0f);
 

@@ -325,6 +325,13 @@ namespace mge {
         return ok;
     }
 
+    bool CommandBuffer::submitBefore(CommandBuffer& earlier, const char* name) {
+        if (!earlier) return false;
+        if (!m_timer) return earlier.submit();
+        m_timer->runBefore(earlier, name);
+        return true;
+    }
+
     void CommandBuffer::cancel() {
         if (!m_cmd) return;
         endComputePass();

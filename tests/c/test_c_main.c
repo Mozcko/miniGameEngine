@@ -116,6 +116,7 @@ int main(int argc, char** argv) {
 
     /* Only by name: it needs a GPU (77 = skipped) */
     if (filter && strcmp(filter, "views_gpu") == 0) return test_c_views_gpu();
+    if (filter && strcmp(filter, "lights_gpu") == 0) return test_c_lights_gpu();
 
     if (!filter || strcmp(filter, "safety") == 0) {
         printf("Running test: c:safety: safe GPU resource release on shutdown\n");
