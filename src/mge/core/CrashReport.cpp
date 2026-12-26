@@ -387,8 +387,47 @@ namespace mge {
 #ifdef _WIN32
         LPTOP_LEVEL_EXCEPTION_FILTER oldFilter = nullptr;
 
+        constexpr DWORD kCppException = 0xE06D7363; // Of the Visual C++ runtime
+
+        // What a C++ exception that nobody caught says; nullptr if it isn't a std::exception. The runtime of
+        // Visual C++ gets here before std::terminate(), where std::current_exception() would tell. It
+        // describes the type of the exception with these tables, whose addresses are relative to the module.
+        const char* whatOf(const EXCEPTION_RECORD& record) {
+            struct ThrowInfo {
+                std::uint32_t attributes, unwind, forwardCompatible, types;
+            };
+            struct Type {
+                std::uint32_t properties, descriptor;
+                std::int32_t offset, virtualBase, virtualOffset;
+            };
+            if (record.NumberParameters < 3) return nullptr;
+            const ULONG_PTR module = record.NumberParameters > 3 ? record.ExceptionInformation[3] : 0;
+            const auto* info = reinterpret_cast<const ThrowInfo*>(record.ExceptionInformation[2]);
+            if (!info || info->types == 0) return nullptr;
+            // How many, and that many addresses: the type itself and those it derives from
+            const auto* types = reinterpret_cast<const std::uint32_t*>(module + info->types);
+            for (std::uint32_t i = 0; i < types[0]; i++) {
+                const auto* type = reinterpret_cast<const Type*>(module + types[i + 1]);
+                const char* name =
+                    reinterpret_cast<const char*>(module + type->descriptor + 2 * sizeof(void*));
+                if (std::strcmp(name, ".?AVexception@std@@") != 0 || type->virtualBase >= 0) continue;
+                const auto* object =
+                    reinterpret_cast<const char*>(record.ExceptionInformation[1]) + type->offset;
+                return reinterpret_cast<const std::exception*>(object)->what();
+            }
+            return nullptr;
+        }
+
         LONG WINAPI onSystemException(EXCEPTION_POINTERS* exception) {
             const EXCEPTION_RECORD& record = *exception->ExceptionRecord;
+            if (record.ExceptionCode == kCppException) {
+                Text<512> reason;
+                const char* what = whatOf(record);
+                reason << "exception that nobody caught" << (what ? ": " : ", not a std::exception");
+                if (what) reason << what;
+                if (!justReported()) reportCrash({reason.data(), reason.size()});
+                return oldFilter ? oldFilter(exception) : EXCEPTION_CONTINUE_SEARCH;
+            }
             Text<256> reason;
             reason << "exception ";
             reason.hex(record.ExceptionCode);
