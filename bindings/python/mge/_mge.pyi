@@ -3710,12 +3710,12 @@ class Renderer:
 
     def draw_water(self, mesh: Mesh, water: Water, time: float, model: Mat4 = ...) -> None:
         """
-        In on_render, like draw_mesh, but after everything opaque. The mesh is flat, with vertices every metre or so if the waves should be seen: create_plane with columns and rows. time: in seconds, such as app.time.elapsed.
+        In on_render, like draw_mesh, but after everything opaque. The mesh is flat, with vertices every metre or so if the waves should be seen: create_plane with columns and rows. time: in seconds, such as app.time.elapsed. What is under it is bent and dimmed only with set_post, also with every effect off.
         """
 
     def set_screen_reflections(self, settings: ScreenReflections | None) -> None:
         """
-        Reflections of what the camera sees, on smooth glTF models and terrain with pbr. None turns them off, as they are at first.
+        Reflections of what the camera sees, on smooth glTF models and terrain with pbr. None turns them off, as they are at first. They need set_post, also with every effect off.
         """
 
     def refresh_probes(self) -> None:

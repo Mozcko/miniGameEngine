@@ -38,7 +38,7 @@ namespace mge {
     } // namespace
 
     ReflectionProbes::ReflectionProbes(GpuDevice& device, const ReflectionProbeSettings& settings)
-        : m_device(device), m_settings(settings), m_views(device) {
+        : m_settings(settings), m_views(device) {
         m_settings.size = 1u << EnvironmentFilter::log2Floor(std::clamp(m_settings.size, 16u, 2048u));
         m_settings.capacity = std::clamp(m_settings.capacity, 1u, 256u);
         m_settings.samples = std::max(m_settings.samples, 1u);

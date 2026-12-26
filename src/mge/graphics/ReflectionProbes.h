@@ -83,7 +83,6 @@ namespace mge {
                   std::uint32_t layer, const std::function<void(MeshRenderer&, const SceneView&)>& draw,
                   const std::function<void(ShadowPass&, const SceneView&)>& castShadows);
 
-        GpuDevice& m_device;
         ReflectionProbeSettings m_settings;
         std::unique_ptr<detail::EnvironmentFilter> m_filter;
         GpuComputePipeline m_facePipeline;
