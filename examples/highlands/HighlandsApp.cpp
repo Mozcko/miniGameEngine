@@ -359,7 +359,7 @@ namespace {
             m_terrain->setSplatMap(m_splat);
 
             const mge::Noise noise(7);
-            const auto add = [&](Ground ground, const GroundPictures& look, float tileSize, float roughness,
+            const auto add = [&](int ground, const GroundPictures& look, float tileSize, float roughness,
                                  bool triplanar = false) {
                 mge::TerrainLayer layer;
                 layer.albedo = &look.albedo;
