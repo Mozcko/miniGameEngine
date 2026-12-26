@@ -192,6 +192,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - GPU times for each pass: `mge inspect --gpu` or `MGE_GPU_TIMING=1` adds `gpu.shadows`, `gpu.scene`, `gpu.post.bloom`… to the
   profiler and the performance overlay, in every language; `GpuModule::setTiming` does it while playing. `GpuScope` names a
   game's own passes, here and in RenderDoc, Nsight and the like (#530).
+- Several cameras in one frame: `SceneViews` draws a scene for split screen, minimaps, mirrors and security cameras, with
+  shadows for each; `RenderTexture` is a texture to draw into, for meshes and the UI; `splitScreen`, `mirrorCamera` and
+  `viewCamera` (core). In C (`mge_view_*`, `mge_render_texture_create`), Python (`View`), Rust, C# and Odin, and in
+  `examples/split_screen`, for up to four players (#528).
 
 ### Changed
 - ADR 0015: rigid bodies that rotate and joints go in the engine's own `mge_physics`; Jolt stays optional (#506).
@@ -223,6 +227,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `VoxelWorld::revision` and `eachDirty`; `ChunkSnapshot::capture` is four times as fast and can reuse memory (#503).
 
 ### Fixed
+- `mge_ui_image` (C, Rust, C#) and `draw_image` (Python) took the colour for a part of the image, so that a white one showed a
+  single pixel all over (#528).
+- Meshes, debug lines and particles are cut off at the near and far planes of the camera. They were drawn at their depth instead,
+  so that what is behind a mirror covered its image (#528).
 - Bodies that rotate: fast boxes no longer stop dead at the seams of a mesh or at edges that they pass over, and two hinges
   between the same two bodies hold as one instead of fighting each other (#511).
 - `mge_mesh_upload` and `Mesh.upload` (Python, Rust, C#) crashed with a GPU: they now make a white mesh with smooth normals. A

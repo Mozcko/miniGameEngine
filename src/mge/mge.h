@@ -39,6 +39,7 @@
 #include <mge/core/Time.h>
 #include <mge/core/Timer.h>
 #include <mge/core/Tween.h>
+#include <mge/core/View.h>
 #include <mge/core/ai/BehaviorTree.h>
 #include <mge/core/ai/Perception.h>
 #include <mge/core/ai/StateMachine.h>
@@ -243,7 +244,9 @@
 #include <mge/graphics/ParticleDraw.h>
 #include <mge/graphics/PostProcess.h>
 #include <mge/graphics/Renderer2D.h>
+#include <mge/graphics/SceneViews.h>
 #include <mge/graphics/RenderQueue.h>
+#include <mge/graphics/RenderTexture.h>
 #include <mge/graphics/SdfRenderer.h>
 #include <mge/graphics/ShadowMap.h>
 #include <mge/graphics/Sky.h>

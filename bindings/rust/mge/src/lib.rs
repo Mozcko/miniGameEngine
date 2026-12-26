@@ -40,6 +40,7 @@ pub mod quests;
 pub mod soft_body;
 pub mod strategy;
 pub mod vehicle;
+pub mod views;
 pub mod worlds;
 
 /// An error reported by the C API: its result code and `mge_last_error()` text.
@@ -1576,6 +1577,13 @@ impl Texture {
             return None;
         }
         let raw = unsafe { sys::mge_texture_create_rgba(app.raw, width, height, pixels.as_ptr()) };
+        (!raw.is_null()).then_some(Texture { raw })
+    }
+    /// One that [views](views::View) draw into, for meshes and [`App::image`]. It is black until the first frame
+    /// that draws it, and what is drawn into it shows its image of the frame before. `mipmaps`: for one that is
+    /// seen from far away.
+    pub fn render(app: &mut App, width: i32, height: i32, mipmaps: bool) -> Option<Texture> {
+        let raw = unsafe { sys::mge_render_texture_create(app.raw, width, height, mipmaps) };
         (!raw.is_null()).then_some(Texture { raw })
     }
     pub fn state(&self) -> AssetState {

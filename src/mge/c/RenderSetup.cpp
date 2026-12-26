@@ -81,16 +81,6 @@ namespace {
         updateFraction(app.assetProgress);
     }
 
-    // fovY, aspect and near plane of a perspective projection (perspectiveRH_ZO)
-    bool perspectiveOf(const glm::mat4& proj, float& fovY, float& aspect, float& nearPlane) {
-        if (proj[2][3] > -0.5f || proj[1][1] <= 0.0f || proj[0][0] <= 0.0f || proj[2][2] == 0.0f)
-            return false;
-        fovY = 2.0f * std::atan(1.0f / proj[1][1]);
-        aspect = proj[1][1] / proj[0][0];
-        nearPlane = proj[3][2] / proj[2][2];
-        return nearPlane > 0.0f;
-    }
-
     mge::PostSettings toPost(const mge_post_settings& s) {
         mge::PostSettings p;
         p.bloom = s.bloom;
@@ -132,54 +122,6 @@ namespace mge::c_impl {
         }
     }
 
-    void prepareScenePass(mge_app& app) {
-        app.localLights.clear();
-        gatherLocalLights(app.world->registry(), app.localLights);
-        app.meshRenderer->setLocalLights(app.localLights);
-
-        float fovY = 0.0f, aspect = 1.0f, nearPlane = 0.1f;
-        const bool shadows = app.shadowSettings.enabled && app.customCamera &&
-                             perspectiveOf(app.projMatrix, fovY, aspect, nearPlane);
-        if (!shadows) {
-            app.meshRenderer->setShadows(nullptr);
-            return;
-        }
-        if (!app.shadowMap)
-            app.shadowMap = std::make_unique<ShadowMap>(app.gpu->device(), app.shadowSettings);
-        if (!app.shadowMap->valid()) {
-            app.meshRenderer->setShadows(nullptr);
-            return;
-        }
-        const ShadowCascades cascades = computeShadowCascades(
-            app.viewMatrix, fovY, aspect, nearPlane, frameLighting(app).sunDirection, app.shadowSettings);
-        RenderQueue models; // glTF instances cast shadows too
-        enqueueModelEntities(app.world->registry(), models);
-        app.shadowMap->render(
-            *app.gpu->frame()->cmd, cascades,
-            [&](ShadowPass& pass) {
-                for (const mge_app::DrawItem& item : app.drawList)
-                    if (item.mesh && item.mesh->alive) pass.draw(item.mesh->gpu(), item.model);
-                pass.submit(models);
-                if (app.palette) drawSkinnedModels(app.world->registry(), pass, *app.palette);
-            },
-            app.localLights, cameraPosition(app));
-        app.meshRenderer->setShadows(app.shadowMap.get());
-    }
-
-    void endScenePass(mge_app& app) {
-        if (!app.gpu || !app.meshRenderer) return;
-        const auto* frame = app.gpu->frame();
-        // Draws recorded without anything else opening the pass, or post-processing that needs a scene
-        if (frame && !app.inRenderPass && (!app.drawList.empty() || app.post)) beginScenePass(app);
-        app.drawList.clear();
-        if (app.inRenderPass) {
-            app.meshRenderer->end();
-            app.inRenderPass = false;
-            if (app.post && frame)
-                app.post->apply(*frame->cmd, frame->swapchain, static_cast<float>(app.app->time().elapsed()));
-        }
-    }
-
     void shutdownRenderSetup(mge_app& app) {
         for (mge_app::PendingTexture& pending : app.pendingTextures) {
             pending.texture->app = nullptr;
@@ -187,7 +129,8 @@ namespace mge::c_impl {
         }
         app.pendingTextures.clear();
         app.drawList.clear();
-        app.shadowMap.reset();
+        app.views.clear();
+        app.sceneViews.reset();
         app.post.reset();
     }
 
@@ -266,8 +209,8 @@ mge_asset_state mge_texture_state(const mge_texture* texture) {
 
 void mge_texture_size(const mge_texture* texture, int32_t* out_width, int32_t* out_height) {
     const bool ok = texture && texture->alive;
-    if (out_width) *out_width = ok ? int32_t(texture->texture.width()) : 0;
-    if (out_height) *out_height = ok ? int32_t(texture->texture.height()) : 0;
+    if (out_width) *out_width = ok ? int32_t(texture->gpu().width()) : 0;
+    if (out_height) *out_height = ok ? int32_t(texture->gpu().height()) : 0;
 }
 
 mge_asset_progress mge_assets_progress(const mge_app* app) {
@@ -316,10 +259,6 @@ mge_result mge_renderer_set_post(mge_app* app, const mge_post_settings* settings
     mge_post_settings_default(&s);
     if (!readStruct(settings, s, "mge_post_settings")) return MGE_ERROR_INVALID_ARGUMENT;
     if (!app->gpu) return MGE_OK; // Headless: nothing to draw
-    if (app->inRenderPass) {
-        mge::c_impl::setLastError("mge_renderer_set_post: call it outside on_render's 3D draws");
-        return MGE_ERROR;
-    }
     if (!app->post) {
         auto post = std::make_unique<mge::PostProcess>(app->gpu->device(), app->gpu->swapchainFormat());
         if (!post->valid()) {
@@ -466,7 +405,6 @@ mge_result mge_renderer_set_shadows(mge_app* app, const mge_shadow_settings* set
     out.depthBias = s.depth_bias;
     out.normalOffset = s.normal_offset;
     out.localLights = std::max(0, s.local_lights);
-    if (app->shadowMap) app->shadowMap->setSettings(out);
     return MGE_OK;
 }
 

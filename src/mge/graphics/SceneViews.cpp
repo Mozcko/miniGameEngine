@@ -1,0 +1,96 @@
+#include <mge/graphics/SceneViews.h>
+
+#include <mge/graphics/RenderTexture.h>
+#include <mge/graphics/Sky.h>
+
+#include <algorithm>
+#include <cstddef>
+
+namespace mge {
+
+    namespace {
+        void add(RenderStats& sum, const RenderStats& stats) {
+            for (std::size_t i = 0; i < stats.drawCalls.size(); i++) {
+                sum.drawCalls[i] += stats.drawCalls[i];
+                sum.triangles[i] += stats.triangles[i];
+            }
+            sum.localLightUploads += stats.localLightUploads;
+            sum.instances += stats.instances;
+        }
+    } // namespace
+
+    glm::uvec2 SceneView::size(const glm::uvec2& frame) const {
+        return pixelRect(rect, texture ? glm::uvec2(texture->width(), texture->height()) : frame).size();
+    }
+
+    bool SceneViews::render(MeshRenderer& renderer, const SceneFrame& frame,
+                            const std::vector<SceneView>& views,
+                            const std::function<void(MeshRenderer&, const SceneView&)>& draw,
+                            const std::function<void(ShadowPass&, const SceneView&)>& castShadows) {
+        m_stats = {};
+        if (!frame.cmd || !frame.target || !draw) return false;
+        renderer.setLighting(frame.lighting);
+        renderer.setLocalLights(frame.localLights);
+        Views pass;
+        for (std::size_t i = 0; i < views.size(); i++) {
+            RenderTexture* texture = views[i].texture;
+            if (!texture) continue;
+            // One pass for all views in a row that share the texture
+            pass.push_back(&views[i]);
+            if (i + 1 < views.size() && views[i + 1].texture == texture) continue;
+            if (renderPass(renderer, frame, pass, draw, castShadows))
+                texture->finish(*frame.cmd, pass.front()->mirrored);
+            pass.clear();
+        }
+        for (const SceneView& view : views) {
+            if (!view.texture) pass.push_back(&view);
+        }
+        const bool drawn = renderPass(renderer, frame, pass, draw, castShadows);
+        renderer.setShadows(nullptr);
+        return drawn;
+    }
+
+    bool SceneViews::renderPass(MeshRenderer& renderer, const SceneFrame& frame, const Views& views,
+                                const std::function<void(MeshRenderer&, const SceneView&)>& draw,
+                                const std::function<void(ShadowPass&, const SceneView&)>& castShadows) {
+        const bool anyShadows = shadows.enabled && castShadows;
+        for (std::size_t i = 0; anyShadows && i < views.size(); i++) {
+            const SceneView& view = *views[i];
+            if (!view.shadows) continue;
+            if (m_shadowMaps.size() <= i) m_shadowMaps.resize(i + 1);
+            if (m_shadowMaps[i]) {
+                m_shadowMaps[i]->setSettings(shadows);
+            } else {
+                m_shadowMaps[i] = std::make_unique<ShadowMap>(m_device, shadows);
+            }
+            if (!m_shadowMaps[i]->valid()) continue;
+            m_shadowMaps[i]->render(
+                *frame.cmd, computeShadowCascades(view.camera, frame.lighting.sunDirection, shadows),
+                [&](ShadowPass& pass) { castShadows(pass, view); }, frame.localLights, view.camera.position);
+        }
+
+        RenderTexture* texture = views.empty() ? nullptr : views.front()->texture;
+        const glm::uvec2 size =
+            texture ? glm::uvec2(texture->width(), texture->height()) : glm::uvec2(frame.width, frame.height);
+        const bool begun =
+            texture ? renderer.begin(*frame.cmd, *texture, frame.clearColor)
+                    : renderer.begin(*frame.cmd, frame.target, frame.width, frame.height, frame.clearColor);
+        if (!begun) return false;
+        for (std::size_t i = 0; i < views.size(); i++) {
+            const SceneView& view = *views[i];
+            renderer.setViewport(pixelRect(view.rect, size));
+            renderer.setCamera(view.camera.viewProjection, view.camera.position);
+            const bool shadowed =
+                anyShadows && view.shadows && i < m_shadowMaps.size() && m_shadowMaps[i]->valid();
+            renderer.setShadows(shadowed ? m_shadowMaps[i].get() : nullptr);
+            if (view.sky && frame.skyRenderer && frame.sky)
+                frame.skyRenderer->draw(renderer, glm::inverse(view.camera.viewProjection),
+                                        view.camera.position, *frame.sky);
+            draw(renderer, view);
+        }
+        renderer.end();
+        add(m_stats, renderer.stats());
+        return true;
+    }
+
+} // namespace mge

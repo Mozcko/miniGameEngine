@@ -38,6 +38,9 @@ namespace mge {
         // Depth bias (shadow maps, #211): 0 = off
         float depthBiasConstant = 0.0f;
         float depthBiasSlope = 0.0f;
+        // Cuts off what is in front of the near plane or beyond the far one. Without it, it is drawn at
+        // their depth, for shadow maps and passes over the whole screen.
+        bool depthClip = false;
     };
 
     // Simplified description of a compute pipeline.

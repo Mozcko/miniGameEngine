@@ -27,6 +27,7 @@ add_executable(mge_core_tests
     core/test_assets.cpp
     core/test_camera.cpp
     core/test_camera2d.cpp
+    core/test_view.cpp
     core/test_json.cpp
     core/test_sprite_sheet.cpp
     core/test_tilemap.cpp
@@ -260,7 +261,7 @@ if(MGE_BUILD_MODULES)
 
     # Visual snapshots (#358): `mge snapshot` per example with a snapshots.json (goldens in examples/<x>/snapshots/;
     # diffs in <build>/snapshots/<x>/). MGE_UPDATE_GOLDEN=1 rewrites the goldens
-    foreach(example sdf_scene action2d action3d catapult noir_room outpost spell_arena)
+    foreach(example sdf_scene action2d action3d catapult noir_room outpost spell_arena split_screen)
         if(TARGET mge AND TARGET ${example} AND EXISTS ${PROJECT_SOURCE_DIR}/examples/${example}/snapshots.json)
             add_test(NAME "snapshot: ${example}"
                      COMMAND $<TARGET_FILE:mge> snapshot --binary $<TARGET_FILE:${example}>
@@ -298,6 +299,7 @@ if(MGE_BUILD_MODULES)
         render/test_particles3d.cpp
         render/test_shadows.cpp
         render/test_ui_widgets.cpp
+        render/test_views.cpp
         render/test_asset_loaders.cpp
         render/test_postfx.cpp
         render/test_ktx2.cpp
@@ -507,6 +509,7 @@ if(MGE_BUILD_MODULES)
         c/test_c_voxel.c
         c/test_c_model.c
         c/test_c_render.c
+        c/test_c_views.c
         c/test_c_safety.c
         c/test_c_nav.c
         c/test_c_physics.c
@@ -536,6 +539,12 @@ if(MGE_BUILD_MODULES)
     add_test(NAME "c:voxel: world, c generator and raycast" COMMAND mge_c_tests voxel)
     add_test(NAME "c:model: gltf models, animation and the animator" COMMAND mge_c_tests model)
     add_test(NAME "c:render: post-processing, lights, shadows, sky and assets" COMMAND mge_c_tests render)
+    add_test(NAME "c:views: split screen, mirrors and their arguments" COMMAND mge_c_tests views)
+    # Named without "gpu:": it needs the offscreen driver, which the macOS job doesn't use
+    add_test(NAME "c:views: two players, a map and a mirror on the GPU" COMMAND mge_c_tests views_gpu)
+    set_tests_properties("c:views: two players, a map and a mirror on the GPU" PROPERTIES
+        LABELS gpu SKIP_RETURN_CODE 77 FAIL_REGULAR_EXPRESSION "Validation Error"
+        ENVIRONMENT "SDL_VIDEODRIVER=offscreen;SDL_AUDIODRIVER=dummy;ASAN_OPTIONS=detect_leaks=0:abort_on_error=1")
     add_test(NAME "c:safety: safe gpu resource release on shutdown" COMMAND mge_c_tests safety)
     add_test(NAME "c:nav: navmesh, grid paths and flow fields" COMMAND mge_c_tests nav)
     add_test(NAME "c:physics: rigid bodies that rotate" COMMAND mge_c_tests physics)

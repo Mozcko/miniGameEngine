@@ -56,7 +56,7 @@ namespace mge::python {
 
         void update(float dt);
         bool any() const; // Something to draw
-        void draw(mge::MeshRenderer& renderer, const glm::mat4& view, const glm::vec3& cameraPosition,
+        void draw(mge::MeshRenderer& renderer, const mge::CameraMatrices& camera,
                   SDL_GPUTextureFormat format);
         void resetRenderer() { m_renderer.reset(); } // The 3D pass changed its format
         void shutdown();

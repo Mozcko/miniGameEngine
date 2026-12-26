@@ -70,6 +70,9 @@ namespace mge {
         // stored bottom-up (KTXorientation "ru", as mge texture compress writes it); otherwise BC7 is decoded
         // to RGBA8 (and flipped). ASTC needs GPU support. keepCpuCopy keeps level 0 decoded (BC7 / RGBA8).
         static Texture2D fromKtx2(GpuDevice& device, const Ktx2Image& image, bool keepCpuCopy = false);
+        // Black, to be drawn or blitted into by the GPU (RenderTexture, #528). mipmaps: room for them
+        static Texture2D blank(GpuDevice& device, std::uint32_t width, std::uint32_t height,
+                               SDL_GPUTextureFormat format, bool mipmaps = false);
         // 1x1 white: for drawing untextured meshes with the same shader
         static Texture2D white(GpuDevice& device);
 

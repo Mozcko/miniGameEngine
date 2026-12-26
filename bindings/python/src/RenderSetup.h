@@ -6,7 +6,7 @@
 #include <mge/core/LocalLights.h>
 #include <mge/graphics/PostProcess.h>
 #include <mge/graphics/RenderQueue.h>
-#include <mge/graphics/ShadowMap.h>
+#include <mge/graphics/SceneViews.h>
 
 #include <cstdint>
 #include <future>
@@ -20,9 +20,23 @@ namespace mge::python {
 
     class PyApplication;
 
-    // The 3D side of an app's frame (#383, the C API's RenderSetup.cpp): draws are recorded while on_render
-    // runs, then endFrame() gathers the lights, renders the shadow map, opens the 3D pass (sky, draws) and
-    // runs post-processing. Also uploads the textures decoded on workers.
+    // A camera of the frame (#528, mge_view of the C API)
+    struct PyView {
+        std::shared_ptr<PyTexture2D> target; // Null: the window
+        glm::vec4 rect{0.0f, 0.0f, 1.0f, 1.0f};
+        glm::mat4 view{1.0f};
+        glm::mat4 projection{1.0f};
+        std::uint32_t layers = 0xffffffffu;
+        bool mirrored = false;
+        bool sky = true;
+        bool shadows = true;
+
+        mge::SceneView scene() const;
+    };
+
+    // The 3D side of an app's frame (#383, the C API's RenderSetup.cpp and Views.cpp): draws are recorded
+    // while on_render runs, then endFrame() gathers the lights and draws them from every view (shadows, sky,
+    // draws), and runs post-processing. Also uploads the textures decoded on workers.
     class PyScenePass {
     public:
         struct AssetProgress {
@@ -41,6 +55,8 @@ namespace mge::python {
 
         void draw(std::shared_ptr<PyMesh> mesh, const glm::mat4& model, std::shared_ptr<PyTexture2D> texture,
                   const glm::vec4& tint);
+        void addView(const PyView& view); // For this frame
+        std::uint32_t drawLayers = 1;     // Of the next draws of this frame
 
         void setView(const glm::mat4& view);
         void setProjection(const glm::mat4& projection);
@@ -70,6 +86,7 @@ namespace mge::python {
             glm::mat4 model{1.0f};
             std::shared_ptr<PyTexture2D> texture;
             const mge::Texture2D* tint = nullptr;
+            std::uint32_t layers = 1;
         };
         struct PendingTexture {
             std::weak_ptr<PyTexture2D> texture; // Expired: dropped while loading
@@ -79,9 +96,7 @@ namespace mge::python {
         // Of the 3D pass: with post-processing the scene renders into its HDR target
         SDL_GPUTextureFormat sceneFormat() const;
         void createRenderers();
-        glm::vec3 cameraPosition() const;
-        void prepareLights(const mge::RenderQueue& models);
-        bool beginPass(const mge::RenderQueue& models);
+        void drawViews();
         const mge::Texture2D* tintTexture(const glm::vec4& color);
         void pumpTextures(bool wait);
 
@@ -89,10 +104,10 @@ namespace mge::python {
         std::unique_ptr<mge::MeshRenderer> m_meshRenderer;
         std::unique_ptr<mge::SkyRenderer> m_skyRenderer;
         std::unique_ptr<mge::PostProcess> m_post; // Created by the first setPost
-        std::unique_ptr<mge::ShadowMap> m_shadowMap;
+        std::unique_ptr<mge::SceneViews> m_sceneViews;
         mge::ShadowSettings m_shadowSettings;
-        std::vector<mge::LocalLight> m_localLights;
         std::vector<DrawItem> m_draws;
+        std::vector<PyView> m_views;                               // Of this frame
         std::unordered_map<std::uint32_t, mge::Texture2D> m_tints; // 1×1 textures by RGB
 
         mge::DayNight m_dayNight;
@@ -104,5 +119,8 @@ namespace mge::python {
         std::vector<PendingTexture> m_pending;
         AssetProgress m_progress;
     };
+
+    // View and its Renderer methods (Views.cpp)
+    void addViewMethods(nanobind::class_<PyRenderer>& cls);
 
 } // namespace mge::python

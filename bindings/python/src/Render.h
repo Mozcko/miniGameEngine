@@ -3,6 +3,7 @@
 #include "Common.h"
 
 #include <mge/graphics/DynamicMesh.h>
+#include <mge/graphics/RenderTexture.h>
 #include <mge/physics/SoftBody.h>
 
 namespace mge::python {
@@ -62,7 +63,8 @@ namespace mge::python {
         bool isAlive() const { return m_alive; }
         int width() const { return m_width; }
         int height() const { return m_height; }
-        const mge::Texture2D& texture() const { return m_texture; }
+        const mge::Texture2D& texture() const { return m_rendered ? m_rendered->texture() : m_texture; }
+        mge::RenderTexture* rendered() const { return m_rendered.get(); } // Of createRender
         AssetState state() const { return m_state; }
 
         // Throws EngineError when the file can't be read (or there is no GPU)
@@ -76,11 +78,15 @@ namespace mge::python {
 
         static std::shared_ptr<PyTexture2D> createRgba(int width, int height, const uint8_t* pixels,
                                                        size_t byteCount, mge::Application* app = nullptr);
+        // Views draw into it (#528). Throws EngineError when the GPU can't create it; headless: not alive
+        static std::shared_ptr<PyTexture2D> createRender(int width, int height, bool mipmaps = false,
+                                                         mge::Application* app = nullptr);
         static std::shared_ptr<PyTexture2D> createSolid(int width, int height, const glm::vec4& color,
                                                         mge::Application* app = nullptr);
 
     private:
         void adopt(PyApplication& app, mge::Texture2D texture); // Tracks it until the device goes away
+        void track(PyApplication& app);
 
         friend class PyRenderer;
         PyApplication* m_app = nullptr;
@@ -90,6 +96,7 @@ namespace mge::python {
         int m_width = 0;
         int m_height = 0;
         mge::Texture2D m_texture;
+        std::unique_ptr<mge::RenderTexture> m_rendered; // Then it is its image that is drawn
     };
 
     struct PyLighting {

@@ -25,6 +25,8 @@
 #include <mge/graphics/MeshRenderer.h>
 #include <mge/graphics/ParticleDraw.h>
 #include <mge/graphics/PostProcess.h>
+#include <mge/graphics/RenderTexture.h>
+#include <mge/graphics/SceneViews.h>
 #include <mge/graphics/ShadowMap.h>
 #include <mge/graphics/Renderer2D.h>
 #include <mge/graphics/Sky.h>
@@ -69,9 +71,6 @@ namespace mge::c_impl {
     void addShutdownHook(mge_app& app, const void* handle, std::function<void()> hook);
     void removeShutdownHook(mge_app* app, const void* handle);
 
-    // Render.cpp: opens the 3D pass of this frame (clear, camera, lighting, sky) if it is not open yet
-    bool beginScenePass(mge_app& app);
-    glm::vec3 cameraPosition(const mge_app& app);
     // Fx.cpp (#379): particle emitters and sequences owned by the game but stepped and drawn by the app
     void updateEffects(mge_app& app, float dt);
     // Abilities.cpp (#514): cooldowns, casts and effects
@@ -85,22 +84,25 @@ namespace mge::c_impl {
     mge::DialogueRunner& dialogueRunner(mge_dialogue& dialogue); // Dialogue.cpp
     // Attributes.cpp (#513): time off the modifiers, changes to the event bus
     void stepAttributes(mge_app& app, float dt);
-    void drawEffects(mge_app& app);
+    bool anyEffects(const mge_app& app);
+    void drawEffects(mge_app& app, mge::MeshRenderer& renderer, const mge::CameraMatrices& camera);
     void shutdownEffects(mge_app& app);
     // Models.cpp (#377): animators and poses step and joints upload before on_render; models draw at its end
     void prepareModels(mge_app& app, float dt);
-    void drawModels(mge_app& app);
+    bool anyModels(const mge_app& app);
+    void enqueueModels(mge_app& app, mge::RenderQueue& queue);
+    void drawModels(mge_app& app, mge::MeshRenderer& renderer, mge::RenderQueue& queue,
+                    const mge::CameraMatrices& camera);
     void shutdownModels(mge_app& app);
-    // RenderSetup.cpp (#381): asset uploads, day/night and lighting before on_update; the 3D pass's end
-    // (post- processing) after on_render; renderer format for the 3D pass (HDR when post-processing is on)
+    // RenderSetup.cpp (#381): asset uploads, day/night and lighting before on_update; renderer format for the
+    // 3D pass (HDR when post-processing is on)
     void updateRenderSetup(mge_app& app, float dt);
-    void endScenePass(mge_app& app);
     void shutdownRenderSetup(mge_app& app);
     SDL_GPUTextureFormat sceneFormat(const mge_app& app);
     // The lighting of this frame: the game's, or the day/night cycle's with auto lighting
     mge::Lighting frameLighting(const mge_app& app);
-    // Before the 3D pass opens: gathers lights and renders the shadow map from the recorded draws
-    void prepareScenePass(mge_app& app);
+    // Views.cpp (#528), after on_render: shadows, the recorded draws from every view, post-processing
+    void drawScene(mge_app& app);
 
     class CApplication;
 
@@ -123,6 +125,8 @@ struct mge_texture {
     mge::GpuResourceId trackerId = 0;
     bool alive = false;
     mge::Texture2D texture;
+    std::unique_ptr<mge::RenderTexture> rendered; // mge_render_texture_create: then its image is the one
+    const mge::Texture2D& gpu() const { return rendered ? rendered->texture() : texture; }
     mge_asset_state state = MGE_ASSET_READY; // mge_texture_load_async: Loading until uploaded (#381)
 };
 
@@ -183,14 +187,16 @@ struct mge_app {
         glm::mat4 model{1.0f};
         mge_texture* texture = nullptr;
         const mge::Texture2D* tint = nullptr; // mge_renderer_draw_mesh's colour (used without a texture)
+        std::uint32_t layers = 1;
     };
     std::vector<DrawItem> drawList;
+    std::uint32_t drawLayers = 1; // Of the next draws
+    std::vector<mge_view> views;  // Of this frame (#528)
     // 1×1 textures holding mge_renderer_draw_mesh colours, by RGBA8 value (texture × vertex colour = tint)
     std::unordered_map<std::uint32_t, mge::Texture2D> tintTextures;
     std::unique_ptr<mge::PostProcess> post; // Created by the first mge_renderer_set_post
-    std::unique_ptr<mge::ShadowMap> shadowMap;
+    std::unique_ptr<mge::SceneViews> sceneViews;
     mge::ShadowSettings shadowSettings;
-    std::vector<mge::LocalLight> localLights;
     bool skyEnabled = true;
     bool autoLighting = false;
     float dayLengthSeconds = 0.0f; // 0 = the time of day only changes when the game sets it
@@ -206,7 +212,6 @@ struct mge_app {
     glm::mat4 projMatrix{1.0f};
     bool customCamera = false;
     mge::Lighting currentLighting{};
-    bool inRenderPass = false;
 
     // Input action and axis bindings
     std::unordered_map<std::string, mge::InputBinding> actionBindings;
@@ -289,7 +294,6 @@ namespace mge::c_impl {
         }
 
         void onRender() override {
-            m_cApp.inRenderPass = false;
             prepareModels(m_cApp, time().delta());
 
             if (m_cApp.gpu) {
@@ -311,14 +315,7 @@ namespace mge::c_impl {
             // exactly one frame
             if (!m_cApp.platform) m_cApp.headlessInput.beginFrame();
 
-            drawModels(m_cApp); // Opaque models first, then the blended particles
-            drawEffects(m_cApp);
-
-            if (m_cApp.inRenderPass && m_cApp.meshRenderer) {
-                m_cApp.meshRenderer->end();
-                m_cApp.inRenderPass = false;
-            }
-            endScenePass(m_cApp);
+            drawScene(m_cApp);
 
             if (m_cApp.gpu) {
                 const auto* frame = m_cApp.gpu->frame();

@@ -15,7 +15,7 @@ The high‑level renderer (textures, mesh drawing) is [`mge_graphics`](../graphi
 | File | Contents |
 |------|----------|
 | `Shader.h` | `ShaderCode` (embedded SPIR‑V + stage), `ShaderResources` (resource counts) and the binding convention |
-| `Pipeline.h` | `GraphicsPipelineDesc` (shaders, colour/depth formats, `GpuVertex` input or none, cull, blend) |
+| `Pipeline.h` | `GraphicsPipelineDesc` (shaders, colour/depth formats, `GpuVertex` input or none, cull, blend, `depthClip`) |
 | `Handles.h` | `GpuHandle<T, Release>` and the aliases `GpuBuffer`, `GpuTransferBuffer`, `GpuTexture`, `GpuSampler`, `GpuShader`, `GpuGraphicsPipeline`, `GpuComputePipeline` |
 | `GpuDevice.h/.cpp` | `GpuDeviceOptions`, `GpuDevice` |
 | `CommandBuffer.h/.cpp` | `CommandBuffer`, `RenderPass`, `CopyPass`, `ColorTarget`, `DepthTarget` |

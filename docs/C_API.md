@@ -373,6 +373,30 @@ headless and need no app; strings they return stay valid until the next call on 
 Settings structs carry `struct_size` (fill them with the `_default` functions first). Headless apps accept every
 call and store lights and settings, but have nothing to load textures into: loads fail (`FAILED`) and are counted.
 
+### Views: split screen, minimaps, mirrors (#528)
+What `on_render` draws is drawn once for every view added in it. Without any for the window, the camera of
+`mge_renderer_set_camera` fills the window as always, so a minimap only needs the view of its texture.
+
+| Function | Description |
+| :--- | :--- |
+| `mge_view_default(&view)` | The whole window, all layers, with sky and shadows. Fields: `target`, `rect`, `view`, `proj`, `layers`, `mirrored`, `sky`, `shadows`. |
+| `mge_view_set_split(&view, count, index, rows)` | The part of one player. |
+| `mge_view_set_entity(app, &view, camera)` / `mge_view_size(app, &view, &w, &h)` | The camera component of an entity, with the aspect of the view; its size in pixels for your own matrices. |
+| `mge_view_set_mirror(&view, eye, center, right, up, far_plane)` | What an eye sees in a mirror; put the texture on a flat box of that size. |
+| `mge_render_texture_create(app, w, h, mipmaps)` | A texture for `view.target`, `mge_renderer_draw_textured` and `mge_ui_image`. |
+| `mge_renderer_add_view(app, &view)` | Adds it to this frame. |
+| `mge_renderer_set_draw_layers(app, layers)` | Bits of the next draws of this frame; a view shows those that share one with its `layers`. |
+
+```c
+mge_view view;
+for (int i = 0; i < 2; i++) {
+    mge_view_default(&view);
+    mge_view_set_split(&view, 2, i, false);
+    mge_view_set_entity(app, &view, cameras[i]);
+    mge_renderer_add_view(app, &view);
+}
+```
+
 ### Voxel World & Physics
 | Function | Description |
 | :--- | :--- |

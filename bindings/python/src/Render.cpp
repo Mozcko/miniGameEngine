@@ -101,22 +101,44 @@ namespace mge::python {
             m_app->gpu()->device().tracker().unregisterResource(m_trackerId);
         }
         m_texture = mge::Texture2D{};
+        m_rendered.reset();
         m_alive = false;
         m_app = nullptr;
     }
 
     void PyTexture2D::adopt(PyApplication& app, mge::Texture2D texture) {
-        m_app = &app;
         m_texture = std::move(texture);
         m_alive = static_cast<bool>(m_texture);
         if (!m_alive) return;
         m_width = static_cast<int>(m_texture.width());
         m_height = static_cast<int>(m_texture.height());
+        track(app);
+    }
+
+    void PyTexture2D::track(PyApplication& app) {
+        m_app = &app;
+        m_alive = true;
         m_trackerId = app.gpu()->device().tracker().registerResource("Texture2D", [this]() {
             m_texture = mge::Texture2D{};
+            m_rendered.reset();
             m_alive = false;
             m_app = nullptr;
         });
+    }
+
+    std::shared_ptr<PyTexture2D> PyTexture2D::createRender(int width, int height, bool mipmaps,
+                                                           mge::Application* app) {
+        if (width <= 0 || height <= 0) throw nanobind::value_error("Texture2D.create_render: empty size");
+        auto* pyApp = app ? static_cast<PyApplication*>(app) : PyApplication::activeApp();
+        auto tex = std::make_shared<PyTexture2D>();
+        tex->m_width = width;
+        tex->m_height = height;
+        if (!pyApp || !pyApp->gpu()) return tex;
+        tex->m_rendered = std::make_unique<mge::RenderTexture>(
+            pyApp->gpu()->device(), static_cast<uint32_t>(width), static_cast<uint32_t>(height), mipmaps);
+        if (!*tex->m_rendered) throw EngineError("Texture2D.create_render: the GPU can't create it");
+        tex->track(*pyApp);
+        return tex;
     }
 
     std::shared_ptr<PyTexture2D> PyTexture2D::createRgba(int width, int height, const uint8_t* pixels,
@@ -247,7 +269,8 @@ namespace mge::python {
             throw EngineError("Cannot draw inert texture: GPU resource was released at shutdown");
         }
         if (!m_app || !m_app->uiRenderer()) return;
-        m_app->uiRenderer()->image(&texture->texture(), glm::vec2(x, y), glm::vec2(w, h), color);
+        m_app->uiRenderer()->image(&texture->texture(), glm::vec2(x, y), glm::vec2(w, h), glm::vec2(0.0f),
+                                   glm::vec2(1.0f), color);
     }
 
     std::shared_ptr<PyMesh> PyRenderer::createCube(float size) {
@@ -309,6 +332,11 @@ namespace mge::python {
                 nb::arg("width"), nb::arg("height"), nb::arg("pixels"), nb::arg("app") = nullptr)
             .def_static("create_solid", &PyTexture2D::createSolid, nb::arg("width"), nb::arg("height"),
                         nb::arg("color"), nb::arg("app") = nullptr)
+            .def_static("create_render", &PyTexture2D::createRender, nb::arg("width"), nb::arg("height"),
+                        nb::arg("mipmaps") = false, nb::arg("app") = nullptr,
+                        "A texture that views draw into (View.target), for meshes and draw_image. Black "
+                        "until the first frame that draws it; what is drawn into it shows its image of the "
+                        "frame before. mipmaps: for one that is seen from far away.")
             .def_static("load", &PyTexture2D::load, nb::arg("path"), nb::arg("app") = nullptr,
                         "PNG, JPG, ... or KTX2, relative to the asset root. Raises EngineError.")
             .def_static("load_async", &PyTexture2D::loadAsync, nb::arg("path"), nb::arg("app") = nullptr,

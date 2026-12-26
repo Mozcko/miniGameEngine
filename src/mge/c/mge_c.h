@@ -600,6 +600,46 @@ MGE_C_API void mge_sky_set_auto_lighting(mge_app* app, bool enabled);
 /* The lighting used this frame (the set one, or the day/night one with auto_lighting). */
 MGE_C_API void mge_renderer_get_lighting(const mge_app* app, mge_lighting* out_lighting);
 
+/* --- Views: split screen, minimaps, mirrors (#528) ---
+ * What on_render draws is drawn once for every view added in it. Without any for the window, the camera of
+ * mge_renderer_set_camera fills the window as always, so a minimap only needs the view of its texture. */
+
+/* A texture that views draw into, for meshes and mge_ui_image; destroy it like any other. It is black until
+ * the first frame that draws it, and what is drawn into it shows its image of the frame before. With mipmaps
+ * for one that is seen from far away. NULL and mge_last_error without a GPU. */
+MGE_C_API mge_texture* mge_render_texture_create(mge_app* app, int width, int height, bool mipmaps);
+
+typedef struct mge_view {
+    size_t struct_size;  /* Set by mge_view_default */
+    mge_texture* target; /* From mge_render_texture_create; NULL (default) = the window */
+    float rect[4];       /* Its part: x, y, width, height, as fractions from the top left (default: all) */
+    float view[16];      /* As in mge_renderer_set_camera */
+    float proj[16];
+    uint32_t layers; /* Shows the draws that have one of these bits (default: all) */
+    bool mirrored;   /* The image with left and right swapped: mge_view_set_mirror sets it */
+    bool sky;        /* Default: true */
+    bool shadows;    /* Default: true, if mge_renderer_set_shadows turned them on */
+} mge_view;
+
+MGE_C_API void mge_view_default(mge_view* view);
+/* The part of player `index` (from 0) of `count`: columns or, with rows, one above the other; from three on
+ * a grid */
+MGE_C_API void mge_view_set_split(mge_view* view, int count, int index, bool rows);
+/* In pixels, for the aspect of the projection */
+MGE_C_API void mge_view_size(const mge_app* app, const mge_view* view, int32_t* out_width,
+                             int32_t* out_height);
+/* The camera component of an entity, with the aspect of the view: set target and rect before */
+MGE_C_API mge_result mge_view_set_entity(mge_app* app, mge_view* view, mge_entity camera);
+/* What the eye sees in a flat mirror, given by its center and by half its width and half its height as
+ * vectors (right x up points to the front). Put the texture on a flat box of that size: the faces of
+ * mge_mesh_create_cube show a texture upright. False, and nothing changed, if the eye is behind it. */
+MGE_C_API bool mge_view_set_mirror(mge_view* view, const float eye[3], const float center[3],
+                                   const float right[3], const float up[3], float far_plane);
+/* In on_render, for this frame. Views with a target are drawn first, in their order. */
+MGE_C_API mge_result mge_renderer_add_view(mge_app* app, const mge_view* view);
+/* Of the 3D draws after it in this frame (1 without it, like models and particles, which are always in 1) */
+MGE_C_API void mge_renderer_set_draw_layers(mge_app* app, uint32_t layers);
+
 /* --- 2D UI & Text --- */
 MGE_C_API void mge_ui_rect(mge_app* app, float x, float y, float w, float h, const float color[4]);
 MGE_C_API void mge_ui_rect_outline(mge_app* app, float x, float y, float w, float h, const float color[4],

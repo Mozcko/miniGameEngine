@@ -95,49 +95,6 @@ void mge_mesh_destroy(mge_mesh* mesh) {
 }
 }
 
-namespace mge::c_impl {
-
-    bool beginScenePass(mge_app& app) {
-        if (app.inRenderPass) return true;
-        if (!app.gpu || !app.meshRenderer) return false;
-        const auto* frame = app.gpu->frame();
-        if (!frame) return false;
-        prepareScenePass(app); // Lights and the shadow pass, recorded before the main pass
-        SDL_GPUTexture* target = frame->swapchain;
-        std::uint32_t width = frame->width, height = frame->height;
-        if (app.post) {
-            target = app.post->beginScene(frame->width, frame->height);
-            width = app.post->sceneWidth();
-            height = app.post->sceneHeight();
-            if (!target) return false;
-        }
-        const glm::vec4 clearColor(
-            app.skyEnabled ? app.dayNight.sky().zenithColor : frameLighting(app).fogColor, 1.0f);
-        if (!app.meshRenderer->begin(*frame->cmd, target, width, height, clearColor)) return false;
-        const glm::mat4 viewProj = app.projMatrix * app.viewMatrix;
-        app.meshRenderer->setCamera(viewProj, cameraPosition(app));
-        app.meshRenderer->setLighting(frameLighting(app));
-        if (app.skyRenderer && app.skyEnabled)
-            app.skyRenderer->draw(*app.meshRenderer, glm::inverse(viewProj), cameraPosition(app),
-                                  app.dayNight.sky());
-        app.inRenderPass = true;
-        // The draws recorded during on_render
-        for (const mge_app::DrawItem& item : app.drawList) {
-            if (!item.mesh || !item.mesh->alive) continue;
-            const Texture2D* texture =
-                item.texture && item.texture->alive ? &item.texture->texture : item.tint;
-            app.meshRenderer->draw(item.mesh->gpu(), item.model, texture, MeshPass::Opaque, MeshMaterial{});
-        }
-        app.drawList.clear();
-        return true;
-    }
-
-    glm::vec3 cameraPosition(const mge_app& app) {
-        return app.customCamera ? glm::vec3(glm::inverse(app.viewMatrix)[3]) : glm::vec3(0.0f);
-    }
-
-} // namespace mge::c_impl
-
 extern "C" {
 
 namespace {
@@ -163,13 +120,8 @@ namespace {
         if (texture && !texture->alive) texture = nullptr;
         const mge::Texture2D* tint = texture ? nullptr : tintTexture(*app, color);
         const glm::mat4 modelMat = model ? glm::make_mat4(model) : glm::mat4(1.0f);
-        // Recorded and drawn when the pass opens (after the shadow pass, #381); late draws go straight in
-        if (!app->inRenderPass) {
-            app->drawList.push_back({mesh, modelMat, texture, tint});
-            return;
-        }
-        app->meshRenderer->draw(mesh->gpu(), modelMat, texture ? &texture->texture : tint,
-                                mge::MeshPass::Opaque, mge::MeshMaterial{});
+        // Drawn at the end of on_render, for each view and after its shadows (#381, #528)
+        app->drawList.push_back({mesh, modelMat, texture, tint, app->drawLayers});
     }
 } // namespace
 
@@ -281,9 +233,12 @@ void mge_texture_destroy(mge_texture* texture) {
             texture->app->gpu->device().tracker().unregisterResource(texture->trackerId);
         }
     }
-    texture->texture = mge::Texture2D{};
-    texture->alive = false;
-    texture->app = nullptr;
+    if (texture->app) { // Views of this frame that draw into it
+        auto& views = texture->app->views;
+        views.erase(std::remove_if(views.begin(), views.end(),
+                                   [&](const mge_view& view) { return view.target == texture; }),
+                    views.end());
+    }
     delete texture;
 }
 
@@ -291,7 +246,8 @@ void mge_ui_image(mge_app* app, mge_texture* texture, float x, float y, float w,
                   const float color[4]) {
     if (!app || !app->uiRenderer || !texture || !texture->alive) return;
     glm::vec4 col = color ? glm::make_vec4(color) : glm::vec4(1.0f);
-    app->uiRenderer->image(&texture->texture, glm::vec2(x, y), glm::vec2(w, h), col);
+    app->uiRenderer->image(&texture->gpu(), glm::vec2(x, y), glm::vec2(w, h), glm::vec2(0.0f),
+                           glm::vec2(1.0f), col);
 }
 
 } // extern "C"

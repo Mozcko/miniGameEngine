@@ -20,6 +20,7 @@ namespace mge::python {
         initStrategy(m);
         initEcs(m);
         initRenderSetup(m);
+        initViews(m);
         initRender(m);
         initAudio(m);
         initVoxel(m);

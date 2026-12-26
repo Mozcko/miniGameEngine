@@ -69,13 +69,14 @@ namespace mge::python {
                            [](const PyParticleEmitter* e) { return e->emitter().aliveCount() > 0; });
     }
 
-    void PyParticles::draw(mge::MeshRenderer& renderer, const glm::mat4& view,
-                           const glm::vec3& cameraPosition, SDL_GPUTextureFormat format) {
+    void PyParticles::draw(mge::MeshRenderer& renderer, const mge::CameraMatrices& camera,
+                           SDL_GPUTextureFormat format) {
         if (!m_renderer) m_renderer = std::make_unique<mge::ParticleRenderer>(m_app->gpu()->device(), format);
         if (!m_renderer->valid()) return;
-        const glm::mat4 invView = glm::inverse(view);
+        const glm::mat4 invView = glm::inverse(camera.view);
         for (const PyParticleEmitter* emitter : m_emitters)
-            m_renderer->add(emitter->emitter(), cameraPosition, glm::vec3(invView[0]), glm::vec3(invView[1]));
+            m_renderer->add(emitter->emitter(), camera.position, glm::vec3(invView[0]),
+                            glm::vec3(invView[1]));
         m_renderer->flush(renderer);
     }
 

@@ -44,6 +44,8 @@ int test_c_fx(void);
 int test_c_voxel(void);
 int test_c_model(void);
 int test_c_render(void);
+int test_c_views(void);
+int test_c_views_gpu(void);
 int test_c_safety(void);
 int test_c_nav(void);
 int test_c_physics(void);

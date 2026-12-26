@@ -74,6 +74,7 @@ namespace mge {
         desc.colorFormat = colorFormat;
         desc.depthFormat = device.depthFormat();
         desc.depthWrite = false;
+        desc.depthClip = true;
         desc.cullMode = SDL_GPU_CULLMODE_NONE;
         desc.blend = BlendMode::Alpha;
         m_alpha = device.createGraphicsPipeline(desc);

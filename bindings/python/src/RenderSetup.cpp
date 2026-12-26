@@ -5,7 +5,6 @@
 
 #include <mge/core/Assets.h>
 #include <mge/core/Jobs.h>
-#include <mge/core/math/ShadowCascades.h>
 
 #include <algorithm>
 #include <chrono>
@@ -16,16 +15,6 @@ namespace mge::python {
     namespace nb = nanobind;
 
     namespace {
-        // fovY, aspect and near plane of a perspective projection (perspectiveRH_ZO)
-        bool perspectiveOf(const glm::mat4& proj, float& fovY, float& aspect, float& nearPlane) {
-            if (proj[2][3] > -0.5f || proj[1][1] <= 0.0f || proj[0][0] <= 0.0f || proj[2][2] == 0.0f)
-                return false;
-            fovY = 2.0f * std::atan(1.0f / proj[1][1]);
-            aspect = proj[1][1] / proj[0][0];
-            nearPlane = proj[3][2] / proj[2][2];
-            return nearPlane > 0.0f;
-        }
-
         // Saturation and contrast are the only grading controls exposed: grading is on when they do something
         void setGrade(mge::PostSettings& s, float saturation, float contrast) {
             s.grade.saturation = saturation;
@@ -58,7 +47,8 @@ namespace mge::python {
         m_pending.clear();
         m_draws.clear();
         m_tints.clear();
-        m_shadowMap.reset();
+        m_views.clear();
+        m_sceneViews.reset();
         m_post.reset();
         m_skyRenderer.reset();
         m_meshRenderer.reset();
@@ -80,10 +70,6 @@ namespace mge::python {
     void PyScenePass::setProjection(const glm::mat4& projection) {
         m_projection = projection;
         m_customCamera = true;
-    }
-
-    glm::vec3 PyScenePass::cameraPosition() const {
-        return m_customCamera ? glm::vec3(glm::inverse(m_view)[3]) : glm::vec3(0.0f);
     }
 
     mge::Lighting PyScenePass::frameLighting() const {
@@ -117,7 +103,6 @@ namespace mge::python {
         } else {
             m_shadowSettings.enabled = false;
         }
-        if (m_shadowMap) m_shadowMap->setSettings(m_shadowSettings);
     }
 
     // A cached 1×1 texture of the colour (RGB; the draw is opaque). White = no texture
@@ -138,92 +123,7 @@ namespace mge::python {
         if (!m_app->gpu() || !m_app->gpu()->frame()) return;
         if (texture && !texture->isAlive()) texture = nullptr; // Still loading, or its file failed to load
         const mge::Texture2D* tinted = texture ? nullptr : tintTexture(tint);
-        m_draws.push_back({std::move(mesh), model, std::move(texture), tinted});
-    }
-
-    // Before the 3D pass opens: the frame's point/spot lights and the shadow map
-    void PyScenePass::prepareLights(const mge::RenderQueue& models) {
-        m_localLights.clear();
-        mge::gatherLocalLights(m_app->world().registry(), m_localLights);
-        m_meshRenderer->setLocalLights(m_localLights);
-        m_meshRenderer->setShadows(nullptr);
-
-        float fovY = 0.0f, aspect = 1.0f, nearPlane = 0.1f;
-        if (!m_shadowSettings.enabled || !m_customCamera ||
-            !perspectiveOf(m_projection, fovY, aspect, nearPlane))
-            return;
-        if (!m_shadowMap)
-            m_shadowMap = std::make_unique<mge::ShadowMap>(m_app->gpu()->device(), m_shadowSettings);
-        if (!m_shadowMap->valid()) return;
-        const mge::ShadowCascades cascades = mge::computeShadowCascades(
-            m_view, fovY, aspect, nearPlane, frameLighting().sunDirection, m_shadowSettings);
-        m_shadowMap->render(
-            *m_app->gpu()->frame()->cmd, cascades,
-            [&](mge::ShadowPass& pass) {
-                for (const DrawItem& item : m_draws)
-                    if (item.mesh->isAlive()) pass.draw(item.mesh->gpuMesh(), item.model);
-                pass.submit(models);
-                m_app->models().castSkinned(pass);
-            },
-            m_localLights, cameraPosition());
-        m_meshRenderer->setShadows(m_shadowMap.get());
-    }
-
-    bool PyScenePass::beginPass(const mge::RenderQueue& models) {
-        const auto* frame = m_app->gpu()->frame();
-        prepareLights(models);
-        SDL_GPUTexture* target = frame->swapchain;
-        std::uint32_t width = frame->width, height = frame->height;
-        if (m_post) {
-            target = m_post->beginScene(frame->width, frame->height);
-            width = m_post->sceneWidth();
-            height = m_post->sceneHeight();
-            if (!target) return false;
-        }
-        const mge::Lighting lighting = frameLighting();
-        const glm::vec4 clearColor(skyEnabled ? m_dayNight.sky().zenithColor : lighting.fogColor, 1.0f);
-        if (!m_meshRenderer->begin(*frame->cmd, target, width, height, clearColor)) return false;
-        const glm::mat4 viewProj = m_projection * m_view;
-        m_meshRenderer->setCamera(viewProj, cameraPosition());
-        m_meshRenderer->setLighting(lighting);
-        if (skyEnabled)
-            m_skyRenderer->draw(*m_meshRenderer, glm::inverse(viewProj), cameraPosition(), m_dayNight.sky());
-        return true;
-    }
-
-    void PyScenePass::endFrame() {
-        const auto* frame = m_app->gpu() ? m_app->gpu()->frame() : nullptr;
-        mge::RenderQueue models;
-        const bool anyModel = frame && m_app->models().any();
-        if (anyModel) m_app->models().enqueue(models);
-        const bool anyParticle = frame && m_app->particles().any();
-        // Nothing drawn: the pass only opens when post-processing needs a scene
-        if (frame && m_meshRenderer && (!m_draws.empty() || anyModel || anyParticle || m_post) &&
-            beginPass(models)) {
-            for (const DrawItem& item : m_draws) {
-                if (!item.mesh->isAlive()) continue; // Destroyed after the draw call
-                const bool textured = item.texture && item.texture->isAlive();
-                m_meshRenderer->draw(item.mesh->gpuMesh(), item.model,
-                                     textured ? &item.texture->texture() : item.tint, mge::MeshPass::Opaque,
-                                     mge::MeshMaterial{});
-            }
-            if (anyModel) {
-                models.sort(cameraPosition(), -glm::vec3(glm::inverse(m_view)[2]));
-                m_meshRenderer->submit(models);
-                m_app->models().drawSkinned(*m_meshRenderer);
-            }
-            // Blended, so after everything opaque
-            if (anyParticle)
-                m_app->particles().draw(*m_meshRenderer, m_view, cameraPosition(), sceneFormat());
-            m_meshRenderer->end();
-            if (m_post) {
-                float fovY = 0.0f, aspect = 1.0f, nearPlane = 0.1f; // SSAO needs a perspective
-                const bool perspective = perspectiveOf(m_projection, fovY, aspect, nearPlane);
-                m_post->setDepth(perspective ? m_meshRenderer->depthTexture() : nullptr, m_projection);
-                m_post->apply(*frame->cmd, frame->swapchain, static_cast<float>(m_app->time().elapsed()));
-            }
-        }
-        m_draws.clear();
+        m_draws.push_back({std::move(mesh), model, std::move(texture), tinted, drawLayers});
     }
 
     // --- Asynchronous textures ---
@@ -271,6 +171,7 @@ namespace mge::python {
     // --- Bindings ---
 
     void addRenderSetupMethods(nb::class_<PyRenderer>& cls) {
+        addViewMethods(cls);
         const auto scene = [](PyRenderer& r) -> PyScenePass& { return r.app().scene(); };
         cls.def(
                "set_post",

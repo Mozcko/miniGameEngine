@@ -112,6 +112,10 @@ No globbing: every target lists its sources explicitly – add new files to that
    IBL (#364): `EnvironmentMap env(device)` → `env.update(cmd, sky)` per frame (budgeted rebakes) or `bake`/`bakeEquirect`/
    `loadHdr` (compute: sky cube, irradiance, GGX-prefiltered mips, GPU BRDF LUT) → `lighting.environment = &env` replaces the
    hemisphere ambient in mesh shading (`MGE_ENVIRONMENT`; sky radiance shared via `mge/sky.glsl`).
+   Several cameras (#528): `SceneViews::render(renderer, SceneFrame, {SceneView{camera, texture | rect, mirrored, layers}…}, draw, castShadows)`: textures
+   first, then the window's views in one pass, a shadow map each. Core `View.h`: `splitScreen`, `viewCamera(registry, entity, size)`, `mirrorCamera`.
+   `RenderTexture` (`begin(cmd, texture, clear)` … `end()`, `finish(cmd)`, `texture()`). C: `mge_view_*`, `mge_render_texture_create`; the C and Python
+   frame ends go through it (`Views.cpp`). Mesh, line and particle pipelines clip at near/far (`GraphicsPipelineDesc::depthClip`); shadow maps clamp. Example `examples/split_screen`.
    Post-processing (#215): `PostProcess post(device, swapchainFormat)`; scene renderers use `PostProcess::kSceneFormat` (RGBA16F);
    per frame `post.beginScene(w, h)` → render into it at `sceneWidth/Height` (render scale) → `post.apply(cmd, swapchain, time)` → UI.
    `PostSettings` (bloom, `Tonemap::Aces/AgX` + exposure, `ColorGrade` → generated LUT, vignette, `antialiasing` Fxaa/Smaa (#369), `renderScale` nearest

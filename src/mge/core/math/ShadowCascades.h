@@ -1,5 +1,7 @@
 #pragma once
 
+#include <mge/core/ecs/Camera.h>
+
 #include <glm/glm.hpp>
 
 #include <array>
@@ -55,5 +57,8 @@ namespace mge {
     // sunDirection: the direction sunlight travels (Lighting::sunDirection)
     ShadowCascades computeShadowCascades(const glm::mat4& view, float fovY, float aspect, float nearPlane,
                                          const glm::vec3& sunDirection, const ShadowSettings& settings);
+    // For any camera, also an orthographic one or a mirror's (#528). maxDistance counts from its near plane.
+    ShadowCascades computeShadowCascades(const CameraMatrices& camera, const glm::vec3& sunDirection,
+                                         const ShadowSettings& settings);
 
 } // namespace mge
