@@ -66,6 +66,7 @@ namespace mge {
                 m_shadowMaps[i] = std::make_unique<ShadowMap>(m_device, shadows);
             }
             if (!m_shadowMaps[i]->valid()) continue;
+            m_shadowMaps[i]->setGpuScene(renderer.gpuScene());
             m_shadowMaps[i]->render(
                 *frame.cmd, computeShadowCascades(view.camera, frame.lighting.sunDirection, shadows),
                 [&](ShadowPass& pass) { castShadows(pass, view); }, frame.localLights, view.camera.position);

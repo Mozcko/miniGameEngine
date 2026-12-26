@@ -3275,6 +3275,11 @@ class Renderer:
         Sun shadows, and those of lights with cast_shadow. None turns them off.
         """
 
+    def set_gpu_driven(self, enabled: bool) -> None:
+        """
+        Lets the GPU decide which meshes and models each camera sees, without those behind others, and draw them with few commands (off by default). Same image, for thousands of draws per frame, best with the same draws in the same order each frame.
+        """
+
     def get_lighting(self) -> Lighting:
         """
         A copy of the lighting used this frame: the one set, or the time of day's with auto_lighting.

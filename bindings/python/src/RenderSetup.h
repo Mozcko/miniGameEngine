@@ -69,6 +69,7 @@ namespace mge::python {
         mge::DayNight& dayNight() { return m_dayNight; }
 
         void setPost(const std::optional<mge::PostSettings>& settings);
+        void setGpuDriven(bool enabled) { m_gpuDriven = enabled; }
         void setShadows(const std::optional<mge::ShadowSettings>& settings);
 
         std::shared_ptr<PyTexture2D> loadAsync(const std::string& path);
@@ -105,6 +106,8 @@ namespace mge::python {
         std::unique_ptr<mge::SkyRenderer> m_skyRenderer;
         std::unique_ptr<mge::PostProcess> m_post; // Created by the first setPost
         std::unique_ptr<mge::SceneViews> m_sceneViews;
+        bool m_gpuDriven = false;
+        std::unique_ptr<mge::GpuScene> m_gpuScene; // Made when the first frame needs it (#521)
         mge::ShadowSettings m_shadowSettings;
         std::vector<DrawItem> m_draws;
         std::vector<PyView> m_views;                               // Of this frame

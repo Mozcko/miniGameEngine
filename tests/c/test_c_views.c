@@ -149,6 +149,8 @@ static void on_render_views_gpu(mge_app* app, void* user_data) {
         mge_post_settings_modern(&post);
         mge_renderer_set_post(app, &post);
     }
+    /* The same image from here on (#521) */
+    if (state->frame == 7 && mge_renderer_set_gpu_driven(app, true) != MGE_OK) state->result = 8;
     box(app, state, 0.0f, -0.1f, 0.0f, 12.0f, 0.2f, 12.0f, 0.5f, 0.55f, 0.45f);
     box(app, state, -1.0f, 0.5f, -1.0f, 1.0f, 1.0f, 1.0f, 0.9f, 0.2f, 0.1f);
     box(app, state, 1.6f, 1.0f, -2.0f, 0.6f, 2.0f, 0.6f, 0.1f, 0.6f, 0.9f);
@@ -200,12 +202,16 @@ int test_c_views_gpu(void) {
     mge_app_config config;
     mge_app_callbacks callbacks;
     views_state state;
-    int code;
+    const char* capture = getenv("MGE_CAPTURE");
+    char path[1024];
+    uint8_t *cpu, *gpu;
+    int code, width = 0, height = 0, i, different = 0;
+    TEST_ASSERT(capture != NULL && strncmp(capture, "5,8:", 4) == 0);
     memset(&config, 0, sizeof(config));
     config.struct_size = sizeof(mge_app_config);
     config.width = 320;
     config.height = 200;
-    config.max_frames = 6;
+    config.max_frames = 9;
     config.modules = MGE_MODULE_PLATFORM | MGE_MODULE_GPU | MGE_MODULE_GRAPHICS;
     memset(&state, 0, sizeof(state));
     state.result = -1;
@@ -218,9 +224,22 @@ int test_c_views_gpu(void) {
     if (state.result == -1) return 77; /* No GPU */
     TEST_ASSERT_EQ(code, 0);
     TEST_ASSERT_EQ(state.result, 0);
-    TEST_ASSERT_EQ(state.frame, 6);
+    TEST_ASSERT_EQ(state.frame, 9);
     mge_texture_destroy(state.map); /* After the app: inert */
     mge_texture_destroy(state.glass);
     mge_mesh_destroy(state.cube);
+
+    snprintf(path, sizeof(path), "%s/frame_5.png", capture + 4);
+    cpu = testReadPng(path, &width, &height);
+    TEST_ASSERT(cpu != NULL && width == 320 && height == 200);
+    snprintf(path, sizeof(path), "%s/frame_8.png", capture + 4);
+    gpu = testReadPng(path, &width, &height);
+    TEST_ASSERT(gpu != NULL && width == 320 && height == 200);
+    for (i = 0; i < 320 * 200 * 4; i++) {
+        if (abs((int)cpu[i] - (int)gpu[i]) > 1) different++;
+    }
+    free(cpu);
+    free(gpu);
+    TEST_ASSERT_EQ(different, 0);
     return 0;
 }

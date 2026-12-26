@@ -1249,7 +1249,13 @@ namespace {
     // 10k cubes: one draw per cube vs one instanced draw (#214); a whole frame each (record + submit + wait)
     void registerInstancingBenchmarks(BenchRunner& runner) {
 #if defined(MGE_BENCH_HAS_GPU)
-        const char* const names[] = {"instancing: 10k cubes as 10k draws (frame)",
+        // What the CPU pays for a RenderQueue of 10k meshes, 1% of them moving, without the GPU's time
+        // (#521): cull, sort and a draw for each, against a GpuScene
+        const char* const queueNames[] = {"render queue: 10k meshes, a draw each",
+                                          "render queue: 10k meshes, GPU-driven"};
+        const char* const names[] = {queueNames[0],
+                                     queueNames[1],
+                                     "instancing: 10k cubes as 10k draws (frame)",
                                      "instancing: 10k cubes as 1 instanced draw (frame)",
                                      "instancing: 1k skinned figures as 1k draws (frame)",
                                      "instancing: 1k skinned figures as 1 instanced draw (frame)"};
@@ -1269,6 +1275,9 @@ namespace {
             std::unique_ptr<InstanceBuffer> instances;
             std::unique_ptr<InstanceBuffer> crowd;
             std::unique_ptr<JointPalette> palette;
+            std::unique_ptr<GpuScene> scene;
+            RenderQueue queue;
+            int frame = 0;
             GpuMesh cube;
             GpuSkinnedMesh figure;
             GpuTexture target;
@@ -1280,6 +1289,7 @@ namespace {
                 instances.reset();
                 crowd.reset();
                 palette.reset();
+                scene.reset();
                 renderer.reset();
             }
         };
@@ -1312,8 +1322,58 @@ namespace {
             }
             cmd.submitAndWait();
         };
-        runner.add(names[0], "ns/cube", kCount, [frame] { frame(false); });
-        runner.add(names[1], "ns/cube", kCount, [frame] { frame(true); });
+        st->scene = std::make_unique<GpuScene>(*st->device);
+        const CameraMatrices camera =
+            viewCamera(glm::lookAt(glm::vec3(0, 20, 20), glm::vec3(0, 0, -50), glm::vec3(0, 1, 0)),
+                       glm::perspectiveRH_ZO(glm::radians(60.0f), 1.0f, 0.1f, 200.0f));
+        const auto queueFrame = [st, camera](bool gpuDriven) {
+            const auto start = std::chrono::steady_clock::now();
+            st->queue.clear();
+            st->frame++;
+            for (int i = 0; i < kCount; i++) {
+                DrawItem item;
+                item.mesh = &st->cube;
+                item.model = st->models[std::size_t(i)];
+                if (i % 100 == 0) item.model[3].y += 0.1f * float(st->frame % 10);
+                item.center = glm::vec3(item.model[3]);
+                st->queue.add(item);
+            }
+            if (!gpuDriven) {
+                st->queue.cull(&camera.frustum);
+                st->queue.sort(camera.position, -glm::vec3(glm::inverse(camera.view)[2]));
+            }
+            CommandBuffer cmd = st->device->acquireCommandBuffer();
+            if (st->renderer->begin(cmd, st->target.get(), 256, 256, glm::vec4(0.0f))) {
+                st->renderer->setGpuScene(gpuDriven ? st->scene.get() : nullptr);
+                st->renderer->setCamera(camera.viewProjection);
+                st->renderer->submit(st->queue);
+                st->renderer->end();
+            }
+            cmd.cancel(); // Recorded, which is what is measured, but not run
+            const std::chrono::duration<double, std::nano> time = std::chrono::steady_clock::now() - start;
+            SDL_WaitForGPUIdle(st->device->get()); // A software GPU takes the cores that the next one needs
+            return time.count() / kCount;
+        };
+        const auto queueReport = [queueFrame, frames = runner.isQuick() ? 10 : 200](const char* name,
+                                                                                    bool gpuDriven) {
+            for (int i = 0; i < 3; i++) queueFrame(gpuDriven); // Makes its buffers
+            std::vector<double> samples;
+            for (int i = 0; i < frames; i++) samples.push_back(queueFrame(gpuDriven));
+            const Distribution times = distributionOf(std::move(samples));
+            BenchResult result;
+            result.name = name;
+            result.medianNs = times.median;
+            result.minNs = times.min;
+            result.iterations = static_cast<std::uint64_t>(frames);
+            result.unit = "ns/mesh";
+            return std::vector<BenchResult>{result};
+        };
+        for (const bool gpuDriven : {false, true}) {
+            const char* const name = names[gpuDriven ? 1 : 0];
+            runner.addReport(name, [queueReport, name, gpuDriven] { return queueReport(name, gpuDriven); });
+        }
+        runner.add(names[2], "ns/cube", kCount, [frame] { frame(false); });
+        runner.add(names[3], "ns/cube", kCount, [frame] { frame(true); });
 
         // Skinned crowd: 1000 two-joint figures, each with its own pose, as 1000 drawSkinned vs 1 instanced
         // draw
@@ -1350,8 +1410,8 @@ namespace {
             }
             cmd.submitAndWait();
         };
-        runner.add(names[2], "ns/figure", kCrowd, [crowdFrame] { crowdFrame(false); });
-        runner.add(names[3], "ns/figure", kCrowd, [crowdFrame] { crowdFrame(true); });
+        runner.add(names[4], "ns/figure", kCrowd, [crowdFrame] { crowdFrame(false); });
+        runner.add(names[5], "ns/figure", kCrowd, [crowdFrame] { crowdFrame(true); });
 #else
         (void)runner;
 #endif

@@ -508,6 +508,7 @@ PYTHON_MAP = {
     "mge_spot_light_remove": "World.remove",
     "mge_shadow_settings_default": "ShadowSettings.__init__",
     "mge_renderer_set_shadows": "Renderer.set_shadows",
+    "mge_renderer_set_gpu_driven": "Renderer.set_gpu_driven",
     "mge_render_texture_create": "Texture2D.create_render",
     "mge_view_default": "View.__init__",
     "mge_view_set_split": "View.set_split",

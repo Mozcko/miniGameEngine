@@ -121,6 +121,8 @@ def test_sky_and_lighting():
     r.sky_enabled = False
     r.set_shadows(mge.ShadowSettings())  # Headless: accepted, nothing to draw
     r.set_shadows(None)
+    r.set_gpu_driven(True)
+    r.set_gpu_driven(False)
     r.set_post(mge.PostSettings.modern())
     r.set_post(None)
     assert app.run() == 0

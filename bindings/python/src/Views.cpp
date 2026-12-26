@@ -6,6 +6,7 @@
 #include <mge/core/View.h>
 
 #include <algorithm>
+#include <map>
 #include <utility>
 
 namespace mge::python {
@@ -84,11 +85,42 @@ namespace mge::python {
         const bool anyModel = m_app->models().any();
         if (anyModel) m_app->models().enqueue(models);
 
+        if (!m_gpuDriven) {
+            m_gpuScene.reset();
+        } else if (!m_gpuScene) {
+            m_gpuScene = std::make_unique<mge::GpuScene>(m_app->gpu()->device());
+        }
+        m_meshRenderer->setGpuScene(m_gpuScene.get());
+        // All draws that a view shows, for the GPU to choose: one queue for views with the same layers
+        std::map<std::uint32_t, mge::RenderQueue> queues;
+        const auto queueOf = [&](std::uint32_t layers) -> mge::RenderQueue& {
+            const auto [found, inserted] = queues.try_emplace(layers);
+            if (!inserted) return found->second;
+            for (const DrawItem& item : m_draws) {
+                if (!(item.layers & layers) || !item.mesh->isAlive()) continue;
+                const bool textured = item.texture && item.texture->isAlive();
+                found->second.add(
+                    {&item.mesh->gpuMesh(), item.model, textured ? &item.texture->texture() : item.tint});
+            }
+            if ((layers & 1u) && anyModel) m_app->models().enqueue(found->second);
+            return found->second;
+        };
+
         if (!m_sceneViews) m_sceneViews = std::make_unique<mge::SceneViews>(m_app->gpu()->device());
         m_sceneViews->shadows = m_shadowSettings;
         const bool drawn = m_sceneViews->render(
             *m_meshRenderer, scene, views,
             [&](mge::MeshRenderer& renderer, const mge::SceneView& view) {
+                if (m_gpuScene) {
+                    mge::RenderQueue& queue = queueOf(view.layers);
+                    queue.sort(view.camera.position, -glm::vec3(glm::inverse(view.camera.view)[2]));
+                    renderer.submit(queue);
+                    if (!(view.layers & 1u)) return;
+                    if (anyModel) m_app->models().drawSkinned(renderer);
+                    if (m_app->particles().any())
+                        m_app->particles().draw(renderer, view.camera, sceneFormat());
+                    return;
+                }
                 for (const DrawItem& item : m_draws) {
                     // Not the ones destroyed after the draw call
                     if (!(item.layers & view.layers) || !item.mesh->isAlive()) continue;
@@ -106,11 +138,15 @@ namespace mge::python {
                 if (m_app->particles().any()) m_app->particles().draw(renderer, view.camera, sceneFormat());
             },
             [&](mge::ShadowPass& pass, const mge::SceneView& view) {
-                for (const DrawItem& item : m_draws)
-                    if ((item.layers & view.layers) && item.mesh->isAlive())
-                        pass.draw(item.mesh->gpuMesh(), item.model);
+                if (m_gpuScene) {
+                    pass.submit(queueOf(view.layers));
+                } else {
+                    for (const DrawItem& item : m_draws)
+                        if ((item.layers & view.layers) && item.mesh->isAlive())
+                            pass.draw(item.mesh->gpuMesh(), item.model);
+                    if (view.layers & 1u) pass.submit(models);
+                }
                 if (!(view.layers & 1u)) return;
-                pass.submit(models);
                 m_app->models().castSkinned(pass);
             });
         if (!drawn || !m_post) return;
