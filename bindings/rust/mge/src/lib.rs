@@ -42,6 +42,7 @@ pub mod strategy;
 pub mod terrain;
 pub mod vehicle;
 pub mod views;
+pub mod water;
 pub mod worlds;
 
 /// An error reported by the C API: its result code and `mge_last_error()` text.
@@ -1367,6 +1368,11 @@ impl Mesh {
     }
     pub fn plane(app: &mut App, width: f32, depth: f32) -> Option<Mesh> {
         let raw = unsafe { sys::mge_mesh_create_plane(app.raw, width, depth) };
+        (!raw.is_null()).then_some(Mesh { raw })
+    }
+    /// A plane with this many squares, such as for water with waves ([`App::draw_water`]).
+    pub fn grid(app: &mut App, width: f32, depth: f32, columns: i32, rows: i32) -> Option<Mesh> {
+        let raw = unsafe { sys::mge_mesh_create_grid(app.raw, width, depth, columns, rows) };
         (!raw.is_null()).then_some(Mesh { raw })
     }
     pub fn cylinder(app: &mut App, radius: f32, height: f32, sectors: i32) -> Option<Mesh> {

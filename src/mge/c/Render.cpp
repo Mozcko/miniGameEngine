@@ -53,6 +53,11 @@ mge_mesh* mge_mesh_create_plane(mge_app* app, float width, float depth) {
     return registerMesh(app, mge::primitives::plane(width, depth));
 }
 
+mge_mesh* mge_mesh_create_grid(mge_app* app, float width, float depth, int columns, int rows) {
+    return registerMesh(
+        app, mge::primitives::plane(width, depth, std::clamp(columns, 1, 1024), std::clamp(rows, 1, 1024)));
+}
+
 mge_mesh* mge_mesh_create_cylinder(mge_app* app, float radius, float height, int sectors) {
     return registerMesh(app, mge::primitives::cylinder(radius, height, sectors > 2 ? sectors : 16));
 }

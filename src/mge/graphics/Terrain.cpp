@@ -2,6 +2,7 @@
 
 #include <mge/core/Jobs.h>
 #include <mge/core/Log.h>
+#include <mge/graphics/detail/MeshFragment.h>
 
 #include <shaders/terrain_frag.h>
 #include <shaders/terrain_vert.h>
@@ -307,11 +308,7 @@ namespace mge {
     }
 
     GpuShader Terrain::createFragmentShader(GpuDevice& device) {
-        ShaderResources resources; // As mesh.frag
-        resources.samplers = 11;
-        resources.uniformBuffers = 4;
-        resources.storageBuffers = 4;
-        return device.createShader(shaders::kTerrainFrag, resources);
+        return device.createShader(shaders::kTerrainFrag, detail::meshFragmentResources());
     }
 
 } // namespace mge

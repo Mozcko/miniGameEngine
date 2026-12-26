@@ -3348,6 +3348,237 @@ class View:
         What the eye sees in a flat mirror, given by its center and by half its width and half its height as vectors (right x up points to the front). Draw the texture on a flat box of that size: the faces of Mesh.create_cube show a texture upright. False, and nothing changed, if the eye is behind it.
         """
 
+class Water:
+    def __init__(self, wave_height: float = 0.15000000596046448, wave_length: float = 9.0, wave_speed: float = 1.0, wave_direction: Vec2 = ..., wave_spread: float = 1.0, color: Vec3 = ..., absorption: Vec3 = ..., refraction: float = 1.0, ripples: float = 1.0, ripple_size: float = 1.5, roughness: float = 0.07999999821186066, reflection: float = 1.0, screen_reflections: bool = True, foam_color: Vec3 = ..., foam: float = 0.25) -> None:
+        """
+        A surface of water, for Renderer.draw_water: waves that move, what is under it bent and dimmed with the depth, foam where it is shallow, and reflections.
+        """
+
+    @property
+    def wave_height(self) -> float:
+        """From the calm level to the highest crest, in metres. 0: calm."""
+
+    @wave_height.setter
+    def wave_height(self, arg: float, /) -> None: ...
+
+    @property
+    def wave_length(self) -> float:
+        """Of the longest waves, from crest to crest."""
+
+    @wave_length.setter
+    def wave_length(self, arg: float, /) -> None: ...
+
+    @property
+    def wave_speed(self) -> float:
+        """Times that of real waves of these lengths."""
+
+    @wave_speed.setter
+    def wave_speed(self, arg: float, /) -> None: ...
+
+    @property
+    def wave_direction(self) -> Vec2:
+        """Where they go to, in x and z."""
+
+    @wave_direction.setter
+    def wave_direction(self, arg: Vec2, /) -> None: ...
+
+    @property
+    def wave_spread(self) -> float:
+        """0: all of them the same way; 1: up to 60 degrees to the sides."""
+
+    @wave_spread.setter
+    def wave_spread(self, arg: float, /) -> None: ...
+
+    @property
+    def color(self) -> Vec3:
+        """Light that deep water gives back."""
+
+    @color.setter
+    def color(self, arg: Vec3, /) -> None: ...
+
+    @property
+    def absorption(self) -> Vec3:
+        """Of the light of what is under it, lost per metre. 0: like glass."""
+
+    @absorption.setter
+    def absorption(self, arg: Vec3, /) -> None: ...
+
+    @property
+    def refraction(self) -> float:
+        """How much the waves bend what is under it. 0: not at all."""
+
+    @refraction.setter
+    def refraction(self, arg: float, /) -> None: ...
+
+    @property
+    def ripples(self) -> float:
+        """Strength of the small waves that only the light shows."""
+
+    @ripples.setter
+    def ripples(self, arg: float, /) -> None: ...
+
+    @property
+    def ripple_size(self) -> float:
+        """Of the largest of them, in metres."""
+
+    @ripple_size.setter
+    def ripple_size(self, arg: float, /) -> None: ...
+
+    @property
+    def roughness(self) -> float:
+        """Small for a small sharp sun."""
+
+    @roughness.setter
+    def roughness(self, arg: float, /) -> None: ...
+
+    @property
+    def reflection(self) -> float:
+        """How much is mirrored."""
+
+    @reflection.setter
+    def reflection(self, arg: float, /) -> None: ...
+
+    @property
+    def screen_reflections(self) -> bool:
+        """Also what else is in view."""
+
+    @screen_reflections.setter
+    def screen_reflections(self, arg: bool, /) -> None: ...
+
+    @property
+    def foam_color(self) -> Vec3: ...
+
+    @foam_color.setter
+    def foam_color(self, arg: Vec3, /) -> None: ...
+
+    @property
+    def foam(self) -> float:
+        """Where the water is less deep than this, in metres. 0: none."""
+
+    @foam.setter
+    def foam(self, arg: float, /) -> None: ...
+
+    def height_at(self, x: float, z: float, time: float) -> float:
+        """
+        Above the calm level at x, z in the world: for what floats on it or dives.
+        """
+
+    def normal_at(self, x: float, z: float, time: float) -> Vec3: ...
+
+class ReflectionProbe:
+    def __init__(self, size: Vec3 = ..., offset: Vec3 = ..., blend: float = 0.5, intensity: float = 1.0, diffuse: float = 0.0, box_projection: bool = True, enabled: bool = True, layers: int = 4294967295) -> None:
+        """
+        Component: what the place looks like from here, in all directions, for the glTF models, terrain with pbr and water in its box. The picture is taken by itself, and again when the entity moves or revision changes. Give a room a box that ends at the walls; smaller probes cover larger ones.
+        """
+
+    @property
+    def size(self) -> Vec3:
+        """The box is around the entity's Transform."""
+
+    @size.setter
+    def size(self, arg: Vec3, /) -> None: ...
+
+    @property
+    def offset(self) -> Vec3:
+        """From the middle of the box to where the picture is taken."""
+
+    @offset.setter
+    def offset(self, arg: Vec3, /) -> None: ...
+
+    @property
+    def blend(self) -> float:
+        """Outside of the box it fades over this many metres."""
+
+    @blend.setter
+    def blend(self, arg: float, /) -> None: ...
+
+    @property
+    def intensity(self) -> float: ...
+
+    @intensity.setter
+    def intensity(self, arg: float, /) -> None: ...
+
+    @property
+    def diffuse(self) -> float:
+        """0 to 1: how much it also replaces the ambient light."""
+
+    @diffuse.setter
+    def diffuse(self, arg: float, /) -> None: ...
+
+    @property
+    def box_projection(self) -> bool:
+        """False: as if everything were far away, such as outside."""
+
+    @box_projection.setter
+    def box_projection(self, arg: bool, /) -> None: ...
+
+    @property
+    def enabled(self) -> bool: ...
+
+    @enabled.setter
+    def enabled(self, arg: bool, /) -> None: ...
+
+    @property
+    def layers(self) -> int:
+        """Of Renderer.draw_layers: what is in the picture. Leave out what moves."""
+
+    @layers.setter
+    def layers(self, arg: int, /) -> None: ...
+
+    @property
+    def revision(self) -> int:
+        """Change it to have the picture taken again."""
+
+    @revision.setter
+    def revision(self, arg: int, /) -> None: ...
+
+class ScreenReflections:
+    def __init__(self, enabled: bool = True, max_distance: float = 30.0, max_roughness: float = 0.44999998807907104, thickness: float = 0.4000000059604645, intensity: float = 1.0, steps: int = 40) -> None:
+        """
+        For Renderer.set_screen_reflections. They show the frame before, and only what is in it: a probe or the sky fills in the rest.
+        """
+
+    @property
+    def enabled(self) -> bool: ...
+
+    @enabled.setter
+    def enabled(self, arg: bool, /) -> None: ...
+
+    @property
+    def max_distance(self) -> float:
+        """How far away a surface sees something, in metres."""
+
+    @max_distance.setter
+    def max_distance(self, arg: float, /) -> None: ...
+
+    @property
+    def max_roughness(self) -> float:
+        """Rougher surfaces don't have them."""
+
+    @max_roughness.setter
+    def max_roughness(self, arg: float, /) -> None: ...
+
+    @property
+    def thickness(self) -> float:
+        """How far behind something a ray still hits it, in metres."""
+
+    @thickness.setter
+    def thickness(self, arg: float, /) -> None: ...
+
+    @property
+    def intensity(self) -> float:
+        """1: they replace the other reflections."""
+
+    @intensity.setter
+    def intensity(self, arg: float, /) -> None: ...
+
+    @property
+    def steps(self) -> int:
+        """Along each ray, up to 256."""
+
+    @steps.setter
+    def steps(self, arg: int, /) -> None: ...
+
 class Mesh:
     @staticmethod
     def create_cube(size: float = 1.0, app: Application | None = None) -> Mesh: ...
@@ -3356,7 +3587,7 @@ class Mesh:
     def create_sphere(radius: float = 0.5, rings: int = 16, sectors: int = 16, app: Application | None = None) -> Mesh: ...
 
     @staticmethod
-    def create_plane(width: float = 1.0, depth: float = 1.0, app: Application | None = None) -> Mesh: ...
+    def create_plane(width: float = 1.0, depth: float = 1.0, app: Application | None = None, columns: int = 1, rows: int = 1) -> Mesh: ...
 
     @staticmethod
     def create_cylinder(radius: float = 0.5, height: float = 1.0, sectors: int = 16, app: Application | None = None) -> Mesh: ...
@@ -3477,6 +3708,21 @@ class Renderer:
     @draw_layers.setter
     def draw_layers(self, arg: int, /) -> None: ...
 
+    def draw_water(self, mesh: Mesh, water: Water, time: float, model: Mat4 = ...) -> None:
+        """
+        In on_render, like draw_mesh, but after everything opaque. The mesh is flat, with vertices every metre or so if the waves should be seen: create_plane with columns and rows. time: in seconds, such as app.time.elapsed. What is under it is bent and dimmed only with set_post, also with every effect off.
+        """
+
+    def set_screen_reflections(self, settings: ScreenReflections | None) -> None:
+        """
+        Reflections of what the camera sees, on smooth glTF models and terrain with pbr. None turns them off, as they are at first. They need set_post, also with every effect off.
+        """
+
+    def refresh_probes(self) -> None:
+        """
+        Takes the pictures of all ReflectionProbes again, after the light or the scene changed.
+        """
+
     def set_post(self, settings: PostSettings | None) -> None:
         """
         Post-processing (off until the first call). None turns every effect off again.
@@ -3563,7 +3809,10 @@ class Renderer:
 
     def create_sphere(self, radius: float = 0.5, rings: int = 16, sectors: int = 16) -> Mesh: ...
 
-    def create_plane(self, width: float = 1.0, depth: float = 1.0) -> Mesh: ...
+    def create_plane(self, width: float = 1.0, depth: float = 1.0, columns: int = 1, rows: int = 1) -> Mesh:
+        """
+        columns, rows: how many squares, such as for water with waves (draw_water).
+        """
 
     def create_cylinder(self, radius: float = 0.5, height: float = 1.0, sectors: int = 16) -> Mesh: ...
 

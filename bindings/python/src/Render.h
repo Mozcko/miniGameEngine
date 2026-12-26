@@ -32,7 +32,8 @@ namespace mge::python {
         static std::shared_ptr<PyMesh> createSphere(float radius = 0.5f, int rings = 16, int sectors = 16,
                                                     mge::Application* app = nullptr);
         static std::shared_ptr<PyMesh> createPlane(float width = 1.0f, float depth = 1.0f,
-                                                   mge::Application* app = nullptr);
+                                                   mge::Application* app = nullptr, int columns = 1,
+                                                   int rows = 1);
         static std::shared_ptr<PyMesh> createCylinder(float radius = 0.5f, float height = 1.0f,
                                                       int sectors = 16, mge::Application* app = nullptr);
         static std::shared_ptr<PyMesh> upload(const std::vector<float>& vertices,
@@ -135,7 +136,8 @@ namespace mge::python {
 
         std::shared_ptr<PyMesh> createCube(float size = 1.0f);
         std::shared_ptr<PyMesh> createSphere(float radius = 0.5f, int rings = 16, int sectors = 16);
-        std::shared_ptr<PyMesh> createPlane(float width = 1.0f, float depth = 1.0f);
+        std::shared_ptr<PyMesh> createPlane(float width = 1.0f, float depth = 1.0f, int columns = 1,
+                                            int rows = 1);
         std::shared_ptr<PyMesh> createCylinder(float radius = 0.5f, float height = 1.0f, int sectors = 16);
 
     private:

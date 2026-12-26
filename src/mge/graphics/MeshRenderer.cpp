@@ -1,7 +1,9 @@
 #include <mge/graphics/MeshRenderer.h>
+#include <mge/graphics/detail/MeshFragment.h>
 #include <mge/graphics/MotionVectors.h>
 
 #include <mge/core/Log.h>
+#include <mge/graphics/ReflectionProbes.h>
 #include <mge/graphics/RenderTexture.h>
 #include <mge/graphics/Terrain.h>
 #include <mge/graphics/Environment.h>
@@ -19,6 +21,8 @@
 #include <shaders/mesh_morph_vert.h>
 #include <shaders/mesh_skinned_morph_vert.h>
 #include <shaders/mesh_vert.h>
+#include <shaders/water_frag.h>
+#include <shaders/water_vert.h>
 
 #include <algorithm>
 #include <utility>
@@ -96,6 +100,26 @@ namespace mge {
             MorphUniform morph;
         };
 
+        constexpr std::size_t kMaxProbesInView = 16; // MGE_MAX_PROBES
+        struct ProbeUniform {
+            std::array<glm::vec4, 3> toBox{};
+            glm::vec4 halfSize{0.0f};
+            glm::vec4 position{0.0f};
+            glm::vec4 options{0.0f};
+        };
+
+        // water.glsl
+        struct WaterUniform {
+            glm::mat4 viewProjection;
+            glm::mat4 model;
+            std::array<glm::vec4, WaterWaves::kComponents> waves;
+            glm::vec4 color;
+            glm::vec4 absorption;
+            glm::vec4 foam;
+            glm::vec4 ripples;
+            glm::vec4 wind;
+        };
+
         // Matches the Lighting block in mesh.frag (all vec4: no std140 alignment surprises)
         struct LightingUniform {
             glm::vec4 toSun;
@@ -106,7 +130,17 @@ namespace mge {
             glm::vec4 fogParams;
             glm::vec4 cameraPosition;
             glm::vec4 environment{0.0f}; // MGE_ENVIRONMENT: intensity (0 = off), last specular mip
+            // MGE_REFLECTIONS
+            glm::mat4 sceneToClip{1.0f};
+            glm::mat4 sceneFromClip{1.0f};
+            glm::vec4 sceneToUv{0.0f};
+            glm::vec4 sceneUvLimits{0.0f};
+            glm::vec4 sceneTrace{0.0f};
+            glm::vec4 sceneTrace2{0.0f};
+            glm::vec4 probeParams{0.0f};
+            std::array<ProbeUniform, kMaxProbesInView> probes{};
         };
+        static_assert(sizeof(LightingUniform) <= 4096); // Of one push
 
         // mesh_instanced.vert's Transforms block
         struct InstancedTransforms {
@@ -138,29 +172,64 @@ namespace mge {
             glm::vec4 localParams{-1.0f, 0.0f, 0.0f, 0.0f};
         };
 
-        LightingUniform toUniform(const Lighting& l, const glm::vec3& cameraPosition) {
-            return {glm::vec4(-glm::normalize(l.sunDirection), 0.0f),
-                    glm::vec4(l.sunColor, 0.0f),
-                    glm::vec4(l.skyAmbient, 0.0f),
-                    glm::vec4(l.groundAmbient, 0.0f),
-                    glm::vec4(l.fogColor, 0.0f),
-                    glm::vec4(l.fogStart, l.fogEnd, l.fog ? 1.0f : 0.0f, 0.0f),
-                    glm::vec4(cameraPosition, 1.0f),
-                    glm::vec4(0.0f)};
+        void fillLighting(LightingUniform& out, const Lighting& l, const glm::vec3& cameraPosition) {
+            out.toSun = glm::vec4(-glm::normalize(l.sunDirection), 0.0f);
+            out.sunColor = glm::vec4(l.sunColor, 0.0f);
+            out.skyAmbient = glm::vec4(l.skyAmbient, 0.0f);
+            out.groundAmbient = glm::vec4(l.groundAmbient, 0.0f);
+            out.fogColor = glm::vec4(l.fogColor, 0.0f);
+            out.fogParams = glm::vec4(l.fogStart, l.fogEnd, l.fog ? 1.0f : 0.0f, 0.0f);
+            out.cameraPosition = glm::vec4(cameraPosition, 1.0f);
+        }
+
+        void fillProbes(LightingUniform& out, const ReflectionProbes& probes, const glm::mat4& viewProjection,
+                        const glm::vec3& cameraPosition) {
+            using Baked = ReflectionProbes::Baked;
+            std::array<const Baked*, kMaxProbesInView> shown{};
+            std::size_t count = 0;
+            const Frustum frustum = Frustum::fromViewProjection(viewProjection);
+            const auto distance = [&](const Baked* b) {
+                return glm::distance(b->placed.center, cameraPosition) - glm::length(b->placed.halfSize);
+            };
+            for (const Baked& baked : probes.baked()) {
+                const float radius = glm::length(baked.placed.halfSize) + baked.placed.probe.blend;
+                if (!frustum.intersects(Sphere{baked.placed.center, radius})) continue;
+                if (count < shown.size()) {
+                    shown[count++] = &baked;
+                    continue;
+                }
+                // The farthest one leaves, and the others stay in their order
+                std::size_t farthest = 0;
+                for (std::size_t i = 1; i < count; i++) {
+                    if (distance(shown[i]) > distance(shown[farthest])) farthest = i;
+                }
+                if (distance(&baked) >= distance(shown[farthest])) continue;
+                std::move(shown.begin() + std::ptrdiff_t(farthest) + 1, shown.end(),
+                          shown.begin() + std::ptrdiff_t(farthest));
+                shown.back() = &baked;
+            }
+            out.probeParams =
+                glm::vec4(float(count), float(probes.specularMips() - 1), float(probes.specularMips()), 0.0f);
+            for (std::size_t i = 0; i < count; i++) {
+                const PlacedReflectionProbe& placed = shown[i]->placed;
+                const glm::mat4 rows = glm::transpose(placed.toBox);
+                ProbeUniform& probe = out.probes[i];
+                probe.toBox = {rows[0], rows[1], rows[2]};
+                probe.halfSize = glm::vec4(placed.halfSize, std::max(placed.probe.blend, 1e-3f));
+                probe.position = glm::vec4(placed.position, float(shown[i]->layer));
+                probe.options =
+                    glm::vec4(placed.probe.intensity, std::clamp(placed.probe.diffuse, 0.0f, 1.0f),
+                              placed.probe.boxProjection ? 1.0f : 0.0f, 0.0f);
+            }
         }
     }
 
     MeshRenderer::MeshRenderer(GpuDevice& device, SDL_GPUTextureFormat colorFormat)
         : m_device(device), m_colorFormat(colorFormat), m_clusters(device), m_noDecals(device),
-          m_decalClusters(device) {
+          m_decalClusters(device), m_sceneCopy(device), m_lastFrame(device) {
         ShaderResources vertexResources;
         vertexResources.uniformBuffers = 1; // Transforms
-        ShaderResources fragmentResources;
-        // albedo, shadow map, metallic-roughness, normal, occlusion, emissive, irradiance, specular, BRDF
-        // LUT, two of the decals
-        fragmentResources.samplers = 11;
-        fragmentResources.storageBuffers = 4; // Local lights and their clusters (#520), decals and theirs
-        fragmentResources.uniformBuffers = 4; // Lighting (+ environment), LocalLights, Shadows, Material
+        const ShaderResources fragmentResources = detail::meshFragmentResources();
         m_vertexShaders[std::size_t(MeshKind::Static)] =
             device.createShader(shaders::kMeshVert, vertexResources);
         m_fragment = device.createShader(shaders::kMeshFrag, fragmentResources);
@@ -297,6 +366,10 @@ namespace mge {
             const std::uint8_t black[4] = {0, 0, 0, 255};
             for (std::uint32_t face = 0; face < 6 && m_noEnvironment; ++face)
                 device.uploadTextureLayer(m_noEnvironment, 1, 1, black, 4, face);
+            info.type = SDL_GPU_TEXTURETYPE_CUBE_ARRAY; // The same for the reflection probes (#526)
+            m_noProbes = device.createTexture(info);
+            for (std::uint32_t face = 0; face < 6 && m_noProbes; ++face)
+                device.uploadTextureLayer(m_noProbes, 1, 1, black, 4, face);
         }
         if (!valid()) MGE_LOG_ERROR("Graphics", "Failed to create MeshRenderer");
     }
@@ -320,12 +393,17 @@ namespace mge {
         m_viewportSize = {width, height};
         m_viewport = {0, 0, width, height};
         m_sceneDepth = {};
+        m_wholeFrame = !m_keepColor;
+        m_targetSize = m_viewportSize;
         return beginPass(cmd, target, m_depth.get(), clearColor);
     }
 
     bool MeshRenderer::begin(CommandBuffer& cmd, RenderTexture& target, const glm::vec4& clearColor) {
         if (!valid() || !target.setFormat(m_colorFormat)) return false;
         m_viewportSize = {target.width(), target.height()};
+        m_viewport = {0, 0, target.width(), target.height()};
+        m_wholeFrame = false;
+        m_targetSize = m_viewportSize;
         return beginPass(cmd, target.target(), target.depth(), clearColor);
     }
 
@@ -348,6 +426,9 @@ namespace mge {
     bool MeshRenderer::beginPass(CommandBuffer& cmd, SDL_GPUTexture* target, SDL_GPUTexture* depthTexture,
                                  const glm::vec4& clearColor) {
         m_passDepth = depthTexture;
+        m_target = target;
+        m_passViews.clear();
+        m_copied = false;
         ColorTarget color;
         color.texture = target;
         color.clearColor = clearColor;
@@ -360,15 +441,80 @@ namespace mge {
         m_scope.emplace(cmd, "scene", GpuScope::Kind::Whole);
         m_pass = cmd.beginRenderPass(color, &depth);
         m_cmd = &cmd;
-        m_boundPipeline = nullptr;
         m_stats = {};
-        m_lightingDirty = true; // New command buffer: must re-upload lighting uniforms
-        m_localLightsDirty = true;
+        resetBoundPipeline(); // New command buffer: must re-upload lighting uniforms
         m_lightGridDirty = true;
-        m_shadowsDirty = true;
-        m_materialDirty = true;
         return static_cast<bool>(m_pass);
     }
+
+    // --- Images of the scene (#526) ---
+
+    void MeshRenderer::beginView() {
+        m_copied = false;
+        if (m_pass) m_passViews.push_back({m_viewport, m_viewProjection});
+    }
+
+    bool MeshRenderer::copyScene() {
+        if (m_copied) return true;
+        if (m_device.isWindowTarget(m_target) || !m_device.canSampleDepth()) return false;
+        m_pass.end();
+        m_scope.reset();
+        {
+            const GpuScope scope(*m_cmd, "scene copy");
+            m_copied =
+                m_sceneCopy.update(*m_cmd, m_target, m_passDepth, m_targetSize.x, m_targetSize.y, m_viewport);
+        }
+        // On with what was there
+        ColorTarget color;
+        color.texture = m_target;
+        color.clear = false;
+        DepthTarget depth;
+        depth.texture = m_passDepth;
+        depth.clear = false;
+        depth.store = true;
+        m_scope.emplace(*m_cmd, "scene", GpuScope::Kind::Whole);
+        m_pass = m_cmd->beginRenderPass(color, &depth);
+        resetBoundPipeline();
+        if (m_pass) setViewport(m_viewport);
+        return m_copied && m_pass;
+    }
+
+    const SceneCopy* MeshRenderer::shownScene(CopiedView& view) const {
+        if (m_copied) {
+            view = {m_viewport, m_viewProjection};
+            return &m_sceneCopy;
+        }
+        if (!m_screenReflections.enabled || !m_wholeFrame || m_waterDrawn) return nullptr;
+        const auto same = [&](const CopiedView& v) {
+            return v.rect.x == m_viewport.x && v.rect.y == m_viewport.y && v.rect.width == m_viewport.width &&
+                   v.rect.height == m_viewport.height;
+        };
+        const auto found = std::find_if(m_lastViews.begin(), m_lastViews.end(), same);
+        if (found == m_lastViews.end()) return nullptr;
+        view = *found;
+        return &m_lastFrame;
+    }
+
+    namespace {
+        void fillScene(LightingUniform& out, const SceneCopy& copy, const PixelRect& rect,
+                       const glm::mat4& viewProjection, const ScreenReflectionSettings& settings) {
+            const glm::vec2 size(copy.width(), copy.height());
+            const glm::vec2 low = glm::vec2(rect.x, rect.y) / size;
+            const glm::vec2 part = glm::vec2(rect.width, rect.height) / size;
+            out.sceneToClip = viewProjection;
+            out.sceneFromClip = glm::inverse(viewProjection);
+            out.sceneToUv = glm::vec4(part.x * 0.5f, -part.y * 0.5f, low + part * 0.5f);
+            out.sceneUvLimits = glm::vec4(low + 0.5f / size, low + part - 0.5f / size);
+            const glm::mat4 rows = glm::transpose(viewProjection);
+            const bool perspective = glm::length(glm::vec3(rows[3])) > 1e-6f;
+            if (settings.enabled && perspective)
+                out.sceneTrace = glm::vec4(settings.maxDistance, settings.thickness,
+                                           float(std::clamp(settings.steps, 1, 256)),
+                                           std::max(settings.maxRoughness, 1e-3f));
+            out.sceneTrace2 = glm::vec4(std::clamp(settings.intensity, 0.0f, 1.0f), float(copy.mips() - 1),
+                                        0.5f * float(rect.height) * glm::length(glm::vec3(rows[1])), 1.0f);
+        }
+    } // namespace
 
     const EnvironmentMap* MeshRenderer::environment() const {
         const EnvironmentMap* env = m_lighting.environment;
@@ -379,7 +525,8 @@ namespace mge {
         for (std::size_t i = 0; i < kEagerMeshKinds * kMeshPassCount * 2; i += 2) // The back-face culled ones
             if (!m_pipelines[i]) return false;
         return m_lines && m_sampler && m_materialSampler && m_white && m_noShadows && m_shadowSampler &&
-               m_noEnvironment && m_clusters.valid() && m_noDecals.valid() && m_decalClusters.valid();
+               m_noEnvironment && m_noProbes && m_clusters.valid() && m_noDecals.valid() &&
+               m_decalClusters.valid();
     }
 
     GpuGraphicsPipeline MeshRenderer::createPipeline(MeshKind kind, MeshPass pass, bool doubleSided) {
@@ -428,10 +575,19 @@ namespace mge {
             m_boundPipeline = pipeline;
         }
         if (m_lightingDirty) {
-            LightingUniform lighting = toUniform(m_lighting, m_cameraPosition);
+            LightingUniform lighting;
+            fillLighting(lighting, m_lighting, m_cameraPosition);
             if (const EnvironmentMap* env = environment())
                 lighting.environment = glm::vec4(m_lighting.environmentIntensity,
                                                  float(env->settings().specularMips - 1), 0.0f, 0.0f);
+            if (m_probes && m_probes->valid())
+                fillProbes(lighting, *m_probes, m_viewProjection, m_cameraPosition);
+            CopiedView view;
+            if (const SceneCopy* scene = shownScene(view)) {
+                ScreenReflectionSettings settings = m_screenReflections;
+                if (m_waterDrawn) settings.enabled = m_waterReflections;
+                fillScene(lighting, *scene, view.rect, view.viewProjection, settings);
+            }
             SDL_PushGPUFragmentUniformData(m_cmd->get(), 0, &lighting, sizeof(lighting));
             m_lightingDirty = false;
         }
@@ -474,7 +630,10 @@ namespace mge {
                        : SDL_GPUTextureSamplerBinding{m_noEnvironment.get(), m_materialSampler.get()};
         };
         const DecalSet& decals = m_decals && m_decals->valid() ? *m_decals : m_noDecals;
-        const SDL_GPUTextureSamplerBinding bindings[11] = {
+        const bool probes = m_probes && m_probes->valid();
+        CopiedView view;
+        const SceneCopy* const scene = shownScene(view);
+        const SDL_GPUTextureSamplerBinding bindings[detail::kMeshFragmentSamplers] = {
             material[0],
             {shadows ? m_shadows->texture().get() : m_noShadows.get(),
              shadows ? m_shadows->compareSampler() : m_shadowSampler.get()},
@@ -487,8 +646,13 @@ namespace mge {
             env ? SDL_GPUTextureSamplerBinding{env->brdfLut().get(), env->sampler()}
                 : SDL_GPUTextureSamplerBinding{m_white.gpu().get(), m_materialSampler.get()},
             {decals.colorTexture(), decals.sampler()},
-            {decals.surfaceTexture(), decals.sampler()}};
-        SDL_BindGPUFragmentSamplers(m_pass.get(), 0, bindings, 11);
+            {decals.surfaceTexture(), decals.sampler()},
+            {(probes ? m_probes->texture() : m_noProbes).get(),
+             probes ? m_probes->sampler() : m_materialSampler.get()},
+            {(scene ? scene->color() : m_white.gpu()).get(),
+             scene ? scene->sampler() : m_materialSampler.get()},
+            {(scene ? scene->depth() : m_white.gpu()).get(), m_sampler.get()}};
+        SDL_BindGPUFragmentSamplers(m_pass.get(), 0, bindings, detail::kMeshFragmentSamplers);
         SDL_GPUBuffer* const buffers[4] = {m_clusters.lights(), m_clusters.clusters().get(), decals.buffer(),
                                            m_decalClusters.clusters().get()};
         SDL_BindGPUFragmentStorageBuffers(m_pass.get(), 0, buffers, 4);
@@ -806,6 +970,65 @@ namespace mge {
         return true;
     }
 
+    bool MeshRenderer::drawWater(const GpuMesh& mesh, const glm::mat4& model, const WaterMaterial& water,
+                                 double time) {
+        if (!m_pass || mesh.empty()) return false;
+        const bool image = copyScene();
+        if (!m_pass) return false;
+        GpuGraphicsPipeline& pipeline = image ? m_water : m_blendedWater;
+        if (!pipeline) {
+            ShaderResources vertexResources;
+            vertexResources.uniformBuffers = 1;
+            const GpuShader vertex = m_device.createShader(shaders::kWaterVert, vertexResources);
+            const GpuShader fragment =
+                m_device.createShader(shaders::kWaterFrag, detail::meshFragmentResources());
+            GraphicsPipelineDesc desc;
+            desc.vertexShader = &vertex;
+            desc.fragmentShader = &fragment;
+            desc.colorFormat = m_colorFormat;
+            desc.depthFormat = m_device.depthFormat();
+            desc.cullMode = SDL_GPU_CULLMODE_NONE; // Also from below
+            desc.depthClip = true;
+            if (!image) desc.blend = BlendMode::Alpha;
+            if (vertex && fragment) pipeline = m_device.createGraphicsPipeline(desc);
+            if (!pipeline) return false;
+        }
+
+        m_waterDrawn = true;
+        m_waterReflections = water.screenReflections;
+        m_lightingDirty = true; // With what its rays look into
+        prepareLighting(pipeline.get());
+        WaterUniform data;
+        data.viewProjection = m_viewProjection;
+        data.model = model;
+        const auto waves = water.waves.components(time);
+        for (std::size_t i = 0; i < waves.size(); i++)
+            data.waves[i] = glm::vec4(waves[i].wave, waves[i].phase, waves[i].amplitude);
+        data.color = glm::vec4(water.color, std::clamp(water.roughness, 0.0f, 1.0f));
+        data.absorption = glm::vec4(glm::max(water.absorption, glm::vec3(0.0f)), water.refraction);
+        data.foam = glm::vec4(water.foamColor, water.foam);
+        data.ripples = glm::vec4(water.ripples, 1.0f / std::max(water.rippleSize, 0.01f), float(time),
+                                 std::clamp(water.reflection, 0.0f, 1.0f));
+        const float wind = glm::length(water.waves.direction);
+        data.wind =
+            glm::vec4(wind > 1e-6f ? water.waves.direction / wind : glm::vec2(1.0f, 0.0f), 0.0f, 0.0f);
+        SDL_PushGPUVertexUniformData(m_cmd->get(), 0, &data, sizeof(data));
+        SDL_PushGPUFragmentUniformData(m_cmd->get(), 3, &data, sizeof(data));
+        m_materialDirty = true;
+        const SDL_GPUTextureSamplerBinding white{m_white.gpu().get(), m_materialSampler.get()};
+        bindTextures({white, white, white, white, white});
+
+        const SDL_GPUBufferBinding vertices{mesh.vertexBuffer(), 0};
+        const SDL_GPUBufferBinding indices{mesh.indexBuffer(), 0};
+        SDL_BindGPUVertexBuffers(m_pass.get(), 0, &vertices, 1);
+        SDL_BindGPUIndexBuffer(m_pass.get(), &indices, SDL_GPU_INDEXELEMENTSIZE_32BIT);
+        SDL_DrawGPUIndexedPrimitives(m_pass.get(), mesh.indexCount, 1, mesh.firstIndex, mesh.vertexOffset, 0);
+        countDraw(MeshPass::Transparent, mesh.indexCount);
+        m_waterDrawn = false;
+        m_lightingDirty = true;
+        return true;
+    }
+
     void MeshRenderer::drawInstanced(const GpuMesh& mesh, const InstanceBuffer& instances,
                                      std::uint32_t first, std::uint32_t count, const Texture2D* texture,
                                      MeshPass pass, const MeshMaterial& material) {
@@ -902,8 +1125,19 @@ namespace mge {
     }
 
     void MeshRenderer::end() {
+        const bool drawn = static_cast<bool>(m_pass);
         m_pass.end();
         m_scope.reset();
+        if (drawn && m_wholeFrame) { // For the reflections of the next frame
+            m_lastViews.clear();
+            if (m_screenReflections.enabled && !m_device.isWindowTarget(m_target) &&
+                m_device.canSampleDepth()) {
+                const GpuScope scope(*m_cmd, "scene copy");
+                if (m_lastFrame.update(*m_cmd, m_target, m_passDepth, m_targetSize.x, m_targetSize.y,
+                                       {0, 0, m_targetSize.x, m_targetSize.y}))
+                    m_lastViews = m_passViews;
+            }
+        }
         m_cmd = nullptr;
         m_boundPipeline = nullptr;
     }

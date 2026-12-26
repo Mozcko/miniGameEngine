@@ -39,7 +39,7 @@ namespace mge {
                             const std::function<void(MeshRenderer&, const SceneView&)>& draw,
                             const std::function<void(ShadowPass&, const SceneView&)>& castShadows) {
         m_stats = {};
-        if (!frame.cmd || !frame.target || !draw) return false;
+        if (!frame.cmd || !draw) return false;
         renderer.setLighting(frame.lighting);
         renderer.setLocalLights(frame.localLights);
         Views pass;
@@ -53,6 +53,7 @@ namespace mge {
                 texture->finish(*frame.cmd, pass.front()->mirrored);
             pass.clear();
         }
+        if (!frame.target) return !views.empty();
         for (const SceneView& view : views) {
             if (!view.texture) pass.push_back(&view);
         }

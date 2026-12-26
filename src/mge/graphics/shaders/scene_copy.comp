@@ -1,0 +1,19 @@
+#version 450
+// The image that a scene has so far and its depth, into textures that shaders can read while the drawing goes on
+// (SceneCopy, #526)
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 0, binding = 0) uniform sampler2D color;
+layout(set = 0, binding = 1) uniform sampler2D depth;
+layout(set = 1, binding = 0, rgba16f) uniform writeonly image2D outColor;
+layout(set = 1, binding = 1, r32f) uniform writeonly image2D outDepth;
+layout(set = 2, binding = 0) uniform Params {
+    uvec4 rect; // xy: first pixel, zw: size
+};
+
+void main() {
+    if (any(greaterThanEqual(gl_GlobalInvocationID.xy, rect.zw))) return;
+    ivec2 p = ivec2(rect.xy + gl_GlobalInvocationID.xy);
+    imageStore(outColor, p, vec4(clamp(texelFetch(color, p, 0).rgb, vec3(0.0), vec3(1000.0)), 1.0));
+    imageStore(outDepth, p, vec4(texelFetch(depth, p, 0).r));
+}

@@ -9,9 +9,14 @@
 #include <array>
 #include <cstdint>
 #include <filesystem>
+#include <memory>
 #include <vector>
 
 namespace mge {
+
+    namespace detail {
+        class EnvironmentFilter;
+    }
 
     struct EnvironmentSettings {
         std::uint32_t size = 64; // Face size of the environment and specular cubemaps (power of two)
@@ -43,6 +48,9 @@ namespace mge {
     class EnvironmentMap {
     public:
         explicit EnvironmentMap(GpuDevice& device, const EnvironmentSettings& settings = {});
+        ~EnvironmentMap();
+        EnvironmentMap(EnvironmentMap&&) noexcept;
+        EnvironmentMap& operator=(EnvironmentMap&&) noexcept;
 
         bool valid() const;
         // A bake has completed: the maps hold an environment (MeshRenderer ignores the map until then)
@@ -87,8 +95,7 @@ namespace mge {
         EnvironmentSettings m_settings;
         GpuComputePipeline m_skyPipeline;
         GpuComputePipeline m_equirectPipeline;
-        GpuComputePipeline m_irradiancePipeline;
-        GpuComputePipeline m_specularPipeline;
+        std::unique_ptr<detail::EnvironmentFilter> m_filter;
         GpuComputePipeline m_brdfPipeline;
         GpuTexture m_environment;
         GpuTexture m_irradiance;

@@ -391,6 +391,26 @@ def on_render(self):
 Ground as a grid of heights (#525), with less detail in the distance. `raise_ground`, `flatten`, `smooth` and `paint` change it
 while the game runs, `move_capsule` walks a character over it, and `set_heights` takes a NumPy array.
 
+### Water and reflections
+```python
+def on_init(self):
+    self.renderer.set_post(mge.PostSettings())  # What is under the water needs it, also with every effect off
+    self.sea = mge.Water(wave_height=0.4, wave_direction=mge.Vec2(1, 0.3))
+    self.surface = self.renderer.create_plane(200, 200, columns=200, rows=200)
+    room = self.world.create()
+    self.world.add(room, mge.Transform(position=mge.Vec3(0, 3, 0)))
+    self.world.add(room, mge.ReflectionProbe(size=mge.Vec3(10, 6, 12)))  # For the models in it
+    self.renderer.set_screen_reflections(mge.ScreenReflections())
+    return True
+
+def on_render(self):
+    t = self.time.elapsed
+    self.renderer.draw_water(self.surface, self.sea, t)
+    boat_height = self.sea.height_at(4, 2, t)
+```
+Water bends and dims what is under it (#526). Models with smooth PBR materials, terrain with `pbr` and water take their reflections
+from what is in view, then from the smallest probe around them, then from the sky.
+
 ### UI Toolkit
 ```python
 def on_render(self):

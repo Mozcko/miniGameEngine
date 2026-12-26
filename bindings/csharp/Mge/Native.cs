@@ -307,6 +307,7 @@ public static unsafe partial class Native
 
     [LibraryImport(Library, EntryPoint = "mge_mesh_create_cube")] public static partial nint MeshCreateCube(nint app, float size);
     [LibraryImport(Library, EntryPoint = "mge_mesh_create_sphere")] public static partial nint MeshCreateSphere(nint app, float radius, int rings, int sectors);
+    [LibraryImport(Library, EntryPoint = "mge_mesh_create_grid")] public static partial nint MeshCreateGrid(nint app, float width, float depth, int columns, int rows);
     [LibraryImport(Library, EntryPoint = "mge_mesh_create_plane")] public static partial nint MeshCreatePlane(nint app, float width, float depth);
     [LibraryImport(Library, EntryPoint = "mge_mesh_create_cylinder")] public static partial nint MeshCreateCylinder(nint app, float radius, float height, int sectors);
     [LibraryImport(Library, EntryPoint = "mge_mesh_destroy")] public static partial void MeshDestroy(nint mesh);

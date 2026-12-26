@@ -17,6 +17,8 @@
 #include <mge/core/Camera2D.h>
 #include <mge/core/Clock.h>
 #include <mge/core/Decals.h>
+#include <mge/core/ReflectionProbe.h>
+#include <mge/core/Water.h>
 #include <mge/core/EventBus.h>
 #include <mge/core/ChaseCamera.h>
 #include <mge/core/FlyController.h>
@@ -239,6 +241,8 @@
 #include <mge/graphics/DebugDraw.h>
 #include <mge/graphics/DebugOverlay.h>
 #include <mge/graphics/DecalSet.h>
+#include <mge/graphics/ReflectionProbes.h>
+#include <mge/graphics/Water.h>
 #include <mge/graphics/DynamicMesh.h>
 #include <mge/graphics/Environment.h>
 #include <mge/graphics/GpuModel.h>

@@ -7,10 +7,13 @@
 #include <mge/core/LocalLights.h>
 #include <mge/graphics/DecalSet.h>
 #include <mge/graphics/PostProcess.h>
+#include <mge/graphics/ReflectionProbes.h>
 #include <mge/graphics/RenderQueue.h>
 #include <mge/graphics/SceneViews.h>
+#include <mge/graphics/Water.h>
 
 #include <cstdint>
+#include <functional>
 #include <future>
 #include <memory>
 #include <optional>
@@ -66,6 +69,8 @@ namespace mge::python {
         void draw(std::shared_ptr<PyMesh> mesh, const glm::mat4& model, std::shared_ptr<PyTexture2D> texture,
                   const glm::vec4& tint);
         void drawTerrain(PyTerrain& terrain);
+        void drawWater(std::shared_ptr<PyMesh> mesh, const glm::mat4& model, const mge::WaterMaterial& water,
+                       double time);
         void addView(const PyView& view); // For this frame
         std::uint32_t drawLayers = 1;     // Of the next draws of this frame
 
@@ -84,6 +89,12 @@ namespace mge::python {
             if (m_post) m_post->resetHistory();
         }
         void setDecalMaterial(const std::string& name, const PyDecalMaterial& material);
+        void setScreenReflections(const std::optional<mge::ScreenReflectionSettings>& settings) {
+            m_screenReflections = settings.value_or(mge::ScreenReflectionSettings{});
+        }
+        void refreshProbes() {
+            if (m_probes) m_probes->invalidate();
+        }
         void setGpuDriven(bool enabled) { m_gpuDriven = enabled; }
         void setShadows(const std::optional<mge::ShadowSettings>& settings);
 
@@ -108,6 +119,13 @@ namespace mge::python {
             std::shared_ptr<mge::Terrain> terrain;
             std::uint32_t layers = 1;
         };
+        struct WaterItem {
+            std::shared_ptr<PyMesh> mesh;
+            glm::mat4 model{1.0f};
+            mge::WaterMaterial water;
+            double time = 0.0;
+            std::uint32_t layers = 1;
+        };
         struct PendingTexture {
             std::weak_ptr<PyTexture2D> texture; // Expired: dropped while loading
             std::future<std::optional<mge::DecodedImage>> image;
@@ -117,6 +135,10 @@ namespace mge::python {
         SDL_GPUTextureFormat sceneFormat() const;
         void createRenderers();
         void drawViews();
+        void
+        updateReflections(const mge::SceneFrame& scene,
+                          const std::function<void(mge::MeshRenderer&, const mge::SceneView&)>& draw,
+                          const std::function<void(mge::ShadowPass&, const mge::SceneView&)>& castShadows);
         const mge::Texture2D* tintTexture(const glm::vec4& color);
         void pumpTextures(bool wait);
 
@@ -126,11 +148,14 @@ namespace mge::python {
         std::unique_ptr<mge::PostProcess> m_post; // Created by the first setPost
         std::unique_ptr<mge::SceneViews> m_sceneViews;
         bool m_gpuDriven = false;
-        std::unique_ptr<mge::GpuScene> m_gpuScene; // Made when the first frame needs it (#521)
-        std::unique_ptr<mge::DecalSet> m_decals;   // Created by the first setDecalMaterial
+        std::unique_ptr<mge::GpuScene> m_gpuScene;       // Made when the first frame needs it (#521)
+        std::unique_ptr<mge::DecalSet> m_decals;         // Created by the first setDecalMaterial
+        std::unique_ptr<mge::ReflectionProbes> m_probes; // Made when there is a component (#526)
+        mge::ScreenReflectionSettings m_screenReflections;
         mge::ShadowSettings m_shadowSettings;
         std::vector<DrawItem> m_draws;
         std::vector<TerrainItem> m_terrains;
+        std::vector<WaterItem> m_waters;
         std::vector<PyView> m_views;                               // Of this frame
         std::unordered_map<std::uint32_t, mge::Texture2D> m_tints; // 1×1 textures by RGB
 
@@ -146,5 +171,7 @@ namespace mge::python {
 
     // View and its Renderer methods (Views.cpp)
     void addViewMethods(nanobind::class_<PyRenderer>& cls);
+    // Water and reflections (#526), in Water.cpp
+    void addWaterMethods(nanobind::class_<PyRenderer>& cls);
 
 } // namespace mge::python

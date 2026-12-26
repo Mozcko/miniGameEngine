@@ -102,51 +102,58 @@ namespace mge::python {
         if (!m_sceneViews) m_sceneViews = std::make_unique<mge::SceneViews>(m_app->gpu()->device());
         m_sceneViews->shadows = m_shadowSettings;
         m_app->particles().simulate(*frame.cmd, m_meshRenderer->sceneDepth(), sceneFormat());
-        const bool drawn = m_sceneViews->render(
-            *m_meshRenderer, scene, views,
-            [&](mge::MeshRenderer& renderer, const mge::SceneView& view) {
-                for (const TerrainItem& item : m_terrains)
-                    if (item.layers & view.layers) renderer.draw(*item.terrain);
-                if (m_gpuScene) {
-                    mge::RenderQueue& queue = queueOf(view.layers);
-                    queue.sort(view.camera.position, -glm::vec3(glm::inverse(view.camera.view)[2]));
-                    renderer.submit(queue);
-                    if (!(view.layers & 1u)) return;
-                    if (anyModel) m_app->models().drawSkinned(renderer);
-                    if (m_app->particles().any())
-                        m_app->particles().draw(renderer, view.camera, sceneFormat());
-                    return;
-                }
-                for (const DrawItem& item : m_draws) {
-                    // Not the ones destroyed after the draw call
-                    if (!(item.layers & view.layers) || !item.mesh->isAlive()) continue;
-                    const bool textured = item.texture && item.texture->isAlive();
-                    renderer.draw(item.mesh->gpuMesh(), item.model,
-                                  textured ? &item.texture->texture() : item.tint);
-                }
-                if (!(view.layers & 1u)) return;
-                if (anyModel) {
-                    models.sort(view.camera.position, -glm::vec3(glm::inverse(view.camera.view)[2]));
-                    renderer.submit(models);
-                    m_app->models().drawSkinned(renderer);
-                }
-                // Blended, so after everything opaque
-                if (m_app->particles().any()) m_app->particles().draw(renderer, view.camera, sceneFormat());
-            },
-            [&](mge::ShadowPass& pass, const mge::SceneView& view) {
-                for (const TerrainItem& item : m_terrains)
-                    if (item.layers & view.layers) pass.draw(*item.terrain, view.camera.position);
-                if (m_gpuScene) {
-                    pass.submit(queueOf(view.layers));
-                } else {
-                    for (const DrawItem& item : m_draws)
-                        if ((item.layers & view.layers) && item.mesh->isAlive())
-                            pass.draw(item.mesh->gpuMesh(), item.model);
-                    if (view.layers & 1u) pass.submit(models);
-                }
-                if (!(view.layers & 1u)) return;
-                m_app->models().castSkinned(pass);
-            });
+        const auto drawWaters = [&](mge::MeshRenderer& renderer, const mge::SceneView& view) {
+            for (const WaterItem& w : m_waters)
+                if ((w.layers & view.layers) && w.mesh->isAlive())
+                    renderer.drawWater(w.mesh->gpuMesh(), w.model, w.water, w.time);
+        };
+        const auto drawParticles = [&](mge::MeshRenderer& renderer, const mge::SceneView& view) {
+            if ((view.layers & 1u) && m_app->particles().any())
+                m_app->particles().draw(renderer, view.camera, sceneFormat());
+        };
+        const auto draw = [&](mge::MeshRenderer& renderer, const mge::SceneView& view) {
+            for (const TerrainItem& item : m_terrains)
+                if (item.layers & view.layers) renderer.draw(*item.terrain);
+            if (m_gpuScene) {
+                mge::RenderQueue& queue = queueOf(view.layers);
+                queue.sort(view.camera.position, -glm::vec3(glm::inverse(view.camera.view)[2]));
+                renderer.submit(queue);
+                if ((view.layers & 1u) && anyModel) m_app->models().drawSkinned(renderer);
+                drawWaters(renderer, view);
+                drawParticles(renderer, view);
+                return;
+            }
+            for (const DrawItem& item : m_draws) {
+                // Not the ones destroyed after the draw call
+                if (!(item.layers & view.layers) || !item.mesh->isAlive()) continue;
+                const bool textured = item.texture && item.texture->isAlive();
+                renderer.draw(item.mesh->gpuMesh(), item.model,
+                              textured ? &item.texture->texture() : item.tint);
+            }
+            if ((view.layers & 1u) && anyModel) {
+                models.sort(view.camera.position, -glm::vec3(glm::inverse(view.camera.view)[2]));
+                renderer.submit(models);
+                m_app->models().drawSkinned(renderer);
+            }
+            drawWaters(renderer, view); // Over everything opaque, and blended particles over it
+            drawParticles(renderer, view);
+        };
+        const auto castShadows = [&](mge::ShadowPass& pass, const mge::SceneView& view) {
+            for (const TerrainItem& item : m_terrains)
+                if (item.layers & view.layers) pass.draw(*item.terrain, view.camera.position);
+            if (m_gpuScene) {
+                pass.submit(queueOf(view.layers));
+            } else {
+                for (const DrawItem& item : m_draws)
+                    if ((item.layers & view.layers) && item.mesh->isAlive())
+                        pass.draw(item.mesh->gpuMesh(), item.model);
+                if (view.layers & 1u) pass.submit(models);
+            }
+            if (!(view.layers & 1u)) return;
+            m_app->models().castSkinned(pass);
+        };
+        updateReflections(scene, draw, castShadows);
+        const bool drawn = m_sceneViews->render(*m_meshRenderer, scene, views, draw, castShadows);
         if (!drawn || !m_post) return;
         m_post->apply(*frame.cmd, frame.swapchain, static_cast<float>(m_app->time().elapsed()));
     }
@@ -154,11 +161,12 @@ namespace mge::python {
     void PyScenePass::endFrame() {
         // Nothing drawn: the pass only opens when post-processing or a view needs a scene
         if (m_app->gpu() && m_app->gpu()->frame() && m_meshRenderer &&
-            (!m_draws.empty() || !m_terrains.empty() || !m_views.empty() || m_post || m_app->models().any() ||
-             m_app->particles().any()))
+            (!m_draws.empty() || !m_terrains.empty() || !m_waters.empty() || !m_views.empty() || m_post ||
+             m_app->models().any() || m_app->particles().any()))
             drawViews();
         m_draws.clear();
         m_terrains.clear();
+        m_waters.clear();
         m_views.clear();
         drawLayers = 1;
     }

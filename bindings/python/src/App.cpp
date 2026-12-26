@@ -450,6 +450,7 @@ namespace mge::python {
             m_gpu->device().tracker().releaseAll();
         }
         m_uiRenderer.reset();
+        m_gpu = nullptr; // Its device goes away, also for what is made while the app is still referenced
     }
 
     void initApp(nanobind::module_& m) {
