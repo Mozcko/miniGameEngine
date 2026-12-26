@@ -228,6 +228,25 @@ mge_add_c_game(my_c_game
 | `mge_crash_reports_newest(directory)`, `mge_crash_reports_remove()` | To tell the player about it; not any more. |
 | `mge_user_data_path(organization, application)` | The folder of the player for saves, settings and these reports. |
 
+### Platform services
+Achievements, leaderboards and cloud files (#538): of Steam, or in a folder ([how they behave](../src/mge/services/README.md)). They need no
+app; main thread only.
+
+| Function | Description |
+|----------|-------------|
+| `mge_services_params_default(&params)`, `mge_services_create(&params)`, `mge_services_destroy(services)` | `directory` for the local ones, the `achievements` of the game, `steam_app_id` (0: Steam isn't tried). `destroy` saves what is missing. |
+| `mge_services_update(services, dt)` | Each frame: collects what has happened and saves what has changed. |
+| `mge_services_event_count`, `mge_services_get_event(services, i, &event)`, `mge_services_get_score(services, event, i, &entry)` | Of the last update: `MGE_SERVICE_ACHIEVEMENT_UNLOCKED`, `_SCORE_SUBMITTED`, `_SCORES_RECEIVED`, `_OVERLAY_SHOWN`, `_OVERLAY_HIDDEN`. |
+| `mge_services_backend`, `mge_services_has_overlay` | `"local"` or `"steam"`; if it shows achievements itself. |
+| `mge_services_player_id`, `mge_services_player_name`, `mge_services_set_player_name`, `mge_services_language` | Who plays. Only the local ones can be told. |
+| `mge_services_unlock(services, id)`, `mge_services_unlocked`, `mge_services_reset_progress` | Achievements. |
+| `mge_services_stat(services, name)`, `mge_services_set_stat`, `mge_services_add_to_stat` | Numbers; one that reaches the goal of an achievement unlocks it. |
+| `mge_services_submit_score(services, board, score, order)`, `mge_services_request_scores(services, board, view, count)` | The number of the event that will come with the answer. |
+| `mge_services_write_file`, `mge_services_read_file`, `mge_services_delete_file`, `mge_services_file_count`, `mge_services_file_name` | Small files that follow the player. |
+| `mge_services_set_presence(services, key, value)`, `mge_services_open_overlay(services, page)`, `mge_services_open_url` | What friends see; false: there is no overlay. |
+| `mge_services_sync(services)` | Saves now. |
+| `mge_restart_through_steam(app_id)` | At the start of `main`; true: quit, Steam is starting the game again. |
+
 ### Fingers and gestures
 
 | Function | Description |

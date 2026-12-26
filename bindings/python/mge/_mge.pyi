@@ -4483,6 +4483,211 @@ class RigPlayer:
         Where it and the far end of its bone are, for what it holds; without place, in the rig's space. Raises KeyError.
         """
 
+class ScoreOrder(enum.Enum):
+    HIGHER_IS_BETTER = 0
+
+    LOWER_IS_BETTER = 1
+
+class ScoreView(enum.Enum):
+    TOP = 0
+
+    AROUND_PLAYER = 1
+
+    FRIENDS = 2
+
+class OverlayPage(enum.Enum):
+    FRIENDS = 0
+
+    ACHIEVEMENTS = 1
+
+    COMMUNITY = 2
+
+    SETTINGS = 3
+
+class ServiceEventKind(enum.Enum):
+    ACHIEVEMENT_UNLOCKED = 0
+
+    SCORE_SUBMITTED = 1
+
+    SCORES_RECEIVED = 2
+
+    OVERLAY_SHOWN = 3
+
+    OVERLAY_HIDDEN = 4
+
+class Achievement:
+    """For PlatformServices."""
+
+    def __init__(self, id: str, title: str = '', description: str = '', stat: str = '', goal: float = 0.0) -> None:
+        """
+        id: as in the store. stat: it unlocks by itself when this statistic reaches the goal.
+        """
+
+    @property
+    def id(self) -> str: ...
+
+    @id.setter
+    def id(self, arg: str, /) -> None: ...
+
+    @property
+    def title(self) -> str: ...
+
+    @title.setter
+    def title(self, arg: str, /) -> None: ...
+
+    @property
+    def description(self) -> str: ...
+
+    @description.setter
+    def description(self, arg: str, /) -> None: ...
+
+    @property
+    def stat(self) -> str: ...
+
+    @stat.setter
+    def stat(self, arg: str, /) -> None: ...
+
+    @property
+    def goal(self) -> float: ...
+
+    @goal.setter
+    def goal(self, arg: float, /) -> None: ...
+
+class ScoreEntry:
+    """A line of a leaderboard. rank: from 1."""
+
+    @property
+    def rank(self) -> int: ...
+
+    @property
+    def score(self) -> int: ...
+
+    @property
+    def player(self) -> str: ...
+
+    @property
+    def is_self(self) -> bool: ...
+
+class ServiceEvent:
+    """
+    What PlatformServices tells. name: the achievement or the board; request: what submit_score or request_scores returned; ok: False if it failed; rank: that of the player now, 0 = unknown.
+    """
+
+    @property
+    def kind(self) -> ServiceEventKind: ...
+
+    @property
+    def name(self) -> str: ...
+
+    @property
+    def request(self) -> int: ...
+
+    @property
+    def ok(self) -> bool: ...
+
+    @property
+    def rank(self) -> int: ...
+
+    @property
+    def scores(self) -> list[ScoreEntry]: ...
+
+class PlatformServices:
+    """
+    What a store gives a game: achievements, statistics, leaderboards, files in the cloud, presence and overlay. Behind them is Steam, if the engine was built with its SDK and it is running, or a folder of this machine.
+    """
+
+    def __init__(self, directory: str = '', achievements: _Sequence[Achievement] = [], player_name: str = 'Player', language: str = 'en', steam_app_id: int = 0) -> None:
+        """
+        directory: for the local ones, usually in user_data_path; empty: nothing is kept. achievements: those of the game; none: every id is taken as good. steam_app_id: 0 = Steam isn't tried.
+        """
+
+    def close(self) -> None:
+        """Saves what is missing."""
+
+    @property
+    def backend(self) -> str:
+        """'local' or 'steam'."""
+
+    @property
+    def has_overlay(self) -> bool:
+        """
+        It shows its own messages, such as those of achievements; otherwise that is for the game.
+        """
+
+    def update(self, dt: float) -> None:
+        """Each frame. Collects what has happened and saves what has changed."""
+
+    @property
+    def events(self) -> list[ServiceEvent]:
+        """Of the last update."""
+
+    @property
+    def player_id(self) -> str: ...
+
+    @property
+    def player_name(self) -> str:
+        """Only the local ones can be told."""
+
+    @player_name.setter
+    def player_name(self, arg: str, /) -> None: ...
+
+    @property
+    def language(self) -> str:
+        """'en', 'es', 'pt-BR'..."""
+
+    def unlock(self, achievement: str) -> None:
+        """Raises KeyError."""
+
+    def unlocked(self, achievement: str) -> bool: ...
+
+    def reset_progress(self) -> None:
+        """Locks the achievements again and puts the statistics at 0."""
+
+    def stat(self, name: str) -> float:
+        """0 if it was never set."""
+
+    def set_stat(self, name: str, value: float) -> None:
+        """Raises KeyError."""
+
+    def add_to_stat(self, name: str, by: float = 1.0) -> None:
+        """Raises KeyError."""
+
+    def submit_score(self, board: str, score: int, order: ScoreOrder = ScoreOrder.HIGHER_IS_BETTER) -> int:
+        """
+        Each player has one entry, the best. The number of an event that comes later.
+        """
+
+    def request_scores(self, board: str, view: ScoreView = ScoreView.TOP, count: int = 10) -> int:
+        """The number of an event that comes later."""
+
+    def write_file(self, name: str, data: bytes) -> None:
+        """
+        Small files that follow the player to other machines, like 'saves/slot1.sav'. Raises EngineError.
+        """
+
+    def read_file(self, name: str) -> bytes | None: ...
+
+    def delete_file(self, name: str) -> bool:
+        """False if there is none."""
+
+    @property
+    def files(self) -> list[str]: ...
+
+    def set_presence(self, key: str, value: str) -> None:
+        """What friends see, by the keys of the store; empty: no more."""
+
+    def open_overlay(self, page: OverlayPage) -> bool:
+        """False if there is none."""
+
+    def open_url(self, url: str) -> bool:
+        """In the overlay; False if there is none."""
+
+    def sync(self) -> bool:
+        """Saves now; update does it, too, in a moment. False if it couldn't."""
+
+def restart_through_steam(app_id: int) -> bool:
+    """At the start of the program: True = Steam is starting it again, quit."""
+
 class Mesh:
     @staticmethod
     def create_cube(size: float = 1.0, app: Application | None = None) -> Mesh: ...

@@ -17,6 +17,7 @@ per‑file reference, see the `README.md` in each folder under `src/`.
    SandboxBlocks, SandboxTerrain,          mge_physics   swept collision, CharacterController, RigidBody, SpatialHash
    SandboxSounds                           mge_procgen   MeshData, primitives, noise, SDF, terrain
                                            mge_gameplay  Attributes, abilities, items, inventories, quests and strategy (headless)
+                                           mge_services  Achievements, leaderboards, cloud files: local or Steam (headless)
                                            mge_synth     Mixer (lock-free commands), samples, tones (headless)
                                            mge_core      Application runner + Module, ECS, cameras, Input, Log, Time, Profiler
                                                          (no SDL, no GPU)

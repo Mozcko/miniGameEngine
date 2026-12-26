@@ -56,6 +56,7 @@ namespace mge::python {
     void initFonts(nanobind::module_& m);
     void initVideos(nanobind::module_& m);
     void initRigs(nanobind::module_& m);
+    void initServices(nanobind::module_& m);
     void initModels(nanobind::module_& m);
     void initParticles(nanobind::module_& m);
     void initUi(nanobind::module_& m);

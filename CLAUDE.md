@@ -50,7 +50,7 @@ No globbing: every target lists its sources explicitly – add new files to that
 - `src/mge/<module>/` = one static lib each: `mge_core` (headless, **no SDL/GPU** – CI `core-only` job
   builds it with `-DMGE_BUILD_MODULES=OFF`, together with the headless `mge_procgen`/`mge_voxel`/`mge_physics`/`mge_synth`/`mge_gameplay`),
   `mge_physics` (headless: swept voxel collision, character controller, rigid bodies), `mge_platform` (PlatformModule),
-  `mge_gpu` (GpuModule, SDL3 GPU), `mge_graphics` (Texture2D, MeshRenderer), `mge_synth` (headless audio: Mixer, samples), `mge_audio` (AudioModule: the mixer on the SDL audio device), `mge_video` (optional: video files), `mge_main` (main(), core‑only).
+  `mge_gpu` (GpuModule, SDL3 GPU), `mge_graphics` (Texture2D, MeshRenderer), `mge_synth` (headless audio: Mixer, samples), `mge_audio` (AudioModule: the mixer on the SDL audio device), `mge_video` (optional: video files), `mge_services` (headless: achievements, cloud files; Steam with its SDK), `mge_main` (main(), core‑only).
 - Each engine library provides an alias `mge::<module>` (e.g. `mge::core`, `mge::platform`, `mge::main`). Out-of-tree consumers use the
   installed package (`-DMGE_INSTALL=ON`, needs a system SDL3; `find_package(mge 1.0)`) or `FetchContent` (`GIT_TAG v1.5.0`)
   (#103, `docs/USING_THE_ENGINE.md`, sample `samples/consumer`). Install rules: public headers listed per module with
@@ -568,6 +568,11 @@ and return an error instead. `Window::isValid()`, `GpuDevice::create` (nullptr),
 Crash reports (#539, core `CrashReport.h`): `installCrashReports({directory, "Game 1.0"})` or `MGE_CRASH_DIR=<dir>`; written by signals, `std::terminate` and the
 first `MGE_LOG_FATAL` (through `Log::setObserver`); `setCrashNote(key, value)`; read with `mge crash <file>`. What a signal handler calls can't allocate, lock or log.
 C: `mge_crash_reports_*`, `mge_user_data_path`. Tests: `mge_crash_tests` (a child that dies; also in the CI's Windows job).
+
+Platform services (#538, module `mge_services`, headless): `createPlatformServices({directory, achievements{id, title, description, stat, goal}, playerName, language,
+steamAppId})` → Steam or local JSON, never null; `update(dt)` + `events()`, `unlock`, `addToStat` (goals unlock), `submitScore/requestScores` → request number answered by a
+`ServiceEvent`, `writeFile/readFile`, `setPresence`, `openOverlay`. `SteamServices.cpp` only with `-DMGE_STEAMWORKS_SDK=<folder>` (never commit SDK files); its tests use the
+imitation `tests/services/fake_steam`: extend it when the backend calls something new. C: `mge_services_*`.
 
 Replays (#537, core `Replay.h`): `MGE_RECORD=<file>`, `MGE_REPLAY=<file>` (`MGE_REPLAY_FAST=1`), `mge replay <file> [--record|--show|--info]`; `app.replay()`: `record/play`,
 `value("seed", now)`, `setStateHash(fn)` (default: every Transform), `divergedAt()`. New state in `InputState` goes in `InputCodec` (Replay.cpp) and raises `kFormat`.
