@@ -81,7 +81,7 @@ public class TerrainTests
             t.SetBody(app, ground);
             var box = app.CreateEntity();
             app.SetTransform(box, Transform.Identity with { Position = (32, 8, 32) });
-            app.SetBody(box, BodyDesc.Box((0.5f, 0.5f, 0.5f)));
+            PhysicsWorld.SetBody(app, box, BodyDesc.Box((0.5f, 0.5f, 0.5f)));
             using var world = new PhysicsWorld();
             for (int i = 0; i < 120; ++i) world.Step(app, 1f / 60f);
             Assert.Equal(6.5f, app.GetTransform(box)!.Value.Position.Y, 0.1f);

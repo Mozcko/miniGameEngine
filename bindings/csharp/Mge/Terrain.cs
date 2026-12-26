@@ -195,7 +195,7 @@ public sealed unsafe class Terrain : SafeHandle
     public float HeightAt(float x, float z) => Native.TerrainHeightAt(handle, x, z);
     public (float X, float Y, float Z) NormalAt(float x, float z)
     {
-        (float X, float Y, float Z) normal;
+        (float X, float Y, float Z) normal = default;
         Native.TerrainNormalAt(handle, x, z, &normal.X);
         return normal;
     }
@@ -203,7 +203,7 @@ public sealed unsafe class Terrain : SafeHandle
     public ((float X, float Y, float Z) Point, (float X, float Y, float Z) Normal)? Raycast(
         (float X, float Y, float Z) origin, (float X, float Y, float Z) direction, float maxDistance)
     {
-        (float X, float Y, float Z) point, normal;
+        (float X, float Y, float Z) point = default, normal = default;
         return Native.TerrainRaycast(handle, &origin.X, &direction.X, maxDistance, &point.X, &normal.X)
             ? (point, normal) : null;
     }

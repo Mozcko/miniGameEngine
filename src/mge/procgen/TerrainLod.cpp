@@ -36,8 +36,7 @@ namespace mge {
                     patches.push_back(patch);
                     return;
                 }
-                for (int i = 0; i < 4; ++i)
-                    visit({patch.position * 2 + glm::ivec2(i & 1, i >> 1), finer});
+                for (int i = 0; i < 4; ++i) visit({patch.position * 2 + glm::ivec2(i & 1, i >> 1), finer});
             }
         };
     } // namespace

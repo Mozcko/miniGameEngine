@@ -43,9 +43,8 @@ TEST_CASE("Terrain LOD: the patches cover every cell once, finer near the camera
     for (const glm::ivec2& samples : {glm::ivec2(513, 513), glm::ivec2(300, 177), glm::ivec2(2, 900),
                                       glm::ivec2(1025, 40), glm::ivec2(9, 9)}) {
         const Heightfield field = waves(samples, 2.0f, {-50.0f, 3.0f, 20.0f});
-        for (const glm::vec3& camera :
-             {glm::vec3(-50.0f, 5.0f, 20.0f), glm::vec3(300.0f, 5.0f, 250.0f), glm::vec3(100.0f, 900.0f, 100.0f),
-              glm::vec3(-4000.0f, 0.0f, 0.0f)}) {
+        for (const glm::vec3& camera : {glm::vec3(-50.0f, 5.0f, 20.0f), glm::vec3(300.0f, 5.0f, 250.0f),
+                                        glm::vec3(100.0f, 900.0f, 100.0f), glm::vec3(-4000.0f, 0.0f, 0.0f)}) {
             TerrainLod::select(field, camera, 96.0f, nullptr, patches);
             std::vector<int> covered(std::size_t(field.cells().x) * std::size_t(field.cells().y));
             const glm::vec3 eye = TerrainLod::eye(field, camera);
@@ -87,8 +86,7 @@ TEST_CASE("Terrain LOD: there are no cracks between patches (#525)") {
                     const auto at = [&](int x, int z) { return vertexOf(field, eye, detail, patch, {x, z}); };
                     const auto triangle = [&](const Point& a, const Point& b, const Point& c) {
                         if (a == b || b == c || a == c) return; // Morphed away
-                        const float area =
-                            (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]);
+                        const float area = (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]);
                         // Where vertices of a quad slide by different amounts, a sliver may fold over
                         up = up && area > -0.01f * float(1 << (2 * patch.level));
                         for (const auto& [from, to] : {std::pair(a, b), std::pair(b, c), std::pair(c, a)}) {
@@ -117,8 +115,7 @@ TEST_CASE("Terrain LOD: there are no cracks between patches (#525)") {
                     const auto both = [&](std::size_t axis, float border) {
                         return std::abs(a[axis] - border) < 1e-3f && std::abs(b[axis] - border) < 1e-3f;
                     };
-                    const bool border =
-                        both(0, 0.0f) || both(0, last.x) || both(2, 0.0f) || both(2, last.y);
+                    const bool border = both(0, 0.0f) || both(0, last.x) || both(2, 0.0f) || both(2, last.y);
                     open += border ? 0 : 1;
                 }
                 CHECK(open == 0);

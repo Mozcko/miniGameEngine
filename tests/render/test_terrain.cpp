@@ -81,7 +81,8 @@ namespace {
         const glm::vec2 half = glm::vec2(samples - 1) * spacing * 0.5f;
         auto field = std::make_shared<Heightfield>(samples, spacing, glm::vec3(-half.x, 0.0f, -half.y));
         const Noise noise(7);
-        field->generate([&](float x, float z) { return height * noise.fbm(NoiseType::Simplex, x * 0.012f, z * 0.012f); });
+        field->generate(
+            [&](float x, float z) { return height * noise.fbm(NoiseType::Simplex, x * 0.012f, z * 0.012f); });
         return field;
     }
 
@@ -143,7 +144,8 @@ TEST_CASE("Render: a terrain looks like the mesh of all its triangles (#525)") {
     settings.detail = 1000.0f;
     terrain.setSettings(settings);
     const mge_test::Image all = render(device, renderer, view, [&] { renderer.draw(terrain); });
-    CHECK(differing(expected, all, 16) < int(kSize * kSize) / 100); // Steep parts blend their normals differently
+    CHECK(differing(expected, all, 16) <
+          int(kSize * kSize) / 100); // Steep parts blend their normals differently
     terrain.setSettings({});
 
     // No holes from anywhere: the magenta sky never shows through
@@ -152,8 +154,7 @@ TEST_CASE("Render: a terrain looks like the mesh of all its triangles (#525)") {
         const mge_test::Image top = render(device, renderer, down, [&] { renderer.draw(terrain); });
         int holes = 0;
         for (std::uint32_t y = 0; y < kSize; ++y)
-            for (std::uint32_t x = 0; x < kSize; ++x)
-                holes += top.pixel(x, y)[1] < 128 ? 1 : 0;
+            for (std::uint32_t x = 0; x < kSize; ++x) holes += top.pixel(x, y)[1] < 128 ? 1 : 0;
         CHECK(holes == 0);
     }
 }
@@ -198,7 +199,8 @@ TEST_CASE("Render: the materials of a terrain are where the splat map says, and 
     CHECK(close(at(image, 0.75f, 0.75f), {255, 0, 0}));
 
     SUBCASE("a texture is the right way up, seen from above") {
-        const glm::u8vec4 texels[4] = {{255, 0, 0, 255}, {0, 255, 0, 255}, {0, 0, 255, 255}, {255, 255, 255, 255}};
+        const glm::u8vec4 texels[4] = {
+            {255, 0, 0, 255}, {0, 255, 0, 255}, {0, 0, 255, 255}, {255, 255, 255, 255}};
         const Texture2D corners = Texture2D::fromPixels(device, 2, 2, &texels[0].r); // The top row first
         TerrainLayer picture;
         picture.albedo = &corners;
@@ -267,8 +269,8 @@ TEST_CASE("Render: a hill casts its shadow on the terrain behind it (#525)") {
     ShadowMap shadows(device, settings);
     REQUIRE(shadows.valid());
     const glm::mat4 look = glm::lookAt(view.eye, glm::vec3(0.0f), glm::vec3(0, 1, 0));
-    const ShadowCascades cascades = computeShadowCascades(look, glm::radians(60.0f), 1.0f, 0.1f,
-                                                          view.lighting.sunDirection, settings);
+    const ShadowCascades cascades =
+        computeShadowCascades(look, glm::radians(60.0f), 1.0f, 0.1f, view.lighting.sunDirection, settings);
     CommandBuffer cmd = device.acquireCommandBuffer();
     shadows.render(cmd, cascades, [&](ShadowPass& pass) { CHECK(pass.draw(terrain, view.eye)); });
     cmd.submitAndWait();

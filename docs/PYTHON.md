@@ -373,6 +373,24 @@ def shoot(self, hit):
 ```
 A decal colours the surfaces inside its box (#524). With a lifetime, its entity is destroyed when it ends.
 
+### Terrain
+```python
+def on_init(self):
+    self.ground = mge.Terrain(1025, 1025, origin=mge.Vec3(-512, 0, -512), app=self)
+    self.ground.add_noise(seed=7, height=30, size=400)
+    self.ground.apply_rules([mge.TerrainRule(1, min_slope=35)])  # Rock where it is steep
+    self.ground.set_layer(0, color=mge.Vec3(0.2, 0.4, 0.1))
+    self.ground.set_layer(1, albedo=self.rock, triplanar=True)
+    body = self.world.create()
+    self.world.add(body, mge.Transform())
+    self.world.add(body, self.ground.rigid_body())  # For PhysicsWorld.step
+
+def on_render(self):
+    self.renderer.draw_terrain(self.ground)
+```
+Ground as a grid of heights (#525), with less detail in the distance. `raise_ground`, `flatten`, `smooth` and `paint` change it
+while the game runs, `move_capsule` walks a character over it, and `set_heights` takes a NumPy array.
+
 ### UI Toolkit
 ```python
 def on_render(self):

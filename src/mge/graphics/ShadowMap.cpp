@@ -200,7 +200,8 @@ namespace mge {
         if (!m_pass || !terrain.ready()) return false;
         GpuGraphicsPipeline& pipeline = m_owner->m_terrain;
         if (!pipeline) {
-            const GpuShader depthOnly = m_owner->m_device.createShader(shaders::kShadowFrag, ShaderResources{});
+            const GpuShader depthOnly =
+                m_owner->m_device.createShader(shaders::kShadowFrag, ShaderResources{});
             if (!depthOnly) return false;
             GraphicsPipelineDesc desc = m_owner->pipelineDesc();
             desc.fragmentShader = &depthOnly;

@@ -231,7 +231,7 @@ static void render_drawn(mge_app* app, void* user) {
     proj[10] = -1.0f / 40.0f;
     proj[15] = 1.0f;
     mge_renderer_set_camera(app, view, proj);
-    if (mge_time_frame_count(app) == 1) mge_terrain_paint(s->ground, -2.0f, -2.0f, 1.5f, 3, 1.0f);
+    if (mge_time_frame_count(app) == 1) mge_terrain_paint(s->ground, -2.0f, -2.0f, 4.0f, 3, 1.0f);
     mge_renderer_draw_terrain(app, s->ground);
 }
 

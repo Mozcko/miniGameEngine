@@ -177,9 +177,16 @@ impl Terrain {
     }
     /// Flat. `samples` along x and z, 2 or more: 2049 x 2049 with a spacing of 1 are 4 km². `origin`: where the first
     /// one is. Without an app it can't be drawn.
-    pub fn new(app: Option<&mut App>, samples: (i32, i32), spacing: f32, origin: [f32; 3]) -> Result<Self> {
+    pub fn new(
+        app: Option<&mut App>,
+        samples: (i32, i32),
+        spacing: f32,
+        origin: [f32; 3],
+    ) -> Result<Self> {
         let app = app.map_or(std::ptr::null_mut(), |a| a.raw);
-        Self::wrap(unsafe { sys::mge_terrain_create(app, samples.0, samples.1, spacing, origin.as_ptr()) })
+        Self::wrap(unsafe {
+            sys::mge_terrain_create(app, samples.0, samples.1, spacing, origin.as_ptr())
+        })
     }
     /// From the brightness of a PNG, its top row at the lowest z: black is `heights.0`, white `heights.1`.
     pub fn from_png(
@@ -192,7 +199,14 @@ impl Terrain {
         let app = app.map_or(std::ptr::null_mut(), |a| a.raw);
         let path = cstring(path);
         Self::wrap(unsafe {
-            sys::mge_terrain_create_from_png(app, path.as_ptr(), heights.0, heights.1, spacing, origin.as_ptr())
+            sys::mge_terrain_create_from_png(
+                app,
+                path.as_ptr(),
+                heights.0,
+                heights.1,
+                spacing,
+                origin.as_ptr(),
+            )
         })
     }
     /// Samples along x and z.

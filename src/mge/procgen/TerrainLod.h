@@ -33,8 +33,8 @@ namespace mge {
             int cells() const { return kPatchQuads << level; } // Along its side; the field may end before
             // For terrain.vert: x and z in 13 bits each, and the level
             std::uint32_t packed() const {
-                return std::uint32_t(position.x) | std::uint32_t(position.y) << 13 | std::uint32_t(level)
-                                                                                         << 26;
+                return std::uint32_t(position.x) | std::uint32_t(position.y) << 13 |
+                       std::uint32_t(level) << 26;
             }
         };
 

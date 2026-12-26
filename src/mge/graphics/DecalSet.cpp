@@ -19,7 +19,7 @@ namespace mge {
     namespace {
         constexpr std::size_t kInitialDecals = 64;
         constexpr std::size_t kMaxDecals = 65536; // The clusters hold 16 bits per decal
-        constexpr float kAngleFade = 15.0f; // Degrees before maxAngle where it begins to fade
+        constexpr float kAngleFade = 15.0f;       // Degrees before maxAngle where it begins to fade
 
     } // namespace
 
@@ -37,8 +37,8 @@ namespace mge {
             glm::vec4(material.roughness, material.metallic, material.emissive, material.albedoStrength);
         entry.normalScale = material.normal && *material.normal ? material.normalScale : 0.0f;
 
-        if (!valid() || !m_layers.set(entry.layer, {material.albedo, material.normal,
-                                                    material.metallicRoughness, true})) {
+        if (!valid() || !m_layers.set(entry.layer,
+                                      {material.albedo, material.normal, material.metallicRoughness, true})) {
             MGE_LOG_ERROR("Graphics", "The decal material \"", name, "\" could not be created");
             return false;
         }

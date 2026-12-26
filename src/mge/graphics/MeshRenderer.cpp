@@ -798,10 +798,11 @@ namespace mge {
         bindTextures({textures.color, textures.surface, textures.splat, textures.normals,
                       SDL_GPUTextureSamplerBinding{m_white.gpu().get(), m_materialSampler.get()}});
         const auto opaque = std::size_t(MeshPass::Opaque);
-        const std::uint32_t patches =
-            terrain.draw(*m_cmd, m_pass.get(), m_viewProjection, Frustum::fromViewProjection(m_viewProjection),
-                         m_cameraPosition, m_stats.drawCalls[opaque]);
-        m_stats.triangles[opaque] += std::uint64_t(patches) * TerrainLod::kPatchQuads * TerrainLod::kPatchQuads * 2;
+        const std::uint32_t patches = terrain.draw(*m_cmd, m_pass.get(), m_viewProjection,
+                                                   Frustum::fromViewProjection(m_viewProjection),
+                                                   m_cameraPosition, m_stats.drawCalls[opaque]);
+        m_stats.triangles[opaque] +=
+            std::uint64_t(patches) * TerrainLod::kPatchQuads * TerrainLod::kPatchQuads * 2;
         return true;
     }
 

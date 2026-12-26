@@ -289,7 +289,8 @@ namespace mge {
                          const MeshMaterial& material);
         // What all of them have in common: the pipeline and the lighting
         void prepareLighting(SDL_GPUGraphicsPipeline* pipeline);
-        // albedo, metallic-roughness, normal, occlusion, emissive, or what terrain.frag has there; then the rest
+        // albedo, metallic-roughness, normal, occlusion, emissive, or what terrain.frag has there; then the
+        // rest
         void bindTextures(const std::array<SDL_GPUTextureSamplerBinding, 5>& material);
         void countDraw(MeshPass pass, std::uint32_t indexCount);
         void pushLocalLights();

@@ -29,7 +29,8 @@ namespace mge {
         float roughness = 1.0f;                       // With Shading::Pbr
         float metallic = 0.0f;
         float normalScale = 1.0f;
-        bool triplanar = false; // Also seen from the sides, for cliffs: from above, it would be stretched there
+        bool triplanar =
+            false; // Also seen from the sides, for cliffs: from above, it would be stretched there
     };
 
     struct TerrainSettings {

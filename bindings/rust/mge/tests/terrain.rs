@@ -12,9 +12,13 @@ fn heights(app: &mut App) {
     assert_eq!(t.size(), (33, 33));
     t.raise(0.0, 0.0, 6.0, 3.0);
     assert!(t.height_at(0.0, 0.0) == 8.0 && t.height_at(9.0, 0.0) == 5.0);
-    let hit = t.raycast([0.5, 50.0, 0.5], [0.0, -2.0, 0.0], 100.0).unwrap();
+    let hit = t
+        .raycast([0.5, 50.0, 0.5], [0.0, -2.0, 0.0], 100.0)
+        .unwrap();
     assert!(hit.point[1] > 7.0 && hit.point[1] < 8.0 && hit.normal[1] > 0.5);
-    assert!(t.raycast([0.5, 50.0, 0.5], [0.0, -2.0, 0.0], 10.0).is_none());
+    assert!(t
+        .raycast([0.5, 50.0, 0.5], [0.0, -2.0, 0.0], 10.0)
+        .is_none());
     assert!(t.normal_at(3.0, 0.0)[0] > 0.1);
     t.smooth_all(2);
     t.smooth(0.0, 0.0, 3.0, 0.5);
@@ -34,7 +38,12 @@ fn heights(app: &mut App) {
     t.add_noise(&noise).unwrap();
     let height = t.height_at(-6.0, 2.0);
     assert!(height != 15.0 && (height - 15.0).abs() <= 4.0);
-    assert!(t.add_noise(&Noise { octaves: 0, ..noise }).is_err());
+    assert!(t
+        .add_noise(&Noise {
+            octaves: 0,
+            ..noise
+        })
+        .is_err());
     t.set_origin([0.0; 3]);
     assert_eq!(t.height_at(2.0, 1.0), t.heights()[33 + 2]);
 }
@@ -53,7 +62,8 @@ fn layers(app: &mut App) {
     t.apply_rules(&[steep, top]).unwrap();
     assert!(t.apply_rules(&[Rule::new(8)]).is_err());
     t.paint(2.0, 2.0, 4.0, 5, 1.0);
-    let found = [(60.0, 2.0), (22.0, 32.0), (32.0, 32.0), (2.0, 2.0)].map(|(x, z)| t.layer_at(x, z));
+    let found =
+        [(60.0, 2.0), (22.0, 32.0), (32.0, 32.0), (2.0, 2.0)].map(|(x, z)| t.layer_at(x, z));
     assert_eq!(found, [0, 1, 2, 5]);
     t.set_settings(&Settings {
         pbr: true,
@@ -86,7 +96,7 @@ fn standing(app: &mut App) {
         ..Default::default()
     };
     app.set_transform(ball, &above).unwrap();
-    physics::set_body(app, ball, &BodyDesc::cube([0.5; 3], 1.0)).unwrap();
+    physics::set_body(app, ball, &BodyDesc::cuboid([0.5; 3], 1.0)).unwrap();
     let mut world = PhysicsWorld::new(None);
     for _ in 0..120 {
         world.step(app, None, 1.0 / 60.0).unwrap();
@@ -94,28 +104,22 @@ fn standing(app: &mut App) {
     assert!((app.transform(ball).unwrap().position[1] - 6.5).abs() < 0.1);
 }
 
-struct Ground {
-    done: Rc<Cell<bool>>,
-}
+struct Ground(Rc<Cell<bool>>);
 
 impl Game for Ground {
     fn init(&mut self, app: &mut App) -> bool {
         heights(app);
         layers(app);
         standing(app);
-        self.done.set(true);
+        self.0.set(true);
         app.request_stop();
         true
     }
 }
 
 #[test]
-fn terrain() {
+fn heights_layers_and_standing_on_it() {
     let done = Rc::new(Cell::new(false));
-    let config = Config {
-        headless: true,
-        ..Default::default()
-    };
-    mge::run(&config, Ground { done: done.clone() }).unwrap();
+    mge::run(&Config::headless(1), Ground(done.clone()));
     assert!(done.get());
 }

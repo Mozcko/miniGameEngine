@@ -1,10 +1,13 @@
 """Terrain (#525)."""
 
 import array
+import math
 
 import mge
 import pytest
 from mge import Terrain, TerrainRule, Vec3
+
+from test_render_setup import read_png
 
 
 def test_heights():
@@ -83,7 +86,39 @@ def test_standing_on_it():
     assert abs(world.get(box, mge.Transform).position.y - 6.5) < 0.1
 
 
+class PaintedApp(mge.Application):
+    """A red terrain from above, 8 m wide, with a blue spot painted after the first frame."""
+
+    def __init__(self):
+        super().__init__(width=64, height=64, max_frames=4)
+
+    def on_init(self):
+        self.ground = Terrain(33, 33, origin=Vec3(-16, 0, -16), app=self)
+        self.ground.set_layer(0, color=Vec3(1, 0, 0))
+        blue = mge.Texture2D.create_rgba(1, 1, bytes((0, 0, 255, 255)))
+        self.ground.set_layer(3, albedo=blue)
+        blue.destroy()  # It was copied
+        self.renderer.set_camera(
+            mge.Mat4.look_at(Vec3(0, 10, 0), Vec3(0, 0, 0), Vec3(0, 0, -1)),
+            mge.Mat4.perspective(2 * math.atan(0.4), 1.0, 0.1, 50),
+        )
+        self.renderer.sky_enabled = False
+        self.renderer.set_lighting(mge.Lighting(sun_intensity=0.0, sky_ambient=Vec3(1, 1, 1)))
+        return True
+
+    def on_render(self):
+        if self.time.frame_count == 1:
+            self.ground.paint(-2, -2, 4, layer=3)
+        self.renderer.draw_terrain(self.ground)
+
+
 def test_drawing(tmp_path, monkeypatch):
-    """A flat terrain, painted while it is drawn."""
+    """In the captured pixels (needs a Vulkan device, e.g. lavapipe)."""
     monkeypatch.setenv("SDL_VIDEODRIVER", "offscreen")
-    monkeypatch.setenv("SDL_AUDIODRIVER", "dummy")
+    monkeypatch.setenv("MGE_CAPTURE", f"3:{tmp_path}")
+    app = PaintedApp()
+    if app.run() != 0:
+        pytest.skip("no GPU")
+    _, _, pixel = read_png(tmp_path / "frame_3.png")
+    assert pixel(16, 16) == (0, 0, 255) and pixel(48, 48) == (255, 0, 0)
+    assert app.ground.layer_at(-2, -2) == 3  # It outlives the app

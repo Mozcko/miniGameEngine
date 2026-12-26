@@ -60,7 +60,8 @@ namespace mge {
             const glm::ivec2 last = field.cells();
             const int left = std::max(x - 1, 0), right = std::min(x + 1, last.x);
             const int up = std::max(z - 1, 0), down = std::min(z + 1, last.y);
-            const float dx = (field.at(right, z) - field.at(left, z)) / (float(right - left) * field.spacing());
+            const float dx =
+                (field.at(right, z) - field.at(left, z)) / (float(right - left) * field.spacing());
             const float dz = (field.at(x, down) - field.at(x, up)) / (float(down - up) * field.spacing());
             const glm::vec3 n = glm::normalize(glm::vec3(-dx, 1.0f, -dz));
             return {n.x, n.z};
@@ -123,8 +124,8 @@ namespace mge {
             return false;
         }
         const auto i = std::size_t(index);
-        if (!valid() ||
-            !m_layers.set(std::uint32_t(index), {layer.albedo, layer.normal, layer.metallicRoughness, false})) {
+        if (!valid() || !m_layers.set(std::uint32_t(index),
+                                      {layer.albedo, layer.normal, layer.metallicRoughness, false})) {
             MGE_LOG_ERROR("Graphics", "Layer ", index, " of a terrain could not be created");
             return false;
         }
@@ -198,8 +199,8 @@ namespace mge {
             if (!m_weights) return false;
             m_splatSize = size;
         }
-        const GridRect rect = all ? GridRect{{0, 0}, size}
-                                  : m_splat->changes().since(m_splatRevision, size).clipped(size);
+        const GridRect rect =
+            all ? GridRect{{0, 0}, size} : m_splat->changes().since(m_splatRevision, size).clipped(size);
         const glm::ivec2 part = rect.size();
         for (std::uint32_t layer = 0; layer < 2 && !rect.empty(); ++layer) {
             m_upload.clear();
@@ -212,7 +213,8 @@ namespace mge {
                 }
             }
             if (!m_device.uploadTextureRegion(m_weights, glm::uvec2(rect.min), glm::uvec2(part),
-                                              m_upload.data(), m_upload.size() * sizeof(std::uint32_t), layer))
+                                              m_upload.data(), m_upload.size() * sizeof(std::uint32_t),
+                                              layer))
                 return false;
         }
         const bool mipmaps = !rect.empty() && std::max(size.x, size.y) > 1;
@@ -243,18 +245,18 @@ namespace mge {
             // The two may lie apart
             const glm::vec2 apart = glm::vec2(m_field->origin().x, m_field->origin().z) - m_splat->origin();
             const glm::vec2 size(m_splatSize);
-            data.splatUv = glm::vec4(1.0f / (m_splat->spacing() * size),
-                                     (apart / m_splat->spacing() + 0.5f) / size);
+            data.splatUv =
+                glm::vec4(1.0f / (m_splat->spacing() * size), (apart / m_splat->spacing() + 0.5f) / size);
         }
-        const int flags =
-            (m_settings.shading == Shading::Pbr ? 1 : 0) | (m_settings.receivesDecals ? 0 : 8);
+        const int flags = (m_settings.shading == Shading::Pbr ? 1 : 0) | (m_settings.receivesDecals ? 0 : 8);
         data.options = glm::vec4(float(flags), std::clamp(m_settings.variation, 0.0f, 1.0f),
                                  1.0f / std::max(m_settings.variationSize, 1e-3f), 0.0f);
         for (std::size_t i = 0; i < m_look.size(); ++i) {
             const TerrainLayer& look = m_look[i];
             data.layers[i].color = glm::vec4(look.color, 1.0f / std::max(look.tileSize, 1e-3f));
-            data.layers[i].surface = glm::vec4(look.roughness, look.metallic, m_bumps[i] ? look.normalScale : 0.0f,
-                                               look.triplanar ? 1.0f : 0.0f);
+            data.layers[i].surface =
+                glm::vec4(look.roughness, look.metallic, m_bumps[i] ? look.normalScale : 0.0f,
+                          look.triplanar ? 1.0f : 0.0f);
         }
         SDL_PushGPUFragmentUniformData(cmd.get(), 3, &data, sizeof(data));
     }

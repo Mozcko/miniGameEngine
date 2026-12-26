@@ -68,8 +68,8 @@ namespace mge {
         void submit(const RenderQueue& queue);
         // The objects of a scene that reach this cascade (#521). False if the GPU can't (logged)
         bool submit(GpuScene& scene);
-        // A terrain (#525), as seen from the camera of the main pass: its levels of detail depend on it. False
-        // if it isn't ready, or if the GPU can't (logged)
+        // A terrain (#525), as seen from the camera of the main pass: its levels of detail depend on it.
+        // False if it isn't ready, or if the GPU can't (logged)
         bool draw(const Terrain& terrain, const glm::vec3& cameraPosition);
         std::uint32_t drawCalls() const { return m_drawCalls; }
 

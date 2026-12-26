@@ -239,3 +239,32 @@ TEST_CASE("SplatMap: weights always sum up to 255, and rules follow height and s
     splat.paint({50.0f, 30.0f}, 5.0f, 8); // There is no layer 8
     CHECK(splat.at(50, 30)[3] == 255);
 }
+
+TEST_CASE("Heightfield: addNoise adds hills of the size and height asked for (#525)") {
+    mge::Heightfield field(glm::ivec2(129), 1.0f, glm::vec3(-64.0f, 3.0f, 10.0f));
+    field.set(5, 7, 100.0f);
+    mge::HeightNoise hills;
+    hills.seed = 3;
+    hills.height = 8.0f;
+    hills.size = 50.0f;
+    hills.bend = 10.0f;
+    mge::Heightfield alone(glm::ivec2(129), 1.0f, glm::vec3(-64.0f, 3.0f, 10.0f));
+    alone.addNoise(hills);
+    mge::JobSystem jobs(3);
+    field.addNoise(hills, &jobs);
+    CHECK(field.at(5, 7) == doctest::Approx(100.0f + alone.at(5, 7)));
+    field.set(5, 7, alone.at(5, 7));
+    CHECK(field.heights() == alone.heights()); // The same with jobs
+    const auto [low, high] = std::minmax_element(alone.heights().begin(), alone.heights().end());
+    CHECK(*low >= -8.0f);
+    CHECK(*high <= 8.0f);
+    CHECK(*high - *low > 4.0f);
+
+    hills.ridged = true;
+    mge::Heightfield ridges(glm::ivec2(129), 1.0f);
+    ridges.addNoise(hills);
+    const auto [valley, peak] = std::minmax_element(ridges.heights().begin(), ridges.heights().end());
+    CHECK(*valley >= 0.0f);
+    CHECK(*peak <= 8.0f);
+    CHECK(*peak > 3.0f);
+}
