@@ -1503,6 +1503,29 @@ lips.speak(assets().load<mge::VisemeTrack>("vo/ana_1.visemes.json"));   // Or vi
 // Each frame, after the cutscene and before updateSkinnedModels
 mge::updateLipSync(registry, dt);
 ```
+What a character feels is up to the `Face` component (#543). It also blinks, and its eyes are never quite still:
+```cpp
+mge::Face& face = registry.add<mge::Face>(ana);
+face.rig = mge::FaceRig::arkit();       // Or FaceRig::load("people/ana.face.json"), for faces of your own
+face.feel("angry", 0.8f);               // From whatever it felt, in 0.35 s; relax() to stop
+
+// Each frame, next to updateLipSync
+mge::updateFaces(registry, dt);
+```
+```json
+{"format": "mge-face",
+ "emotions": {"angry": {"targets": {"browDown": 1, "frown": 0.5}, "turns": {"head": [4, 0, 0]}}},
+ "visemes": {"jawOpen": {"aa": 0.8, "O": 0.5}}, "blink": ["blink"], "eyes": ["eye_l", "eye_r"]}
+```
+On each morph target, what comes later wins: the animation, the emotion, the mouth that speaks, the blink. So an angry mouth
+says every word, and eyes that squint still close. Cutscenes have a track for it, `{"type": "emotion", "actor": "Ana", "keys":
+[{"time": 1, "emotion": "sad", "intensity": 0.7}]}`, and dialogues, tags: `Ana: You are late. #emotion:angry:0.6`, or
+`<<emotion Ben sad>>` for who isn't speaking. `narrative::DialogueStage` does what they say, and moves the mouths:
+```cpp
+m_stage.bind("Ana", ana);
+// Each frame, before updateFaces and updateLipSync; give it the commands of the runner, too (handleCommand)
+m_stage.update(registry, runner);
+```
 `examples/last_train` is a scene with two characters and two endings. To see one moment of it without a window:
 ```bash
 LAST_TRAIN_START=leave:7 mge capture --binary build/last_train --frames 5 --out shots/

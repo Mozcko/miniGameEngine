@@ -394,10 +394,13 @@ Morph targets (#368): `GltfPrimitive::targets` → `GpuModelPrimitive::morph` (`
 (`setMorphWeight(registry, e, name, w)`, animated by `updateSkinnedModels` from `GpuModel::morphClips`); draws pick the 8 largest
 weights (`MorphDraw::select`) → `renderer.drawMorphed` / `drawSkinnedMorphed` (`mge/morph.glsl`); `DrawItem::morph` in queues.
 Overlay (#541): `AnimationOverlay` on the root of a character (`play(ClipPlay{clip, time, loop, weight, joint, source})`, `set(MorphPlay{target, value})`,
-`clear(source)`; applied in the order Game, Cutscene, Gesture, Face), after the animator and before root motion and IK.
+`clear(source)`; applied in the order Game, Cutscene, Gesture, Emotion, Speech, Eyes), after the animator and before root motion and IK.
 Lip sync (#542): core `anim/LipSync.h`: `VisemeTrack` (`parse`: own, Rhubarb, Polly; `sample`), `visemesFromText(text, seconds, "en"|"es")`, `VisemeSet` (`oculus/arkit/jawJoint/
 forTargets`), component `LipSync` (`speak`, `follow`, `setLevel`) + `updateLipSync` (after cutscenes, before `updateSkinnedModels`); mge_synth `analyseSpeech` = `mge lipsync`
 (golden: `MGE_UPDATE_GOLDEN=1`). Cutscenes: track `visemes`; speakers without one move with their lines.
+Faces (#543): core `anim/Face.h`: `FaceRig` (`*.face.json`, `"mge-face"`; `arkit()`, `forTargets`: emotions = targets + joint degrees, visemes, blink, eyes), component `Face`
+(`feel(name, intensity, seconds)`, `relax`, `blink`, `gaze`; `hold(mix)`/`release` = who directs it) + `updateFaces` (before `updateSkinnedModels`); blinks and glances are functions of
+`seed` and time. Cutscenes: track `emotion`. `narrative::DialogueStage`: `bind`, `update(registry, runner)` → tags `#emotion:angry:0.6` and mouths; `handleCommand` (`<<emotion Ana sad>>`).
 Animator (#202): `AnimatorController` (parameters + layers of states/transitions) shared by `Animator` components; `setFloat/
 setBool/setTrigger`, `update(dt)` (Fixed phase via `addAnimatorSystem`) → `events()` (markers, once per crossing), crossfade
 `layer().weight()`; `AnimatorState::clip` maps a state to the game's clip/sprite animation; `rootMotionDelta(clip, joint, t0, t1, loop)`.
