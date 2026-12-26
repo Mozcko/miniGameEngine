@@ -64,12 +64,13 @@ namespace mge {
     }
 
     void LightClusters::build(CommandBuffer& frame, const std::vector<LocalLight>& lights,
-                              const glm::mat4& viewProjection, const ShadowMap* shadows) {
+                              const glm::mat4& viewProjection, const ShadowMap* shadows, bool allIndices) {
         m_visible.clear();
         m_grid = LightGrid();
         if (lights.empty() || !valid()) return;
         const LightGrid grid(viewProjection, lights);
-        for (std::size_t i = 0; i < lights.size() && m_visible.size() < kMaxLights; i++) {
+        const std::size_t end = allIndices ? std::min<std::size_t>(lights.size(), kMaxLights) : lights.size();
+        for (std::size_t i = 0; i < end && m_visible.size() < kMaxLights; i++) {
             if (grid.visible(lights[i])) m_visible.push_back(static_cast<std::uint32_t>(i));
         }
         if (m_visible.empty()) return;
@@ -79,6 +80,7 @@ namespace mge {
         CommandBuffer cmd = mapped ? m_device.acquireCommandBuffer() : CommandBuffer();
         if (mapped) {
             Light* out = static_cast<Light*>(mapped);
+            std::uint32_t place = 0;
             for (const std::uint32_t index : m_visible) {
                 const LocalLight& l = lights[index];
                 const ShadowedLight* shadowed = shadows ? shadows->findShadowed(l) : nullptr;
@@ -89,6 +91,7 @@ namespace mge {
                 light.shadow = shadowed
                                    ? glm::vec4(float(shadowed->firstSlot), float(shadowed->tileCount), 0, 0)
                                    : glm::vec4(-1.0f, 0.0f, 0.0f, 0.0f);
+                light.shadow.z = float(allIndices ? index : place++);
                 light.viewPosition = glm::vec4(grid.toView(l.position), 0.0f);
                 light.viewDirection = glm::vec4(grid.directionToView(l.direction),
                                                 std::sqrt(std::max(1.0f - l.cosOuter * l.cosOuter, 0.0f)));

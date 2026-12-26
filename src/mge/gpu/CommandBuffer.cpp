@@ -158,6 +158,7 @@ namespace mge {
                                  color.clearColor.a};
         colorInfo.load_op = color.clear ? SDL_GPU_LOADOP_CLEAR : SDL_GPU_LOADOP_LOAD;
         colorInfo.store_op = SDL_GPU_STOREOP_STORE;
+        colorInfo.layer_or_depth_plane = color.layer;
 
         SDL_GPUDepthStencilTargetInfo depthInfo{};
         if (depth) {

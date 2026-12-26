@@ -2,8 +2,8 @@
 // colour, procedural detail (#34), material (#363: normal map, occlusion, emissive, Lambert or PBR shading,
 // double-sided), lighting and fog, flash.
 // Samplers (set 2): 0 albedo, 1 shadow map, 2 metallic-roughness, 3 normal, 4 occlusion, 5 emissive
-// (MeshRenderer binds a 1×1 white texture for any that is missing), 6-8 environment (#364).
-// Storage buffers (set 2): 9 local lights, 10 their clusters (#520).
+// (MeshRenderer binds a 1×1 white texture for any that is missing), 6-8 environment (#364), 9-10 decals.
+// Storage buffers (set 2): 11 local lights, 12 their clusters (#520), 13 decals, 14 their clusters (#524).
 // Uniforms (set 3): 0 Lighting, 1 LocalLights, 2 Shadows, 3 Material.
 #ifndef MGE_MESH_SHADING_GLSL
 #define MGE_MESH_SHADING_GLSL
@@ -18,6 +18,7 @@ layout(set = 2, binding = 5) uniform sampler2D emissiveMap;
 #define MGE_SHADOWS
 #define MGE_ENVIRONMENT
 #include "mge/lighting.glsl"
+#include "mge/decals.glsl"
 
 // MeshMaterial (#363). MGE_MATERIAL_TABLE: from the vertex shader, which reads it from a table (#521)
 #ifdef MGE_MATERIAL_TABLE
@@ -26,7 +27,7 @@ layout(location = 7) flat in vec4 materialEmissive;
 #else
 layout(set = 3, binding = 3) uniform Material {
     vec4 materialPbr;      // x: metallic, y: roughness, z: normal scale, w: occlusion strength
-    vec4 materialEmissive; // rgb: emissive factor, w: flags (1 PBR, 2 normal map, 4 occlusion map)
+    vec4 materialEmissive; // rgb: emissive factor, w: flags (1 PBR, 2 normal map, 4 occlusion map, 8 without decals)
 };
 #endif
 
@@ -90,24 +91,33 @@ void main() {
     int flags = int(materialEmissive.w + 0.5);
     vec3 n = normalize(inWorldNormal);
     if (!gl_FrontFacing) n = -n; // Double-sided materials light back faces from behind
+    vec3 faceNormal = n;
     if ((flags & 2) != 0) n = applyNormalMap(n, inWorldPosition, inUv);
     float occlusion = 1.0;
     if ((flags & 4) != 0) occlusion = mix(1.0, texture(occlusionMap, inUv).r, materialPbr.w);
+    float metallic = 0.0;
+    float roughness = 1.0;
+    if ((flags & 1) != 0) {
+        vec4 mr = texture(metallicRoughnessMap, inUv);
+        metallic = clamp(materialPbr.x * mr.b, 0.0, 1.0);
+        roughness = clamp(materialPbr.y * mr.g, 0.0, 1.0);
+    }
+    vec3 glow = vec3(0.0);
+    if ((flags & 8) == 0) applyDecals(inWorldPosition, faceNormal, base.rgb, n, metallic, roughness, glow);
 
     vec3 lit;
     if ((flags & 1) != 0) {
-        vec4 mr = texture(metallicRoughnessMap, inUv);
         PbrSurface surface;
         surface.albedo = base.rgb;
         surface.normal = n;
-        surface.metallic = clamp(materialPbr.x * mr.b, 0.0, 1.0);
-        surface.roughness = clamp(materialPbr.y * mr.g, 0.0, 1.0);
+        surface.metallic = metallic;
+        surface.roughness = roughness;
         surface.occlusion = occlusion;
         lit = calculatePbrLighting(surface, inWorldPosition);
     } else {
         lit = calculateLighting(base.rgb, n, inWorldPosition, occlusion);
     }
-    lit += materialEmissive.rgb * texture(emissiveMap, inUv).rgb;
+    lit += materialEmissive.rgb * texture(emissiveMap, inUv).rgb + glow;
     lit = applyFog(lit, inWorldPosition);
     outColor = vec4(mix(lit, inFlash.rgb, clamp(inFlash.a, 0.0, 1.0)), base.a);
 }

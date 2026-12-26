@@ -59,10 +59,11 @@ void main() {
     uint pair = 0u;
     for (uint i = 0u; i < count.x && found < MGE_MAX_CLUSTER_LIGHTS; ++i) {
         if (!reaches(lights[i], center, extents)) continue;
+        uint index = uint(lights[i].shadow.z);
         if ((found & 1u) == 0u) {
-            pair = i;
+            pair = index;
         } else {
-            clusters[base + 1u + found / 2u] = pair | (i << 16u);
+            clusters[base + 1u + found / 2u] = pair | (index << 16u);
         }
         ++found;
     }

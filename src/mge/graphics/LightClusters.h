@@ -28,6 +28,7 @@ namespace mge {
             glm::vec4 depth{0.0f};
             glm::vec4 slices{0.0f, -1.0f, 0.0f, 0.0f}; // Empty: nothing is lit
             glm::vec4 options{0.0f};
+            glm::vec4 decalSlices{0.0f, -1.0f, 0.0f, 0.0f}; // Of a second one, with the decals (#524)
         };
 
         explicit LightClusters(GpuDevice& device);
@@ -36,8 +37,10 @@ namespace mge {
         // Submits its own work, which comes before that of `frame`, so a pass may be open there. Shadows as
         // in MeshRenderer::setShadows. With no light in view nothing is submitted. Can be called again for
         // the next camera of the same frame once the draws of the last one are recorded.
+        // The clusters name the lights by their place among those in view, which is where lights() has them;
+        // allIndices: by their place in `lights`, for data that all cameras share.
         void build(CommandBuffer& frame, const std::vector<LocalLight>& lights,
-                   const glm::mat4& viewProjection, const ShadowMap* shadows);
+                   const glm::mat4& viewProjection, const ShadowMap* shadows, bool allIndices = false);
 
         std::uint32_t lightCount() const { return static_cast<std::uint32_t>(m_visible.size()); } // In view
         const LightGrid& grid() const { return m_grid; }

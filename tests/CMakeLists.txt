@@ -49,6 +49,7 @@ add_executable(mge_core_tests
     core/test_particles.cpp
     core/test_local_lights.cpp
     core/test_light_grid.cpp
+    core/test_decals.cpp
     core/test_lod_occlusion.cpp
     core/test_morph.cpp
     core/test_localization.cpp
@@ -290,6 +291,7 @@ if(MGE_BUILD_MODULES)
         render/test_particles2d.cpp
         render/test_local_lights.cpp
         render/test_light_clusters.cpp
+        render/test_decals.cpp
         render/test_gpu_scene.cpp
         render/test_gpu_particles.cpp
         render/test_temporal.cpp
