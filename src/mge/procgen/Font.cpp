@@ -118,7 +118,7 @@ namespace mge {
     Font::Font(Image atlas, std::vector<Glyph> glyphs, float lineHeight, bool pixelFont,
                std::vector<std::pair<char32_t, Glyph>> extra)
         : m_atlas(std::move(atlas)), m_glyphs(std::move(glyphs)), m_extra(std::move(extra)),
-          m_lineHeight(lineHeight), m_pixelFont(pixelFont) {
+          m_lineHeight(lineHeight), m_size(lineHeight), m_ascent(lineHeight * 0.8f), m_pixelFont(pixelFont) {
         std::sort(m_extra.begin(), m_extra.end(),
                   [](const auto& a, const auto& b) { return a.first < b.first; });
     }
@@ -128,6 +128,22 @@ namespace mge {
         const auto it = std::lower_bound(m_extra.begin(), m_extra.end(), codepoint,
                                          [](const auto& e, char32_t c) { return e.first < c; });
         return it != m_extra.end() && it->first == codepoint;
+    }
+
+    void Font::setKerning(std::vector<KerningPair> pairs) {
+        m_kerning = std::move(pairs);
+        std::sort(m_kerning.begin(), m_kerning.end(), [](const KerningPair& a, const KerningPair& b) {
+            return a.left != b.left ? a.left < b.left : a.right < b.right;
+        });
+    }
+
+    float Font::kerning(char32_t left, char32_t right) const {
+        const auto it = std::lower_bound(
+            m_kerning.begin(), m_kerning.end(), std::make_pair(left, right),
+            [](const KerningPair& pair, const std::pair<char32_t, char32_t>& key) {
+                return pair.left != key.first ? pair.left < key.first : pair.right < key.second;
+            });
+        return it != m_kerning.end() && it->left == left && it->right == right ? it->advance : 0.0f;
     }
 
     Font Font::builtin() {
@@ -169,8 +185,11 @@ namespace mge {
             g.advance = float(kBuiltinCell);
             extraGlyphs.emplace_back(extras[e], g);
         }
-        return Font(std::move(atlas), std::move(glyphs), kBuiltinLineHeight, /*pixelFont=*/true,
-                    std::move(extraGlyphs));
+        Font font(std::move(atlas), std::move(glyphs), kBuiltinLineHeight, /*pixelFont=*/true,
+                  std::move(extraGlyphs));
+        font.setSize(float(kBuiltinCell));
+        font.setAscent(7.0f);
+        return font;
     }
 
     const Glyph& Font::glyph(char32_t codepoint) const {
@@ -190,15 +209,18 @@ namespace mge {
         float widest = 0.0f;
         float line = 0.0f;
         int lines = 1;
+        char32_t last = 0;
         for (std::size_t i = 0; i < text.size();) {
             const char32_t c = nextCodepoint(text, i);
             if (c == U'\n') {
                 widest = std::max(widest, line);
                 line = 0.0f;
                 lines++;
+                last = 0;
                 continue;
             }
-            line += glyph(c).advance;
+            line += kerning(last, c) + glyph(c).advance;
+            last = c;
         }
         widest = std::max(widest, line);
         return glm::vec2(widest, float(lines) * m_lineHeight) * scale;

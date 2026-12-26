@@ -32,6 +32,7 @@ pub mod accessibility;
 pub mod attributes;
 pub mod crash;
 pub mod fog;
+pub mod fonts;
 pub mod items;
 pub mod jolt;
 pub mod lighting2d;

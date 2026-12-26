@@ -164,6 +164,14 @@ hud_end,"The end. Enter: again, Esc: quit","Fin. Intro: otra vez, Esc: salir"
             m_ui2d = std::make_unique<mge::Renderer2D>(m_gpu->device(), m_gpu->swapchainFormat());
             if (!m_ui2d->valid()) return false;
             m_box.width = 760.0f;
+            // DIALOGUE_FONT=fonts/inter.json: a font of `mge font` instead of the built-in one (#533)
+            if (const char* file = std::getenv("DIALOGUE_FONT"); file && *file) {
+                m_font = mge::GpuFont::create(m_gpu->device(), mge::loadFontAtlas(file));
+                if (!m_font.valid()) return false;
+                m_ui.setFont(&m_font.font, 22.0f);
+                m_ui.style().textEffects.shadow = {1.0f, 2.0f};
+                m_ui.style().textEffects.shadowSoftness = 1.5f;
+            }
             restart();
             return true;
         }
@@ -258,11 +266,14 @@ hud_end,"The end. Enter: again, Esc: quit","Fin. Intro: otra vez, Esc: salir"
             m_ui2d->rect({screen.x * 0.5f + 90.0f, ground.y - 110.0f}, {40.0f, 110.0f}, guard);
             m_ui2d->rect({screen.x * 0.5f - 200.0f, ground.y - 90.0f}, {36.0f, 90.0f},
                          {0.35f, 0.6f, 0.9f, 1.0f});
-            mge::drawUi(*m_ui2d, m_ui.drawList());
+            mge::drawUi(*m_ui2d, m_ui.drawList(), {{&m_font.font, &m_font}});
             m_ui2d->flush(*frame->cmd, frame->swapchain);
         }
 
-        void onShutdown() override { m_ui2d.reset(); }
+        void onShutdown() override {
+            m_ui2d.reset();
+            m_font.texture = {};
+        }
 
     private:
         void playDemo() {
@@ -300,6 +311,7 @@ hud_end,"The end. Enter: again, Esc: quit","Fin. Intro: otra vez, Esc: salir"
         mge::PlatformModule* m_platform = nullptr;
         mge::GpuModule* m_gpu = nullptr;
         std::unique_ptr<mge::Renderer2D> m_ui2d;
+        mge::GpuFont m_font; // DIALOGUE_FONT; else empty
         mge::ui::Context m_ui;
         mge::ui::DialogueBox m_box;
         mge::DialogueProgram m_program;

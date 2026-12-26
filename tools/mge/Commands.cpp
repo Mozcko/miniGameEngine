@@ -812,6 +812,7 @@ namespace mge::cli {
                   << "  check     Check code formatting (use --fix to auto-format)\n"
                   << "  clean     Remove generated build directories (build*)\n"
                   << "  pack      Pack the assets folder into one archive (assets.pak)\n"
+                  << "  font      Turn a TTF or OTF into a font that is sharp at any size\n"
                   << "  texture   Compress PNG textures to KTX2 (BC7 / ASTC) with mipmaps\n"
                   << "  inspect   Run the game and summarize its state (ECS, profiler, render) as JSON\n"
                   << "  capture   Run the game offscreen and save chosen frames as PNG + JSON\n"

@@ -181,7 +181,24 @@ files (and hot reload).
 
 `--compress-textures` stores the PNGs as KTX2 (BC7 with mipmaps; `--texture-format astc|rgba`, `--srgb`) under the
 same paths, so the game loads them unchanged (#385). `--texture-dir <prefix>` (repeatable) limits it to PNGs whose
-path starts with the prefix, for packs that also hold PNGs read as plain images (e.g. with `readPng`).
+path starts with the prefix, for packs that also hold PNGs read as plain images (e.g. with `readPng`). Atlases of `mge font`
+are left as they are.
+
+### `mge font`
+Turns a TrueType or OpenType font into one that is sharp at any size (#533): an atlas with the distances to the edges of the
+letters. Games load it with `loadFontAtlas("fonts/title.json")` (in the C API and the bindings, `mge_font_load` and `Font.load`).
+
+```bash
+mge font Title.ttf -o assets/fonts/title.json               # and title.png, with ASCII, Latin-1 and punctuation
+mge font Title.ttf --chars latin1,cyrillic                  # also latin-ext, greek, vietnamese, punctuation, none
+mge font Title.ttf --chars none --text assets/strings.csv   # the characters that the game's texts have
+mge font Title.ttf --size 64 --range 12                     # finer details, wider outlines and shadows
+```
+
+`--size` is that of the letters in the atlas (default 40): raise it if thin or curly letters lose details. `--range` is how far
+the distances reach (default 6): outlines can be `range / 2 - 1` pixels of the atlas wide. Kerning is included. What the font
+doesn't have is left out. Check that the font's licence allows it. The distances are made by
+[msdfgen](https://github.com/Chlumsky/msdfgen) (MIT), linked into the CLI only.
 
 ### `mge texture`
 Compresses textures to KTX2 for the GPU (#385, see [ASSETS.md](ASSETS.md#compressed-textures-ktx2-385)).

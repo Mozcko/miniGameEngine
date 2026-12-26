@@ -43,6 +43,7 @@ namespace mge {
         vertexResources.uniformBuffers = 1; // Projection
         ShaderResources fragmentResources;
         fragmentResources.samplers = 1;
+        fragmentResources.uniformBuffers = 1; // Text
         const GpuShader vertex = device.createShader(shaders::kUiVert, vertexResources);
         const GpuShader fragment = device.createShader(shaders::kUiFrag, fragmentResources);
 
@@ -92,7 +93,7 @@ namespace mge {
             ShaderResources fragmentResources;
             fragmentResources.samplers = 2;
             fragmentResources.storageBuffers = 3;
-            fragmentResources.uniformBuffers = 1;
+            fragmentResources.uniformBuffers = 2; // Lights, text
             const GpuShader vertex = m_device.createShader(shaders::kUiLitVert, vertexResources);
             const GpuShader fragment = m_device.createShader(shaders::kUiLitFrag, fragmentResources);
             GraphicsPipelineDesc desc;
@@ -192,6 +193,8 @@ namespace mge {
             const SDL_GPUTextureSamplerBinding samplers[2] = {{texture.gpu().get(), filter},
                                                               {normals.gpu().get(), filter}};
             SDL_BindGPUFragmentSamplers(pass.get(), 0, samplers, m_hasLighting ? 2 : 1);
+            const glm::vec4 text(command.text.range, command.text.grow, command.text.soft, 0.0f);
+            SDL_PushGPUFragmentUniformData(cmd.get(), m_hasLighting ? 1 : 0, &text, sizeof(text));
             SDL_DrawGPUPrimitives(pass.get(), command.vertexCount, 1, command.firstVertex, 0);
             m_drawCalls++;
         }

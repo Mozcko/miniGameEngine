@@ -29,6 +29,7 @@ namespace mge::python {
         initVolumetricFog(m);
         initLighting2D(m);
         initCrashReports(m);
+        initFonts(m);
         initRender(m);
         initAudio(m);
         initVoxel(m);

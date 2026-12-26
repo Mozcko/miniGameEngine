@@ -91,3 +91,15 @@ font keeps whole pixels; with a TTF any size is sharp. `ui.style() = Style::high
 outlines, with a contrast of 7 or more. Leave room in the layout for both: columns that grow, no text over pictures. The colours
 of the whole game: [`GpuModule::setColorVision`](../gpu/README.md#colour-blindness-535). Example: `examples/ui_demo`, Settings →
 Accessibility.
+
+## Fonts, outlines and shadows (#533)
+
+```cpp
+mge::GpuFont font = mge::GpuFont::create(device, mge::loadFontAtlas("fonts/inter.json")); // Made by `mge font`
+ui.setFont(&font.font, 22.0f);                    // All texts, 22 pixels tall
+ui.style().textEffects.shadow = {1.0f, 2.0f};     // Also outline, glow; × scale
+mge::drawUi(renderer2d, ui.drawList(), {{&font.font, &font}});
+```
+
+Dialogue boxes and subtitles use them, too. Such a font is sharp with any `setScale` and `setTextScale`; `ui.setFont(nullptr, 16.0f)`
+is the built-in one again. Example: `examples/dialogue` with `DIALOGUE_FONT=fonts/inter.json`.

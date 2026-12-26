@@ -200,6 +200,10 @@ together. C: `mge_particle_params.gpu/collide`. Example `examples/blizzard`.
 `mge::Font` (procgen, headless): glyph atlas (`Image`) + metrics. `Font::builtin()` = embedded 8×8 font (no files, nearest, integer
 scales); `loadTtfFont/loadTtfFontFile(path, px, {kLatin1Supplement, kCyrillic, …})` (mge_graphics, stb_truetype, optional; extra
 glyph ranges beyond ASCII, #221). UTF‑8 in, unknown characters → `?`.
+Sharp at any size (#533): `mge font x.ttf` → `x.json` + `x.png` (MTSDF; msdfgen in the CLI only) → `loadFontAtlas("fonts/x.json")` (procgen); scale =
+pixels / `font.size()`; `Batch2D::text(…, TextEffects{outline, shadow, shadowSoftness…})` (any font), `mge/text.glsl`; UI: `ui.setFont(&font, px)`,
+`Style::textEffects`, `drawUi(…, {{&gpu.font, &gpu}})`. Code that adds up advances also adds `font.kerning(last, c)`. C: `mge_font_*`, `mge_ui_text_font`,
+`mge_ui_set_font`. `assets/fonts/inter.json`; example `examples/dialogue` (`DIALOGUE_FONT=fonts/inter.json`).
 Localization (#221, core): `Localization loc; loc.loadCsvFile("text/strings.csv")` (`key,en,es…`), `setLanguage`, `tr(key[, {{"name",
  v}}])`, `trPlural(key, n)` (CLDR categories → `key.one/.few/.other`), fallback language, `revision()` for caches; no globals.
 2D UI (#42): `Renderer2D ui(device, format)`; per frame `ui.begin(w, h, round(frame->displayScale))`, `rect/rectOutline/line/image/
@@ -290,7 +294,7 @@ Declare every program with `mge_add_game(<name> SOURCES … [LIBRARIES …] [MOD
 synth core) and adds `run-<name>` and a smoke test (runs from `<build>/smoke-cwd`).
 New project: `mge new` (wizard) or `mge new <name> --template 3d|2d|headless [--dir …] [--no-audio] [--license mit|apache|none]
 [--no-git] [--no-vscode] [-y]` → standalone project from `templates/<t>/` (`*.in`; placeholders `@GAME_NAME@ @GAME_CLASS@ @GAME_TITLE@
-@MGE_VERSION@`; `mge.project` marks it). Then `mge build|run|test|check|clean|pack|texture|inspect|capture|snapshot|validate|doctor` (`docs/CLI.md`). `scripts/new-game.sh` wraps
+@MGE_VERSION@`; `mge.project` marks it). Then `mge build|run|test|check|clean|pack|font|texture|inspect|capture|snapshot|validate|doctor` (`docs/CLI.md`). `scripts/new-game.sh` wraps
 @MGE_VERSION@`; `mge.project` marks it). Then `mge build|run|test|check|clean|pack|inspect|capture|snapshot|validate|mesh|doctor` (`docs/CLI.md`). `scripts/new-game.sh` wraps
 `mge new`. CI jobs `templates` and `cli` generate and build every template outside the repo.
 

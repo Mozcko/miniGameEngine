@@ -14,3 +14,5 @@ Dialogue demo (#221), zero assets: a gate guard conversation written in the Yarn
 - `DIALOGUE_LANG=es` starts in Spanish (a smoke test uses it).
 - `DIALOGUE_FILE=path/to/script.yarn` plays that script (starting at `Gate`, else its first node) and reloads it
   live when the file is saved: the current node restarts at its first line, variables are kept (#362).
+- `DIALOGUE_FONT=fonts/inter.json` shows it in a font made by `mge font`, sharp at any size and with a soft shadow
+  (#533); without it the built-in font is used.
