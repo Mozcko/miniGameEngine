@@ -125,6 +125,10 @@ int main(int argc, char** argv) {
         printf("Running test: c:replay: recorded, played and another state\n");
         if (test_c_replays() != 0) return 1;
     }
+    if (!filter || strcmp(filter, "touch") == 0) {
+        printf("Running test: c:touch: fingers, gestures and controls on the screen\n");
+        if (test_c_touch() != 0) return 1;
+    }
     if (!filter || strcmp(filter, "water") == 0) {
         printf("Running test: c:water: waves, probes and settings\n");
         if (test_c_water() != 0) return 1;

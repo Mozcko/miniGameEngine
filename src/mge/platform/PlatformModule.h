@@ -2,6 +2,7 @@
 
 #include <mge/core/Input.h>
 #include <mge/core/Module.h>
+#include <mge/core/Touch.h>
 #include <mge/platform/Window.h>
 
 #include <SDL3/SDL.h>
@@ -47,6 +48,11 @@ namespace mge {
         bool rumbleGamepad(std::size_t gamepad, float lowFrequency, float highFrequency,
                            std::uint32_t durationMs);
 
+        // To try a game for phones with the mouse: the left button is a finger and, with Ctrl held, there is
+        // a second one on the other side of the middle (#536). MGE_MOUSE_TOUCH=1 turns it on, too.
+        void setMouseTouch(bool on) { m_mouseTouchOn = on; }
+        bool isMouseTouch() const { return m_mouseTouchOn; }
+
         // Unicode text input mode (disabled by default; enable when a text field is focused)
         void startTextInput();
         void stopTextInput();
@@ -84,6 +90,8 @@ namespace mge {
         ActionMap m_actions;
         std::array<GamepadSlot, InputState::kMaxGamepads> m_gamepads{};
         bool m_gamepadSubsystemInit = false;
+        MouseTouch m_mouseTouch;
+        bool m_mouseTouchOn = false;
         bool m_textInputActive = false;
         bool m_cursorLocked = false;
     };

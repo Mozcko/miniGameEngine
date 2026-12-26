@@ -69,6 +69,7 @@ namespace mge::ui {
         bool back = false;    // Closes menus (the game reads backPressed())
         std::string text;     // Typed text this frame (UTF-8), for text fields
         bool backspace = false;
+        std::vector<Touch> touches; // For the controls on the screen
     };
     // Arrows / D-pad navigate, Enter / Space / gamepad South confirm, Escape / gamepad East go back
     UiInput uiInputFrom(const InputState& input, std::size_t gamepad = 0);
@@ -139,6 +140,7 @@ namespace mge::ui {
         enum class Kind : std::uint8_t {
             Rect,
             RectOutline,
+            Circle, // The largest one in rect
             Text,
             Image,
             PushClip,
@@ -169,6 +171,19 @@ namespace mge::ui {
         Align align = Align::Left;
         bool muted = false;
         glm::vec4 color{0.0f}; // Alpha 0 = the style's text colour
+    };
+
+    struct TouchStickOptions {
+        float radius = 60.0f;   // × the scale of the UI. Pushed that far, it is at its end.
+        bool floating = true;   // Its middle is where the finger lands; if not, that of the area
+        float deadzone = 0.15f; // Part of the radius that is rest
+        bool drawn = true;      // false: the game draws it
+    };
+    struct TouchButton {
+        bool down = false;
+        bool pressed = false; // This frame
+        bool released = false;
+        explicit operator bool() const { return pressed; }
     };
 
     // A focusable widget of the last frame (navigation works on these)
@@ -273,6 +288,14 @@ namespace mge::ui {
         void endModal();
         bool modalOpen() const { return m_modalLastFrame; }
 
+        // --- Controls on the screen (#536), for games played with the fingers; no layout ---
+        // A stick for the thumb that lands in `area`: like that of a gamepad, -1 to 1 with y pointing down
+        glm::vec2 touchStick(std::string_view id, const Rect& area, const TouchStickOptions& options = {});
+        // A round button. Several can be held at once, with a stick.
+        TouchButton touchButton(std::string_view label, const Rect& rect);
+        // This finger landed on a control or a panel: the game should ignore it. For Gestures::update.
+        bool wantsTouch(const Touch& touch) const;
+
         // World-space helper: a bar centred at a screen point (see worldToScreen); no layout
         void healthBar(const glm::vec2& center, float fraction, const glm::vec2& size,
                        const glm::vec4& color = glm::vec4(0.85f, 0.2f, 0.2f, 1.0f));
@@ -301,6 +324,7 @@ namespace mge::ui {
         // --- Drawing helpers (also for custom widgets) ---
         void drawRect(const Rect& rect, const glm::vec4& color);
         void drawOutline(const Rect& rect, const glm::vec4& color, float thickness);
+        void drawCircle(const glm::vec2& center, float radius, const glm::vec4& color);
         void drawText(const glm::vec2& pos, std::string_view text, const glm::vec4& color,
                       float scale = 0.0f);
         void drawImage(const Rect& rect, const void* texture, const glm::vec2& uvMin, const glm::vec2& uvMax,
@@ -340,6 +364,15 @@ namespace mge::ui {
             WidgetId source = 0;
             glm::vec2 pressPos{0.0f};
         };
+        struct TouchArea {
+            Rect rect;
+            bool stick = false;
+        };
+        struct Stick {
+            std::uint64_t touch = 0;
+            glm::vec2 middle{0.0f};
+        };
+        bool touchable(const Touch& touch, bool stick) const;
         struct PanelMemory {
             WidgetId id = 0;
             glm::vec2 size{0.0f};
@@ -391,6 +424,9 @@ namespace mge::ui {
         int m_layer = 0;
         bool m_modalThisFrame = false;
         bool m_modalLastFrame = false;
+        std::vector<TouchArea> m_touchAreas; // This frame
+        std::vector<TouchArea> m_lastTouchAreas;
+        std::unordered_map<WidgetId, Stick> m_sticks; // Those that are held
         std::string m_tooltip;
         std::vector<TextOverflow> m_overflows;
         Rect m_tooltipAnchor;

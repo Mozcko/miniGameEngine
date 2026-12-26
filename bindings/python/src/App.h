@@ -9,6 +9,7 @@
 #include "Ui.h"
 
 #include <mge/core/Replay.h>
+#include <mge/core/Touch.h>
 #include <mge/gameplay/Abilities.h>
 #include <mge/gameplay/Inventory.h>
 #include <mge/gameplay/Quests.h>
@@ -76,9 +77,13 @@ namespace mge::python {
         void injectGamepad(int gamepad, bool connected, const std::string& name);
         void injectGamepadButton(int gamepad, const std::string& button, bool down);
         void injectGamepadAxis(int gamepad, const std::string& axis, float value);
+        void injectTouch(std::uint64_t id, float x, float y, bool down);
+        void setMouseTouch(bool on);
+        mge::Gestures& gestures() { return m_gestures; }
+        void updateGestures(float dt); // Before on_update; headless, after it
 
         // Starts the next input frame when there is no platform module (headless)
-        void endFrame();
+        void endFrame(float dt);
         // The engine state behind it: the platform module's, or a headless one fed by the inject_* methods
         mge::InputState& state();
         const mge::InputState& state() const;
@@ -103,6 +108,7 @@ namespace mge::python {
         std::unordered_map<std::string, std::vector<GamepadButtonBinding>> m_gamepadActions;
         std::unordered_map<std::string, std::vector<GamepadAxisBinding>> m_gamepadAxes;
         mge::InputState m_headless;
+        mge::Gestures m_gestures;
         bool gamepadAction(const std::string& action, int checkType) const;
     };
 

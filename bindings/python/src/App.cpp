@@ -161,7 +161,12 @@ namespace mge::python {
         return m_app->platform()->rumbleGamepad(slot, lowFrequency, highFrequency, durationMs);
     }
     std::string InputState::lastDevice() const {
-        return state().lastUsedDevice() == mge::InputDevice::Gamepad ? "gamepad" : "keyboard_mouse";
+        switch (state().lastUsedDevice()) {
+        case mge::InputDevice::KeyboardMouse: break;
+        case mge::InputDevice::Gamepad: return "gamepad";
+        case mge::InputDevice::Touch: return "touch";
+        }
+        return "keyboard_mouse";
     }
     int InputState::lastGamepad() const {
         return static_cast<int>(state().lastUsedGamepad());
@@ -185,8 +190,22 @@ namespace mge::python {
     void InputState::injectGamepadAxis(int gamepad, const std::string& axis, float value) {
         state().setGamepadAxis(checkedSlot(gamepad), checkedAxis(axis), value);
     }
-    void InputState::endFrame() {
-        if (!m_app || !m_app->platform()) m_headless.beginFrame();
+    void InputState::injectTouch(std::uint64_t id, float x, float y, bool down) {
+        if (down || state().touch(id)) state().setTouch(id, x, y);
+        if (!down) state().endTouch(id);
+    }
+    void InputState::setMouseTouch(bool on) {
+        if (m_app && m_app->platform()) m_app->platform()->setMouseTouch(on);
+    }
+    void InputState::updateGestures(float dt) {
+        m_gestures.update(state(), dt, [this](const mge::Touch& touch) {
+            return m_app && m_app->ui().context().wantsTouch(touch);
+        });
+    }
+    void InputState::endFrame(float dt) {
+        if (m_app && m_app->platform()) return;
+        updateGestures(dt);
+        m_headless.beginFrame();
     }
 
     bool InputState::isKeyDown(const KeyArg& key) const {
@@ -365,6 +384,7 @@ namespace mge::python {
         namespace nb = nanobind;
         nb::gil_scoped_acquire gil;
         m_scene.update(dt);
+        if (m_platform) m_input.updateGestures(time().unscaledDelta());
         nb::handle self = nb::detail::trampoline(this).base();
         if (self.is_valid() && nb::hasattr(self, "on_update"))
             self.attr("on_update")(dt);
@@ -405,7 +425,8 @@ namespace mge::python {
 
         m_ui.endFrame();
         m_scene.endFrame();
-        m_input.endFrame(); // Headless: injected gamepad edges last exactly one frame
+        // Headless: injected gamepad edges last exactly one frame, and the gestures are told in the next one
+        m_input.endFrame(time().unscaledDelta());
 
         if (m_gpu) {
             const auto* frame = m_gpu->frame();
@@ -578,7 +599,30 @@ namespace mge::python {
             .def("inject_gamepad_button", &InputState::injectGamepadButton, nb::arg("gamepad"),
                  nb::arg("button"), nb::arg("down"))
             .def("inject_gamepad_axis", &InputState::injectGamepadAxis, nb::arg("gamepad"), nb::arg("axis"),
-                 nb::arg("value"));
+                 nb::arg("value"))
+            .def("inject_touch", &InputState::injectTouch, nb::arg("id"), nb::arg("x"), nb::arg("y"),
+                 nb::arg("down") = true,
+                 "A finger that is there from now on or that moved, or with down=False one that is lifted.")
+            .def_prop_ro(
+                "touches", [](const InputState& self) { return self.state().touches(); },
+                "Fingers on the screen, in the order in which they began, and those lifted this frame. The "
+                "first "
+                "one moves the mouse, too.")
+            .def("set_mouse_touch", &InputState::setMouseTouch, nb::arg("on"),
+                 "To try a game for phones: the left button of the mouse is a finger and, with Ctrl held, "
+                 "there "
+                 "is a second one on the other side of the middle. MGE_MOUSE_TOUCH=1 does the same.")
+            .def_prop_ro(
+                "gestures", [](InputState& self) { return self.gestures().events(); },
+                "Taps, long presses and swipes of this frame. Fingers on the controls and panels of the UI "
+                "don't count.")
+            .def_prop_ro(
+                "touch_transform", [](InputState& self) { return self.gestures().transform(); },
+                "What the fingers did this frame, to move, zoom and turn something with them.")
+            .def_prop_ro(
+                "gesture_settings",
+                [](InputState& self) -> mge::GestureSettings& { return self.gestures().settings; },
+                nb::rv_policy::reference_internal);
 
         // --- Application ---
         auto application = nb::class_<mge::Application, PyApplication>(m, "Application");

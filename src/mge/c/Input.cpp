@@ -167,9 +167,12 @@ bool mge_input_gamepad_rumble(mge_app* app, int gamepad, float low_frequency, fl
 }
 
 mge_input_device mge_input_last_device(mge_app* app) {
-    if (!app || app->input().lastUsedDevice() == mge::InputDevice::KeyboardMouse)
-        return MGE_INPUT_DEVICE_KEYBOARD_MOUSE;
-    return MGE_INPUT_DEVICE_GAMEPAD;
+    switch (app ? app->input().lastUsedDevice() : mge::InputDevice::KeyboardMouse) {
+    case mge::InputDevice::KeyboardMouse: break;
+    case mge::InputDevice::Gamepad: return MGE_INPUT_DEVICE_GAMEPAD;
+    case mge::InputDevice::Touch: return MGE_INPUT_DEVICE_TOUCH;
+    }
+    return MGE_INPUT_DEVICE_KEYBOARD_MOUSE;
 }
 
 int mge_input_last_gamepad(mge_app* app) {

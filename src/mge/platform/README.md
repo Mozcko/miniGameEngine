@@ -23,6 +23,7 @@ The OpenGL context and GLEW were removed in #40.
 | `rumbleGamepad(slot, low, high, ms)` | Triggers gamepad haptic rumble (`[0, 1]` intensities); returns false if slot is not connected |
 | `startTextInput()`, `stopTextInput()`, `setTextInputActive(bool)`, `isTextInputActive()`, `textInput()` | Controls SDL3 Unicode text input / IME mode and reads committed UTF-8 text for the frame |
 | `setCursorLocked(bool)`, `isCursorLocked()` | Relative mouse mode + grab (FPS cameras); re‑applied every frame while requested |
+| `setMouseTouch(bool)`, `isMouseTouch()` | The left button of the mouse is a finger, and with Ctrl there is a second one, to try a game for phones (#536). Also `MGE_MOUSE_TOUCH=1` |
 | `setEventCallback(fn)` | Raw SDL events for **non‑input** needs (focus, …). Called before the input update |
 | `getWindow()` | Valid between init and shutdown |
 
@@ -61,6 +62,7 @@ Pure functions, unit‑tested without a window (`tests/platform/test_sdl_input.c
 | `keyFromScancode(SDL_Scancode)` | Physical key → `mge::Key` (letters, digits, F1–F12, arrows, modifiers, Space/Enter/Esc/Tab/Backspace; others → `Key::Unknown`) |
 | `mouseButtonFromSdl(Uint8)` | → `mge::MouseButton` (`Count` if unmapped) |
 | `applySdlEvent(InputState&, const SDL_Event&)` | Key down/up (**auto‑repeat ignored**), mouse buttons, motion (absolute position + accumulated relative delta), wheel; **focus lost → `clear()`**, so keys don't stick |
+| Fingers (#536) | `FINGER_DOWN/MOTION/UP/CANCELED` of a touch screen → `InputState::setTouch/endTouch`, in pixels of the window; touchpads are left out |
 
 The input state and action maps themselves live in the core (`src/mge/core/Input.h`). Headless
 tests can inject input without SDL.

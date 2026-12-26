@@ -899,6 +899,12 @@ mge::setCrashNote("level", "The Cave");
 When the game dies, a text file in that folder has the reason, the stack, the last log messages and these notes (#539).
 `mge crash <file>` shows the functions and lines. More in `src/mge/core/README.md`.
 
+### Fingers
+
+`input.touches()` has the fingers on the screen, `Gestures` turns them into taps, swipes, long presses and pinches, and the UI
+toolkit has a stick and buttons for the thumbs, `ui.touchStick(…)` and `ui.touchButton(…)` (#536). Try it at the desk with
+`MGE_MOUSE_TOUCH=1`: the mouse is a finger, and two with Ctrl. More in `src/mge/core/README.md`; example: `examples/ui_demo`.
+
 ### Replays
 
 `MGE_RECORD=bug.replay ./my_game` records what the player does, up to the last second before a crash, and `mge replay bug.replay`

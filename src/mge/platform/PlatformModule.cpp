@@ -5,6 +5,8 @@
 #include <mge/platform/SdlInput.h>
 
 #include <algorithm>
+#include <cstdlib>
+#include <string_view>
 
 namespace mge {
 
@@ -24,6 +26,8 @@ namespace mge {
         }
 
         app.replay().setInput(&m_input);
+        const char* mouseTouch = std::getenv("MGE_MOUSE_TOUCH");
+        if (mouseTouch && std::string_view(mouseTouch) == "1") m_mouseTouchOn = true;
         const ApplicationConfig& config = app.getConfig();
         m_window = std::make_unique<Window>(config.title, config.width, config.height);
         if (!m_window->isValid()) {
@@ -59,6 +63,11 @@ namespace mge {
             if (!SDL_GetWindowMouseGrab(window)) SDL_SetWindowMouseGrab(window, true);
         }
 
+        int width = 1;
+        int height = 1;
+        SDL_GetWindowSize(m_window->getSDLWindow(), &width, &height);
+        const Vec2f screen{static_cast<float>(width), static_cast<float>(height)};
+
         SDL_Event event;
         while (SDL_PollEvent(&event)) {
             if (event.type == SDL_EVENT_QUIT) app.requestStop();
@@ -77,10 +86,15 @@ namespace mge {
                 if (auto slot = findGamepadSlot(event.gaxis.which)) {
                     applySdlEvent(m_input, event, *slot);
                 }
+            } else if (event.type >= SDL_EVENT_FINGER_DOWN && event.type <= SDL_EVENT_FINGER_CANCELED) {
+                // Not those on a trackpad: they aren't on the screen
+                if (SDL_GetTouchDeviceType(event.tfinger.touchID) == SDL_TOUCH_DEVICE_DIRECT)
+                    applySdlEvent(m_input, event, 0, screen);
             } else {
                 applySdlEvent(m_input, event);
             }
         }
+        if (m_mouseTouchOn) m_mouseTouch.update(m_input, screen);
     }
 
     bool PlatformModule::rumbleGamepad(std::size_t gamepad, float lowFrequency, float highFrequency,

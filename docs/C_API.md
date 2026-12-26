@@ -228,6 +228,18 @@ mge_add_c_game(my_c_game
 | `mge_crash_reports_newest(directory)`, `mge_crash_reports_remove()` | To tell the player about it; not any more. |
 | `mge_user_data_path(organization, application)` | The folder of the player for saves, settings and these reports. |
 
+### Fingers and gestures
+
+| Function | Description |
+|----------|-------------|
+| `mge_input_touch_count(app)`, `mge_input_touch_get(app, index, &touch)` | The fingers on the screen, in pixels like the mouse ([details](../src/mge/core/README.md#touch-and-gestures--mgecoretouchh-536), #536). |
+| `mge_gesture_count(app)`, `mge_gesture_get(app, index, &gesture)` | Taps, long presses and swipes of this frame, of fingers that aren't on the UI. |
+| `mge_gesture_get_transform(app, &transform)` | Drag, pinch and turn of this frame. |
+| `mge_gesture_get_settings(app, &settings)`, `mge_gesture_set_settings(app, &settings)` | Distances and times. |
+| `mge_ui_touch_stick(app, id, x, y, width, height, radius, &out_x, &out_y)`, `mge_ui_touch_button(app, label, x, y, width, height)` | Between `mge_ui_begin` and `mge_ui_end`: controls for the thumbs. |
+| `mge_ui_wants_touch(app, &touch)` | This finger landed on a control or a panel. |
+| `mge_input_set_mouse_touch(app, on)`, `mge_test_inject_touch(app, id, x, y, down)` | The mouse as a finger (also `MGE_MOUSE_TOUCH=1`), and fingers for tests. |
+
 ### Replays
 
 | Function | Description |

@@ -45,6 +45,7 @@
 #include <mge/core/ThirdPersonCamera.h>
 #include <mge/core/Time.h>
 #include <mge/core/Timer.h>
+#include <mge/core/Touch.h>
 #include <mge/core/Tween.h>
 #include <mge/core/View.h>
 #include <mge/core/ai/BehaviorTree.h>

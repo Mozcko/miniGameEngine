@@ -49,6 +49,7 @@ namespace mge::ui {
         ui.back = input.wasPressed(Key::Escape) || input.wasPressed(GamepadButton::East, gamepad);
         ui.text = input.textInput();
         ui.backspace = input.wasPressed(Key::Backspace);
+        ui.touches = input.touches();
         return ui;
     }
 
@@ -86,6 +87,8 @@ namespace mge::ui {
         m_tooltip.clear();
         m_overflows.clear();
         m_lastId = 0;
+        std::swap(m_lastTouchAreas, m_touchAreas);
+        m_touchAreas.clear();
         navigate();
         if (m_drag.active && m_input.back) m_drag = {};
         // Root container: the safe area, a column
@@ -267,6 +270,7 @@ namespace mge::ui {
         m_draw.insert(m_draw.begin() + static_cast<std::ptrdiff_t>(c.backgroundAt), background.begin(),
                       background.end());
         if (outer.contains(m_input.mouse)) m_mouseOverPanel = true;
+        m_touchAreas.push_back({outer, false});
         m_last = outer;
         popId();
     }

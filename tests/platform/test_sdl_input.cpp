@@ -180,3 +180,33 @@ TEST_CASE("Text input and IME editing SDL events") {
     applySdlEvent(input, editing);
     CHECK_FALSE(input.textComposition().active());
 }
+
+TEST_CASE(
+    "Finger events: pixels of the window, cancelled ones, and those from before the focus came (#536)") {
+    InputState input;
+    const Vec2f screen{800.0f, 600.0f};
+    const auto finger = [&](SDL_EventType type, SDL_FingerID id, float x, float y) {
+        SDL_Event event{};
+        event.type = type;
+        event.tfinger.fingerID = id;
+        event.tfinger.x = x;
+        event.tfinger.y = y;
+        event.tfinger.pressure = 0.75f;
+        applySdlEvent(input, event, 0, screen);
+    };
+    finger(SDL_EVENT_FINGER_DOWN, 3, 0.5f, 0.25f);
+    finger(SDL_EVENT_FINGER_MOTION, 3, 0.75f, 0.25f);
+    finger(SDL_EVENT_FINGER_MOTION, 8, 0.75f, 0.25f); // Never seen coming
+    REQUIRE(input.touches().size() == 1);
+    const Touch* touch = input.touch(3);
+    CHECK(touch->start.x == 400.0f);
+    CHECK(touch->position.x == 600.0f);
+    CHECK(touch->position.y == 150.0f);
+    CHECK(touch->pressure == 0.75f);
+    finger(SDL_EVENT_FINGER_UP, 3, 0.8f, 0.25f);
+    CHECK((touch->ended && !touch->cancelled && touch->position.x == 640.0f));
+    input.beginFrame();
+    finger(SDL_EVENT_FINGER_DOWN, 3, 0.1f, 0.1f);
+    finger(SDL_EVENT_FINGER_CANCELED, 3, 0.1f, 0.1f);
+    CHECK(input.touch(3)->cancelled);
+}

@@ -26,6 +26,7 @@ add_library(mge_core STATIC
     serial/SceneInstance.h serial/SceneInstance.cpp
     serial/SaveFile.h serial/SaveFile.cpp
     Input.h Input.cpp
+    Touch.h Touch.cpp
     InputMath.h
     Jobs.h Jobs.cpp
     TaskGraph.h TaskGraph.cpp
@@ -163,6 +164,7 @@ mge_install_headers(core
     anim/Skeleton.h
     Json.h
     Input.h
+    Touch.h
     InputMath.h
     Jobs.h
     Log.h

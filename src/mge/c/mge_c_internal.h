@@ -11,6 +11,7 @@
 #include <mge/core/Log.h>
 #include <mge/core/Replay.h>
 #include <mge/core/Time.h>
+#include <mge/core/Touch.h>
 #include <mge/core/ecs/Camera.h>
 #include <mge/core/ecs/Registry.h>
 #include <mge/core/ecs/Transform.h>
@@ -280,6 +281,10 @@ struct mge_app {
     // Input state used when there is no platform module (headless games and tests)
     mge::InputState headlessInput;
     mge::InputState& input() { return platform ? platform->input() : headlessInput; }
+    mge::Gestures gestures;
+    void updateGestures(float dt) {
+        gestures.update(input(), dt, [this](const mge::Touch& touch) { return ui && ui->wantsTouch(touch); });
+    }
     std::optional<mge::StateHash> replayState; // What mge_replay_add_state got this frame
 
     // glTF models (#377): loaded models (detached, app = nullptr, at shutdown) and the skinning joints
@@ -335,6 +340,7 @@ namespace mge::c_impl {
 
         void onUpdate(float dt) override {
             updateRenderSetup(m_cApp, dt);
+            if (m_cApp.platform) m_cApp.updateGestures(time().unscaledDelta());
             if (m_callbacks.on_update) {
                 m_callbacks.on_update(&m_cApp, dt, m_callbacks.user_data);
             }
@@ -360,8 +366,11 @@ namespace mge::c_impl {
             m_cApp.uiDrawn = false;
 
             // Without a platform module nobody starts the input frame: do it here, so injected edges last
-            // exactly one frame
-            if (!m_cApp.platform) m_cApp.headlessInput.beginFrame();
+            // exactly one frame. Their gestures are told in the next one.
+            if (!m_cApp.platform) {
+                m_cApp.updateGestures(time().unscaledDelta());
+                m_cApp.headlessInput.beginFrame();
+            }
 
             drawScene(m_cApp);
 

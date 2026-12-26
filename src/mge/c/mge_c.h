@@ -237,7 +237,8 @@ MGE_C_API void mge_input_set_cursor_lock(mge_app* app, bool locked);
 
 typedef enum mge_input_device {
     MGE_INPUT_DEVICE_KEYBOARD_MOUSE = 0,
-    MGE_INPUT_DEVICE_GAMEPAD = 1
+    MGE_INPUT_DEVICE_GAMEPAD = 1,
+    MGE_INPUT_DEVICE_TOUCH = 2 /* Show the controls on the screen */
 } mge_input_device;
 
 MGE_C_API int mge_input_gamepad_count(mge_app* app);
@@ -271,6 +272,72 @@ MGE_C_API void mge_test_inject_key(mge_app* app, const char* key_name, bool down
 MGE_C_API void mge_test_inject_gamepad(mge_app* app, int gamepad, bool connected, const char* name);
 MGE_C_API void mge_test_inject_gamepad_button(mge_app* app, int gamepad, const char* button, bool down);
 MGE_C_API void mge_test_inject_gamepad_axis(mge_app* app, int gamepad, const char* axis, float value);
+/* A finger that is there from now on or that moved, or (down = false) that is lifted */
+MGE_C_API void mge_test_inject_touch(mge_app* app, uint64_t id, float x, float y, bool down);
+
+/* --- Fingers on the screen (#536) ---
+ * Pixels of the window, y pointing down, like the mouse. The first finger moves the mouse, too, so a UI made
+ * for the mouse works. Sticks and buttons for the thumbs: mge_ui_touch_stick, mge_ui_touch_button. */
+
+typedef struct mge_touch {
+    uint64_t id; /* The same until it is lifted */
+    float x, y;
+    float start_x, start_y;
+    float delta_x, delta_y; /* This frame */
+    float pressure;
+    bool began;     /* This frame. A quick tap begins and ends in the same one. */
+    bool ended;     /* This frame; it isn't there in the next one */
+    bool cancelled; /* Ended because the system took it: not a tap */
+} mge_touch;
+
+MGE_C_API int mge_input_touch_count(mge_app* app);
+/* In the order in which they began. False: no such finger */
+MGE_C_API bool mge_input_touch_get(mge_app* app, int index, mge_touch* out);
+/* To try a game for phones with the mouse: the left button is a finger and, with Ctrl held, there is a second
+ * one on the other side of the middle of the window. MGE_MOUSE_TOUCH=1 does the same. */
+MGE_C_API void mge_input_set_mouse_touch(mge_app* app, bool on);
+
+typedef enum mge_gesture_type {
+    MGE_GESTURE_TAP = 0,
+    MGE_GESTURE_LONG_PRESS = 1, /* Told once, while the finger is down */
+    MGE_GESTURE_SWIPE = 2       /* A quick movement, told when the finger is lifted */
+} mge_gesture_type;
+
+typedef struct mge_gesture {
+    mge_gesture_type type;
+    int taps; /* 1, 2 for a double tap... The first one was told as a tap, too */
+    uint64_t touch;
+    float x, y; /* Where it ended */
+    float start_x, start_y;
+    float seconds;
+    float direction_x, direction_y; /* Swipe: 1, 0 right; -1, 0 left; 0, 1 down; 0, -1 up */
+    float velocity_x, velocity_y;   /* Pixels per second */
+} mge_gesture;
+
+/* Pixels: on a phone, a finger covers about 40 */
+typedef struct mge_gesture_settings {
+    float slop;          /* A finger that moved less than this is still */
+    float rotation_slop; /* Radians, before two fingers turn */
+    float tap_seconds, double_tap_seconds, double_tap_distance;
+    float long_press_seconds;
+    float swipe_distance, swipe_seconds;
+} mge_gesture_settings;
+
+/* What the fingers did this frame, to move, zoom and turn something with them */
+typedef struct mge_touch_transform {
+    int fingers;
+    float center_x, center_y;
+    float pan_x, pan_y;
+    float scale;    /* Pinch: multiply the zoom by it */
+    float rotation; /* Radians, clockwise */
+} mge_touch_transform;
+
+/* Of this frame. Fingers on the controls and panels of the UI don't count. */
+MGE_C_API int mge_gesture_count(mge_app* app);
+MGE_C_API bool mge_gesture_get(mge_app* app, int index, mge_gesture* out);
+MGE_C_API void mge_gesture_get_transform(mge_app* app, mge_touch_transform* out);
+MGE_C_API void mge_gesture_get_settings(mge_app* app, mge_gesture_settings* out);
+MGE_C_API void mge_gesture_set_settings(mge_app* app, const mge_gesture_settings* settings);
 
 /* --- ECS --- */
 typedef struct mge_transform {
@@ -803,6 +870,20 @@ MGE_C_API bool mge_ui_back_pressed(mge_app* app);
 /* The mouse is over a panel (ignore the click in the game) / a text field has the focus. */
 MGE_C_API bool mge_ui_wants_mouse(mge_app* app);
 MGE_C_API bool mge_ui_wants_text_input(mge_app* app);
+/* A stick for the thumb that lands in this area, without layout: -1 to 1 like that of a gamepad, y pointing
+ * down. radius: in pixels x the scale of the UI, 0 = 60. */
+MGE_C_API void mge_ui_touch_stick(mge_app* app, const char* id, float x, float y, float width, float height,
+                                  float radius, float* out_x, float* out_y);
+typedef struct mge_touch_button {
+    bool down;
+    bool pressed; /* This frame */
+    bool released;
+} mge_touch_button;
+/* A round button, without layout. Several can be held at once, with a stick. */
+MGE_C_API mge_touch_button mge_ui_touch_button(mge_app* app, const char* label, float x, float y, float width,
+                                               float height);
+/* This finger landed on a control or a panel: the game should ignore it. */
+MGE_C_API bool mge_ui_wants_touch(mge_app* app, const mge_touch* touch);
 /* Draw commands of the last frame (for tests). */
 MGE_C_API size_t mge_ui_command_count(mge_app* app);
 

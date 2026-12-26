@@ -560,6 +560,9 @@ Replays (#537, core `Replay.h`): `MGE_RECORD=<file>`, `MGE_REPLAY=<file>` (`MGE_
 `value("seed", now)`, `setStateHash(fn)` (default: every Transform), `divergedAt()`. New state in `InputState` goes in `InputCodec` (Replay.cpp) and raises `kFormat`.
 C: `mge_replay_*`. Test `replay: platformer2d`.
 
+Touch (#536): `input.touches()` (`setTouch/endTouch` in tests), core `Touch.h` `Gestures::update(input, dt, ignore)` → `events()`, `transform()`; UI
+`touchStick/touchButton/wantsTouch`; `MGE_MOUSE_TOUCH=1`. C: `mge_input_touch_*`, `mge_gesture_*`, `mge_ui_touch_*`. Example `examples/ui_demo`.
+
 ## Gotchas you will trip on (details in docs/KNOWN_ISSUES.md)
 - Chunks stream through `ChunkStreamer` (#57): load/mesh on worker threads, unload with hysteresis, pooled storage. Frustum culling via `CameraMatrices::frustum` (`Frustum::fromViewProjection`, `DepthRange::ZeroToOne` by default), drawing only.
 - Headless runs: `SDL_VIDEODRIVER=offscreen SDL_AUDIODRIVER=dummy` (Vulkan through `VK_EXT_headless_surface`).
