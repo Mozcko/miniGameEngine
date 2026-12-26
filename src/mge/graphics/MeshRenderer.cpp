@@ -35,6 +35,7 @@ namespace mge {
         out["gpuObjects"] = double(stats.gpuObjects);
         out["localLights"] = double(stats.localLights);
         out["localLightUploads"] = double(stats.localLightUploads);
+        out["decals"] = double(stats.decals);
         json::Value::Object passes;
         for (std::size_t p = 0; p < kMeshPassCount; ++p) {
             json::Value::Object pass;
@@ -149,13 +150,15 @@ namespace mge {
     }
 
     MeshRenderer::MeshRenderer(GpuDevice& device, SDL_GPUTextureFormat colorFormat)
-        : m_device(device), m_colorFormat(colorFormat), m_clusters(device) {
+        : m_device(device), m_colorFormat(colorFormat), m_clusters(device), m_noDecals(device),
+          m_decalClusters(device) {
         ShaderResources vertexResources;
         vertexResources.uniformBuffers = 1; // Transforms
         ShaderResources fragmentResources;
-        // albedo, shadow map, metallic-roughness, normal, occlusion, emissive, irradiance, specular, BRDF LUT
-        fragmentResources.samplers = 9;
-        fragmentResources.storageBuffers = 2; // Local lights, their clusters (#520)
+        // albedo, shadow map, metallic-roughness, normal, occlusion, emissive, irradiance, specular, BRDF
+        // LUT, two of the decals
+        fragmentResources.samplers = 11;
+        fragmentResources.storageBuffers = 4; // Local lights and their clusters (#520), decals and theirs
         fragmentResources.uniformBuffers = 4; // Lighting (+ environment), LocalLights, Shadows, Material
         m_vertexShaders[std::size_t(MeshKind::Static)] =
             device.createShader(shaders::kMeshVert, vertexResources);
@@ -375,7 +378,7 @@ namespace mge {
         for (std::size_t i = 0; i < kEagerMeshKinds * kMeshPassCount * 2; i += 2) // The back-face culled ones
             if (!m_pipelines[i]) return false;
         return m_lines && m_sampler && m_materialSampler && m_white && m_noShadows && m_shadowSampler &&
-               m_noEnvironment && m_clusters.valid();
+               m_noEnvironment && m_clusters.valid() && m_noDecals.valid() && m_decalClusters.valid();
     }
 
     GpuGraphicsPipeline MeshRenderer::createPipeline(MeshKind kind, MeshPass pass, bool doubleSided) {
@@ -414,7 +417,7 @@ namespace mge {
         // Matches the Material block in mesh_shading.glsl
         struct MaterialUniform {
             glm::vec4 pbr;      // metallic, roughness, normal scale, occlusion strength
-            glm::vec4 emissive; // rgb, w: flags (1 PBR, 2 normal map, 4 occlusion map)
+            glm::vec4 emissive; // rgb, w: flags (1 PBR, 2 normal map, 4 occlusion map, 8 no decals)
         };
     }
 
@@ -440,6 +443,7 @@ namespace mge {
             if (material.shading == Shading::Pbr) flags |= 1;
             if (valid(material.normalTexture)) flags |= 2;
             if (valid(material.occlusionTexture)) flags |= 4;
+            if (!material.receivesDecals) flags |= 8;
             const MaterialUniform data{glm::vec4(material.metallic, material.roughness, material.normalScale,
                                                  material.occlusionStrength),
                                        glm::vec4(material.emissive, float(flags))};
@@ -458,7 +462,8 @@ namespace mge {
             return env ? SDL_GPUTextureSamplerBinding{t.get(), env->sampler()}
                        : SDL_GPUTextureSamplerBinding{m_noEnvironment.get(), m_materialSampler.get()};
         };
-        const SDL_GPUTextureSamplerBinding bindings[9] = {
+        const DecalSet& decals = m_decals && m_decals->valid() ? *m_decals : m_noDecals;
+        const SDL_GPUTextureSamplerBinding bindings[11] = {
             {albedo.gpu().get(), samplerFor(material.sampler)},
             {shadows ? m_shadows->texture().get() : m_noShadows.get(),
              shadows ? m_shadows->compareSampler() : m_shadowSampler.get()},
@@ -468,10 +473,13 @@ namespace mge {
             map(material.emissiveTexture),
             env ? cube(env->irradiance()) : cube(m_noEnvironment),
             env ? cube(env->specular()) : cube(m_noEnvironment),
-            env ? SDL_GPUTextureSamplerBinding{env->brdfLut().get(), env->sampler()} : map(nullptr)};
-        SDL_BindGPUFragmentSamplers(m_pass.get(), 0, bindings, 9);
-        SDL_GPUBuffer* const lights[2] = {m_clusters.lights(), m_clusters.clusters().get()};
-        SDL_BindGPUFragmentStorageBuffers(m_pass.get(), 0, lights, 2);
+            env ? SDL_GPUTextureSamplerBinding{env->brdfLut().get(), env->sampler()} : map(nullptr),
+            {decals.colorTexture(), decals.sampler()},
+            {decals.surfaceTexture(), decals.sampler()}};
+        SDL_BindGPUFragmentSamplers(m_pass.get(), 0, bindings, 11);
+        SDL_GPUBuffer* const buffers[4] = {m_clusters.lights(), m_clusters.clusters().get(), decals.buffer(),
+                                           m_decalClusters.clusters().get()};
+        SDL_BindGPUFragmentStorageBuffers(m_pass.get(), 0, buffers, 4);
     }
 
     SDL_GPUSampler* MeshRenderer::samplerFor(const TextureSampler& sampler) {
@@ -521,8 +529,20 @@ namespace mge {
             m_lightGridDirty = false;
             m_stats.localLights += m_clusters.lightCount();
             m_stats.localLightUploads += m_clusters.lightCount() > 0 ? 1 : 0;
+            static const std::vector<LocalLight> kNone;
+            const bool decals = m_decals && m_decals->valid();
+            m_decalClusters.build(*m_cmd, decals ? m_decals->bounds() : kNone, m_viewProjection, nullptr,
+                                  true);
+            m_stats.decals += m_decalClusters.lightCount();
         }
-        const LightClusters::Uniform data = m_clusters.uniform();
+        LightClusters::Uniform data = m_clusters.uniform();
+        if (m_decalClusters.lightCount() > 0) {
+            const LightClusters::Uniform decals = m_decalClusters.uniform();
+            data.clip = decals.clip; // The same if there are lights: both are of this camera
+            data.depth = decals.depth;
+            data.options = decals.options;
+            data.decalSlices = decals.slices;
+        }
         SDL_PushGPUFragmentUniformData(m_cmd->get(), 1, &data, sizeof(data));
         m_localLightsDirty = false;
     }

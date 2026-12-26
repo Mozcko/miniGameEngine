@@ -43,6 +43,31 @@ namespace {
         out[2] = v.z;
     }
 
+    void store(const mge::Decal& d, mge_decal& out) {
+        out.material = d.material.c_str();
+        store(d.size, out.size);
+        for (int i = 0; i < 4; i++) out.color[i] = d.color[i];
+        out.max_angle = d.maxAngle;
+        out.order = d.order;
+        out.lifetime = d.lifetime;
+        out.fade = d.fade;
+        out.age = d.age;
+        out.enabled = d.enabled;
+    }
+    mge::Decal decalOf(const mge_decal& in) {
+        mge::Decal d;
+        d.material = in.material;
+        d.size = vec3Of(in.size);
+        d.color = glm::make_vec4(in.color);
+        d.maxAngle = in.max_angle;
+        d.order = in.order;
+        d.lifetime = in.lifetime;
+        d.fade = in.fade;
+        d.age = in.age;
+        d.enabled = in.enabled;
+        return d;
+    }
+
     // Tracks a texture's GPU lifetime: inert after GpuModule shuts down
     void track(mge_app* app, mge_texture* tex) {
         tex->trackerId = app->gpu->device().tracker().registerResource("Texture2D", [tex]() {
@@ -122,6 +147,7 @@ namespace mge::c_impl {
             app.dayNight.dayLengthSeconds = app.dayLengthSeconds;
             app.dayNight.advance(dt);
         }
+        if (app.world) stepDecals(app.world->registry(), dt);
     }
 
     void shutdownRenderSetup(mge_app& app) {
@@ -134,6 +160,7 @@ namespace mge::c_impl {
         app.views.clear();
         app.sceneViews.reset();
         app.gpuScene.reset();
+        app.decals.reset();
         app.post.reset();
     }
 
@@ -381,6 +408,90 @@ bool mge_spot_light_has(mge_app* app, mge_entity entity) {
 
 void mge_spot_light_remove(mge_app* app, mge_entity entity) {
     if (app && app->world) app->world->registry().remove<mge::SpotLight>(toEngineEntity(entity));
+}
+
+/* --- Decals --- */
+
+void mge_decal_material_default(mge_decal_material* material) {
+    if (!material) return;
+    const mge::DecalMaterial d;
+    std::memset(material, 0, sizeof(*material));
+    material->struct_size = sizeof(*material);
+    material->roughness = d.roughness;
+    material->metallic = d.metallic;
+    material->normal_scale = d.normalScale;
+    material->albedo_strength = d.albedoStrength;
+    material->emissive = d.emissive;
+}
+
+mge_result mge_decal_material_set(mge_app* app, const char* name, const mge_decal_material* material) {
+    if (!app || !name) return MGE_ERROR_INVALID_ARGUMENT;
+    mge_decal_material m;
+    mge_decal_material_default(&m);
+    if (!readStruct(material, m, "mge_decal_material")) return MGE_ERROR_INVALID_ARGUMENT;
+    if (!app->gpu) return MGE_OK; // Headless: nothing to draw
+    mge::DecalMaterial d;
+    const auto use = [](const mge_texture* texture, const mge::Texture2D*& out) {
+        if (texture && !texture->alive) return false;
+        if (texture) out = &texture->gpu();
+        return true;
+    };
+    if (!use(m.albedo, d.albedo) || !use(m.normal, d.normal) ||
+        !use(m.metallic_roughness, d.metallicRoughness)) {
+        mge::c_impl::setLastError(std::string("Decal material ") + name +
+                                  ": a texture isn't loaded, or was destroyed");
+        return MGE_ERROR_INVALID_HANDLE;
+    }
+    d.roughness = m.roughness;
+    d.metallic = m.metallic;
+    d.normalScale = m.normal_scale;
+    d.albedoStrength = std::clamp(m.albedo_strength, 0.0f, 1.0f);
+    d.emissive = std::max(m.emissive, 0.0f);
+    if (!app->decals) app->decals = std::make_unique<mge::DecalSet>(app->gpu->device());
+    if (app->decals->setMaterial(name, d)) return MGE_OK;
+    mge::c_impl::setLastError(std::string("Decal material ") + name + ": the GPU can't create it");
+    return MGE_ERROR_GPU;
+}
+
+void mge_decal_default(mge_decal* decal) {
+    if (!decal) return;
+    store(mge::Decal(), *decal);
+    decal->material = "";
+}
+
+mge_result mge_decal_set(mge_app* app, mge_entity entity, const mge_decal* decal) {
+    if (!app || !app->world || !decal || !decal->material) return MGE_ERROR_INVALID_ARGUMENT;
+    const mge::Entity e = toEngineEntity(entity);
+    if (!app->world->registry().valid(e)) return MGE_ERROR_INVALID_HANDLE;
+    app->world->registry().add<mge::Decal>(e, decalOf(*decal));
+    return MGE_OK;
+}
+
+mge_result mge_decal_get(mge_app* app, mge_entity entity, mge_decal* out_decal) {
+    if (!app || !app->world || !out_decal) return MGE_ERROR_INVALID_ARGUMENT;
+    const mge::Decal* d = app->world->registry().tryGet<mge::Decal>(toEngineEntity(entity));
+    if (!d) return MGE_ERROR_NOT_FOUND;
+    store(*d, *out_decal);
+    return MGE_OK;
+}
+
+bool mge_decal_has(mge_app* app, mge_entity entity) {
+    return app && app->world && app->world->registry().has<mge::Decal>(toEngineEntity(entity));
+}
+
+void mge_decal_remove(mge_app* app, mge_entity entity) {
+    if (app && app->world) app->world->registry().remove<mge::Decal>(toEngineEntity(entity));
+}
+
+mge_entity mge_decal_place(mge_app* app, const mge_decal* decal, const float point[3], const float normal[3],
+                           float angle) {
+    if (!app || !app->world || !decal || !decal->material || !point || !normal) {
+        mge::c_impl::setLastError("mge_decal_place: invalid argument");
+        return MGE_NULL_ENTITY;
+    }
+    const mge::Entity e =
+        mge::placeDecal(app->world->registry(), decalOf(*decal), vec3Of(point), vec3Of(normal), angle);
+    return (static_cast<mge_entity>(e.generation) << 32) | e.index;
 }
 
 /* --- Shadows --- */

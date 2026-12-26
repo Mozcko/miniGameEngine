@@ -390,6 +390,7 @@ namespace mge {
             if (m.shading == Shading::Pbr) flags |= 1;
             if (readable(m.normalTexture)) flags |= 2;
             if (readable(m.occlusionTexture)) flags |= 4;
+            if (!m.receivesDecals) flags |= 8;
             const Material row{glm::vec4(m.detailScale, m.detailStrength, 0.0f, 0.0f), m.flash,
                                glm::vec4(m.metallic, m.roughness, m.normalScale, m.occlusionStrength),
                                glm::vec4(m.emissive, float(flags))};

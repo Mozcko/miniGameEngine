@@ -49,6 +49,8 @@ int test_c_motion_gpu(void);
 int test_c_views(void);
 int test_c_views_gpu(void);
 int test_c_lights_gpu(void);
+int test_c_decals(void);
+int test_c_decals_gpu(void);
 
 /* read_png.cpp */
 uint8_t* testReadPng(const char* path, int* width, int* height);

@@ -91,7 +91,11 @@ No globbing: every target lists its sources explicitly – add new files to that
    Local lights (#212): `PointLight`/`SpotLight` components (core) → `gatherLocalLights(registry, lights)` →
    `renderer.setLocalLights(lights)`, any number (#520): at the first draw after `setCamera`, `LightClusters` (`light_clusters.comp`, own command
    buffer, `cmd.submitBefore`) lists them per cluster of the core `LightGrid` (16×9×24, ≤ 126 each); pixels read their cluster (`MGE_LOCAL_LIGHTS` in
-   `lighting.glsl`, fragment storage buffers 9/10, falloff (1 − (d/range)²)²). Change `LightGrid.cpp` and the shader together.
+   `lighting.glsl`, fragment storage buffers 11/12, falloff (1 − (d/range)²)²). Change `LightGrid.cpp` and the shader together.
+   Decals (#524): core `Decal` component (+ Transform; box, projected along −Z), `placeDecal(registry, decal, point, normal, angle)`, `addDecalSystem`; graphics
+   `DecalSet` (`setMaterial(name, {&albedo, &normal, …})`, `update(registry)` before `begin`) + `renderer.setDecals(&set)`: listed per cluster like the lights
+   (a second `LightClusters`), blended into colour/normal/roughness by `mge/decals.glsl` before lighting (all mesh passes; `MeshMaterial::receivesDecals`).
+   C: `mge_decal_*`. Example `examples/target_range`.
    Instancing (#214): `InstanceBuffer` (`add`/`addCulled(frustum, mesh, model)` → `upload()` before `begin`) +
    `renderer.drawInstanced(mesh, instances, first, count, texture, pass)` (`mesh_instanced.vert`, 96-byte `MeshInstance` in a
    vertex storage buffer); `batchQueue(queue, instances.instances())` + `renderer.submit(batches, instances)` instances a RenderQueue.

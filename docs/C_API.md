@@ -352,6 +352,9 @@ headless and need no app; strings they return stay valid until the next call on 
 | `params.gpu`, `params.collide…` | Simulated on the GPU, for tens or hundreds of thousands (#522); there they can collide with what the camera sees (`collide_bounce`, `collide_friction`, `collide_thickness`, `collide_dies`), and `mge_particles_alive` is an upper bound. Without a GPU: on the CPU as usual. |
 | `mge_particles_set_position` / `mge_particles_attach(e, entity)` | Emit from a point, or follow an entity's Transform. |
 | `mge_particles_burst/play/stop/alive/finished` | Control and query an emitter; `mge_particles_destroy` frees it (also safe after the app ended). |
+| `mge_decal_material_set(app, name, &material)` | A material for decals (#524): textures of colour, normal and roughness, all optional, that are copied. |
+| `mge_decal_place(app, &decal, point, normal, angle)` | A new entity with a decal on a surface, such as a bullet hole where a ray hit. `lifetime` and `fade` make it go away by itself. |
+| `mge_decal_set/get/has/remove(app, entity…)` | The component on an entity of the game, e.g. with a parent that moves. Start from `mge_decal_default`. |
 | `mge_tween_play(app, &desc)` | Eased float tween on the app clock (delay, plays, yoyo, unscaled); `on_update(value)` every frame, `on_complete` once. `mge_tween_cancel/is_active/count`, `mge_ease_apply`. |
 | `mge_sequence_create(app)` | Script of steps: `_call`, `_wait`, `_during(seconds, fn(t))`, `_wait_until(cond)`; `_set_loop`, `_play`, `_stop`, `_finished`. |
 | `mge_event_subscribe(app, type, fn, user)` | Integer-typed events with a copied payload: `mge_event_emit` (queued, delivered after `on_update`) or `mge_event_publish` (immediate); `mge_event_unsubscribe`. |

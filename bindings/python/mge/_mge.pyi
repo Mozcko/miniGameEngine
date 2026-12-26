@@ -2918,6 +2918,85 @@ class SpotLight:
     @cast_shadow.setter
     def cast_shadow(self, arg: bool, /) -> None: ...
 
+class DecalMaterial:
+    def __init__(self, albedo: Texture2D | None = None, normal: Texture2D | None = None, metallic_roughness: Texture2D | None = None, roughness: float = 1.0, metallic: float = 0.0, normal_scale: float = 1.0, albedo_strength: float = 1.0, emissive: float = 0.0) -> None:
+        """
+        What a Decal looks like, for Renderer.set_decal_material, which copies the textures. The alpha of albedo says where there is something; albedo_strength 0 changes only the normal and the roughness; emissive: how much of the colour shines by itself.
+        """
+
+class Decal:
+    def __init__(self, material: str = '', size: Vec3 = ..., color: Vec4 = ..., max_angle: float = 80.0, order: int = 0, lifetime: float = 0.0, fade: float = 1.0, enabled: bool = True) -> None:
+        """
+        Component: a picture projected onto the surfaces in a box around its entity's Transform, looking along its +Z. The order of those that overlap: `order`, then the newer on top.
+        """
+
+    @property
+    def material(self) -> str: ...
+
+    @material.setter
+    def material(self, arg: str, /) -> None: ...
+
+    @property
+    def size(self) -> Vec3:
+        """Width, height, and depth of what it covers."""
+
+    @size.setter
+    def size(self, arg: Vec3, /) -> None: ...
+
+    @property
+    def color(self) -> Vec4:
+        """Times that of the material; alpha is the opacity."""
+
+    @color.setter
+    def color(self, arg: Vec4, /) -> None: ...
+
+    @property
+    def max_angle(self) -> float:
+        """
+        Surfaces turned away by more degrees than this don't get it. 180: all do.
+        """
+
+    @max_angle.setter
+    def max_angle(self, arg: float, /) -> None: ...
+
+    @property
+    def order(self) -> int: ...
+
+    @order.setter
+    def order(self, arg: int, /) -> None: ...
+
+    @property
+    def lifetime(self) -> float:
+        """Seconds until the entity is destroyed; 0 = never."""
+
+    @lifetime.setter
+    def lifetime(self, arg: float, /) -> None: ...
+
+    @property
+    def fade(self) -> float:
+        """Of the lifetime, how many seconds it takes to disappear."""
+
+    @fade.setter
+    def fade(self, arg: float, /) -> None: ...
+
+    @property
+    def age(self) -> float:
+        """Grows by itself in an app."""
+
+    @age.setter
+    def age(self, arg: float, /) -> None: ...
+
+    @property
+    def enabled(self) -> bool: ...
+
+    @enabled.setter
+    def enabled(self, arg: bool, /) -> None: ...
+
+def decal_transform(point: Vec3, normal: Vec3, angle: float = 0.0) -> Transform:
+    """
+    The Transform of a Decal on a surface, such as where a ray hit: upright on a wall, and turned counter-clockwise by angle degrees.
+    """
+
 class ShadowSettings:
     def __init__(self, enabled: bool = True, resolution: int = 2048, cascade_count: int = 3, max_distance: float = 60.0, depth_bias: float = 0.0007999999797903001, normal_offset: float = 1.5, local_lights: int = 4) -> None: ...
 
@@ -3286,6 +3365,9 @@ class Renderer:
         """
         For a cut to another camera or place, before the next frame is drawn: TAA forgets the frames before it and the jump isn't blurred as motion. A camera that turns more than 30 degrees at once does it by itself.
         """
+
+    def set_decal_material(self, name: str, material: DecalMaterial) -> None:
+        """Adds a material for the Decal components that name it, or changes it."""
 
     def set_shadows(self, settings: ShadowSettings | None) -> None:
         """

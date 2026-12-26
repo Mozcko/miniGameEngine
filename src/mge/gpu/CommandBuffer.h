@@ -16,6 +16,7 @@ namespace mge {
         SDL_GPUTexture* texture = nullptr;
         glm::vec4 clearColor = glm::vec4(0.0f, 0.0f, 0.0f, 1.0f);
         bool clear = true;
+        std::uint32_t layer = 0; // Of a texture array or cube
     };
 
     // Depth target: cleared to clearDepth (1 = far), or with what it has

@@ -17,6 +17,7 @@ namespace mge {
             }
             sum.localLights += stats.localLights;
             sum.localLightUploads += stats.localLightUploads;
+            sum.decals += stats.decals;
             sum.instances += stats.instances;
             sum.gpuObjects += stats.gpuObjects;
         }

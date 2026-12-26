@@ -81,6 +81,8 @@ namespace mge::python {
             m_gpuScene = std::make_unique<mge::GpuScene>(m_app->gpu()->device());
         }
         m_meshRenderer->setGpuScene(m_gpuScene.get());
+        if (m_decals) m_decals->update(m_app->world().registry());
+        m_meshRenderer->setDecals(m_decals.get());
         // All draws that a view shows, for the GPU to choose: one queue for views with the same layers
         std::map<std::uint32_t, mge::RenderQueue> queues;
         const auto queueOf = [&](std::uint32_t layers) -> mge::RenderQueue& {

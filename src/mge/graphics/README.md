@@ -13,6 +13,7 @@ by default (`MODULES platform gpu graphics audio`).
 | `GpuParticles.h/.cpp` | `GpuParticleEmitter`, `GpuParticleRenderer` (#522): particles that live on the GPU, by the hundred thousand, and collide with the scene (below) |
 | `MeshRenderer.h/.cpp` | `MeshRenderer`, `RenderStats`: draws `GpuMesh`es with texture × vertex colour, camera, depth, in three passes; `drawSkinned` for `GpuSkinnedMesh` (#201); `setLocalLights` (any number of point/spot lights, #212) |
 | `LightClusters.h/.cpp` | `LightClusters` (#520): the local lights of a camera sorted into the clusters of a `LightGrid` by a compute shader (`light_clusters.comp`); used by `MeshRenderer` |
+| `DecalSet.h/.cpp` | `DecalSet`, `DecalMaterial` (#524): pictures on the surfaces inside a box, such as bullet holes (below) |
 | `InspectRenderer.h/.cpp` | `InspectRenderer`, `InspectLightRig`: draws an inspected prop over the frame (`MeshRenderer::beginOverlay`: colour kept, depth cleared) with key/fill/rim lighting; `screenAnchor` for overlay labels (#414) |
 | `DynamicMesh.h/.cpp` | `DynamicMesh`: a mesh that changes every frame (ropes, cloths, trails); keeps its buffers, `update(device, meshData)` before `begin`, `mesh()` to draw (#512) |
 | `GpuScene.h/.cpp` | `GpuScene` (#521): meshes that stay on the GPU, which culls them for each camera and writes the draw commands (below) |
@@ -171,6 +172,38 @@ m_renderer->begin(…);  /* opaque */  m_gpuParticles->draw(*m_renderer, m_snow,
 A ring buffer holds them, so a step needs no list of free places: `particles_simulate.comp` starts and moves them,
 `particles_sort.comp` is a bitonic sort, and `particles_gpu.vert` makes the billboards without vertex buffers. GPU times:
 `gpu.particles`, `gpu.particle order`. Example: `examples/blizzard`.
+
+## Decals – `<mge/graphics/DecalSet.h>` (#524)
+
+```cpp
+DecalSet decals(device);
+decals.setMaterial("hole", {&albedo, &normal});       // The alpha of the albedo cuts out all of it
+
+Decal hole;
+hole.material = "hole";
+hole.size = {0.1f, 0.1f, 0.1f};                       // Width, height, depth of the box
+placeDecal(registry, hole, hit.point, hit.normal);    // An entity with a Transform
+
+// Each frame, before renderer.begin()
+decals.update(registry);
+renderer.setDecals(&decals);
+```
+
+- **On what:** every mesh that is inside the box, however `MeshRenderer` draws it: one by one, in batches, by a `GpuScene`,
+  skinned or morphed. With `MeshMaterial::receivesDecals = false` a mesh stays clean, e.g. a character who walks over a blood
+  stain. On a transparent mesh the picture is as transparent as the mesh, and SDFs don't get any.
+- **On things that move:** give the entity of the decal a `Parent`. On a skinned character a decal follows the entity, not
+  the skin.
+- **Material:** colour, normal and roughness or metallic, each optional. `albedoStrength = 0` leaves the colour as it is,
+  e.g. for a crack or a puddle; `emissive` makes it shine. Roughness and metallic matter for `Shading::Pbr`.
+- **Edges:** `maxAngle` cuts it off where the surface turns away, so that a hole near a corner doesn't smear over the next wall.
+- **Over each other:** by `order`, then the newer one on top.
+- **Lifetime:** `lifetime` and `fade`, with `addDecalSystem(world)`.
+- **How:** all materials are packed into two texture arrays (`DecalSettings::textureSize` each), and the compute shader of the
+  lights also lists the decals of each cluster (`LightClusters`). A pixel only looks at those of its cluster: up to 126, and
+  65536 in total. Without decals nothing of this runs.
+
+The example is `examples/target_range`.
 
 ## Several cameras – `<mge/graphics/SceneViews.h>` (#528)
 

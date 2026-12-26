@@ -802,6 +802,53 @@ impl App {
     pub fn reset_history(&mut self) -> Result<()> {
         check(unsafe { sys::mge_renderer_reset_history(self.raw) })
     }
+    /// Adds a material for the [`Decal`] components that name it, or changes it. The textures are copied.
+    pub fn set_decal_material(&mut self, name: &str, material: &DecalMaterial) -> Result<()> {
+        let mut raw: sys::mge_decal_material = unsafe { std::mem::zeroed() };
+        unsafe { sys::mge_decal_material_default(&mut raw) };
+        let texture = |t: Option<&Texture>| t.map_or(std::ptr::null(), |t| t.raw as *const _);
+        raw.albedo = texture(material.albedo);
+        raw.normal = texture(material.normal);
+        raw.metallic_roughness = texture(material.metallic_roughness);
+        raw.roughness = material.roughness;
+        raw.metallic = material.metallic;
+        raw.normal_scale = material.normal_scale;
+        raw.albedo_strength = material.albedo_strength;
+        raw.emissive = material.emissive;
+        let name = cstring(name);
+        check(unsafe { sys::mge_decal_material_set(self.raw, name.as_ptr(), &raw) })
+    }
+    pub fn set_decal(&mut self, entity: Entity, decal: &Decal) -> Result<()> {
+        let material = cstring(&decal.material);
+        let raw = decal.to_raw(&material);
+        check(unsafe { sys::mge_decal_set(self.raw, entity.0, &raw) })
+    }
+    pub fn decal(&self, entity: Entity) -> Option<Decal> {
+        let mut raw: sys::mge_decal = unsafe { std::mem::zeroed() };
+        let r = unsafe { sys::mge_decal_get(self.raw, entity.0, &mut raw) };
+        (r == sys::MGE_OK).then(|| Decal::from_raw(&raw))
+    }
+    pub fn has_decal(&self, entity: Entity) -> bool {
+        unsafe { sys::mge_decal_has(self.raw, entity.0) }
+    }
+    pub fn remove_decal(&mut self, entity: Entity) {
+        unsafe { sys::mge_decal_remove(self.raw, entity.0) }
+    }
+    /// A new entity with the decal on a surface, such as where a ray hit: upright on a wall, and turned
+    /// counter-clockwise by `angle` degrees.
+    pub fn place_decal(
+        &mut self,
+        decal: &Decal,
+        point: [f32; 3],
+        normal: [f32; 3],
+        angle: f32,
+    ) -> Entity {
+        let material = cstring(&decal.material);
+        let raw = decal.to_raw(&material);
+        Entity(unsafe {
+            sys::mge_decal_place(self.raw, &raw, point.as_ptr(), normal.as_ptr(), angle)
+        })
+    }
     /// Sun shadows for the recorded 3D draws.
     pub fn set_shadows(&mut self, settings: &ShadowSettings) -> Result<()> {
         let raw = settings.to_raw();
@@ -1756,6 +1803,109 @@ impl PointLight {
             range: self.range,
             enabled: self.enabled,
             cast_shadow: self.cast_shadow,
+        }
+    }
+}
+
+/// What a [`Decal`] looks like, for [`App::set_decal_material`].
+#[derive(Clone, Copy)]
+pub struct DecalMaterial<'a> {
+    /// Its alpha says where there is something
+    pub albedo: Option<&'a Texture>,
+    pub normal: Option<&'a Texture>,
+    /// g: roughness, b: metallic; times the next two
+    pub metallic_roughness: Option<&'a Texture>,
+    pub roughness: f32,
+    pub metallic: f32,
+    pub normal_scale: f32,
+    /// 0: changes only the normal and the roughness
+    pub albedo_strength: f32,
+    /// How much of the colour shines by itself
+    pub emissive: f32,
+}
+
+impl Default for DecalMaterial<'_> {
+    fn default() -> Self {
+        let mut raw: sys::mge_decal_material = unsafe { std::mem::zeroed() };
+        unsafe { sys::mge_decal_material_default(&mut raw) };
+        Self {
+            albedo: None,
+            normal: None,
+            metallic_roughness: None,
+            roughness: raw.roughness,
+            metallic: raw.metallic,
+            normal_scale: raw.normal_scale,
+            albedo_strength: raw.albedo_strength,
+            emissive: raw.emissive,
+        }
+    }
+}
+
+/// A component: a picture projected onto the surfaces in a box around its entity's Transform, looking along
+/// its +Z.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Decal {
+    /// Of [`App::set_decal_material`]
+    pub material: String,
+    /// Width, height, and depth of what it covers
+    pub size: [f32; 3],
+    /// Times that of the material; the last one is the opacity
+    pub color: [f32; 4],
+    /// Surfaces turned away by more degrees than this don't get it. 180: all do
+    pub max_angle: f32,
+    /// Higher ones cover lower ones; at the same order, newer ones
+    pub order: i32,
+    /// Seconds until the entity is destroyed; 0 = never
+    pub lifetime: f32,
+    /// Of those, how many it takes to disappear
+    pub fade: f32,
+    /// Grows by itself
+    pub age: f32,
+    pub enabled: bool,
+}
+
+impl Default for Decal {
+    fn default() -> Self {
+        let mut raw: sys::mge_decal = unsafe { std::mem::zeroed() };
+        unsafe { sys::mge_decal_default(&mut raw) };
+        Self::from_raw(&raw)
+    }
+}
+
+impl Decal {
+    pub fn new(material: &str, size: [f32; 3]) -> Self {
+        Self {
+            material: material.to_owned(),
+            size,
+            ..Self::default()
+        }
+    }
+    fn from_raw(raw: &sys::mge_decal) -> Self {
+        Self {
+            material: unsafe { CStr::from_ptr(raw.material) }
+                .to_string_lossy()
+                .into_owned(),
+            size: raw.size,
+            color: raw.color,
+            max_angle: raw.max_angle,
+            order: raw.order,
+            lifetime: raw.lifetime,
+            fade: raw.fade,
+            age: raw.age,
+            enabled: raw.enabled,
+        }
+    }
+    fn to_raw(&self, material: &CStr) -> sys::mge_decal {
+        sys::mge_decal {
+            material: material.as_ptr(),
+            size: self.size,
+            color: self.color,
+            max_angle: self.max_angle,
+            order: self.order,
+            lifetime: self.lifetime,
+            fade: self.fade,
+            age: self.age,
+            enabled: self.enabled,
         }
     }
 }

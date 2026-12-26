@@ -12,7 +12,7 @@ struct ClusteredLight {
     vec4 positionRange; // xyz: position, w: range
     vec4 color;         // rgb: color × intensity, w: cos(inner angle)
     vec4 direction;     // xyz: spot direction, w: cos(outer angle), ≤ -1 = point light
-    vec4 shadow;        // x: first shadow atlas slot (< 0: unshadowed), y: slots (1 or 6)
+    vec4 shadow;        // x: first shadow atlas slot (< 0: unshadowed), y: slots (1 or 6), z: index for the lists
     vec4 viewPosition;  // xyz: in the space of the camera, for the compute shader
     vec4 viewDirection; // xyz: likewise, w: sin(outer angle)
 };

@@ -31,6 +31,7 @@ add_library(mge_core STATIC
     Particles.h Particles.cpp
     LocalLights.h LocalLights.cpp
     LightGrid.h LightGrid.cpp
+    Decals.h Decals.cpp
     ShadowAtlas.h ShadowAtlas.cpp
     ai/BehaviorTree.h ai/BehaviorTree.cpp
     ai/Perception.h ai/Perception.cpp
@@ -195,6 +196,7 @@ mge_install_headers(core
     Particles.h
     LocalLights.h
     LightGrid.h
+    Decals.h
     ShadowAtlas.h
     ai/BehaviorTree.h
     ai/Perception.h

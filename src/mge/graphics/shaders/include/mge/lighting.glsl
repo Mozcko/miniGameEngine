@@ -95,26 +95,34 @@ layout(set = 3, binding = 1) uniform LocalLights {
     vec4 localLightDepth;   // dot(it, (world, 1)) = depth
     vec4 localLightSlices;  // x: where the lights begin, y: end (nothing is lit outside), slice = z × f(depth) + w
     vec4 localLightOptions; // x: 1 = perspective: f = log2, else f(depth) = depth
+    vec4 decalSlices;       // As localLightSlices, for the clusters of the decals (mge/decals.glsl)
 };
-layout(std430, set = 2, binding = 9) readonly buffer LocalLightList {
+layout(std430, set = 2, binding = 11) readonly buffer LocalLightList {
     ClusteredLight localLights[];
 };
-layout(std430, set = 2, binding = 10) readonly buffer LocalLightClusters {
+layout(std430, set = 2, binding = 12) readonly buffer LocalLightClusters {
     uint localLightClusters[];
 };
 
-// Where the list of the cluster around a point begins, and how many lights are on it
-uint localLightsAround(vec3 worldPosition, out uint count) {
-    count = 0u;
+// Where the words of the cluster around a point begin. False: it is in none
+bool clusterAround(vec3 worldPosition, vec4 slices, out uint first) {
+    first = 0u;
     vec4 p = vec4(worldPosition, 1.0);
     float depth = dot(localLightDepth, p);
-    if (!(depth >= localLightSlices.x && depth <= localLightSlices.y)) return 0u;
+    if (!(depth >= slices.x && depth <= slices.y)) return false;
     vec4 clip = localLightClip * p;
     vec2 tile = (clip.xy / clip.w * 0.5 + 0.5) * vec2(MGE_LIGHT_GRID.xy);
-    float slice = (localLightOptions.x > 0.5 ? log2(max(depth, 1e-20)) : depth) * localLightSlices.z +
-                  localLightSlices.w;
+    float slice = (localLightOptions.x > 0.5 ? log2(max(depth, 1e-20)) : depth) * slices.z + slices.w;
     uvec3 cell = uvec3(clamp(vec3(tile, slice), vec3(0.0), vec3(MGE_LIGHT_GRID) - 0.5));
-    uint list = (cell.x + MGE_LIGHT_GRID.x * (cell.y + MGE_LIGHT_GRID.y * cell.z)) * MGE_LIGHT_CLUSTER_WORDS;
+    first = (cell.x + MGE_LIGHT_GRID.x * (cell.y + MGE_LIGHT_GRID.y * cell.z)) * MGE_LIGHT_CLUSTER_WORDS;
+    return true;
+}
+
+// Where the list of lights that may reach a point begins, and how many are on it
+uint localLightsAround(vec3 worldPosition, out uint count) {
+    count = 0u;
+    uint list;
+    if (!clusterAround(worldPosition, localLightSlices, list)) return 0u;
     count = min(localLightClusters[list], MGE_MAX_CLUSTER_LIGHTS);
     return list + 1u;
 }

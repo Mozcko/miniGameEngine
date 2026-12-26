@@ -50,6 +50,7 @@ namespace mge::python {
         m_views.clear();
         m_sceneViews.reset();
         m_gpuScene.reset();
+        m_decals.reset();
         m_post.reset();
         m_skyRenderer.reset();
         m_meshRenderer.reset();
@@ -61,6 +62,24 @@ namespace mge::python {
             m_dayNight.dayLengthSeconds = dayLengthSeconds;
             m_dayNight.advance(dt);
         }
+        mge::stepDecals(m_app->world().registry(), dt);
+    }
+
+    void PyScenePass::setDecalMaterial(const std::string& name, const PyDecalMaterial& material) {
+        if (!m_app->gpu()) return; // Headless: nothing to draw
+        mge::DecalMaterial m = material.values;
+        const auto use = [&](const std::shared_ptr<PyTexture2D>& texture) -> const mge::Texture2D* {
+            if (!texture) return nullptr;
+            if (!texture->isAlive())
+                throw nb::value_error("set_decal_material: a texture isn't loaded, or was destroyed");
+            return &texture->texture();
+        };
+        m.albedo = use(material.albedo);
+        m.normal = use(material.normal);
+        m.metallicRoughness = use(material.metallicRoughness);
+        if (!m_decals) m_decals = std::make_unique<mge::DecalSet>(m_app->gpu()->device());
+        if (!m_decals->setMaterial(name, m))
+            throw EngineError("The GPU can't create the decal material " + name);
     }
 
     void PyScenePass::setView(const glm::mat4& view) {
@@ -187,6 +206,13 @@ namespace mge::python {
                 "frames "
                 "before it and the jump isn't blurred as motion. A camera that turns more than 30 degrees at "
                 "once does it by itself.")
+            .def(
+                "set_decal_material",
+                [scene](PyRenderer& r, const std::string& name, const PyDecalMaterial& material) {
+                    scene(r).setDecalMaterial(name, material);
+                },
+                nb::arg("name"), nb::arg("material"),
+                "Adds a material for the Decal components that name it, or changes it.")
             .def(
                 "set_shadows",
                 [scene](PyRenderer& r, const std::optional<mge::ShadowSettings>& settings) {
@@ -322,6 +348,59 @@ namespace mge::python {
             .def_rw("outer_angle", &Spot::outerAngle)
             .def_rw("enabled", &Spot::enabled)
             .def_rw("cast_shadow", &Spot::castsShadow);
+
+        // --- Decals (#524) ---
+        using Mat = PyDecalMaterial;
+        nb::class_<Mat>(m, "DecalMaterial")
+            .def(
+                "__init__",
+                [](Mat* self, std::shared_ptr<PyTexture2D> albedo, std::shared_ptr<PyTexture2D> normal,
+                   std::shared_ptr<PyTexture2D> metallicRoughness, float roughness, float metallic,
+                   float normalScale, float albedoStrength, float emissive) {
+                    new (self) Mat{std::move(albedo), std::move(normal), std::move(metallicRoughness), {}};
+                    self->values.roughness = roughness;
+                    self->values.metallic = metallic;
+                    self->values.normalScale = normalScale;
+                    self->values.albedoStrength = albedoStrength;
+                    self->values.emissive = emissive;
+                },
+                nb::arg("albedo") = nb::none(), nb::arg("normal") = nb::none(),
+                nb::arg("metallic_roughness") = nb::none(), nb::arg("roughness") = 1.0f,
+                nb::arg("metallic") = 0.0f, nb::arg("normal_scale") = 1.0f, nb::arg("albedo_strength") = 1.0f,
+                nb::arg("emissive") = 0.0f,
+                "What a Decal looks like, for Renderer.set_decal_material, which copies the textures. The "
+                "alpha of albedo says where there is something; albedo_strength 0 changes only the normal "
+                "and "
+                "the roughness; emissive: how much of the colour shines by itself.");
+
+        using D = mge::Decal;
+        nb::class_<D>(m, "Decal")
+            .def(
+                "__init__",
+                [](D* self, const std::string& material, const glm::vec3& size, const glm::vec4& color,
+                   float maxAngle, int order, float lifetime, float fade, bool enabled) {
+                    new (self) D{material, size, color, maxAngle, order, lifetime, fade, 0.0f, enabled};
+                },
+                nb::arg("material") = "", nb::arg("size") = D{}.size, nb::arg("color") = D{}.color,
+                nb::arg("max_angle") = D{}.maxAngle, nb::arg("order") = 0, nb::arg("lifetime") = 0.0f,
+                nb::arg("fade") = D{}.fade, nb::arg("enabled") = true,
+                "Component: a picture projected onto the surfaces in a box around its entity's Transform, "
+                "looking along its +Z. The order of those that overlap: `order`, then the newer on top.")
+            .def_rw("material", &D::material)
+            .def_rw("size", &D::size, "Width, height, and depth of what it covers.")
+            .def_rw("color", &D::color, "Times that of the material; alpha is the opacity.")
+            .def_rw("max_angle", &D::maxAngle,
+                    "Surfaces turned away by more degrees than this don't get it. 180: all do.")
+            .def_rw("order", &D::order)
+            .def_rw("lifetime", &D::lifetime, "Seconds until the entity is destroyed; 0 = never.")
+            .def_rw("fade", &D::fade, "Of the lifetime, how many seconds it takes to disappear.")
+            .def_rw("age", &D::age, "Grows by itself in an app.")
+            .def_rw("enabled", &D::enabled);
+
+        m.def("decal_transform", &mge::decalTransform, nb::arg("point"), nb::arg("normal"),
+              nb::arg("angle") = 0.0f,
+              "The Transform of a Decal on a surface, such as where a ray hit: upright on a wall, and turned "
+              "counter-clockwise by angle degrees.");
 
         // --- Settings ---
         using Shadows = mge::ShadowSettings;
