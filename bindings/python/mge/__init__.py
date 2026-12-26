@@ -80,6 +80,7 @@ __all__ = [
     "AnimatorParameter",
     "AnimatorCondition",
     # Particles
+    "ParticleCollision",
     "ParticleEmitter",
     "ParticleEmitterDesc",
     "ParticlePreset",

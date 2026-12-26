@@ -10,6 +10,7 @@ by default (`MODULES platform gpu graphics audio`).
 | `Texture2D.h/.cpp` | `Texture2D`: RGBA8 texture from a file (stb_image) or from pixels, region updates, tile copies from the original image; KTX2 files (BC7 / ASTC / RGBA8 + mips, `fromKtx2`, #385); generated mip chains (`TextureOptions::mipmaps`, #407) |
 | `TextureCache.h/.cpp` | `TextureCache`: decodes and uploads each image file (or embedded image) once and shares it between models; pass it to `uploadModel` |
 | `ParticleDraw.h/.cpp` | `drawParticles2D` (Batch2D quads/sprites) and `ParticleRenderer` (3D billboards, alpha/additive pipelines, `particle.vert/.frag`) (#213) |
+| `GpuParticles.h/.cpp` | `GpuParticleEmitter`, `GpuParticleRenderer` (#522): particles that live on the GPU, by the hundred thousand, and collide with the scene (below) |
 | `MeshRenderer.h/.cpp` | `MeshRenderer`, `RenderStats`: draws `GpuMesh`es with texture × vertex colour, camera, depth, in three passes; `drawSkinned` for `GpuSkinnedMesh` (#201); `setLocalLights` (any number of point/spot lights, #212) |
 | `LightClusters.h/.cpp` | `LightClusters` (#520): the local lights of a camera sorted into the clusters of a `LightGrid` by a compute shader (`light_clusters.comp`); used by `MeshRenderer` |
 | `InspectRenderer.h/.cpp` | `InspectRenderer`, `InspectLightRig`: draws an inspected prop over the frame (`MeshRenderer::beginOverlay`: colour kept, depth cleared) with key/fill/rim lighting; `screenAnchor` for overlay labels (#414) |
@@ -141,6 +142,34 @@ Per camera: `scene_cull.comp` tests the objects, `scene_count.comp`, `scene_list
 result into a list without gaps and the indirect draws, always in the same order. For occlusion that runs twice: first for the
 large objects, whose depth becomes a pyramid (`scene_depth.comp`, `scene_pyramid.comp`), then for all. `mesh_scene.vert` reads
 the object and its material. GPU times: `gpu.culling`.
+
+## Particles on the GPU – `<mge/graphics/GpuParticles.h>` (#522)
+For snow, rain, embers or dust by the hundred thousand. `ParticleEmitter` (CPU) stays the better choice for small effects, and
+for particles that the game has to know about.
+
+```cpp
+mge::ParticleEmitterDesc desc = …;        // The same as for ParticleEmitter; desc.capacity = 120000
+m_snow = mge::GpuParticleEmitter(device, desc);      // Release it before the device
+m_snow.collision.enabled = true;                     // With what the camera sees
+m_gpuParticles = std::make_unique<mge::GpuParticleRenderer>(device, colorFormat);
+
+m_snow.update(dt, position);                                             // Also burst, play, stop, setDesc
+m_gpuParticles->simulate(*frame->cmd, m_snow, &m_renderer->sceneDepth()); // Before begin()
+m_renderer->begin(…);  /* opaque */  m_gpuParticles->draw(*m_renderer, m_snow, camera);
+```
+
+- It looks the same as on the CPU, but the particles fly other ways: each draws its random numbers from its own number.
+- `capacity` ≥ rate × longest life never drops one. The CPU only knows how many there can be (`aliveAtMost`); `read` waits for
+  the GPU and returns them all, for tests and tools.
+- Particles with alpha are sorted by distance for each camera. Additive ones don't need it.
+- `ParticleCollision` works with the depth buffer of the last frame, of its first camera to the window: `bounce`, `friction`,
+  `dies`. The whole way of a step is tested, so fast drops don't tunnel. What the camera doesn't see isn't there: behind or
+  outside of the image particles fall on through the ground. Transparent things don't stop them either.
+- Nor are they lit or fogged, like those on the CPU.
+
+A ring buffer holds them, so a step needs no list of free places: `particles_simulate.comp` starts and moves them,
+`particles_sort.comp` is a bitonic sort, and `particles_gpu.vert` makes the billboards without vertex buffers. GPU times:
+`gpu.particles`, `gpu.particle order`. Example: `examples/blizzard`.
 
 ## Several cameras – `<mge/graphics/SceneViews.h>` (#528)
 

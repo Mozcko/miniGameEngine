@@ -169,6 +169,10 @@ per-frame allocation, deterministic; `update(dt, origin, rotation)`, `burst`, `f
 `destroyWhenFinished` one-shots); presets `particles::sparks/fire/smoke/explosion/rain`. 2D: `drawParticles2D(batch, emitter, options)`.
 3D: `ParticleRenderer` (mge_graphics): `add(emitter, camPos, camRight, camUp)` each frame, then `flush(renderer)` inside the MeshRenderer pass
 (camera-facing billboards, alpha or additive by `desc.blend`, depth-tested without writes). Demo: `examples/particles`.
+On the GPU (#522, mge_graphics `GpuParticles.h`): `GpuParticleEmitter(device, desc)` (same `update/burst/play/stop`, `setDesc`; ring buffer; the CPU
+knows only `aliveAtMost()`) + `collision`; `GpuParticleRenderer`: `simulate(cmd, emitter, &renderer.sceneDepth())` before `begin`, `draw(renderer,
+emitter, camera)` after opaque (sorts alpha per camera). Same emission as the CPU (`ParticleEmission`): change `Particles.cpp` and `particles_simulate.comp`
+together. C: `mge_particle_params.gpu/collide`. Example `examples/blizzard`.
 
 ## Text, 2D UI and overlay (#41–#43)
 `mge::Font` (procgen, headless): glyph atlas (`Image`) + metrics. `Font::builtin()` = embedded 8×8 font (no files, nearest, integer

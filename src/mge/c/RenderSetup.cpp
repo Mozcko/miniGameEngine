@@ -273,6 +273,7 @@ mge_result mge_renderer_set_post(mge_app* app, const mge_post_settings* settings
         app->skyRenderer =
             std::make_unique<mge::SkyRenderer>(app->gpu->device(), format, app->gpu->device().depthFormat());
         app->particleRenderer.reset();
+        app->gpuParticleRenderer.reset();
     }
     app->post->setSettings(toPost(s));
     return MGE_OK;

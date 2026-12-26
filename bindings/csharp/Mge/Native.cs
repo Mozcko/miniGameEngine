@@ -122,6 +122,8 @@ public unsafe struct NativeParticleParams
     public float SizeEnd;
     public byte Additive;
     public ulong Seed;
+    public byte Gpu, Collide, CollideDies;
+    public float CollideBounce, CollideFriction, CollideThickness;
 }
 
 [StructLayout(LayoutKind.Sequential)]

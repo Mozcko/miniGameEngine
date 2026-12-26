@@ -42,23 +42,21 @@ namespace mge {
         }
     }
 
-    namespace {
-        // 32×32 soft dot: alpha = (1 − r²)², white
-        Texture2D makeDot(GpuDevice& device) {
-            constexpr int kSize = 32;
-            std::vector<std::uint8_t> rgba(kSize * kSize * 4);
-            for (int y = 0; y < kSize; ++y)
-                for (int x = 0; x < kSize; ++x) {
-                    const float dx = (float(x) + 0.5f) / kSize * 2.0f - 1.0f;
-                    const float dy = (float(y) + 0.5f) / kSize * 2.0f - 1.0f;
-                    const float f = std::clamp(1.0f - (dx * dx + dy * dy), 0.0f, 1.0f);
-                    std::uint8_t* p = &rgba[std::size_t(y * kSize + x) * 4];
-                    p[0] = p[1] = p[2] = 255;
-                    p[3] = std::uint8_t(std::lround(f * f * 255.0f));
-                }
-            return Texture2D::fromPixels(device, kSize, kSize, rgba.data());
-        }
-    } // namespace
+    // 32×32 soft dot: alpha = (1 − r²)², white
+    Texture2D makeParticleDot(GpuDevice& device) {
+        constexpr int kSize = 32;
+        std::vector<std::uint8_t> rgba(kSize * kSize * 4);
+        for (int y = 0; y < kSize; ++y)
+            for (int x = 0; x < kSize; ++x) {
+                const float dx = (float(x) + 0.5f) / kSize * 2.0f - 1.0f;
+                const float dy = (float(y) + 0.5f) / kSize * 2.0f - 1.0f;
+                const float f = std::clamp(1.0f - (dx * dx + dy * dy), 0.0f, 1.0f);
+                std::uint8_t* p = &rgba[std::size_t(y * kSize + x) * 4];
+                p[0] = p[1] = p[2] = 255;
+                p[3] = std::uint8_t(std::lround(f * f * 255.0f));
+            }
+        return Texture2D::fromPixels(device, kSize, kSize, rgba.data());
+    }
 
     ParticleRenderer::ParticleRenderer(GpuDevice& device, SDL_GPUTextureFormat colorFormat)
         : m_device(device) {
@@ -87,7 +85,7 @@ namespace mge {
         sampler.address_mode_v = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
         sampler.address_mode_w = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
         m_sampler = device.createSampler(sampler);
-        m_dot = makeDot(device);
+        m_dot = makeParticleDot(device);
         if (!valid()) MGE_LOG_ERROR("Graphics", "Failed to create ParticleRenderer");
     }
 

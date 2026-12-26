@@ -298,3 +298,117 @@ int test_c_fx(void) {
 
     return test_camera_rigs();
 }
+
+/* Particles on the GPU (#522): the same drops fall left and right on a floor, and only the left ones collide
+ * with it. Needs a GPU, and MGE_CAPTURE=80:<directory>. */
+
+#define RAIN_SIZE 256
+#define RAIN_DROPS 3000
+
+typedef struct RainState {
+    mge_mesh* floor;
+    mge_particle_emitter* emitters[2];
+    size_t alive[2];
+    int result;
+} RainState;
+
+static bool rain_init(mge_app* app, void* user_data) {
+    RainState* s = (RainState*)user_data;
+    mge_lighting dark;
+    mge_particle_params p;
+    int i;
+    memset(&dark, 0, sizeof(dark));
+    dark.sun_dir[1] = -1.0f;
+    mge_renderer_set_lighting(app, &dark);
+    mge_sky_set_enabled(app, false);
+    s->floor = mge_mesh_create_cube(app, 1.0f);
+    s->result = s->floor ? 0 : 1;
+    mge_particle_params_preset(&p, MGE_PARTICLES_RAIN);
+    if (p.gpu || p.collide || p.collide_bounce <= 0.0f || p.collide_thickness <= 0.0f) s->result = 2;
+    p.capacity = RAIN_DROPS;
+    p.rate = 0.0f;
+    p.shape = MGE_PARTICLE_SHAPE_BOX;
+    p.box_half_extents[0] = p.box_half_extents[2] = 1.0f;
+    p.box_half_extents[1] = 0.5f;
+    p.life_min = p.life_max = 10.0f;
+    p.speed_min = p.speed_max = 0.0f;
+    p.size_min = p.size_max = 0.2f;
+    p.gravity[0] = p.gravity[2] = 0.0f;
+    p.gravity[1] = -10.0f;
+    p.drag = 0.0f;
+    for (i = 0; i < 4; i++) p.color_start[i] = p.color_end[i] = 1.0f;
+    p.size_end = 1.0f;
+    p.gpu = true;
+    p.collide_bounce = 0.0f;
+    for (i = 0; i < 2; i++) {
+        const float position[3] = {i == 0 ? -2.0f : 2.0f, 3.0f, 0.0f};
+        p.collide = i == 0;
+        s->emitters[i] = mge_particles_create(app, &p);
+        if (!s->emitters[i]) return false;
+        mge_particles_set_position(s->emitters[i], position);
+        mge_particles_burst(s->emitters[i], RAIN_DROPS);
+    }
+    return true;
+}
+
+static void rain_render(mge_app* app, void* user_data) {
+    RainState* s = (RainState*)user_data;
+    const float floor_model[16] = {8, 0, 0, 0, 0, 1, 0, 0, 0, 0, 8, 0, 0, -0.5f, 0, 1};
+    /* From above at 45 degrees, 8 m wide */
+    const float c = 0.70710678f;
+    const float view[16] = {1, 0, 0, 0, 0, c, c, 0, 0, -c, c, 0, 0, 0, -10, 1};
+    const float proj[16] = {0.25f, 0, 0, 0, 0, 0.25f, 0, 0, 0, 0, -0.05f, 0, 0, 0, 0, 1};
+    int i;
+    mge_renderer_set_camera(app, view, proj);
+    mge_renderer_draw_mesh(app, s->floor, floor_model, NULL);
+    for (i = 0; i < 2; i++) s->alive[i] = mge_particles_alive(s->emitters[i]);
+}
+
+int test_c_fx_gpu(void) {
+    const char* capture = getenv("MGE_CAPTURE");
+    mge_app_config config;
+    mge_app_callbacks callbacks;
+    RainState state;
+    char path[1024];
+    uint8_t* pixels;
+    int code, i, x, y, width = 0, height = 0;
+    int bright[2] = {0, 0};
+    TEST_ASSERT(capture != NULL && strncmp(capture, "80:", 3) == 0);
+    memset(&config, 0, sizeof(config));
+    config.struct_size = sizeof(config);
+    config.width = RAIN_SIZE;
+    config.height = RAIN_SIZE;
+    config.max_frames = 81;
+    config.modules = MGE_MODULE_PLATFORM | MGE_MODULE_GPU | MGE_MODULE_GRAPHICS;
+    memset(&state, 0, sizeof(state));
+    state.result = -1;
+    memset(&callbacks, 0, sizeof(callbacks));
+    callbacks.struct_size = sizeof(callbacks);
+    callbacks.on_init = rain_init;
+    callbacks.on_render = rain_render;
+    callbacks.user_data = &state;
+    code = mge_app_run(&config, &callbacks);
+    if (state.result == -1) return 77; /* No GPU */
+    TEST_ASSERT_EQ(code, 0);
+    TEST_ASSERT_EQ(state.result, 0);
+    mge_mesh_destroy(state.floor);
+    for (i = 0; i < 2; i++) {
+        TEST_ASSERT_EQ(state.alive[i], (size_t)RAIN_DROPS);
+        mge_particles_burst(state.emitters[i], 1); /* Inert, not a crash */
+        mge_particles_stop(state.emitters[i]);
+        mge_particles_destroy(state.emitters[i]);
+    }
+
+    snprintf(path, sizeof(path), "%s/frame_80.png", capture + 3);
+    pixels = testReadPng(path, &width, &height);
+    TEST_ASSERT(pixels != NULL);
+    TEST_ASSERT(width == RAIN_SIZE && height == RAIN_SIZE);
+    for (y = 0; y < 200; y++) /* Without the ones that come out under the near edge of the floor */
+        for (x = 0; x < RAIN_SIZE; x++)
+            if (pixels[(y * RAIN_SIZE + x) * 4] > 100) bright[x < RAIN_SIZE / 2 ? 0 : 1]++;
+    free(pixels);
+    /* They cover their 2 by 2 m of floor (64 by 45 pixels); on the right they are below it */
+    TEST_ASSERT(bright[0] > 2000);
+    TEST_ASSERT(bright[1] < 20);
+    return 0;
+}
