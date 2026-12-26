@@ -133,7 +133,7 @@ namespace mge {
 
     // ---- The stage ----
 
-    const StageMark* Stage::find(std::string_view name) const {
+    const StageMark* StageSet::find(std::string_view name) const {
         constexpr std::string_view kPrefix = "MARK_";
         auto found = marks.find(name);
         if (found == marks.end() && name.substr(0, kPrefix.size()) == kPrefix)
@@ -141,7 +141,7 @@ namespace mge {
         return found == marks.end() ? nullptr : &found->second;
     }
 
-    std::vector<glm::vec3> Stage::way(const glm::vec3& from, const glm::vec3& to) const {
+    std::vector<glm::vec3> StageSet::way(const glm::vec3& from, const glm::vec3& to) const {
         if (!floor) return {from, to};
         std::vector<glm::vec3> corners = floor->findPath(from, to).points;
         if (corners.empty()) return corners;
@@ -266,7 +266,7 @@ namespace mge {
         return plan;
     }
 
-    bool Staging::go(const Stage& stage, const Transform& at, const StageMark& mark, bool faces,
+    bool Staging::go(const StageSet& stage, const Transform& at, const StageMark& mark, bool faces,
                      const Walk& how) {
         if (!moves) {
             MGE_LOG_WARN("Animation", "an actor without StageMoves can't walk");
@@ -369,13 +369,13 @@ namespace mge {
         m_held = m_settled = false;
     }
 
-    bool Staging::walk(const Stage& stage, const Transform& at, std::string_view mark, const Walk& how) {
+    bool Staging::walk(const StageSet& stage, const Transform& at, std::string_view mark, const Walk& how) {
         const StageMark* to = stage.find(mark);
         if (!to) MGE_LOG_WARN("Animation", "there is no mark \"", mark, "\"");
         return to && go(stage, at, *to, true, how);
     }
 
-    bool Staging::walk(const Stage& stage, const Transform& at, const glm::vec3& point,
+    bool Staging::walk(const StageSet& stage, const Transform& at, const glm::vec3& point,
                        std::optional<float> yaw, const Walk& how) {
         return go(stage, at, {point, facing(yaw.value_or(0.0f)), {}}, yaw.has_value(), how);
     }
@@ -432,7 +432,6 @@ namespace mge {
     void Staging::hold(float sinceOrder) {
         m_time = std::max(sinceOrder, 0.0f);
         m_held = true;
-        m_settled = false;
     }
 
     void Staging::release() {
@@ -594,14 +593,14 @@ namespace mge {
         }
     } // namespace
 
-    bool stageWalk(Registry& registry, Entity actor, const Stage& stage, std::string_view mark,
+    bool stageWalk(Registry& registry, Entity actor, const StageSet& stage, std::string_view mark,
                    const Staging::Walk& how) {
         const Transform* at = nullptr;
         Staging* staging = actorOf(registry, actor, at);
         return staging && staging->walk(stage, *at, mark, how);
     }
 
-    bool stageWalk(Registry& registry, Entity actor, const Stage& stage, const glm::vec3& point,
+    bool stageWalk(Registry& registry, Entity actor, const StageSet& stage, const glm::vec3& point,
                    std::optional<float> yaw, const Staging::Walk& how) {
         const Transform* at = nullptr;
         Staging* staging = actorOf(registry, actor, at);
@@ -622,7 +621,7 @@ namespace mge {
         return staging != nullptr;
     }
 
-    bool stagePlace(Registry& registry, Entity actor, const Stage& stage, std::string_view mark) {
+    bool stagePlace(Registry& registry, Entity actor, const StageSet& stage, std::string_view mark) {
         const Transform* at = nullptr;
         Staging* staging = actorOf(registry, actor, at);
         const StageMark* to = stage.find(mark);

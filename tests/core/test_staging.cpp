@@ -46,7 +46,7 @@ namespace {
     struct Scene {
         Body body;
         Registry registry;
-        Stage stage;
+        StageSet stage;
         Entity ana = registry.create();
 
         Scene() {
@@ -160,7 +160,7 @@ TEST_CASE("staging: it goes around the walls") {
 }
 
 TEST_CASE("staging: a floor that goes up") {
-    Stage stage;
+    StageSet stage;
     // Flat, a ramp of 1 m, and flat
     const std::vector<glm::vec3> v = {{-1, 0, 0}, {1, 0, 0}, {-1, 0, 2}, {1, 0, 2},
                                       {-1, 1, 4}, {1, 1, 4}, {-1, 1, 6}, {1, 1, 6}};
@@ -285,7 +285,7 @@ TEST_CASE("staging: what it does depends only on the time") {
 
 TEST_CASE("staging: a pose without clips to get there, and no gait") {
     Registry registry;
-    Stage stage;
+    StageSet stage;
     stage.marks["wall"] = {{0, 0, 0}, facing(0), "lean"};
     const Entity ben = registry.create();
     registry.add<Transform>(ben).position = {0, 0, 5};

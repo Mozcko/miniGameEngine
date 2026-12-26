@@ -18,6 +18,9 @@ namespace mge::narrative {
         bool isKind(std::string_view name) {
             return name == "emotion" || name == "gesture" || name == "look";
         }
+        bool isMove(std::string_view name) {
+            return name == "walk" || name == "turn" || name == "stand" || name == "place";
+        }
 
         float weightOf(const std::string& text) {
             char* end = nullptr;
@@ -56,6 +59,56 @@ namespace mge::narrative {
             gestures->play(what, weight);
         else
             MGE_LOG_WARN("Narrative", "\"", name, "\" can't do the ", kind, " \"", what, "\"");
+    }
+
+    void DialogueStage::move(Registry& registry, std::string_view kind, std::string_view name,
+                             std::string_view to, std::string_view gait, bool skipped) const {
+        static const StageSet kEmpty;
+        const StageSet& stage = place ? *place : kEmpty;
+        const Entity entity = actor(name), other = actor(to);
+        const bool there = registry.valid(entity);
+        Staging* staging = there ? registry.tryGet<Staging>(entity) : nullptr;
+        const Transform* at = there ? registry.tryGet<Transform>(entity) : nullptr;
+        const StageMark* mark = stage.find(to);
+        const Transform* somebody =
+            !mark && registry.valid(other) && other != entity ? registry.tryGet<Transform>(other) : nullptr;
+        bool done = staging && at;
+        if (done && kind == "stand") {
+            staging->stand(*at);
+        } else if (done && (mark || somebody)) {
+            const glm::vec3 point = mark ? mark->position : somebody->position;
+            Staging::Walk how;
+            if (!gait.empty()) how.gait = gait;
+            if (kind == "turn") {
+                staging->turn(*at, point);
+            } else if (kind == "place" && mark) {
+                staging->place(*mark);
+            } else if (mark) {
+                done = staging->walk(stage, *at, to, how);
+            } else {
+                how.shortOf = 1.0f;
+                done = kind == "walk" && staging->walk(stage, *at, point, std::nullopt, how);
+            }
+        } else {
+            done = false;
+        }
+        if (!done)
+            MGE_LOG_WARN("Narrative", "\"", name, "\" can't ", kind, to.empty() ? "" : " to \"", to,
+                         to.empty() ? "" : "\"");
+        else if (skipped)
+            staging->finish();
+    }
+
+    bool DialogueStage::waiting(Registry& registry) {
+        if (!m_waits) return false;
+        const auto busy = [&](Entity entity) {
+            const Staging* staging = registry.valid(entity) ? registry.tryGet<Staging>(entity) : nullptr;
+            return staging && staging->busy();
+        };
+        m_waits = false;
+        for (const auto& bound : m_actors)
+            if ((m_awaited.empty() || bound.first == m_awaited) && busy(bound.second)) m_waits = true;
+        return m_waits;
     }
 
     void DialogueStage::lookAtSpeaker(Registry& registry, Entity speaker) {
@@ -106,6 +159,11 @@ namespace mge::narrative {
         for (const std::string& tag : line.tags) { // kind:what or kind:what:weight
             const std::size_t first = tag.find(':');
             const std::string_view kind = std::string_view(tag).substr(0, first);
+            if (isMove(kind) && (first != std::string::npos || kind == "stand"))
+                move(registry, kind, line.speaker,
+                     first == std::string::npos ? std::string_view()
+                                                : std::string_view(tag).substr(first + 1),
+                     {}, false);
             if (first == std::string::npos || !isKind(kind)) continue;
             const std::string what = tag.substr(first + 1);
             const std::size_t second = what.find(':');
@@ -130,7 +188,22 @@ namespace mge::narrative {
         }
     }
 
-    bool DialogueStage::handleCommand(Registry& registry, const DialogueCommand& command) {
+    bool DialogueStage::handleCommand(Registry& registry, const DialogueCommand& command, bool skipped) {
+        const std::vector<std::string>& args = command.args;
+        if (command.name == "wait") {
+            m_awaited = args.empty() ? std::string() : args[0];
+            m_waits = !skipped;
+            return true;
+        }
+        if (isMove(command.name)) {
+            if (args.size() < (command.name == "stand" ? 1u : 2u))
+                MGE_LOG_WARN("Narrative", "<<", command.name,
+                             ">> needs who and where, as in <<walk Ana door>>");
+            else
+                move(registry, command.name, args[0], args.size() > 1 ? args[1] : std::string_view(),
+                     args.size() > 2 ? args[2] : std::string_view(), skipped);
+            return true;
+        }
         if (!isKind(command.name)) return false;
         if (command.args.size() < 2) {
             MGE_LOG_WARN("Narrative", "<<", command.name,

@@ -156,6 +156,7 @@ namespace mge::narrative {
                     registry.valid(looking.entity) ? registry.tryGet<Attention>(looking.entity) : nullptr)
                 attention->release();
         m_looks.clear();
+        leaveStagings(registry);
         if (m_wrote && registry.valid(m_camera)) {
             Transform* place = registry.tryGet<Transform>(m_camera);
             if (place && same(*place, m_written)) {
@@ -215,9 +216,10 @@ namespace mge::narrative {
         m_nextShot =
             std::size_t(std::upper_bound(section->camera.begin(), section->camera.end(), m_time, after) -
                         section->camera.begin());
-        if (m_entered)
-            for (const CutsceneSection::TransformTrack& track : section->transforms)
-                remember(registry, track);
+        if (!m_entered) return;
+        for (const CutsceneSection::TransformTrack& track : section->transforms) remember(registry, track);
+        meetActors(registry);
+        for (Acting& acting : m_acting) acting.planned = false;
     }
 
     void CutscenePlayer::remember(Registry& registry, const CutsceneSection::TransformTrack& track) {
@@ -244,6 +246,8 @@ namespace mge::narrative {
             feeling.from = feeling.last = -1.0f;
         }
         for (const CutsceneSection::TransformTrack& track : section->transforms) remember(registry, track);
+        leaveStagings(registry);
+        meetActors(registry);
     }
 
     void CutscenePlayer::goOn(Registry& registry) {
@@ -467,6 +471,7 @@ namespace mge::narrative {
     void CutscenePlayer::evaluate(Registry& registry) {
         evaluateView(registry);
         poseActors(registry);
+        moveStagings(registry);
         moveMouths(registry);
         moveFaces(registry);
         moveLooks(registry);
@@ -622,6 +627,12 @@ namespace mge::narrative {
             for (const CutsceneEmotion& key : track.keys)
                 if (face && !face->knows(key.emotion)) unknown("emotion", key.emotion, track.actor);
         }
+        for (const CutsceneSection::StagingTrack& track : current()->stagings) {
+            const Entity entity = actor(track.actor);
+            if (registry.valid(entity) && !registry.tryGet<Staging>(entity))
+                MGE_LOG_WARN("Narrative", "in the section \"", m_section, "\" of a cutscene, ", track.actor,
+                             " goes somewhere without a Staging");
+        }
         for (const CutsceneSection::LookTrack& track : current()->looks)
             for (const CutsceneLook& key : track.keys)
                 if (!key.target.empty() && key.target != "none" && key.target != "camera" &&
@@ -701,6 +712,182 @@ namespace mge::narrative {
             }
             face->hold(std::move(mix));
             feeling->held = true;
+        }
+    }
+
+    // ---- Stagings ----
+
+    const std::vector<CutsceneStaging>* CutscenePlayer::stagingsOf(const std::string& name) const {
+        for (const CutsceneSection::StagingTrack& track : current()->stagings)
+            if (track.actor == name) return &track.keys;
+        return nullptr;
+    }
+
+    void CutscenePlayer::meetActors(Registry& registry) {
+        for (const CutsceneSection::StagingTrack& track : current()->stagings) {
+            const auto same = [&](const Acting& acting) { return acting.actor == track.actor; };
+            if (std::any_of(m_acting.begin(), m_acting.end(), same)) continue;
+            Acting acting;
+            acting.actor = track.actor;
+            acting.entity = actor(track.actor);
+            const bool there = registry.valid(acting.entity);
+            const Staging* staging = there ? registry.tryGet<Staging>(acting.entity) : nullptr;
+            const Transform* place = there ? registry.tryGet<Transform>(acting.entity) : nullptr;
+            if (!staging || !place) continue;
+            acting.start = {0.0f, *staging, *place};
+            acting.base = acting.start;
+            m_acting.push_back(std::move(acting));
+        }
+    }
+
+    void CutscenePlayer::leaveStagings(Registry& registry) {
+        for (const Acting& acting : m_acting)
+            if (Staging* staging =
+                    registry.valid(acting.entity) ? registry.tryGet<Staging>(acting.entity) : nullptr)
+                staging->release();
+        m_acting.clear();
+    }
+
+    std::optional<Transform> CutscenePlayer::placeAt(Registry& registry, const std::string& name,
+                                                     float time) const {
+        for (const Acting& acting : m_acting) {
+            if (acting.actor != name || (!acting.planned && acting.from >= 0.0f)) continue;
+            const Acting::State* state = &acting.base;
+            for (const Acting::State& next : acting.done)
+                if (next.time <= time) state = &next;
+            Staging then = state->staging;
+            then.hold(then.sinceOrder() + time - state->time);
+            return then.transformAt(state->rest);
+        }
+        const Entity entity = actor(name);
+        for (const CutsceneSection::TransformTrack& track : current()->transforms)
+            for (const Initial& initial : m_initial)
+                if (track.actor == name && initial.entity == entity)
+                    return transformAt(track.keys, initial.place, time);
+        const Transform* place = registry.valid(entity) ? registry.tryGet<Transform>(entity) : nullptr;
+        return place ? std::optional<Transform>(*place) : std::nullopt;
+    }
+
+    bool CutscenePlayer::tell(Registry& registry, const CutsceneStaging& key, Staging& staging,
+                              const Transform& at) const {
+        using Act = CutsceneStaging::Act;
+        static const StageSet kEmpty;
+        const StageSet& stage = m_stage ? *m_stage : kEmpty;
+        const StageMark* mark = key.to.empty() ? nullptr : stage.find(key.to);
+        const std::optional<Transform> somebody =
+            mark || key.to.empty() ? std::nullopt : placeAt(registry, key.to, key.time);
+        if (!key.to.empty() && !mark && !somebody) {
+            MGE_LOG_WARN("Narrative", "in the section \"", m_section, "\" of a cutscene, \"", key.to,
+                         "\" isn't a mark or an actor");
+            return false;
+        }
+        Staging::Walk how;
+        how.gait = key.gait;
+        how.seconds = key.seconds;
+        const glm::vec3 point = key.position ? *key.position
+                                : somebody   ? somebody->position
+                                             : glm::vec3(0.0f);
+        switch (key.act) {
+        case Act::Walk:
+            if (mark) return staging.walk(stage, at, key.to, how);
+            if (somebody) how.shortOf = key.distance;
+            return staging.walk(stage, at, point, key.facing, how);
+        case Act::Turn:
+            if (key.facing)
+                staging.turn(at, *key.facing);
+            else
+                staging.turn(at, mark ? mark->position : point);
+            return true;
+        case Act::Stand: staging.stand(at); return true;
+        case Act::Place: {
+            StageMark here = mark ? *mark : StageMark{point, at.rotation, {}};
+            if (key.facing) here.rotation = facing(*key.facing);
+            staging.place(here);
+            return true;
+        }
+        }
+        return false;
+    }
+
+    // What each one does with each key, in the order of time: one can go to where another one is then
+    void CutscenePlayer::planStagings(Registry& registry) {
+        struct Due {
+            Acting* acting;
+            const CutsceneStaging* key;
+        };
+        std::vector<Due> due;
+        for (Acting& acting : m_acting) {
+            if (acting.planned) continue;
+            acting.planned = true;
+            acting.done.clear();
+            acting.shown = -2;
+            if (const std::vector<CutsceneStaging>* keys = stagingsOf(acting.actor))
+                for (const CutsceneStaging& key : *keys)
+                    if (key.time > acting.from) due.push_back({&acting, &key});
+        }
+        std::stable_sort(due.begin(), due.end(),
+                         [](const Due& a, const Due& b) { return a.key->time < b.key->time; });
+        for (const auto& [acting, key] : due) {
+            const Acting::State& before = acting->done.empty() ? acting->base : acting->done.back();
+            Acting::State state = before;
+            state.staging.hold(state.staging.sinceOrder() + key->time - state.time);
+            state.rest = state.staging.transformAt(before.rest);
+            state.time = key->time;
+            if (tell(registry, *key, state.staging, state.rest)) acting->done.push_back(std::move(state));
+        }
+    }
+
+    void CutscenePlayer::moveStagings(Registry& registry) {
+        for (Acting& acting : m_acting) {
+            const bool there = registry.valid(acting.entity);
+            Staging* staging = there ? registry.tryGet<Staging>(acting.entity) : nullptr;
+            const Transform* place = there ? registry.tryGet<Transform>(acting.entity) : nullptr;
+            if (!staging || !place) continue;
+            if (m_time < acting.from) { // It went back
+                acting.base = acting.start;
+                acting.from = -1.0f;
+                acting.planned = acting.held = false;
+            }
+            if (acting.held && !staging->held()) { // Somebody has told it to do something else
+                acting.from = acting.last;
+                acting.held = acting.planned = false;
+            }
+            const std::vector<CutsceneStaging>* keys = stagingsOf(acting.actor);
+            const bool any = keys && std::any_of(keys->begin(), keys->end(), [&](const CutsceneStaging& key) {
+                                 return key.time > acting.from && key.time <= m_time;
+                             });
+            if (acting.from >= 0.0f && !acting.held) {
+                if (any) acting.base = {acting.last, *staging, *place};
+                acting.held = any;
+            } else {
+                acting.held = true;
+            }
+        }
+        planStagings(registry);
+        for (Acting& acting : m_acting) {
+            acting.last = m_time;
+            const bool there = registry.valid(acting.entity);
+            Staging* staging = there ? registry.tryGet<Staging>(acting.entity) : nullptr;
+            Transform* place = there ? registry.tryGet<Transform>(acting.entity) : nullptr;
+            if (!staging || !place) continue;
+            if (!acting.held) {
+                acting.planned = false; // From where it is by then
+                continue;
+            }
+            int which = -1;
+            for (std::size_t i = 0; i < acting.done.size() && acting.done[i].time <= m_time; ++i)
+                which = int(i);
+            const Acting::State& state = which < 0 ? acting.base : acting.done[std::size_t(which)];
+            if (acting.shown != which) *staging = state.staging;
+            acting.shown = which;
+            staging->hold(state.staging.sinceOrder() + m_time - state.time);
+            *place = staging->transformAt(state.rest);
+            AnimationOverlay* overlay = registry.tryGet<AnimationOverlay>(acting.entity);
+            staging->write(overlay ? *overlay : registry.add<AnimationOverlay>(acting.entity));
+            if (!m_waiting) continue;
+            staging->release(); // It goes on by itself, or the dialogue moves it
+            acting.from = m_time;
+            acting.held = acting.planned = false;
         }
     }
 

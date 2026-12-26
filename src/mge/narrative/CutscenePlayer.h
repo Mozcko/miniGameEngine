@@ -4,6 +4,7 @@
 #include <mge/core/anim/Attention.h>
 #include <mge/core/anim/Face.h>
 #include <mge/core/anim/Overlay.h>
+#include <mge/core/anim/Staging.h>
 #include <mge/core/dialogue/Dialogue.h>
 #include <mge/core/ecs/Entity.h>
 #include <mge/core/ecs/Transform.h>
@@ -73,6 +74,10 @@ namespace mge::narrative {
     // "look" tracks say (#545), with updateAttention after this. A dialogue moves the looks itself, until
     // the next key. At the end of a section, one that isn't over
     // goes on by itself.
+    //
+    // Those with a Staging go to the marks of setStage() that the "stage" tracks say (#546), with
+    // updateStaging after this. While a dialogue makes the cutscene wait they go on by themselves, and what
+    // the game or the dialogue tells them to do meanwhile lasts until the next key.
     class CutscenePlayer {
     public:
         CutscenePlayer() = default;
@@ -88,6 +93,7 @@ namespace mge::narrative {
         // view()
         void setCamera(Entity camera) { m_camera = camera; }
         void setDialogue(DialogueRunner* runner) { m_runner = runner; } // Has to outlive it
+        void setStage(std::shared_ptr<const StageSet> stage) { m_stage = std::move(stage); }
         // Grade and letterbox of the game, for the blends with it. Its camera comes from setCamera()
         ShotState gameplay;
         float speed = 1.0f;
@@ -150,6 +156,23 @@ namespace mge::narrative {
             std::optional<CutsceneLook> known; // The same, when it was a target of the section before
             bool held = false;                 // By this
         };
+        struct Acting {    // An actor with a Staging
+            struct State { // What it was told to do at a moment of the section
+                float time = 0.0f;
+                Staging staging;
+                Transform rest;
+            };
+            std::string actor;
+            Entity entity = kNullEntity;
+            State start;             // As the section found it
+            State base;              // The same, or as the game left it
+            std::vector<State> done; // For each of its keys after `from`
+            float from = -1.0f;      // The keys after this moment count: before, the game had it
+            float last = 0.0f;       // Of the section, when it was looked at
+            int shown = -2;          // Which one it has: -1 is `base`
+            bool planned = false;
+            bool held = false; // By this
+        };
         enum class Firing : std::uint8_t {
             Play,
             Skip,
@@ -169,6 +192,15 @@ namespace mge::narrative {
         void closeMouths(Registry& registry);
         void moveFaces(Registry& registry);
         void moveLooks(Registry& registry);
+        void meetActors(Registry& registry);
+        void moveStagings(Registry& registry);
+        void planStagings(Registry& registry);
+        void leaveStagings(Registry& registry);
+        const std::vector<CutsceneStaging>* stagingsOf(const std::string& name) const;
+        // Where somebody is at a moment of the section
+        std::optional<Transform> placeAt(Registry& registry, const std::string& name, float time) const;
+        bool tell(Registry& registry, const CutsceneStaging& key, Staging& staging,
+                  const Transform& at) const;
         void looksGoOn(Registry& registry); // To the next section
         Gaze gazeOf(Registry& registry, Entity entity, const CutsceneLook& look) const;
         const std::vector<CutsceneLook>* looksOf(const std::string& name) const;
@@ -216,6 +248,8 @@ namespace mge::narrative {
         std::vector<std::pair<Entity, std::shared_ptr<const VisemeTrack>>> m_said; // What it gave to each one
         std::vector<Feeling> m_feelings;
         std::vector<Looking> m_looks;
+        std::vector<Acting> m_acting;
+        std::shared_ptr<const StageSet> m_stage;
         std::optional<ShotState> m_from; // The view when the section started; none: that of the game
         ShotState m_view;
         Transform m_written; // What the camera was given, to see if the game moves it

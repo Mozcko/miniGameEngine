@@ -1,6 +1,7 @@
 #include <mge/narrative/SceneConvention.h>
 
 #include <mge/core/LocalLights.h>
+#include <mge/core/anim/Staging.h>
 #include <mge/core/ecs/Registry.h>
 #include <mge/core/ecs/Transform.h>
 #include <mge/gltf/GltfModel.h>
@@ -18,10 +19,11 @@ namespace mge::narrative {
 
     namespace {
         // Longest first: "ZONE_CAM_" must win over a shorter prefix
-        constexpr std::array<std::string_view, 6> kPrefixes{"ZONE_REVERB_", "ZONE_CAM_", "SPAWN_",
-                                                            "LIGHT_",       "CAM_",      "HS_"};
-        constexpr std::array<std::string_view, 13> kOptionKeys{
-            "fov", "p", "blend", "track", "r", "cone", "spot", "range", "i", "c", "in", "out", "fade"};
+        constexpr std::array<std::string_view, 7> kPrefixes{"ZONE_REVERB_", "ZONE_CAM_", "SPAWN_", "LIGHT_",
+                                                            "MARK_",        "CAM_",      "HS_"};
+        constexpr std::array<std::string_view, 14> kOptionKeys{"fov",  "p",    "blend", "track", "r",
+                                                               "cone", "spot", "range", "i",     "c",
+                                                               "in",   "out",  "fade",  "pose"};
 
         std::string_view stripDuplicateSuffix(std::string_view name) {
             // Blender: "HS_safe.001" (exactly three digits, so "fade1.5" keeps its value)
@@ -212,6 +214,10 @@ namespace mge::narrative {
                 out.lights.push_back(l);
             } else if (n.prefix == "SPAWN_") {
                 out.spawns.push_back({n.name, node, d.position, d.rotation});
+            } else if (n.prefix == "MARK_") {
+                const auto pose = n.options.find("pose");
+                out.marks.push_back({n.name, node, d.position, d.rotation,
+                                     pose == n.options.end() ? std::string() : pose->second});
             }
         }
         for (const ConventionVolume& z : out.cameraZones)
@@ -228,6 +234,13 @@ namespace mge::narrative {
             def.fovY = c.fovY;
             manifest.shots[c.shot] = def;
         }
+    }
+
+    void addConventionMarks(const SceneConvention& convention, StageSet& stage, const glm::mat4& root) {
+        const glm::quat turn = decompose(root).rotation;
+        for (const ConventionMark& mark : convention.marks)
+            stage.marks[mark.name] = {glm::vec3(root * glm::vec4(mark.position, 1.0f)), turn * mark.rotation,
+                                      mark.pose};
     }
 
     ConventionEntities instantiateSceneConvention(Registry& registry, const SceneConvention& convention,

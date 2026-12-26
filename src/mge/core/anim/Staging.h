@@ -20,7 +20,7 @@
 // Actors that go to their marks (#546): they walk there without sliding their feet, turn to face what they
 // have to, and sit down on a bench exactly where it is.
 //
-//     auto stage = std::make_shared<Stage>();
+//     auto stage = std::make_shared<StageSet>();
 //     stage->marks["door"] = {{4, 0, 1}, facing(90)};            // Or MARK_door in a glTF file
 //     stage->marks["bench"] = {{0, 0, -2}, facing(0), "sit"};
 //     stage->floor = navMesh;                                    // Without one they go straight ahead
@@ -51,7 +51,7 @@ namespace mge {
     };
 
     // A place: its marks, and where one can walk
-    struct Stage {
+    struct StageSet {
         std::map<std::string, StageMark, std::less<>> marks;
         std::shared_ptr<const NavMesh> floor; // Null: everywhere, in straight lines
 
@@ -116,10 +116,10 @@ namespace mge {
         float blend = 0.25f; // Seconds from what it was doing
 
         // What to do now, instead of what it was doing. `at`: where it is. false, and a log: it can't
-        bool walk(const Stage& stage, const Transform& at, std::string_view mark, const Walk& how);
+        bool walk(const StageSet& stage, const Transform& at, std::string_view mark, const Walk& how);
         // To a point, and there it turns to `yaw` (degrees); without one, it stays as it arrives
-        bool walk(const Stage& stage, const Transform& at, const glm::vec3& point, std::optional<float> yaw,
-                  const Walk& how);
+        bool walk(const StageSet& stage, const Transform& at, const glm::vec3& point,
+                  std::optional<float> yaw, const Walk& how);
         void turn(const Transform& at, float yaw); // On the spot
         void turn(const Transform& at, const glm::vec3& point);
         void stand(const Transform& at);   // Out of its pose
@@ -173,7 +173,7 @@ namespace mge {
 
         void order(Plan plan);
         Plan leave(const Transform& at) const; // The start of all plans
-        bool go(const Stage& stage, const Transform& at, const StageMark& to, bool faces, const Walk& how);
+        bool go(const StageSet& stage, const Transform& at, const StageMark& to, bool faces, const Walk& how);
         void schedule(Plan& plan, bool faces, float seconds) const;
         Moment momentOf(const Plan& plan, float time) const;
         void play(const Plan& plan, float time, float weight, AnimationOverlay& overlay) const;
@@ -191,13 +191,13 @@ namespace mge {
     };
 
     // The same, for an entity with a Staging and a Transform. false, and a log: it can't
-    bool stageWalk(Registry& registry, Entity actor, const Stage& stage, std::string_view mark,
+    bool stageWalk(Registry& registry, Entity actor, const StageSet& stage, std::string_view mark,
                    const Staging::Walk& how = {});
-    bool stageWalk(Registry& registry, Entity actor, const Stage& stage, const glm::vec3& point,
+    bool stageWalk(Registry& registry, Entity actor, const StageSet& stage, const glm::vec3& point,
                    std::optional<float> yaw = {}, const Staging::Walk& how = {});
     bool stageTurn(Registry& registry, Entity actor, const glm::vec3& point);
     bool stageStand(Registry& registry, Entity actor);
-    bool stagePlace(Registry& registry, Entity actor, const Stage& stage, std::string_view mark);
+    bool stagePlace(Registry& registry, Entity actor, const StageSet& stage, std::string_view mark);
 
     // Moves all of them, except those that somebody holds
     void updateStaging(Registry& registry, float dt);
