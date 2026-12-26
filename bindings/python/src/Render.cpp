@@ -260,10 +260,15 @@ namespace mge::python {
         m_app->uiRenderer()->line(glm::vec2(x0, y0), glm::vec2(x1, y1), color, thickness);
     }
 
-    void PyRenderer::drawText(const std::string& text, float x, float y, float scale,
-                              const glm::vec4& color) {
+    void PyRenderer::drawText(const std::string& text, float x, float y, float scale, const glm::vec4& color,
+                              const std::shared_ptr<PyFont>& font, float size,
+                              const std::optional<mge::TextEffects>& effects) {
         if (!m_app || !m_app->uiRenderer()) return;
-        m_app->uiRenderer()->text(glm::vec2(x, y), text, color, scale);
+        const mge::GpuFont& used = font ? font->gpu() : m_app->uiRenderer()->builtinFont();
+        if (!used.valid()) throw EngineError("Cannot draw with a font that was loaded without a window");
+        m_app->uiRenderer()->text(used, glm::vec2(x, y), text, color,
+                                  size > 0.0f ? size / used.font.size() : scale,
+                                  effects.value_or(mge::TextEffects{}));
     }
 
     void PyRenderer::drawImage(const std::shared_ptr<PyTexture2D>& texture, float x, float y, float w,
@@ -432,7 +437,12 @@ namespace mge::python {
             .def("draw_line", &PyRenderer::drawLine, nb::arg("x0"), nb::arg("y0"), nb::arg("x1"),
                  nb::arg("y1"), nb::arg("color"), nb::arg("thickness") = 1.0f)
             .def("draw_text", &PyRenderer::drawText, nb::arg("text"), nb::arg("x"), nb::arg("y"),
-                 nb::arg("scale") = 1.0f, nb::arg("color") = glm::vec4(1.0f))
+                 nb::arg("scale") = 1.0f, nb::arg("color") = glm::vec4(1.0f),
+                 nb::arg("font").none() = nb::none(), nb::arg("size") = 0.0f,
+                 nb::arg("effects").none() = nb::none(),
+                 "size: in pixels, instead of scale. font: the built-in 8x8 one without it, which is even "
+                 "with "
+                 "multiples of 8.")
             .def("draw_image", &PyRenderer::drawImage, nb::arg("texture"), nb::arg("x"), nb::arg("y"),
                  nb::arg("w"), nb::arg("h"), nb::arg("color") = glm::vec4(1.0f))
             .def("create_cube", &PyRenderer::createCube, nb::arg("size") = 1.0f)

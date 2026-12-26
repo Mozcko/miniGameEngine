@@ -3,6 +3,8 @@
 // 2D in the light of Lighting2D (#529): ui.frag times the light
 #define MGE_LIGHTING_2D_BINDING 2
 #include "mge/lighting2d.glsl"
+#define MGE_TEXT_BINDING 1
+#include "mge/text.glsl"
 
 layout(location = 0) in vec4 inColor;
 layout(location = 1) in vec2 inUv;
@@ -15,8 +17,7 @@ layout(set = 2, binding = 1) uniform sampler2D normals;
 layout(location = 0) out vec4 outColor;
 
 void main() {
-    vec4 texel = inUv.x < -0.5 ? vec4(1.0) : texture(image, inUv);
-    outColor = texel * inColor;
+    outColor = texel2D(image, inUv) * inColor;
     vec3 bump = texture(normals, inUv).xyz * 2.0 - 1.0;
     if (inFrame.z == 0.0) return;
     vec3 normal = vec3(0.0, 0.0, 1.0);

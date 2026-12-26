@@ -44,11 +44,23 @@ namespace mge {
         bool operator==(const Rect2D& o) const { return pos == o.pos && size == o.size; }
     };
 
+    // How a font with distances is drawn (#533). Font pixels
+    struct TextDistances {
+        float range = 0.0f; // Font::distanceRange(); 0: a picture like any other
+        float grow = 0.0f;  // Its outline
+        float soft = 0.0f;  // Its shadow
+
+        bool operator==(const TextDistances& o) const {
+            return range == o.range && grow == o.grow && soft == o.soft;
+        }
+    };
+
     // A span of vertices drawn with the same texture, filter, and clip rect (one draw call)
     struct Draw2DCommand {
         const Texture2D* texture = nullptr; // nullptr = white (color only)
         const Texture2D* normalMap = nullptr;
-        bool nearest = true;        // Unfiltered sampling (pixel art, 8x8 font)
+        bool nearest = true; // Unfiltered sampling (pixel art, 8x8 font)
+        TextDistances text;
         std::optional<Rect2D> clip; // Empty = entire screen
         std::uint32_t firstVertex = 0;
         std::uint32_t vertexCount = 0;
@@ -86,7 +98,8 @@ namespace mge {
         // Text using font (its atlas already uploaded to atlasTexture). pos = top-left of the first line;
         // '\n' moves down a line. Returns the occupied size (like Font::measure)
         glm::vec2 text(const Font& font, const Texture2D* atlasTexture, const glm::vec2& pos,
-                       std::string_view text, const glm::vec4& color, float scale = 1.0f);
+                       std::string_view text, const glm::vec4& color, float scale = 1.0f,
+                       const TextEffects& effects = {});
 
         // Clipping: anything outside is not drawn. Nested (intersection)
         void pushClip(const Rect2D& rect);
@@ -111,15 +124,22 @@ namespace mge {
         std::size_t quadCount() const { return m_vertices.size() / 6; }
 
     private:
-        // Axis-aligned quad (p0 top-left) and quad with 4 free corners. textured = false: untextured
+        // What makes a new command
+        struct Source {
+            const Texture2D* texture = nullptr;
+            const Texture2D* normalMap = nullptr;
+            bool nearest = true;
+            TextDistances text{};
+        };
+        // Axis-aligned quad (p0 top-left) and quad with 4 free corners. source = nullptr: untextured
         // (does not break the batch)
-        void quad(bool textured, const Texture2D* texture, bool nearest, const glm::vec2& p0,
-                  const glm::vec2& p1, const glm::vec2& uv0, const glm::vec2& uv1, const glm::vec4& color);
-        void quadCorners(bool textured, const Texture2D* texture, bool nearest, const glm::vec2 corners[4],
-                         const glm::vec2 uvs[4], const glm::vec4& color,
-                         const Texture2D* normalMap = nullptr);
-        Draw2DCommand& commandFor(bool textured, const Texture2D* texture, const Texture2D* normalMap,
-                                  bool nearest, const std::optional<Rect2D>& clip);
+        void quad(const Source* source, const glm::vec2& p0, const glm::vec2& p1, const glm::vec2& uv0,
+                  const glm::vec2& uv1, const glm::vec4& color);
+        void quadCorners(const Source* source, const glm::vec2 corners[4], const glm::vec2 uvs[4],
+                         const glm::vec4& color);
+        Draw2DCommand& commandFor(const Source* source, const std::optional<Rect2D>& clip);
+        glm::vec2 textLayer(const Font& font, const Source& source, const glm::vec2& pos,
+                            std::string_view text, const glm::vec4& color, float scale);
 
         // Per quad: its layer, command and whether it samples the texture (rebuilds the batch when sorting)
         struct QuadInfo {

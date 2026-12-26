@@ -45,12 +45,12 @@ namespace mge {
         // Text with the embedded 8x8 font (integer scale = crisp pixels) or another font
         using Batch2D::text;
         glm::vec2 text(const glm::vec2& pos, std::string_view str, const glm::vec4& color,
-                       float scale = 1.0f) {
-            return text(m_builtin, pos, str, color, scale);
+                       float scale = 1.0f, const TextEffects& effects = {}) {
+            return text(m_builtin, pos, str, color, scale, effects);
         }
         glm::vec2 text(const GpuFont& font, const glm::vec2& pos, std::string_view str,
-                       const glm::vec4& color, float scale = 1.0f) {
-            return Batch2D::text(font.font, &font.texture, pos, str, color, scale);
+                       const glm::vec4& color, float scale = 1.0f, const TextEffects& effects = {}) {
+            return Batch2D::text(font.font, &font.texture, pos, str, color, scale, effects);
         }
         const GpuFont& builtinFont() const { return m_builtin; }
 

@@ -91,6 +91,7 @@
 #ifdef MGE_HAS_PROCGEN
 #include <mge/procgen/Brdf.h>
 #include <mge/procgen/Font.h>
+#include <mge/procgen/FontAtlas.h>
 #include <mge/procgen/Image.h>
 #include <mge/procgen/MeshData.h>
 #include <mge/procgen/MeshOps.h>

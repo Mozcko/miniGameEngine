@@ -822,6 +822,36 @@ MGE_C_API void mge_ui_line(mge_app* app, float x0, float y0, float x1, float y1,
 MGE_C_API void mge_ui_text(mge_app* app, float x, float y, const char* text, float scale,
                            const float color[4]);
 
+/* Fonts (#533). "fonts/title.json" is made by `mge font Title.ttf`: sharp at any size, with round outlines
+ * and soft shadows. A .ttf or .otf works, too: for texts of about `pixels` (ignored for .json), with ASCII
+ * and the letters of western Europe. NULL if it can't be read (mge_last_error). Headless apps can measure
+ * with them. */
+typedef struct mge_font mge_font;
+MGE_C_API mge_font* mge_font_load(mge_app* app, const char* path, float pixels);
+/* Not while the texts of a frame that use it are waiting to be drawn, between on_render and the next
+ * on_update */
+MGE_C_API void mge_font_destroy(mge_font* font);
+/* The size of a text of `pixels`; font NULL: the built-in one, which is even with multiples of 8 */
+MGE_C_API void mge_font_measure(const mge_font* font, const char* text, float pixels, float* out_width,
+                                float* out_height);
+
+/* Behind the letters, in pixels. The outline of a font of `mge font` can be as wide as (range / 2 - 1) x text
+ * size / atlas size; other fonts have shadows without softness. */
+typedef struct mge_text_effects {
+    size_t struct_size;
+    float outline; /* Width; 0: none */
+    float outline_color[4];
+    float shadow[2];       /* Where it falls */
+    float shadow_softness; /* With no offset: a glow. Both 0: no shadow */
+    float shadow_color[4];
+} mge_text_effects;
+
+/* Nothing, but black */
+MGE_C_API void mge_text_effects_default(mge_text_effects* effects);
+/* mge_ui_text with a font (NULL: the built-in one) of `pixels`; effects may be NULL */
+MGE_C_API void mge_ui_text_font(mge_app* app, const mge_font* font, float x, float y, const char* text,
+                                float pixels, const float color[4], const mge_text_effects* effects);
+
 MGE_C_API mge_texture* mge_texture_create_rgba(mge_app* app, int width, int height, const uint8_t* pixels);
 MGE_C_API void mge_texture_destroy(mge_texture* texture);
 MGE_C_API void mge_ui_image(mge_app* app, mge_texture* texture, float x, float y, float w, float h,
@@ -853,6 +883,11 @@ MGE_C_API void mge_ui_set_scale(mge_app* app, float scale);
 MGE_C_API void mge_ui_set_text_scale(mge_app* app, float scale);
 /* White, black and yellow with outlines, or the normal colours again. */
 MGE_C_API void mge_ui_set_high_contrast(mge_app* app, bool on);
+/* The font of all widgets and subtitles, `pixels` tall (#533); NULL: the built-in one (16). Not between
+ * mge_ui_begin and mge_ui_end. */
+MGE_C_API mge_result mge_ui_set_font(mge_app* app, mge_font* font, float pixels);
+/* Of all their texts, times the scale; NULL: none */
+MGE_C_API mge_result mge_ui_set_text_effects(mge_app* app, const mge_text_effects* effects);
 /* Panel with a background; children stack vertically. A 0 width/height fits the content. */
 MGE_C_API void mge_ui_begin_panel(mge_app* app, const char* id, float x, float y, float width, float height);
 MGE_C_API void mge_ui_begin_panel_anchored(mge_app* app, const char* id, mge_ui_anchor anchor, float width,

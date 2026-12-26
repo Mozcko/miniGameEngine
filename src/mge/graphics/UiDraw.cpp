@@ -19,7 +19,7 @@ namespace mge {
                 const GpuFont* gpu = &renderer.builtinFont();
                 for (const UiFont& f : fonts)
                     if (f.font == cmd.font && f.gpu) gpu = f.gpu;
-                renderer.text(*gpu, cmd.rect.pos, cmd.text, cmd.color, cmd.scale);
+                renderer.text(*gpu, cmd.rect.pos, cmd.text, cmd.color, cmd.scale, cmd.effects);
                 break;
             }
             case ui::DrawCommand::Kind::Image:

@@ -54,14 +54,19 @@ namespace mge::ui {
     }
 
     Context::Context(const Font* font) {
-        if (!font) {
-            m_ownFont = std::make_unique<Font>(Font::builtin());
-            font = m_ownFont.get();
-        }
-        m_font = font;
+        setFont(font, 0.0f);
     }
 
     Context::~Context() = default;
+
+    void Context::setFont(const Font* font, float pixels) {
+        if (!font) {
+            if (!m_ownFont) m_ownFont = std::make_unique<Font>(Font::builtin());
+            font = m_ownFont.get();
+        }
+        m_font = font;
+        if (pixels > 0.0f) m_style.fontScale = pixels / font->size();
+    }
 
     Style Style::highContrast(const Style& from) {
         const glm::vec4 white(1.0f);
@@ -495,6 +500,10 @@ namespace mge::ui {
         cmd.color = color;
         cmd.scale = scale > 0.0f ? scale : textScale();
         cmd.font = m_font;
+        cmd.effects = m_style.textEffects;
+        cmd.effects.outline *= m_scale;
+        cmd.effects.shadow *= m_scale;
+        cmd.effects.shadowSoftness *= m_scale;
         m_draw.push_back(std::move(cmd));
     }
 

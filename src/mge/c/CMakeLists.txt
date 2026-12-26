@@ -31,6 +31,7 @@ add_library(mge_c STATIC
     Replays.cpp
     Touch.cpp
     Accessibility.cpp
+    Fonts.cpp
     VoxelPhysics.cpp
     Worlds.cpp
     mge_c.h
@@ -116,6 +117,7 @@ if(MGE_BUILD_C_SHARED)
     Replays.cpp
     Touch.cpp
     Accessibility.cpp
+    Fonts.cpp
         VoxelPhysics.cpp
         Worlds.cpp
         mge_c.h

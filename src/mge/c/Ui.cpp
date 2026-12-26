@@ -44,7 +44,10 @@ MGE_C_API void mge_ui_end(mge_app* app) {
     ui->end();
     app->uiOpen = false;
     app->uiDrawn = true;
-    if (app->uiRenderer && app->gpu && app->gpu->frame()) mge::drawUi(*app->uiRenderer, ui->drawList());
+    if (!app->uiRenderer || !app->gpu || !app->gpu->frame()) return;
+    std::vector<mge::UiFont> fonts;
+    if (app->uiFont) fonts.push_back({&app->uiFont->font.font, &app->uiFont->font});
+    mge::drawUi(*app->uiRenderer, ui->drawList(), fonts);
 }
 
 MGE_C_API void mge_ui_set_scale(mge_app* app, float scale) {
@@ -62,7 +65,10 @@ MGE_C_API void mge_ui_set_text_scale(mge_app* app, float scale) {
 MGE_C_API void mge_ui_set_high_contrast(mge_app* app, bool on) {
     if (!app) return;
     if (!app->ui) app->ui = std::make_unique<mge::ui::Context>();
-    app->ui->style() = on ? mge::ui::Style::highContrast() : mge::ui::Style{}; // C games can't change the style
+    mge::ui::Style style; // Besides the font, C games can't change it
+    style.fontScale = app->ui->style().fontScale;
+    style.textEffects = app->ui->style().textEffects;
+    app->ui->style() = on ? mge::ui::Style::highContrast(style) : style;
 }
 
 MGE_C_API void mge_ui_begin_panel(mge_app* app, const char* id, float x, float y, float width, float height) {

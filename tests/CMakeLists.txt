@@ -281,7 +281,7 @@ if(MGE_BUILD_MODULES)
 
     # Visual snapshots (#358): `mge snapshot` per example with a snapshots.json (goldens in examples/<x>/snapshots/;
     # diffs in <build>/snapshots/<x>/). MGE_UPDATE_GOLDEN=1 rewrites the goldens
-    foreach(example sdf_scene action2d action3d catapult noir_room outpost spell_arena split_screen blizzard target_range highlands lagoon_hall misty_chapel ui_demo
+    foreach(example sdf_scene action2d action3d catapult noir_room outpost spell_arena split_screen blizzard target_range highlands lagoon_hall misty_chapel ui_demo dialogue
             postfx)
         if(TARGET mge AND TARGET ${example} AND EXISTS ${PROJECT_SOURCE_DIR}/examples/${example}/snapshots.json)
             add_test(NAME "snapshot: ${example}"
@@ -503,6 +503,7 @@ if(MGE_BUILD_CLI)
         cli/test_validate.cpp
         cli/test_snapshot.cpp
         cli/test_texture.cpp
+        cli/test_font.cpp
         cli/test_mesh.cpp
     )
     target_link_libraries(mge_cli_tests PRIVATE mge_cli_core mge_gltf doctest_header)
@@ -552,6 +553,7 @@ if(MGE_BUILD_MODULES)
         c/test_c_replay.c
         c/test_c_touch.c
         c/test_c_accessibility.c
+        c/test_c_fonts.c
         c/test_c_fog.c
         c/test_c_lights2d.c
         c/read_png.cpp
@@ -619,6 +621,7 @@ if(MGE_BUILD_MODULES)
         ENVIRONMENT "MGE_USER_DATA_DIR=${CMAKE_CURRENT_BINARY_DIR}/user-data-c;ASAN_OPTIONS=detect_leaks=0:abort_on_error=1")
     add_test(NAME "c:touch: fingers, gestures and controls on the screen" COMMAND mge_c_tests touch)
     add_test(NAME "c:accessibility: colour vision, size of the text and subtitles" COMMAND mge_c_tests accessibility)
+    add_test(NAME "c:fonts: loading, measuring, outlines and the font of the UI" COMMAND mge_c_tests fonts)
     add_test(NAME "c:water: waves, probes and settings" COMMAND mge_c_tests water)
     add_test(NAME "c:water: a pool and a mirror on the GPU" COMMAND mge_c_tests water_gpu)
     set_tests_properties("c:water: a pool and a mirror on the GPU" PROPERTIES

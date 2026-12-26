@@ -4,6 +4,7 @@
 
 #include <mge/graphics/DynamicMesh.h>
 #include <mge/graphics/RenderTexture.h>
+#include <mge/graphics/Renderer2D.h>
 #include <mge/physics/SoftBody.h>
 
 namespace mge::python {
@@ -53,6 +54,20 @@ namespace mge::python {
         mge::DynamicMesh m_dynamicMesh;
 
         void track();
+    };
+
+    // A font for draw_text and Ui.set_font (#533, Fonts.cpp). Headless it can only measure
+    class PyFont {
+    public:
+        ~PyFont();
+        static std::shared_ptr<PyFont> load(const std::string& path, float size, mge::Application* app);
+        const mge::Font& font() const { return m_font.font; }
+        const mge::GpuFont& gpu() const { return m_font; }
+
+    private:
+        PyApplication* m_app = nullptr; // While its texture is on the GPU
+        mge::GpuResourceId m_trackerId = 0;
+        mge::GpuFont m_font;
     };
 
     class PyTexture2D {
@@ -129,8 +144,10 @@ namespace mge::python {
         void drawRectOutline(float x, float y, float w, float h, const glm::vec4& color,
                              float thickness = 1.0f);
         void drawLine(float x0, float y0, float x1, float y1, const glm::vec4& color, float thickness = 1.0f);
-        void drawText(const std::string& text, float x, float y, float scale = 1.0f,
-                      const glm::vec4& color = glm::vec4(1.0f));
+        // size: in pixels, instead of scale; font: the built-in one without it
+        void drawText(const std::string& text, float x, float y, float scale, const glm::vec4& color,
+                      const std::shared_ptr<PyFont>& font, float size,
+                      const std::optional<mge::TextEffects>& effects);
         void drawImage(const std::shared_ptr<PyTexture2D>& texture, float x, float y, float w, float h,
                        const glm::vec4& color = glm::vec4(1.0f));
 

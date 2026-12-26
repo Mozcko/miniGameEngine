@@ -15,6 +15,23 @@ FetchContent_MakeAvailable(meshoptimizer)
 get_target_property(_mge_meshopt_includes meshoptimizer INTERFACE_INCLUDE_DIRECTORIES)
 set_target_properties(meshoptimizer PROPERTIES INTERFACE_SYSTEM_INCLUDE_DIRECTORIES "${_mge_meshopt_includes}")
 
+# msdfgen (MIT) for mge font (#533): CLI only, too, and only its core, which needs nothing else.
+# Local builds without network: -DFETCHCONTENT_SOURCE_DIR_MSDFGEN=<clone>
+set(MSDFGEN_CORE_ONLY ON CACHE BOOL "" FORCE)
+set(MSDFGEN_BUILD_STANDALONE OFF CACHE BOOL "" FORCE)
+set(MSDFGEN_USE_VCPKG OFF CACHE BOOL "" FORCE)
+set(MSDFGEN_USE_SKIA OFF CACHE BOOL "" FORCE)
+set(MSDFGEN_INSTALL OFF CACHE BOOL "" FORCE)
+set(MSDFGEN_DYNAMIC_RUNTIME ON CACHE BOOL "" FORCE) # MSVC: the same as the engine
+FetchContent_Declare(msdfgen
+    GIT_REPOSITORY https://github.com/Chlumsky/msdfgen.git
+    GIT_TAG v1.13.1
+    GIT_SHALLOW TRUE
+)
+FetchContent_MakeAvailable(msdfgen)
+get_target_property(_mge_msdfgen_includes msdfgen-core INTERFACE_INCLUDE_DIRECTORIES)
+set_target_properties(msdfgen-core PROPERTIES INTERFACE_SYSTEM_INCLUDE_DIRECTORIES "${_mge_msdfgen_includes}")
+
 add_library(mge_cli_core STATIC
     Process.h Process.cpp
     Colors.h
@@ -26,6 +43,7 @@ add_library(mge_cli_core STATIC
     Validate.h Validate.cpp
     Snapshot.h Snapshot.cpp
     TextureTools.h TextureTools.cpp
+    FontTools.h FontTools.cpp
     ${miniGameEngine_SOURCE_DIR}/third_party/bc7enc/bc7enc.cpp
     MeshTools.h MeshTools.cpp
     Commands.h Commands.cpp
@@ -50,7 +68,8 @@ endif()
 
 target_link_libraries(mge_cli_core PUBLIC mge_core mge_physics mge_gameplay mge_narrative) # validate: components, shots, chapters
 target_link_libraries(mge_cli_core PUBLIC mge_core mge_procgen)
-target_link_libraries(mge_cli_core PRIVATE meshoptimizer)
+target_link_libraries(mge_cli_core PRIVATE meshoptimizer msdfgen-core)
+target_include_directories(mge_cli_core SYSTEM PRIVATE ${miniGameEngine_SOURCE_DIR}/third_party/stb_truetype)
 mge_set_warnings(mge_cli_core)
 
 # Texture encoders for mge texture compress (#385): vendored bc7enc (BC7) and Arm's astcenc (ASTC 4x4), both

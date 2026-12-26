@@ -99,6 +99,7 @@ namespace mge::ui {
         glm::vec4 frameBorder{0.0f}; // Outline of buttons, tracks and boxes, `border` wide; alpha 0: none
         float focusWidth = 2.0f;
         float sliderWidth = 160.0f; // Default slider / progress track width
+        TextEffects textEffects;    // Outline and shadow of every text (#533), × scale
         NineSlice panelImage;
         NineSlice buttonImage;
 
@@ -159,6 +160,7 @@ namespace mge::ui {
         std::string text;
         float scale = 1.0f;            // Text
         const Font* font = nullptr;    // Text
+        TextEffects effects;           // Text
         const void* texture = nullptr; // Image (Texture2D*)
         glm::vec2 uvMin{0.0f};
         glm::vec2 uvMax{1.0f};
@@ -223,6 +225,9 @@ namespace mge::ui {
         void setTextScale(float scale) { m_textScale = scale > 0.0f ? scale : 1.0f; }
         float textSizeScale() const { return m_textScale; }
         const Font& font() const { return *m_font; }
+        // Of all texts, `pixels` tall (Font::size), before begin(). It has to live as long as the context
+        // uses it; nullptr is the built-in one. drawUi needs its GpuFont
+        void setFont(const Font* font, float pixels);
 
         void begin(const glm::vec2& screenSize, const UiInput& input, const Insets& safeArea = {});
         void end();

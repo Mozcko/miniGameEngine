@@ -1,0 +1,4 @@
+[
+  {"name": "font", "frame": 90, "tolerance": 3, "maxDifferentFraction": 0.002,
+   "env": {"DIALOGUE_FONT": "fonts/inter.json", "DIALOGUE_LANG": "es"}}
+]

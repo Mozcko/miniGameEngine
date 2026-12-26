@@ -5,6 +5,7 @@
 #include <doctest/doctest.h>
 #include <mge/core/Log.h>
 #include <mge/core/Profiler.h>
+#include <mge/procgen/FontAtlas.h>
 #include <examples/platformer2d/PlatformerView.h>
 #include <mge/graphics/Batch2D.h>
 #include <mge/graphics/DebugOverlay.h>
@@ -504,6 +505,134 @@ TEST_CASE("Render: DPI scale enlarges UI in physical pixels without shifting ori
     CHECK(x2.pixel(20, 20)[0] > 200); // Rect from 4..24 physical px
     CHECK(x2.pixel(26, 26)[0] < 100);
     CHECK(x2.pixel(3, 3)[0] < 100);
+}
+
+// --- Fonts with distances (#533) ---
+
+TEST_CASE("Batch2D: outlines and shadows are drawn behind all letters (#533)") {
+    Font font = Font::builtin();
+    const Texture2D atlas;
+    const glm::vec4 white(1.0f);
+    TextEffects effects;
+    effects.outline = 2.0f;
+    effects.outlineColor = {1, 0, 0, 1};
+    effects.shadow = {3, 4};
+    effects.shadowSoftness = 1.0f;
+    effects.shadowColor = {0, 0, 1, 0.5f};
+
+    // With distances: shadow, outline, letters
+    font.setDistanceRange(8.0f);
+    Batch2D batch;
+    batch.text(font, &atlas, {10, 20}, "ab", {1, 1, 1, 0.5f}, 2.0f, effects);
+    CHECK(batch.quadCount() == 6);
+    REQUIRE(batch.commands().size() == 3);
+    CHECK(batch.commands()[0].text == TextDistances{8.0f, 1.0f, 0.5f}); // Pixels of the font
+    CHECK(batch.commands()[1].text == TextDistances{8.0f, 1.0f, 0.0f});
+    CHECK(batch.commands()[2].text == TextDistances{8.0f, 0.0f, 0.0f});
+    CHECK(batch.vertices()[0].color == glm::vec4(0, 0, 1, 0.25f)); // They fade with the text
+    CHECK(batch.vertices()[12].color == glm::vec4(1, 0, 0, 0.5f));
+    CHECK(glm::vec2(batch.vertices()[0].position - batch.vertices()[24].position) == glm::vec2(3, 4));
+
+    // Never wider than what the atlas has
+    batch.clear();
+    effects.outline = 100.0f;
+    batch.text(font, &atlas, {0, 0}, "a", white, 1.0f, effects);
+    CHECK(batch.commands()[1].text.grow == doctest::Approx(3.0f));
+
+    // Without effects, one command
+    batch.clear();
+    batch.text(font, &atlas, {0, 0}, "ab", white);
+    batch.rect({0, 0}, {5, 5}, white);
+    CHECK(batch.commands().size() == 1);
+
+    // Layers keep what each command is
+    batch.clear();
+    batch.setLayer(1);
+    batch.text(font, &atlas, {0, 0}, "a", white);
+    batch.setLayer(0);
+    batch.image(&atlas, {0, 0}, {4, 4});
+    batch.sortLayers();
+    REQUIRE(batch.commands().size() == 2);
+    CHECK(batch.commands()[0].text == TextDistances{});
+    CHECK(batch.commands()[1].text.range == doctest::Approx(8.0f));
+
+    // A font of pixels: copies around the letter, all with the same texture
+    font.setDistanceRange(0.0f);
+    batch.clear();
+    effects.outline = 1.0f;
+    batch.text(font, &atlas, {0, 0}, "a", white, 1.0f, effects);
+    CHECK(batch.quadCount() == 8 + 8 + 1);
+    CHECK(batch.commands().size() == 1);
+}
+
+namespace {
+    float coverage(const mge_test::Image& image) {
+        float sum = 0.0f;
+        for (std::uint32_t y = 0; y < image.height; ++y)
+            for (std::uint32_t x = 0; x < image.width; ++x) sum += float(image.pixel(x, y)[0]) / 255.0f;
+        return sum;
+    }
+
+    std::uint32_t greyPixels(const mge_test::Image& image, std::uint32_t y) {
+        std::uint32_t count = 0;
+        for (std::uint32_t x = 0; x < image.width; ++x) {
+            const std::uint8_t value = image.pixel(x, y)[0];
+            if (value > 12 && value < 243) ++count;
+        }
+        return count;
+    }
+}
+
+TEST_CASE("Render: fonts with distances are sharp at any size (#533)") {
+    GpuTestContext gpu;
+    if (!gpu.available()) return;
+    const GpuFont inter = GpuFont::create(gpu.device(), loadFontAtlas("fonts/inter.json"));
+    REQUIRE(inter.valid());
+
+    // The area grows with the square of the size, from 10 to 320 pixels, and edges don't get wider
+    const auto letters = [&](float pixels) {
+        const auto size = std::uint32_t(pixels * 2.0f);
+        return drawUi(gpu.device(), size, size, 1.0f, [&](Renderer2D& ui) {
+            ui.rect({0, 0}, {float(size), float(size)}, {0, 0, 0, 1});
+            ui.text(inter, glm::vec2(pixels * 0.2f), "HI", {1, 1, 1, 1}, pixels / inter.font.size());
+        });
+    };
+    const float unit = coverage(letters(320.0f)) / (320.0f * 320.0f);
+    CHECK(unit > 0.2f);
+    for (const float pixels : {10.0f, 20.0f, 40.0f, 90.0f}) {
+        CAPTURE(pixels);
+        CHECK(coverage(letters(pixels)) / (pixels * pixels) == doctest::Approx(unit).epsilon(0.06));
+    }
+    // A row through the legs of H and I: six edges
+    CHECK(greyPixels(letters(320.0f), 180) <= 12);
+
+    TextEffects title;
+    title.outline = 2.0f;
+    title.outlineColor = {0.1f, 0.05f, 0.3f, 1.0f};
+    title.shadow = {4.0f, 5.0f};
+    title.shadowSoftness = 3.0f;
+    const mge_test::Image image = drawUi(gpu.device(), 400, 330, 1.0f, [&](Renderer2D& ui) {
+        ui.rect({0, 0}, {400, 330}, {0.85f, 0.8f, 0.65f, 1.0f});
+        const float unitScale = 1.0f / inter.font.size();
+        const glm::vec4 ink(0.1f, 0.1f, 0.15f, 1.0f);
+        float y = 6.0f;
+        for (const float pixels : {9.0f, 12.0f, 16.0f, 24.0f, 40.0f}) {
+            ui.text(inter, {8, y}, "AV To: \u00BFQu\u00E9 a\u00F1o? 0123 &@%", ink, pixels * unitScale);
+            y += pixels * 1.25f;
+        }
+        ui.text(inter, {8, y}, "Rg&", {1.0f, 0.8f, 0.2f, 1.0f}, 120.0f * unitScale, title);
+        TextEffects glow;
+        glow.shadowSoftness = 5.0f;
+        glow.shadowColor = {0.0f, 0.4f, 1.0f, 1.0f};
+        ui.text(inter, {290, y + 20.0f}, "Glow", {1, 1, 1, 1}, 44.0f * unitScale, glow);
+        TextEffects pixel;
+        pixel.outline = 1.0f;
+        pixel.shadow = {2, 2};
+        ui.text({300, y + 90.0f}, "8x8 font", {1, 1, 1, 1}, 1.0f, pixel);
+    });
+    const mge_test::GoldenResult result = mge_test::compareWithGolden("text_distances", image);
+    if (!result.message.empty()) MESSAGE(result.message);
+    CHECK(result.passed);
 }
 
 // --- DebugOverlay (#43) ---

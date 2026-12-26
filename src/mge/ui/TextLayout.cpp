@@ -8,7 +8,12 @@ namespace mge::ui {
     float lineWidth(const Font& font, std::string_view line, float scale) {
         float width = 0.0f;
         std::size_t i = 0;
-        while (i < line.size()) width += font.glyph(nextCodepoint(line, i)).advance;
+        char32_t last = 0;
+        while (i < line.size()) {
+            const char32_t c = nextCodepoint(line, i);
+            width += font.kerning(last, c) + font.glyph(c).advance;
+            last = c;
+        }
         return width * scale;
     }
 
@@ -19,13 +24,17 @@ namespace mge::ui {
             std::string current;
             float width = 0.0f;
             std::size_t i = 0;
+            char32_t last = 0;
             while (i < word.size()) {
                 const std::size_t start = i;
-                const float advance = font.glyph(nextCodepoint(word, i)).advance * scale;
+                const char32_t c = nextCodepoint(word, i);
+                float advance = (font.kerning(last, c) + font.glyph(c).advance) * scale;
+                last = c;
                 if (!current.empty() && width + advance > maxWidth) {
                     lines.push_back(current);
                     current.clear();
                     width = 0.0f;
+                    advance = font.glyph(c).advance * scale;
                 }
                 current.append(word.substr(start, i - start));
                 width += advance;
@@ -98,8 +107,11 @@ namespace mge::ui {
         float width = 0.0f;
         std::size_t fitEnd = 0;
         std::size_t i = 0;
+        char32_t last = 0;
         while (i < text.size()) {
-            const float advance = font.glyph(nextCodepoint(text, i)).advance * scale;
+            const char32_t c = nextCodepoint(text, i);
+            const float advance = (font.kerning(last, c) + font.glyph(c).advance) * scale;
+            last = c;
             if (width + advance > budget) break;
             width += advance;
             fitEnd = i;

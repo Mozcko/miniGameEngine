@@ -145,6 +145,11 @@ struct mge_texture {
     mge_asset_state state = MGE_ASSET_READY; // mge_texture_load_async: Loading until uploaded (#381)
 };
 
+struct mge_font {
+    mge_app* app = nullptr;
+    mge::GpuFont font; // Headless without its texture
+};
+
 struct mge_audio_sample {
     mge_app* app = nullptr;
     mge::Sample sample;
@@ -197,7 +202,8 @@ struct mge_app {
     // Immediate-mode UI toolkit (#378), created by the first mge_ui_begin
     std::unique_ptr<mge::ui::Context> ui;
     bool uiOpen = false;
-    bool uiDrawn = false; // mge_ui_end ran this frame
+    mge_font* uiFont = nullptr; // Its font (#533); nullptr: the built-in one
+    bool uiDrawn = false;       // mge_ui_end ran this frame
 
     // Abilities and effects (#514), created on first use
     std::unique_ptr<mge::AbilitySystem> abilities;

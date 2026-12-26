@@ -7,6 +7,7 @@ add_library(mge_procgen STATIC
     ImageDiff.h ImageDiff.cpp
     TextureGen.h TextureGen.cpp
     Font.h Font.cpp BitmapFont8x8.cpp
+    FontAtlas.h FontAtlas.cpp
     Primitives.h Primitives.cpp
     MeshOps.h MeshOps.cpp
     Brdf.h Brdf.cpp
@@ -41,6 +42,7 @@ target_compile_definitions(mge_procgen INTERFACE MGE_HAS_PROCGEN=1)
 mge_install_headers(procgen
     Brdf.h
     Font.h
+    FontAtlas.h
     Heightfield.h
     SplatMap.h
     TerrainLod.h
