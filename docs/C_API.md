@@ -428,7 +428,7 @@ headless and need no app; strings they return stay valid until the next call on 
 | `mge_animator_controller_create()` | One-layer state machine: `_add_parameter` (float/bool/trigger), `_add_state(name, clip, duration, speed, loop)`, `_add_event`, `_add_transition(from, to, crossfade, exit_time)`, `_add_condition`, `_set_default_state`. |
 | `mge_animator_attach(app, root, controller)` | Attaches a copy to an instance; then `mge_animator_set_float/bool/trigger`, `_current_state(_name)`, `_normalized_time`, `_event_count/_event_name` (events of the last step, valid until the next frame). |
 
-### Acting (#541–#544)
+### Acting (#541–#545)
 What goes over the animation of a character. `entity` is the root of its model; it all moves by itself, before `on_render`. On
 each joint or morph target the later ones win: clip or animator, overlay, gestures, emotions, the mouth that speaks, blinks.
 ```c
@@ -448,6 +448,8 @@ mge_viseme_track_destroy(line);                                     /* She goes 
 | `mge_gesture_play(app, entity, name, weight, from)` | A short movement over whatever it is doing; `mge_gesture_stop`, `mge_gesture_playing`. |
 | `mge_face_load/parse/from_model` | What its face can do, and the shapes of its mouth: a `.face.json`, or its morph targets. |
 | `mge_face_feel(app, entity, emotion, intensity, seconds)` | Goes there from what it feels now; `mge_face_emotion` says how much. `mge_face_blink`, `mge_face_lids`, `mge_face_look`, `mge_face_set_idle`. |
+| `mge_attention_setup(app, entity, head)` | It can look at things: the eyes first, then the head, and the back a little. `head` `NULL`: the joint whose name ends in "head". |
+| `mge_attention_look(app, entity, name, target, point, priority, weight)` | It looks at the target with the highest priority that it can see: an entity, a point from it, or one in the world. `mge_attention_forget`, `_target`, `_gaze`, `_set_joint`, `_get_settings`, `_set_settings`. |
 | `mge_viseme_track_load/parse/from_text` | What a mouth does during a voice; `_duration`, `_key_count`, `_key`, `_destroy`. |
 | `mge_lip_sync_speak(app, entity, track, offset)` | Moves the mouth; `mge_lip_sync_follow` with the time of the audio. Without a track, `mge_lip_sync_set_level` with its loudness. `_stop`, `_speaking`, `_viseme`. |
 

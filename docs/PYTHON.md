@@ -342,13 +342,16 @@ def on_update(self, dt):
 A model stays loaded while it has instances, so the game may drop its `Model`; `model.destroy()` releases it and
 destroys them. Headless apps get the node tree and clips, so animation logic can be tested without a GPU.
 
-Characters can act over it (#541–#544): gestures, faces, mouths, and clips of your own.
+Characters can act over it (#541–#545): gestures, faces, mouths, where they look, and clips of your own.
 ```python
 hero.basic_gestures("head", "shoulder_l", "shoulder_r")  # nod, shake, tilt, shrug; load_gestures for others
 hero.gesture("nod")
 hero.face_from_model()                                   # Morph targets of ARKit or Oculus; or load_face(".face.json")
 hero.feel("angry", 0.6)
 hero.speak(mge.VisemeTrack.load("vo/ana_1.visemes.json"))  # `mge lipsync`; or from_text("Who told you that?")
+hero.set_attention()                                     # Finds the head; or set_attention("Head")
+hero.look_at("door", door, priority=1)                   # An entity, or point=mge.Vec3(...)
+hero.look_away("door")
 
 # Each frame: a clip over the animation, from the chest on
 hero.clear_overlay()

@@ -346,11 +346,18 @@
                         ],
                         "description": "The name of a shot, or a shot"
                       },
+                      "target": {
+                        "type": "string"
+                      },
                       "time": {
                         "minimum": 0,
                         "type": "number"
                       },
                       "value": {
+                        "type": "number"
+                      },
+                      "weight": {
+                        "minimum": 0,
                         "type": "number"
                       }
                     },
@@ -380,6 +387,7 @@
                     "visemes",
                     "emotion",
                     "gesture",
+                    "look",
                     "event"
                   ],
                   "type": "string"
@@ -776,11 +784,18 @@
                   ],
                   "description": "The name of a shot, or a shot"
                 },
+                "target": {
+                  "type": "string"
+                },
                 "time": {
                   "minimum": 0,
                   "type": "number"
                 },
                 "value": {
+                  "type": "number"
+                },
+                "weight": {
+                  "minimum": 0,
                   "type": "number"
                 }
               },
@@ -810,6 +825,7 @@
               "visemes",
               "emotion",
               "gesture",
+              "look",
               "event"
             ],
             "type": "string"
