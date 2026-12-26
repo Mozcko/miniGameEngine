@@ -50,6 +50,25 @@ impl Game for Stage {
         ana.feel("proud", 0.8, 0.0).unwrap();
         assert!(ana.feel("angry", 1.0, 0.0).is_err());
 
+        assert!(ana.set_attention(Some("Nose")).is_err());
+        assert!(ana.attention_settings().is_err());
+        assert_eq!(ana.attention_target(), None);
+        ana.set_attention(Some("Bone")).unwrap();
+        ana.set_attention_joint("Bone", 1.0, 40.0, 20.0).unwrap();
+        assert!(ana.set_attention_joint("Body", 1.0, 40.0, 20.0).is_err());
+        assert!(ana.look_at("it", a, None, 0.0, 1.0).is_err()); // At itself
+        ana.look_at("bea", b, Some([0.0, 0.0, 9.0]), 1.0, 1.0)
+            .unwrap();
+        ana.look_at_point("noise", [-3.0, 0.5, 3.0], 2.0, 1.0)
+            .unwrap();
+        let mut settings = ana.attention_settings().unwrap();
+        assert!(settings.strength == 1.0 && settings.reach[0] > 90.0);
+        settings.head_seconds = 0.2;
+        ana.set_attention_settings(&settings).unwrap();
+        assert_eq!(ana.attention_settings().unwrap(), settings);
+        settings.reach[0] = -1.0;
+        assert!(ana.set_attention_settings(&settings).is_err());
+
         let mut bea = app.actor(b);
         bea.face_from_model().unwrap();
         bea.set_idle_face(0.0, 0.0, 0.0, 7);
@@ -79,7 +98,17 @@ impl Game for Stage {
         assert!(ana
             .overlay_clip("Jump", 0.0, true, 1.0, None, LayerBlend::Replace)
             .is_err());
-        let waved = !ana.is_gesturing(Some("wave"));
+        if self.elapsed < 0.1 {
+            assert!(ana.attention_target().map_or(true, |t| t == "noise"));
+        } else {
+            ana.look_away(Some("noise"));
+        }
+        let gaze = ana.attention_gaze();
+        let looks = ana.attention_target().as_deref() == Some("bea")
+            && gaze.weight > 0.5
+            && gaze.head[0].abs() < 5.0
+            && gaze.eyes[0].abs() < 5.0;
+        let waved = looks && !ana.is_gesturing(Some("wave"));
 
         let mut bea = app.actor(self.bea.unwrap());
         bea.overlay_morph("mouthFrownLeft", 0.5, 1.0).unwrap();

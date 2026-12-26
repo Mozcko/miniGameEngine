@@ -131,3 +131,52 @@ def test_mouth_follows_the_audio():
 
     talk = Talk()
     assert talk.run() == 0 and talk.held and talk.stopped
+
+
+def test_attention():
+    class Watch(Stage):
+        def on_init(self):
+            ana, bea = self.ana, self.bea
+            with pytest.raises(KeyError):
+                ana.set_attention("Nose")
+            with pytest.raises(mge.EngineError):
+                ana.attention_settings
+            assert ana.attention_target is None and ana.attention_gaze[2] == 0
+            ana.set_attention("Bone")
+            ana.set_attention_joint("Bone", share=1, sides=40, up=20)
+            with pytest.raises(KeyError):
+                ana.set_attention_joint("Body", 1, 40, 20)
+            bea.set_attention()  # Only a face
+            settings = bea.attention_settings
+            assert settings.strength == 1 and settings.reach.x > 90
+            settings.eyes = mge.Vec3(0, 0.5, 0)
+            bea.attention_settings = settings
+            assert bea.attention_settings.eyes.y == 0.5
+            settings.reach = mge.Vec2(-1, 0)
+            with pytest.raises(ValueError):
+                bea.attention_settings = settings
+            self.world.get(bea.entity, mge.Transform).position = mge.Vec3(0, 0, 4)
+            for wrong in ({}, {"target": ana.entity}):
+                with pytest.raises(ValueError):
+                    ana.look_at("it", **wrong)
+            ana.look_at("bea", bea.entity, priority=1)
+            ana.look_at("noise", point=mge.Vec3(-3, 0.5, 3), priority=2)
+            bea.look_at("ana", ana.entity)
+
+        def on_update(self, dt):
+            ana, frame = self.ana, self.time.frame_count
+            if frame == 30:
+                head, eyes, weight = ana.attention_gaze
+                assert ana.attention_target == "noise" and weight > 0.5
+                assert head.x == pytest.approx(-45, abs=3) and eyes.x == pytest.approx(-45, abs=3)
+                assert self.bea.attention_target is None  # It is behind her
+                ana.look_away("noise")
+            elif frame == 60:
+                assert ana.attention_target == "bea"
+                ana.look_away()
+            elif frame == 90:
+                assert ana.attention_target is None
+                self.done = True
+
+    watch = Watch()
+    assert watch.run() == 0 and watch.done

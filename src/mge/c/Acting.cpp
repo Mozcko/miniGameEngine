@@ -1,8 +1,9 @@
 // NOLINTBEGIN(readability-identifier-naming)
-// Faces, gestures, mouths and overlays of characters (#541-#544)
+// Faces, gestures, mouths and overlays of characters (#541-#545)
 #include <mge/c/mge_c_internal.h>
 #include <mge/c/mge_c_structs.h>
 
+#include <mge/core/anim/Attention.h>
 #include <mge/core/anim/BodyGesture.h>
 #include <mge/core/anim/Face.h>
 #include <mge/core/anim/LipSync.h>
@@ -80,6 +81,16 @@ namespace {
         return new mge_viseme_track{std::make_shared<const mge::VisemeTrack>(std::move(*track))};
     }
 
+    mge_attention_settings settingsOf(const mge::Attention& a) {
+        return {sizeof(mge_attention_settings),
+                {a.from.x, a.from.y, a.from.z},
+                {a.reach.x, a.reach.y},
+                {a.eyesLimit.x, a.eyesLimit.y},
+                a.headSeconds,
+                a.eyesSeconds,
+                a.strength};
+    }
+
     bool finite(float value) {
         return std::isfinite(value);
     }
@@ -90,6 +101,7 @@ namespace mge::c_impl {
     void updateActing(mge_app& app, float dt) {
         Registry& registry = app.world->registry();
         updateBodyGestures(registry, dt);
+        updateAttention(registry, dt);
         updateFaces(registry, dt);
         updateLipSync(registry, dt);
     }
@@ -253,6 +265,103 @@ void mge_face_set_idle(mge_app* app, mge_entity entity, float blink_every, float
     face->glanceEvery = glance_every;
     face->glanceDegrees = glance_degrees;
     face->seed = seed;
+}
+
+/* --- Attention --- */
+
+mge_result mge_attention_setup(mge_app* app, mge_entity entity, const char* head) {
+    if (!isThere(app, entity))
+        return fail(MGE_ERROR_INVALID_HANDLE, "mge_attention_setup: invalid app or entity");
+    const mge::Skeleton* skeleton = mge::skeletonBelow(app->world->registry(), toEntity(entity));
+    if (head && (!skeleton || skeleton->find(head) < 0))
+        return fail(MGE_ERROR_NOT_FOUND, std::string("mge_attention_setup: the model has no joint ") + head);
+    mge::Attention attention;
+    if (skeleton) attention = mge::Attention::forSkeleton(*skeleton, text(head));
+    *obtain<mge::Attention>(app, entity, "mge_attention_setup") = std::move(attention);
+    return MGE_OK;
+}
+
+mge_result mge_attention_look(mge_app* app, mge_entity entity, const char* name, mge_entity target,
+                              const float point[3], float priority, float weight) {
+    if (!name || !*name || (!point && target == MGE_NULL_ENTITY) || target == entity || !finite(priority) ||
+        !finite(weight) || (point && (!finite(point[0]) || !finite(point[1]) || !finite(point[2]))))
+        return fail(MGE_ERROR_INVALID_ARGUMENT, "mge_attention_look: invalid argument");
+    if (!isThere(app, entity) || (target != MGE_NULL_ENTITY && !isThere(app, target)))
+        return fail(MGE_ERROR_INVALID_HANDLE, "mge_attention_look: invalid app or entity");
+    mge::AttentionTarget wanted{name, toEntity(target), {}, priority, weight};
+    if (point) wanted.point = glm::vec3(point[0], point[1], point[2]);
+    obtain<mge::Attention>(app, entity, "mge_attention_look")->look(std::move(wanted));
+    return MGE_OK;
+}
+
+void mge_attention_forget(mge_app* app, mge_entity entity, const char* name) {
+    if (auto* attention = find<mge::Attention>(app, entity)) attention->forget(text(name));
+}
+
+const char* mge_attention_target(mge_app* app, mge_entity entity) {
+    const auto* attention = find<mge::Attention>(app, entity);
+    const mge::AttentionTarget* target = attention ? attention->target() : nullptr;
+    return target ? target->name.c_str() : nullptr;
+}
+
+float mge_attention_gaze(mge_app* app, mge_entity entity, float head[2], float eyes[2]) {
+    const auto* attention = find<mge::Attention>(app, entity);
+    const mge::Gaze none;
+    const mge::Gaze& headNow = attention ? attention->headGaze() : none;
+    const mge::Gaze& eyesNow = attention ? attention->eyesGaze() : none;
+    for (int i = 0; i < 2; ++i) {
+        if (head) head[i] = headNow.degrees[i];
+        if (eyes) eyes[i] = eyesNow.degrees[i];
+    }
+    return headNow.weight;
+}
+
+mge_result mge_attention_set_joint(mge_app* app, mge_entity entity, const char* joint, float share,
+                                   float sides, float up) {
+    if (!joint || !finite(share) || !finite(sides) || !finite(up) || share < 0 || sides < 0 || up < 0)
+        return fail(MGE_ERROR_INVALID_ARGUMENT, "mge_attention_set_joint: invalid argument");
+    auto* attention = find<mge::Attention>(app, entity);
+    if (!attention)
+        return fail(MGE_ERROR_INVALID_HANDLE, "mge_attention_set_joint: the entity has no attention");
+    for (mge::Attention::Part& part : attention->parts)
+        if (part.joint == joint) {
+            part.share = share;
+            part.limit = {sides, up};
+            return MGE_OK;
+        }
+    return fail(MGE_ERROR_NOT_FOUND, std::string("mge_attention_set_joint: it doesn't turn ") + joint);
+}
+
+mge_result mge_attention_get_settings(mge_app* app, mge_entity entity, mge_attention_settings* settings) {
+    if (!settings) return fail(MGE_ERROR_INVALID_ARGUMENT, "mge_attention_get_settings: invalid argument");
+    const auto* attention = find<mge::Attention>(app, entity);
+    if (!attention)
+        return fail(MGE_ERROR_INVALID_HANDLE, "mge_attention_get_settings: the entity has no attention");
+    mge_attention_settings now = settingsOf(*attention);
+    return mge::c_impl::writeStruct(now, settings, "mge_attention_settings");
+}
+
+mge_result mge_attention_set_settings(mge_app* app, mge_entity entity,
+                                      const mge_attention_settings* settings) {
+    if (!settings) return fail(MGE_ERROR_INVALID_ARGUMENT, "mge_attention_set_settings: invalid argument");
+    auto* attention = find<mge::Attention>(app, entity);
+    if (!attention)
+        return fail(MGE_ERROR_INVALID_HANDLE, "mge_attention_set_settings: the entity has no attention");
+    mge_attention_settings s = settingsOf(*attention);
+    if (!mge::c_impl::readStruct(*settings, s, "mge_attention_settings")) return MGE_ERROR_INVALID_ARGUMENT;
+    for (const float value : {s.eyes[0], s.eyes[1], s.eyes[2], s.reach[0], s.reach[1], s.eyes_limit[0],
+                              s.eyes_limit[1], s.head_seconds, s.eyes_seconds, s.strength})
+        if (!finite(value))
+            return fail(MGE_ERROR_INVALID_ARGUMENT, "mge_attention_set_settings: a value isn't a number");
+    if (s.reach[0] < 0 || s.reach[1] < 0 || s.eyes_limit[0] < 0 || s.eyes_limit[1] < 0)
+        return fail(MGE_ERROR_INVALID_ARGUMENT, "mge_attention_set_settings: a limit is negative");
+    attention->from = {s.eyes[0], s.eyes[1], s.eyes[2]};
+    attention->reach = {s.reach[0], s.reach[1]};
+    attention->eyesLimit = {s.eyes_limit[0], s.eyes_limit[1]};
+    attention->headSeconds = s.head_seconds;
+    attention->eyesSeconds = s.eyes_seconds;
+    attention->strength = s.strength;
+    return MGE_OK;
 }
 
 /* --- Mouths --- */

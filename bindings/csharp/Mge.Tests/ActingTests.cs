@@ -1,4 +1,4 @@
-// Overlays, gestures, faces and mouths (#541-#544); mirrors tests/c/test_c_acting.c
+// Overlays, gestures, faces and mouths (#541-#545); mirrors tests/c/test_c_acting.c
 using Xunit;
 
 namespace Mge.Tests;
@@ -15,7 +15,7 @@ public class ActingTests
         private Model? _body, _head;
         private Entity _ana, _bea;
         private float _elapsed;
-        public bool Angry, Waved, Silent;
+        public bool Angry, Waved, Silent, Looks;
 
         public override bool Init(App app)
         {
@@ -41,6 +41,23 @@ public class ActingTests
             ana.Feel("proud", 0.8f, 0);
             Assert.Throws<MgeException>(() => ana.Feel("angry"));
 
+            Assert.Throws<MgeException>(() => ana.SetAttention("Nose"));
+            Assert.Throws<MgeException>(() => ana.AttentionSettings);
+            Assert.Null(ana.AttentionTarget);
+            ana.SetAttention("Bone");
+            ana.SetAttentionJoint("Bone", 1, 40, 20);
+            Assert.Throws<MgeException>(() => ana.SetAttentionJoint("Body", 1, 40, 20));
+            Assert.Throws<MgeException>(() => ana.LookAt("it", _ana)); // At itself
+            ana.LookAt("bea", _bea, (0, 0, 9), priority: 1);
+            ana.LookAt("noise", (-3, 0.5f, 3), priority: 2);
+            var settings = ana.AttentionSettings;
+            Assert.True(settings.Strength == 1 && settings.Reach.Sides > 90);
+            settings.HeadSeconds = 0.2f;
+            ana.SetAttentionSettings(settings);
+            Assert.Equal(settings, ana.AttentionSettings);
+            settings.Reach.Sides = -1;
+            Assert.Throws<MgeException>(() => ana.SetAttentionSettings(settings));
+
             var bea = new Actor(app, _bea);
             bea.FaceFromModel();
             bea.SetIdleFace(0, 0);
@@ -62,13 +79,17 @@ public class ActingTests
             ana.OverlayClip("Idle", _elapsed, weight: 0.5f, joint: "Bone", blend: LayerBlend.Additive);
             ana.OverlayTurn("Bone", (10, 0, 0));
             Assert.Throws<MgeException>(() => ana.OverlayClip("Jump", 0));
+            if (_elapsed < 0.1f) Assert.True(ana.AttentionTarget is null or "noise");
+            else ana.LookAway("noise");
+            var gaze = ana.AttentionGaze;
+            Looks = ana.AttentionTarget == "bea" && gaze.Weight > 0.5f && MathF.Abs(gaze.Head.Left) < 5 && MathF.Abs(gaze.Eyes.Left) < 5;
             Waved = !ana.IsGesturing("wave");
 
             var bea = new Actor(app, _bea);
             bea.OverlayMorph("mouthFrownLeft", 0.5f);
             Angry = MathF.Abs(bea.Emotion("angry") - 0.6f) < 0.001f;
             Silent = !bea.IsSpeaking;
-            if (!(Angry && Waved && Silent) && _elapsed < 5) return;
+            if (!(Angry && Waved && Silent && Looks) && _elapsed < 5) return;
             Assert.Equal(0, bea.Lids);
             Assert.InRange(bea.Viseme("PP"), 0, 1);
             Assert.Equal(0, bea.Viseme("zz"));
@@ -93,6 +114,6 @@ public class ActingTests
         Assert.Throws<MgeException>(() => VisemeTrack.Parse("nothing of the kind"));
         var stage = new Stage();
         Assert.Equal(0, App.Run(Config.HeadlessFrames(0), stage));
-        Assert.True(stage.Angry && stage.Waved && stage.Silent);
+        Assert.True(stage.Angry && stage.Waved && stage.Silent && stage.Looks);
     }
 }

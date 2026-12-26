@@ -1,4 +1,4 @@
-// C declarations of overlays, gestures, faces and mouths (#541-#544); see Acting.cs
+// C declarations of overlays, gestures, faces and mouths (#541-#545); see Acting.cs
 using System.Runtime.InteropServices;
 
 namespace Mge.Interop;
@@ -24,6 +24,23 @@ public static unsafe partial class Native
     [LibraryImport(Library, EntryPoint = "mge_face_lids")] public static partial float FaceLids(nint app, ulong entity);
     [LibraryImport(Library, EntryPoint = "mge_face_look")] public static partial void FaceLook(nint app, ulong entity, float left, float up);
     [LibraryImport(Library, EntryPoint = "mge_face_set_idle")] public static partial void FaceSetIdle(nint app, ulong entity, float blinkEvery, float glanceEvery, float glanceDegrees, uint seed);
+    [StructLayout(LayoutKind.Sequential)]
+    public struct AttentionSettingsData
+    {
+        public nuint StructSize;
+        public fixed float Eyes[3];
+        public fixed float Reach[2];
+        public fixed float EyesLimit[2];
+        public float HeadSeconds, EyesSeconds, Strength;
+    }
+    [LibraryImport(Library, EntryPoint = "mge_attention_setup", StringMarshalling = StringMarshalling.Utf8)] public static partial int AttentionSetup(nint app, ulong entity, string? head);
+    [LibraryImport(Library, EntryPoint = "mge_attention_look", StringMarshalling = StringMarshalling.Utf8)] public static partial int AttentionLook(nint app, ulong entity, string name, ulong target, float* point, float priority, float weight);
+    [LibraryImport(Library, EntryPoint = "mge_attention_forget", StringMarshalling = StringMarshalling.Utf8)] public static partial void AttentionForget(nint app, ulong entity, string? name);
+    [LibraryImport(Library, EntryPoint = "mge_attention_target")] public static partial nint AttentionTarget(nint app, ulong entity);
+    [LibraryImport(Library, EntryPoint = "mge_attention_gaze")] public static partial float AttentionGaze(nint app, ulong entity, float* head, float* eyes);
+    [LibraryImport(Library, EntryPoint = "mge_attention_set_joint", StringMarshalling = StringMarshalling.Utf8)] public static partial int AttentionSetJoint(nint app, ulong entity, string joint, float share, float sides, float up);
+    [LibraryImport(Library, EntryPoint = "mge_attention_get_settings")] public static partial int AttentionGetSettings(nint app, ulong entity, ref AttentionSettingsData settings);
+    [LibraryImport(Library, EntryPoint = "mge_attention_set_settings")] public static partial int AttentionSetSettings(nint app, ulong entity, in AttentionSettingsData settings);
     [LibraryImport(Library, EntryPoint = "mge_viseme_track_load", StringMarshalling = StringMarshalling.Utf8)] public static partial nint VisemeTrackLoad(string path);
     [LibraryImport(Library, EntryPoint = "mge_viseme_track_parse", StringMarshalling = StringMarshalling.Utf8)] public static partial nint VisemeTrackParse(string text);
     [LibraryImport(Library, EntryPoint = "mge_viseme_track_from_text", StringMarshalling = StringMarshalling.Utf8)] public static partial nint VisemeTrackFromText(string text, float seconds, string? language);

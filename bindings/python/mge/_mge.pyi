@@ -6098,6 +6098,43 @@ class ModelInstance:
         Blinks and small jumps of the eyes: seconds between them, more or less; 0: none. seed: 0 = another one for each character.
         """
 
+    def set_attention(self, head: str = '') -> None:
+        """
+        It can look at things: the eyes first, then the head, and the back a little. head: the joint; without it, the one whose name ends in 'head', and if there is none only the eyes look. Raises KeyError.
+        """
+
+    def look_at(self, name: str, target: Entity | None = None, point: Vec3 | None = None, priority: float = 0.0, weight: float = 1.0) -> None:
+        """
+        It looks at the target with the highest priority that it can see without turning around. name: who wants it; each one has one target, so call it again to change it. target: an entity, in its eyes if it has an attention, too, or at `point` from it, in its axes; without one, at `point` in the world.
+        """
+
+    def look_away(self, name: str = '') -> None:
+        """Forgets that target. Without a name: all of them."""
+
+    @property
+    def attention_target(self) -> str | None:
+        """The name of the one that it looks at now, or None."""
+
+    @property
+    def attention_gaze(self) -> tuple[Vec2, Vec2, float]:
+        """
+        (head, eyes, weight): where they want to be now, in degrees to its left and up, and how much of the head's (0: what the animation says).
+        """
+
+    def set_attention_joint(self, joint: str, share: float, sides: float, up: float) -> None:
+        """
+        How much a joint turns: its share of what is left to turn, against those after it, and its limit in degrees to the sides, and up or down. share 0: it doesn't. Raises KeyError.
+        """
+
+    @property
+    def attention_settings(self) -> AttentionSettings:
+        """
+        A copy: change it and assign it. Raises EngineError before set_attention or look_at.
+        """
+
+    @attention_settings.setter
+    def attention_settings(self, arg: AttentionSettings, /) -> None: ...
+
     def speak(self, track: VisemeTrack, start: float = 0.0) -> None:
         """Moves the mouth. start: seconds of it that have passed."""
 
@@ -6156,6 +6193,51 @@ class VisemeTrack:
     @property
     def keys(self) -> list[tuple[float, str, float]]:
         """(seconds, viseme, weight) of each."""
+
+class AttentionSettings:
+    """
+    See ModelInstance.attention_settings. Angles in degrees: to the sides, and up or down.
+    """
+
+    @property
+    def eyes(self) -> Vec3:
+        """From the origin of the character; where others look at, too."""
+
+    @eyes.setter
+    def eyes(self, arg: Vec3, /) -> None: ...
+
+    @property
+    def reach(self) -> Vec2:
+        """Beyond, it doesn't look."""
+
+    @reach.setter
+    def reach(self, arg: Vec2, /) -> None: ...
+
+    @property
+    def eyes_limit(self) -> Vec2: ...
+
+    @eyes_limit.setter
+    def eyes_limit(self, arg: Vec2, /) -> None: ...
+
+    @property
+    def head_seconds(self) -> float:
+        """To get there, more or less."""
+
+    @head_seconds.setter
+    def head_seconds(self, arg: float, /) -> None: ...
+
+    @property
+    def eyes_seconds(self) -> float: ...
+
+    @eyes_seconds.setter
+    def eyes_seconds(self, arg: float, /) -> None: ...
+
+    @property
+    def strength(self) -> float:
+        """Of all of it: 0 to 1."""
+
+    @strength.setter
+    def strength(self, arg: float, /) -> None: ...
 
 class Model:
     """
