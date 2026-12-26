@@ -23,6 +23,7 @@
 #include <mge/core/InputMath.h>
 #include <mge/core/Jobs.h>
 #include <mge/core/Json.h>
+#include <mge/core/LightGrid.h>
 #include <mge/core/LocalLights.h>
 #include <mge/core/ShadowAtlas.h>
 #include <mge/core/Localization.h>

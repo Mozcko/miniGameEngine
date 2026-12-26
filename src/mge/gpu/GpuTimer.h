@@ -60,7 +60,9 @@ namespace mge {
 
         void begin(CommandBuffer& cmd, const char* name, bool whole);
         void end(CommandBuffer& cmd);
-        std::uint64_t run(CommandBuffer& cmd); // Submits and waits
+        void runBefore(CommandBuffer& cmd, const char* name); // CommandBuffer::submitBefore
+        std::uint64_t run(CommandBuffer& cmd);                // Submits and waits
+        void addToOpen(std::uint64_t ticks);
         void flush(CommandBuffer& cmd);
         std::size_t find(const char* name);
 

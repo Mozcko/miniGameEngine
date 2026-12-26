@@ -1,0 +1,71 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+
+// Clustered lighting (#520): lists the local lights that may reach each cell of the view. The same tests as
+// LightGrid::clusterBounds and lightReaches (<mge/core/LightGrid.h>), one cluster per invocation.
+layout(local_size_x = 16, local_size_y = 9) in;
+
+#include "mge/light_clusters.glsl"
+
+layout(std430, set = 0, binding = 0) readonly buffer Lights {
+    ClusteredLight lights[];
+};
+layout(std430, set = 1, binding = 0) writeonly buffer Clusters {
+    uint clusters[];
+};
+layout(set = 2, binding = 0) uniform Params {
+    mat4 unproject; // (NDC.xy × w, depth) to view space
+    vec4 depths;    // x: start, y: near, z: far, w: 1 = perspective
+    uvec4 count;    // x: lights
+};
+
+float sliceDepth(uint slice) {
+    if (slice == 0u) return depths.x;
+    float t = float(slice) / float(MGE_LIGHT_GRID.z);
+    return depths.w > 0.5 ? depths.y * pow(depths.z / depths.y, t) : mix(depths.y, depths.z, t);
+}
+
+bool reaches(ClusteredLight light, vec3 center, vec3 extents) {
+    vec3 v = center - light.viewPosition.xyz;
+    vec3 outside = max(abs(v) - extents, vec3(0.0));
+    if (dot(outside, outside) > light.positionRange.w * light.positionRange.w) return false;
+    float cosine = light.direction.w;
+    if (cosine <= -1.0) return true;
+    // The cone against the sphere around the box: how far its centre is from the side of the cone
+    float radius = length(extents);
+    float along = dot(v, light.viewDirection.xyz);
+    float across = sqrt(max(dot(v, v) - along * along, 0.0));
+    if (cosine > 0.0 && along < -radius) return false;
+    return cosine * across - light.viewDirection.w * along <= radius;
+}
+
+void main() {
+    uvec3 cell = gl_GlobalInvocationID;
+    vec3 lo = vec3(1e30);
+    vec3 hi = vec3(-1e30);
+    for (uint corner = 0u; corner < 8u; ++corner) {
+        uvec3 c = cell + uvec3(corner & 1u, (corner >> 1u) & 1u, corner >> 2u);
+        vec2 ndc = vec2(c.xy) / vec2(MGE_LIGHT_GRID.xy) * 2.0 - 1.0;
+        float depth = sliceDepth(c.z);
+        vec3 p = mat3(unproject) * vec3(ndc * (depths.w > 0.5 ? depth : 1.0), depth);
+        lo = min(lo, p);
+        hi = max(hi, p);
+    }
+    vec3 center = (lo + hi) * 0.5;
+    vec3 extents = (hi - lo) * 0.5 * 1.0001; // The pixel shader rounds in another way
+
+    uint base = (cell.x + MGE_LIGHT_GRID.x * (cell.y + MGE_LIGHT_GRID.y * cell.z)) * MGE_LIGHT_CLUSTER_WORDS;
+    uint found = 0u;
+    uint pair = 0u;
+    for (uint i = 0u; i < count.x && found < MGE_MAX_CLUSTER_LIGHTS; ++i) {
+        if (!reaches(lights[i], center, extents)) continue;
+        if ((found & 1u) == 0u) {
+            pair = i;
+        } else {
+            clusters[base + 1u + found / 2u] = pair | (i << 16u);
+        }
+        ++found;
+    }
+    if ((found & 1u) == 1u) clusters[base + 1u + found / 2u] = pair;
+    clusters[base] = found;
+}
