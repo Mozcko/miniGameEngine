@@ -647,6 +647,24 @@ def on_render(self):
 ```
 `input.touches` has the fingers themselves. At the desk, `MGE_MOUSE_TOUCH=1` makes a finger of the mouse, and two with Ctrl (#536).
 
+### Accessibility
+```python
+def on_init(self):
+    self.ui.text_scale = 1.5
+    self.ui.set_high_contrast(True)
+    self.set_color_vision(mge.ColorVision(mge.ColorDeficiency.DEUTAN))  # simulate=True: as they see it
+    self.subtitles.say("Ash", "The bridge is out.")  # For as long as it takes to read
+    self.subtitles.caption("Thunder", delay=2)
+    return True
+
+def on_render(self):
+    self.ui.begin(width, height)
+    self.subtitles.draw()
+    self.ui.end()
+```
+`mge.SubtitleTrack.load("intro.srt")` with `subtitles.follow(track, seconds)` for videos and cutscenes; `mge.contrast_ratio(a, b)` and
+`mge.apply_color_vision(vision, color)` to choose colours (#535).
+
 ### Replays
 ```python
 def on_init(self):

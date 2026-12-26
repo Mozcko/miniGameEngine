@@ -53,6 +53,18 @@ MGE_C_API void mge_ui_set_scale(mge_app* app, float scale) {
     app->ui->setScale(scale);
 }
 
+MGE_C_API void mge_ui_set_text_scale(mge_app* app, float scale) {
+    if (!app || !(scale > 0.0f)) return;
+    if (!app->ui) app->ui = std::make_unique<mge::ui::Context>();
+    app->ui->setTextScale(scale);
+}
+
+MGE_C_API void mge_ui_set_high_contrast(mge_app* app, bool on) {
+    if (!app) return;
+    if (!app->ui) app->ui = std::make_unique<mge::ui::Context>();
+    app->ui->style() = on ? mge::ui::Style::highContrast() : mge::ui::Style{}; // C games can't change the style
+}
+
 MGE_C_API void mge_ui_begin_panel(mge_app* app, const char* id, float x, float y, float width, float height) {
     if (mge::ui::Context* ui = open(app)) ui->beginPanel(text(id), mge::ui::Rect{{x, y}, {width, height}});
 }

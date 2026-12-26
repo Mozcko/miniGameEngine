@@ -240,6 +240,19 @@ mge_add_c_game(my_c_game
 | `mge_ui_wants_touch(app, &touch)` | This finger landed on a control or a panel. |
 | `mge_input_set_mouse_touch(app, on)`, `mge_test_inject_touch(app, id, x, y, down)` | The mouse as a finger (also `MGE_MOUSE_TOUCH=1`), and fingers for tests. |
 
+### Accessibility
+
+| Function | Description |
+|----------|-------------|
+| `mge_set_color_vision(app, &vision)` | A filter over the whole image for the colour-blind, or to see the game as they do; NULL = off ([details](../src/mge/gpu/README.md#colour-blindness-535), #535). |
+| `mge_color_vision_apply(&vision, rgb, out_rgb)`, `mge_contrast_ratio(rgb_a, rgb_b)` | To choose and test colours. |
+| `mge_ui_set_text_scale(app, scale)`, `mge_ui_set_high_contrast(app, on)` | Larger texts; white, black and yellow. |
+| `mge_subtitle_say(app, speaker, text, seconds, delay)`, `mge_subtitle_caption(app, sound, seconds, delay)`, `mge_subtitle_clear(app)` | Subtitles, and sounds in brackets; 0 seconds = as long as it takes to read ([details](../src/mge/ui/README.md)). |
+| `mge_subtitle_draw(app, bottom)` | Between `mge_ui_begin` and `mge_ui_end`. |
+| `mge_subtitle_settings_default(&settings)`, `mge_subtitle_set_settings(app, &settings)`, `mge_subtitle_set_speaker_color(app, speaker, r, g, b)` | Options for the player, and colours. |
+| `mge_subtitle_count(app)`, `mge_subtitle_get(app, index, &subtitle)` | What is shown, to draw it another way. |
+| `mge_subtitle_track_load(path)`, `mge_subtitle_track_parse(text)`, `mge_subtitle_track_count(track)`, `mge_subtitle_follow(app, track, seconds)`, `mge_subtitle_track_destroy(track)` | An `.srt` or `.vtt` file, with the time of a video or cutscene. |
+
 ### Replays
 
 | Function | Description |

@@ -848,6 +848,11 @@ typedef enum mge_ui_anchor {
 MGE_C_API void mge_ui_begin(mge_app* app, float width, float height);
 MGE_C_API void mge_ui_end(mge_app* app);
 MGE_C_API void mge_ui_set_scale(mge_app* app, float scale);
+/* Of the texts alone, on top of the scale (#535); widgets grow with them. The built-in font keeps whole
+ * pixels. */
+MGE_C_API void mge_ui_set_text_scale(mge_app* app, float scale);
+/* White, black and yellow with outlines, or the normal colours again. */
+MGE_C_API void mge_ui_set_high_contrast(mge_app* app, bool on);
 /* Panel with a background; children stack vertically. A 0 width/height fits the content. */
 MGE_C_API void mge_ui_begin_panel(mge_app* app, const char* id, float x, float y, float width, float height);
 MGE_C_API void mge_ui_begin_panel_anchored(mge_app* app, const char* id, mge_ui_anchor anchor, float width,
@@ -886,6 +891,83 @@ MGE_C_API mge_touch_button mge_ui_touch_button(mge_app* app, const char* label, 
 MGE_C_API bool mge_ui_wants_touch(mge_app* app, const mge_touch* touch);
 /* Draw commands of the last frame (for tests). */
 MGE_C_API size_t mge_ui_command_count(mge_app* app);
+
+/* --- Accessibility (#535) --- */
+
+typedef enum mge_color_deficiency {
+    MGE_COLOR_DEFICIENCY_NONE = 0,
+    MGE_COLOR_DEFICIENCY_PROTAN = 1,  /* Red */
+    MGE_COLOR_DEFICIENCY_DEUTAN = 2,  /* Green: the most common one */
+    MGE_COLOR_DEFICIENCY_TRITAN = 3,  /* Blue */
+    MGE_COLOR_DEFICIENCY_ACHROMAT = 4 /* No colours at all: only to simulate */
+} mge_color_deficiency;
+
+typedef struct mge_color_vision {
+    mge_color_deficiency deficiency;
+    /* true: the game as somebody with it sees it, to check it. false: what they can't tell apart is moved to
+     * colours that they can, as an option for the player */
+    bool simulate;
+    float strength; /* 0-1: most people have a part of it */
+} mge_color_vision;
+
+/* A filter over the whole image, also the UI; NULL turns it off. MGE_COLOR_VISION=deutan (or protan, tritan,
+ * achromat; with -correct at the end it corrects) starts any game with it. */
+MGE_C_API mge_result mge_set_color_vision(mge_app* app, const mge_color_vision* vision);
+/* The same for one colour, to choose or test a palette */
+MGE_C_API mge_result mge_color_vision_apply(const mge_color_vision* vision, const float rgb[3],
+                                            float out_rgb[3]);
+/* Of two colours, 1 to 21 (WCAG 2): text needs 4.5, or 3 if it is large, and 7 with high contrast */
+MGE_C_API float mge_contrast_ratio(const float rgb_a[3], const float rgb_b[3]);
+
+/* Subtitles: who says what, for as long as it takes to say or to read. They move on by themselves with the
+ * time of the game; mge_subtitle_draw shows them. Texts may have {#ffcc00}colour{/} and {b}bold{/b}. */
+typedef struct mge_subtitle_settings {
+    size_t struct_size;
+    bool enabled;
+    bool captions; /* Also sounds, [Door creaks] */
+    bool speaker_names;
+    bool speaker_colors;
+    float text_scale;            /* On top of the scales of the UI */
+    float background;            /* 0-1, how opaque the box behind the text is */
+    float characters_per_second; /* To read; only for lines without a length */
+    float min_seconds, max_seconds;
+    int characters_per_line;
+    int lines; /* Longer texts are shown in parts */
+} mge_subtitle_settings;
+
+MGE_C_API void mge_subtitle_settings_default(mge_subtitle_settings* settings);
+MGE_C_API mge_result mge_subtitle_set_settings(mge_app* app, const mge_subtitle_settings* settings);
+/* seconds: how long the voice speaks, 0 = as long as it takes to read. delay: seconds from now. Another line
+ * of the same speaker ends the one before; those of others are shown together. speaker may be NULL or "". */
+MGE_C_API mge_result mge_subtitle_say(mge_app* app, const char* speaker, const char* text, float seconds,
+                                      float delay);
+MGE_C_API mge_result mge_subtitle_caption(mge_app* app, const char* sound, float seconds, float delay);
+/* Skipped: also what is still to come */
+MGE_C_API void mge_subtitle_clear(mge_app* app);
+/* Without one of their own, speakers get one of a few that differ also for the colour-blind */
+MGE_C_API void mge_subtitle_set_speaker_color(mge_app* app, const char* speaker, float r, float g, float b);
+
+typedef struct mge_subtitle {
+    const char* speaker; /* "" if nobody; both valid until the subtitles change */
+    const char* text;
+    bool caption;
+} mge_subtitle;
+/* What is shown now, oldest first */
+MGE_C_API int mge_subtitle_count(mge_app* app);
+MGE_C_API bool mge_subtitle_get(mge_app* app, int index, mge_subtitle* out);
+/* Between mge_ui_begin and mge_ui_end. bottom: left free below, x the scale of the UI; 0 = 40 */
+MGE_C_API void mge_subtitle_draw(mge_app* app, float bottom);
+
+/* An .srt or .vtt file, for a video or a cutscene */
+typedef struct mge_subtitle_track mge_subtitle_track;
+/* Relative to the asset root, also in packs. NULL if it can't be read: mge_last_error */
+MGE_C_API mge_subtitle_track* mge_subtitle_track_load(const char* path);
+MGE_C_API mge_subtitle_track* mge_subtitle_track_parse(const char* text);
+MGE_C_API void mge_subtitle_track_destroy(mge_subtitle_track* track);
+MGE_C_API int mge_subtitle_track_count(const mge_subtitle_track* track);
+/* What the track has at this second, instead of the last call: each frame, with the time of the video or
+ * cutscene. NULL takes it away. The app keeps what it needs: the track may be destroyed any time. */
+MGE_C_API void mge_subtitle_follow(mge_app* app, const mge_subtitle_track* track, float seconds);
 
 /* --- Audio --- */
 typedef enum mge_sfx_preset {

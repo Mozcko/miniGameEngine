@@ -28,6 +28,7 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 pub use mge_sys as sys;
 
 pub mod abilities;
+pub mod accessibility;
 pub mod attributes;
 pub mod crash;
 pub mod fog;
