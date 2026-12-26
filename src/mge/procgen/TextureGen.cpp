@@ -167,6 +167,33 @@ namespace mge::texgen {
         });
     }
 
+    Image normalMap(const Image& heights, float strength, int tileSize) {
+        const int width = int(heights.width());
+        const int height = int(heights.height());
+        Image out(heights.width(), heights.height());
+        const auto level = [&](int x, int y) {
+            const glm::vec4 c = heights.get(x, y);
+            return glm::dot(glm::vec3(c), glm::vec3(0.2126f, 0.7152f, 0.0722f)) * c.a;
+        };
+        for (int y = 0; y < height; y++)
+            for (int x = 0; x < width; x++) {
+                // The tile it is in; the last ones may be cut off
+                const int left = tileSize > 0 ? x / tileSize * tileSize : 0;
+                const int top = tileSize > 0 ? y / tileSize * tileSize : 0;
+                const int right = tileSize > 0 ? std::min(left + tileSize, width) : width;
+                const int bottom = tileSize > 0 ? std::min(top + tileSize, height) : height;
+                const int before = x > left ? x - 1 : right - 1;
+                const int after = x + 1 < right ? x + 1 : left;
+                const int above = y > top ? y - 1 : bottom - 1;
+                const int below = y + 1 < bottom ? y + 1 : top;
+                const glm::vec3 normal =
+                    glm::normalize(glm::vec3((level(before, y) - level(after, y)) * 0.5f * strength,
+                                             (level(x, below) - level(x, above)) * 0.5f * strength, 1.0f));
+                out.set(x, y, glm::vec4(normal * 0.5f + 0.5f, 1.0f));
+            }
+        return out;
+    }
+
     void frame(Image& image, const Rect& rect, const glm::vec4& color, int width) {
         each(rect, [&](int u, int v, int x, int y) {
             if (u < width || v < width || u >= rect.width - width || v >= rect.height - width)
