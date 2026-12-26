@@ -91,8 +91,11 @@ namespace mge {
         for (std::size_t i = Font::kGlyphCount; i < codepoints.size(); i++)
             extraGlyphs.emplace_back(char32_t(codepoints[i]), toGlyph(packed[i]));
         const float lineHeight = std::ceil(float(ascent - descent + lineGap) * scale);
-        return Font(std::move(atlas), std::move(glyphs), lineHeight, /*pixelFont=*/false,
-                    std::move(extraGlyphs));
+        Font font(std::move(atlas), std::move(glyphs), lineHeight, /*pixelFont=*/false,
+                  std::move(extraGlyphs));
+        font.setSize(pixelHeight);
+        font.setAscent(baseline);
+        return font;
     }
 
     Font loadTtfFontFile(const std::filesystem::path& path, float pixelHeight,

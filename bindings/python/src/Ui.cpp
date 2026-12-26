@@ -1,6 +1,7 @@
 // The immediate-mode UI toolkit for Python (#383): Application.ui, mirroring the C API's mge_ui_* functions
 #include "Ui.h"
 #include "App.h"
+#include "Render.h"
 
 #include <mge/graphics/UiDraw.h>
 
@@ -102,8 +103,11 @@ namespace mge::python {
         case Scope::Frame:
             m_context.end();
             m_drawn = true;
-            if (m_app->uiRenderer() && m_app->gpu() && m_app->gpu()->frame())
-                mge::drawUi(*m_app->uiRenderer(), m_context.drawList());
+            if (m_app->uiRenderer() && m_app->gpu() && m_app->gpu()->frame()) {
+                std::vector<mge::UiFont> fonts;
+                if (m_font) fonts.push_back({&m_font->font(), &m_font->gpu()});
+                mge::drawUi(*m_app->uiRenderer(), m_context.drawList(), fonts);
+            }
             break;
         }
     }
@@ -113,6 +117,12 @@ namespace mge::python {
         // SDL only sends typed text while text input is on
         if (m_app->platform()) m_app->platform()->setTextInputActive(m_drawn && m_context.wantsTextInput());
         m_drawn = false;
+    }
+
+    void PyUi::setFont(std::shared_ptr<PyFont> font, float size) {
+        if (!m_scopes.empty()) throw EngineError("ui.set_font(): not between begin() and end()");
+        m_context.setFont(font ? &font->font() : nullptr, size);
+        m_font = std::move(font);
     }
 
     // --- Bindings ---
@@ -251,9 +261,24 @@ namespace mge::python {
                 },
                 "Of the texts alone, on top of scale; widgets grow with them.")
             .def(
+                "set_font",
+                [](PyUi& ui, std::shared_ptr<PyFont> font, float size) {
+                    if (!(size > 0.0f)) throw nb::value_error("The size of the text must be positive");
+                    ui.setFont(std::move(font), size);
+                },
+                nb::arg("font").none(), nb::arg("size") = 16.0f,
+                "Of all widgets and subtitles, size in pixels; None: the built-in one.")
+            .def_prop_rw(
+                "text_effects", [](const PyUi& ui) { return ui.context().style().textEffects; },
+                [](PyUi& ui, const mge::TextEffects& effects) { ui.context().style().textEffects = effects; },
+                "Outline and shadow of all its texts, times the scale.")
+            .def(
                 "set_high_contrast",
                 [](PyUi& ui, bool on) {
-                    ui.context().style() = on ? mge::ui::Style::highContrast() : mge::ui::Style{};
+                    mge::ui::Style style;
+                    style.fontScale = ui.context().style().fontScale;
+                    style.textEffects = ui.context().style().textEffects;
+                    ui.context().style() = on ? mge::ui::Style::highContrast(style) : style;
                 },
                 nb::arg("on"), "White, black and yellow with outlines, or the normal colours again.")
             .def_prop_ro(

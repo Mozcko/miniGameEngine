@@ -133,6 +133,10 @@ int main(int argc, char** argv) {
         printf("Running test: c:accessibility: colour vision, size of the text and subtitles\n");
         if (test_c_accessibility() != 0) return 1;
     }
+    if (!filter || strcmp(filter, "fonts") == 0) {
+        printf("Running test: c:fonts: loading, measuring, outlines and the font of the UI\n");
+        if (test_c_fonts() != 0) return 1;
+    }
     if (!filter || strcmp(filter, "water") == 0) {
         printf("Running test: c:water: waves, probes and settings\n");
         if (test_c_water() != 0) return 1;

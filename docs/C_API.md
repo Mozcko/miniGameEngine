@@ -240,6 +240,14 @@ mge_add_c_game(my_c_game
 | `mge_ui_wants_touch(app, &touch)` | This finger landed on a control or a panel. |
 | `mge_input_set_mouse_touch(app, on)`, `mge_test_inject_touch(app, id, x, y, down)` | The mouse as a finger (also `MGE_MOUSE_TOUCH=1`), and fingers for tests. |
 
+### Fonts
+| Function | Description |
+|----------|-------------|
+| `mge_font_load(app, path, pixels)`, `mge_font_destroy(font)` | A `.json` of [`mge font`](CLI.md#mge-font), sharp at any size, or a `.ttf`/`.otf` for texts of about `pixels` (#533). |
+| `mge_font_measure(font, text, pixels, &width, &height)` | Also headless; `NULL`: the built-in font. |
+| `mge_ui_text_font(app, font, x, y, text, pixels, color, &effects)` | Text with a font, and an outline, a shadow or a glow behind it (`mge_text_effects_default(&effects)` first; `NULL`: none). |
+| `mge_ui_set_font(app, font, pixels)`, `mge_ui_set_text_effects(app, &effects)` | For all widgets and subtitles. |
+
 ### Accessibility
 
 | Function | Description |

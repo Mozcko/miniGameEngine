@@ -165,6 +165,11 @@ TEST_CASE("texture: pack staging swaps selected PNGs for KTX2 under the same nam
 
     REQUIRE(stageCompressedTextures(assets, dir / "staging", options, {}, &compressed, &error));
     CHECK(compressed == 2);
+    // The picture of a font (#533) has to stay a PNG
+    std::ofstream(assets / "ui" / "icon.json") << R"({"atlas": {"distanceRange": 6}})";
+    REQUIRE(stageCompressedTextures(assets, dir / "staging", options, {}, &compressed, &error));
+    CHECK(compressed == 1);
+    CHECK(bytesOf(dir / "staging" / "ui" / "icon.png") == icon);
     CHECK_FALSE(stageCompressedTextures(dir / "missing", dir / "staging", options, {}, &compressed, &error));
     std::filesystem::remove_all(dir);
 }

@@ -254,6 +254,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`GpuModule::setColorVision`, `MGE_COLOR_VISION=deutan`), `Context::setTextScale`, `Style::highContrast()` and `contrastRatio`.
   `AudioModule::voiceStreamSeconds()` tells how long a voice line is. In C with `mge_subtitle_*`, `mge_set_color_vision` and
   `mge_ui_set_text_scale`, also in Python, Rust and C# (#535).
+- Fonts that are sharp at any size, with outlines, soft shadows and glows: `mge font Title.ttf` makes an atlas of distances
+  (MTSDF, with kerning; files of msdf-atlas-gen work, too), `loadFontAtlas("fonts/title.json")` reads it, and
+  `Batch2D::text` takes `TextEffects` (also with the other fonts). For the whole UI, dialogues and subtitles:
+  `Context::setFont` and `Style::textEffects`. `mge pack --compress-textures` leaves those atlases alone. In C with
+  `mge_font_*`, `mge_ui_text_font` and `mge_ui_set_font`, also in Python, Rust and C# (#533).
 
 ### Changed
 - ADR 0015: rigid bodies that rotate and joints go in the engine's own `mge_physics`; Jolt stays optional (#506).

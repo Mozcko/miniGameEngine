@@ -1,5 +1,7 @@
 #include "TextureTools.h"
 
+#include <mge/core/Json.h>
+
 #include <astcenc.h>
 #include <bc7enc.h>
 
@@ -158,6 +160,17 @@ namespace mge::cli {
         return std::nullopt;
     }
 
+    namespace {
+        // Of `mge font` (#533): not colours but distances, which the engine reads as a PNG
+        bool isFontPicture(const std::filesystem::path& png) {
+            std::ifstream file(std::filesystem::path(png).replace_extension(".json"), std::ios::binary);
+            if (!file) return false;
+            const std::string text((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+            const json::ParseResult parsed = json::parse(text);
+            return parsed && (*parsed.value)["atlas"]["distanceRange"].isNumber();
+        }
+    }
+
     bool stageCompressedTextures(const std::filesystem::path& source, const std::filesystem::path& staging,
                                  const TextureCompressOptions& options,
                                  const std::vector<std::string>& prefixes, int* compressed,
@@ -187,9 +200,10 @@ namespace mge::cli {
             const std::string rel = relative.generic_string();
             const bool selected =
                 ext == ".png" &&
-                (prefixes.empty() || std::any_of(prefixes.begin(), prefixes.end(), [&](const std::string& p) {
-                     return rel.compare(0, p.size(), p) == 0;
-                 }));
+                (prefixes.empty() ||
+                 std::any_of(prefixes.begin(), prefixes.end(),
+                             [&](const std::string& p) { return rel.compare(0, p.size(), p) == 0; })) &&
+                !isFontPicture(it->path());
             if (!selected) {
                 fs::copy_file(it->path(), target, fs::copy_options::overwrite_existing, ec);
                 if (ec) return failWith("can't copy " + rel + ": " + ec.message());

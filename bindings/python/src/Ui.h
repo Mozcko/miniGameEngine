@@ -13,6 +13,8 @@ namespace mge::python {
 
     class PyApplication;
 
+    class PyFont; // Render.h
+
     // The app's immediate-mode UI (#383, the C API's Ui.cpp), built in on_render between begin() and end()
     class PyUi {
     public:
@@ -43,10 +45,13 @@ namespace mge::python {
         // the focus
         void endFrame();
 
+        void setFont(std::shared_ptr<PyFont> font, float size); // nullptr: the built-in one
+
     private:
         void closeLast();
 
         PyApplication* m_app = nullptr;
+        std::shared_ptr<PyFont> m_font; // Of the context, so before it
         mge::ui::Context m_context;
         std::vector<Scope> m_scopes; // Open containers; empty outside begin/end
         bool m_drawn = false;        // end() ran this frame

@@ -899,6 +899,13 @@ mge::setCrashNote("level", "The Cave");
 When the game dies, a text file in that folder has the reason, the stack, the last log messages and these notes (#539).
 `mge crash <file>` shows the functions and lines. More in `src/mge/core/README.md`.
 
+### Fonts
+
+The built-in font needs no file. For your own, `mge font Title.ttf -o assets/fonts/title.json` makes one that is sharp at any size,
+with outlines, soft shadows and glows (#533): `GpuFont::create(device, loadFontAtlas("fonts/title.json"))`, then
+`ui2d.text(font, pos, "The Bridge", color, 96.0f / font.font.size(), effects)`, or `ui.setFont(&font.font, 22.0f)` for the whole UI.
+More in `src/mge/procgen/README.md` and `src/mge/ui/README.md`; example: `examples/dialogue` with `DIALOGUE_FONT=fonts/inter.json`.
+
 ### Accessibility
 
 Subtitles, `ui::Subtitles` with `say`, `caption` and `.srt` files; `ui.setTextScale(1.5f)`; `ui.style() = Style::highContrast()`; and
@@ -928,7 +935,7 @@ MGE follows [ADR 0004](adr/0004-procedural-first-assets-optional.md): **procedur
 | Subsystem | Code-Driven Path (In-Memory) | File-Driven Path (External Assets) |
 | :--- | :--- | :--- |
 | **Textures** | `Texture2D::fromPixels`, `mge::texgen::*` | `Texture2D::fromFile("textures/atlas.png")` |
-| **Fonts** | `Font::builtin()` (embedded 8x8 font) | `loadTtfFontFile("fonts/font.ttf", px)` |
+| **Fonts** | `Font::builtin()` (embedded 8x8 font) | `loadFontAtlas("fonts/title.json")`, made by `mge font` and sharp at any size (#533); `loadTtfFontFile("fonts/font.ttf", px)` |
 | **Meshes** | `mge::primitives::*`, `mge::sdf::*` | Procedural only (export with `writeObj`) |
 | **Audio** | `mge::sfx::*` presets, `mge::Song` | `AudioModule::loadWav("sounds/click.wav")` |
 | **Shaders** | Embedded SPIR-V bytecode (`mge_add_shaders`) | None (shaders always compile at build time) |
