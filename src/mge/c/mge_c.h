@@ -1299,6 +1299,34 @@ MGE_C_API void mge_screen_reflections_default(mge_screen_reflections* settings);
 MGE_C_API mge_result mge_renderer_set_screen_reflections(mge_app* app,
                                                          const mge_screen_reflections* settings);
 
+/* --- Volumetric fog (#527) --- */
+
+/* Fog with a body: the sun, through its shadows, and the local lights are seen in it as shafts and halos. On
+ * everything that is drawn in 3D: meshes, models, terrain, water, particles and the sky. mge_lighting's own
+ * fog is a colour that grows with distance; both can be on. */
+typedef struct mge_volumetric_fog {
+    size_t struct_size;
+    bool enabled;
+    float density;    /* Of the light that is lost in each metre (default 0.02) */
+    float color[3];   /* Of the light that it sends on (default white); darker: smoke */
+    float anisotropy; /* 0: to all sides; towards 1: on ahead, a glow around the sun (default 0.4) */
+    float sun;        /* How much of each light is seen in it (default 1) */
+    float local_lights;
+    float ambient;
+    float base_height;    /* Up to there it is this dense, in metres */
+    float height_falloff; /* Above, times exp(-falloff * metres). 0: the same everywhere (default) */
+    float distance;       /* In metres (default 80). What is farther away gets the fog up to there */
+    float noise;          /* Banks of fog. 0: even (default); 1: with holes */
+    float noise_size;     /* In metres (default 8) */
+    float wind[3];        /* Moves the banks, in metres per second */
+    uint32_t cells[3];    /* Across, up and into the picture (default 160, 90, 64) */
+    uint32_t samples;     /* In each cell, up to 16 (default 2): more for thin shafts */
+} mge_volumetric_fog;
+
+MGE_C_API void mge_volumetric_fog_default(mge_volumetric_fog* settings); /* enabled = true */
+/* NULL: off, as it is at first */
+MGE_C_API mge_result mge_renderer_set_volumetric_fog(mge_app* app, const mge_volumetric_fog* settings);
+
 /* --- Joints (#509) ---
  * They hold two bodies together where they are when the joint is made, or one to the world. Angles, positions
  * and motors say how body a moves as seen from b. A joint goes away with its bodies. */

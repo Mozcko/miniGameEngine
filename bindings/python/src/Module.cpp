@@ -23,6 +23,7 @@ namespace mge::python {
         initRenderSetup(m);
         initViews(m);
         initWater(m);
+        initVolumetricFog(m);
         initRender(m);
         initAudio(m);
         initVoxel(m);

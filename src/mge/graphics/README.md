@@ -16,6 +16,7 @@ by default (`MODULES platform gpu graphics audio`).
 | `DecalSet.h/.cpp` | `DecalSet`, `DecalMaterial` (#524): pictures on the surfaces inside a box, such as bullet holes (below) |
 | `Terrain.h/.cpp`, `detail/MaterialLayers.h/.cpp` | `Terrain`, `TerrainLayer`, `TerrainSettings` (#525): draws a `Heightfield` (below) |
 | `Water.h` | `WaterMaterial` for `MeshRenderer::drawWater` (#526, below) |
+| `VolumetricFog.h/.cpp` | `VolumetricFogSettings` for `MeshRenderer::setVolumetricFog` (#527, below), and the volume on the GPU |
 | `ReflectionProbes.h/.cpp`, `detail/EnvironmentFilter.h/.cpp` | `ReflectionProbes` (#526): takes and keeps the pictures of the `ReflectionProbe` components (below) |
 | `SceneCopy.h/.cpp` | The image and the depth of the scene so far, for water and reflections; used by `MeshRenderer` (#526) |
 | `detail/MeshFragment.h` | How many textures and buffers every shader with the lighting of meshes takes: meshes, terrain, water |
@@ -115,7 +116,7 @@ void onRender() override {
 | **Local lights** (#212, #520) | `gatherLocalLights(registry, lights)` → `setLocalLights(lights)`: hundreds of `PointLight`s and `SpotLight`s are fine. The view is cut into 16 × 9 × 24 clusters, a compute shader lists the lights that may reach each one, and a pixel adds up those of its own cluster (up to 126). It runs once for each camera of a frame, just before the first draw after `setCamera`, and costs nothing without lights in view (`stats().localLights`, `gpu.light clusters`). Ranges matter more than the number of lights: where many overlap, each pixel pays for all of them |
 | **Sampler** | Nearest filtering, clamp to edge (pixel‑art look, as the GL renderer) |
 | **Depth** | Owned by the renderer, `device.depthFormat()` (D32/D24), recreated when the target size changes (window resize) |
-| **Uniforms** | Vertex set 1 binding 0 `{viewProjection, model, material}`, pushed per draw. Fragment set 2 binding 0 `albedo`; set 3 binding 0 `Lighting` (all `vec4`, so std140 rules don't matter), pushed when it changes or the command buffer is new; the other bindings of set 2 are in `mesh_shading.glsl`, `reflections.glsl` and `decals.glsl`: 14 textures, then the storage buffers of the local lights, the decals and their clusters |
+| **Uniforms** | Vertex set 1 binding 0 `{viewProjection, model, material}`, pushed per draw. Fragment set 2 binding 0 `albedo`; set 3 binding 0 `Lighting` (all `vec4`, so std140 rules don't matter), pushed when it changes or the command buffer is new; the other bindings of set 2 are in `mesh_shading.glsl`, `reflections.glsl` and `decals.glsl`: 15 textures (the last one is the volumetric fog), then the storage buffers of the local lights, the decals and their clusters |
 | **Stats** | `stats()`: draw calls and triangles **per pass** (`RenderStats`, indexed by `MeshPass`), plus totals; `drawCalls()` and `triangles()` are shortcuts |
 
 `begin` also works on any colour target, not only the swapchain; the render tests draw into
@@ -276,6 +277,35 @@ probe around it, the larger ones, the `EnvironmentMap`, and the hemisphere light
   `maxRoughness`.
 
 The example is `examples/lagoon_hall`.
+
+## Volumetric fog (#527)
+
+```cpp
+VolumetricFogSettings fog;
+fog.enabled = true;
+fog.density = 0.04f;        // Of the light, lost in each metre
+fog.heightFalloff = 0.3f;   // Thinner above baseHeight
+fog.noise = 0.6f;           // Banks, which `wind` moves
+renderer.setVolumetricFog(fog, time().elapsed()); // Before the draws of the frame
+```
+
+The view up to `distance` is divided into `cells`. A compute shader (`fog_scatter.comp`) asks in each one how much light of the
+sun, with its shadow cascades, of the local lights around it and of the ambient reaches it; a second one (`fog_integrate.comp`)
+adds them up from the camera on. The shaders of meshes, terrain, water, particles, `SdfRenderer` and `SkyRenderer` read the sum
+at their own depth (`mge/fog.glsl`), so what is blended has the right fog too.
+
+- It is made at the first draw after `setCamera`, once per camera, with the lighting, the lights and the shadows of then. The
+  pass that is open is paused for it, and its image is kept.
+- **Shafts** need something that casts a shadow: `ShadowMap` for the sun, `castsShadow` for the local lights. A higher
+  `anisotropy` shows them best when looking towards the light.
+- What is farther away than `distance`, the sky included, gets the fog up to there. For a horizon that disappears add the fog of
+  `Lighting`, which is mixed in first.
+- The ambient light in the fog is the hemisphere of `Lighting`, also with an `EnvironmentMap`.
+- **Cost:** that of the cells, not of the resolution: 160 × 90 × 64 with 2 samples by default. Half as many across and up is
+  enough for even fog; thin shafts need more `samples`. Off, the shaders skip it.
+- `Renderer2D`, `DebugDraw` lines have none, nor do hit flashes (`MeshMaterial::flash`).
+
+The example is `examples/misty_chapel`.
 
 ## Several cameras – `<mge/graphics/SceneViews.h>` (#528)
 

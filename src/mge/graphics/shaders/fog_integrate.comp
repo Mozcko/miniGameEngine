@@ -1,0 +1,36 @@
+#version 450
+
+// Volumetric fog (#527), second step: from the camera on, adds up the light of the cells behind each other, each
+// one dimmed by the fog before it (mge/fog.glsl reads the result).
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+
+layout(set = 0, binding = 0) uniform sampler3D scattering;
+layout(set = 1, binding = 0, rgba16f) uniform writeonly image3D fogVolume;
+layout(set = 2, binding = 0) uniform Fog {
+    mat4 fogFromCell;
+    vec4 fogColorDensity;
+    vec4 fogScales;
+    vec4 fogHeight;
+    vec4 fogOffset;  // w: distance
+    uvec4 fogSize;
+    vec4 fogOptions; // x: 1 = perspective
+};
+
+void main() {
+    uvec2 column = gl_GlobalInvocationID.xy;
+    if (any(greaterThanEqual(column, fogSize.xy))) return;
+    vec2 ndc = (vec2(column) + 0.5) / vec2(fogSize.xy) * 2.0 - 1.0;
+    float rayLength = length(mat3(fogFromCell) * vec3(ndc * fogOptions.x, 1.0)) * fogOffset.w; // Down to there
+    vec3 light = vec3(0.0);
+    float left = 1.0;
+    for (uint z = 0u; z < fogSize.z; ++z) {
+        vec4 cell = texelFetch(scattering, ivec3(column, z), 0);
+        float slices = float(fogSize.z);
+        float path = rayLength * float(2u * z + 1u) / (slices * slices); // ((z + 1)² − z²) / slices²
+        float through = exp(-cell.a * path);
+        // The light of the cell dims on its way through the rest of it
+        light += cell.rgb * (left * (cell.a > 1e-6 ? (1.0 - through) / cell.a : path));
+        left *= through;
+        imageStore(fogVolume, ivec3(column, z), vec4(light, left));
+    }
+}

@@ -66,6 +66,7 @@ nanobind_add_module(_mge NB_STATIC STABLE_ABI NB_SUPPRESS_WARNINGS
     src/RenderSetup.cpp
     src/Views.cpp
     src/Water.cpp
+    src/VolumetricFog.cpp
     src/Ui.cpp
     src/Voxel.cpp
     src/Worlds.cpp

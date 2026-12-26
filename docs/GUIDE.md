@@ -559,6 +559,9 @@ Large landscapes without blocks are a `Heightfield`: `addNoise` makes hills, `Te
 `renderer.drawWater` draws lakes and seas with waves. Metal and polished floors mirror the room when it has a `ReflectionProbe`,
 and what is in view with `renderer.setScreenReflections` (`src/mge/graphics/README.md`; `examples/lagoon_hall`).
 
+For fog with shafts of light through windows and halos around lamps there is `renderer.setVolumetricFog(settings, time)`
+(`src/mge/graphics/README.md`; `examples/misty_chapel`).
+
 Smooth edges and film-like motion come from `PostProcess`: `Antialiasing::Taa` and `motionBlur` (`src/mge/graphics/README.md`,
 Temporal antialiasing; key 5 in `examples/postfx`).
 

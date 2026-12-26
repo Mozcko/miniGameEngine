@@ -227,6 +227,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and water the reflections of the room they are in (`ReflectionProbes`), and `setScreenReflections` those of what is in view.
   In C with `mge_renderer_draw_water`, `mge_reflection_probe_*` and `mge_renderer_set_screen_reflections`, also in Python, Rust
   and C#. Example `examples/lagoon_hall` (#526).
+- Volumetric fog: the sun, through its shadows, and the local lights are seen in it as shafts and halos, on everything that is
+  drawn in 3D: meshes, terrain, water, particles, SDF scenes and the sky. Even, on the ground or in banks that the wind moves
+  (`renderer.setVolumetricFog`). In C with `mge_renderer_set_volumetric_fog`, also in Python, Rust and C#. Example
+  `examples/misty_chapel` (#527).
 
 ### Changed
 - ADR 0015: rigid bodies that rotate and joints go in the engine's own `mge_physics`; Jolt stays optional (#506).

@@ -1,0 +1,81 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+
+// Volumetric fog (#527), first step: how much fog there is in each cell of what a camera sees, and the light of
+// the sun (through its shadow map), of the local lights and of the sky that it sends to the camera.
+layout(local_size_x = 4, local_size_y = 4, local_size_z = 4) in;
+
+#define MGE_LIGHTING_UNIFORMS 2
+#define MGE_LIGHTING_RESOURCES 0
+#define MGE_SHADOW_MAP_BINDING 0
+#define MGE_LOCAL_LIGHTS_BINDING 1
+#define MGE_SHADOW_RADIUS 0 // The cells are larger than the texels
+#define MGE_LOCAL_LIGHTS
+#define MGE_SHADOWS
+#include "mge/lighting.glsl"
+#include "mge/value_noise.glsl"
+
+layout(set = 1, binding = 0, rgba16f) uniform writeonly image3D scattering; // Per metre; a: extinction
+layout(set = 2, binding = 3) uniform Fog {
+    mat4 fogFromCell; // (NDC.xy × w, depth, 1) to the world; w = depth in perspective, else 1
+    vec4 fogColorDensity;
+    vec4 fogScales;   // Phase g, then of the sun, the local lights and the ambient light
+    vec4 fogHeight;   // x: base, y: falloff, z: amount of noise, w: 1 / its size
+    vec4 fogOffset;   // xyz: of the noise, w: distance
+    uvec4 fogSize;    // xyz: cells, w: samples in each
+    vec4 fogOptions;  // x: 1 = perspective
+};
+
+float densityAt(vec3 p) {
+    float density = fogColorDensity.a * min(exp(-(p.y - fogHeight.x) * fogHeight.y), 1.0);
+    if (fogHeight.z > 0.0) {
+        vec3 q = p * fogHeight.w + fogOffset.xyz;
+        float n = valueNoise(q) * 0.65 + valueNoise(q * 2.7 + 31.4) * 0.35;
+        density *= max(1.0 + fogHeight.z * (n * 4.0 - 2.0), 0.0);
+    }
+    return density;
+}
+
+// Henyey-Greenstein × π: the colours of the lights are those of a white surface that faces them
+float phase(float cosine) {
+    float g = fogScales.x;
+    float a = 1.0 + g * g - 2.0 * g * cosine;
+    return (1.0 - g * g) / (4.0 * a * sqrt(a));
+}
+
+vec3 lightAt(vec3 p, vec3 ray) {
+    vec3 light = (skyAmbient.rgb + groundAmbient.rgb) * (0.5 * fogScales.w);
+    if (fogScales.y > 0.0)
+        light += sunColor.rgb * (fogScales.y * phase(dot(toSun.xyz, ray)) * calculateShadow(p, vec3(0.0)));
+    if (fogScales.z > 0.0) {
+        uint count;
+        uint list = localLightsAround(p, count);
+        for (uint i = 0u; i < count; ++i) {
+            vec3 l;
+            vec3 radiance = localLightRadiance(localLightAt(list, i), p, vec3(0.0), l);
+            light += radiance * (fogScales.z * phase(dot(l, ray)));
+        }
+    }
+    return light;
+}
+
+void main() {
+    uvec3 cell = gl_GlobalInvocationID;
+    if (any(greaterThanEqual(cell, fogSize.xyz))) return;
+    vec3 scattered = vec3(0.0);
+    float extinction = 0.0;
+    for (uint i = 0u; i < fogSize.w; ++i) {
+        // In the middle, or spread over the cell
+        vec3 inside = vec3(fract(0.5 + float(i) * vec2(0.7548777, 0.5698403)), (float(i) + 0.5) / float(fogSize.w));
+        vec3 at = (vec3(cell) + inside) / vec3(fogSize.xyz);
+        vec2 ndc = at.xy * 2.0 - 1.0;
+        float depth = at.z * at.z * fogOffset.w;
+        vec3 p = (fogFromCell * vec4(ndc * (fogOptions.x > 0.5 ? depth : 1.0), depth, 1.0)).xyz;
+        float density = densityAt(p);
+        if (density <= 0.0) continue;
+        vec3 ray = normalize(mat3(fogFromCell) * vec3(ndc * fogOptions.x, 1.0));
+        scattered += lightAt(p, ray) * density;
+        extinction += density;
+    }
+    imageStore(scattering, ivec3(cell), vec4(scattered * fogColorDensity.rgb, extinction) / float(fogSize.w));
+}

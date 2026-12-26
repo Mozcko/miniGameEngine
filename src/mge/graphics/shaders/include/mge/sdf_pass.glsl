@@ -5,6 +5,7 @@
 #ifndef MGE_SDF_PASS_GLSL
 #define MGE_SDF_PASS_GLSL
 
+#define MGE_FOG_VOLUME_BINDING 0
 #include "mge/lighting.glsl"
 #include "mge/sdf.glsl"
 #include "mge/raymarch.glsl"

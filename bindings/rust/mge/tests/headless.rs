@@ -401,6 +401,13 @@ fn rendering_setup_lights_textures_and_assets_work_headless() {
             app.set_screen_reflections(Some(&mge::water::ScreenReflections::default()))
                 .unwrap();
             app.set_screen_reflections(None).unwrap();
+            let fog = mge::fog::VolumetricFog {
+                noise: 0.5,
+                ..Default::default()
+            };
+            assert_eq!(fog.cells, [160, 90, 64]);
+            app.set_volumetric_fog(Some(&fog)).unwrap();
+            app.set_volumetric_fog(None).unwrap();
             let mut water = mge::water::Water::default();
             assert!((0..50).any(|x| water.height_at(x as f32, 0.0, 1.0) > 0.01));
             assert!(water.normal_at(0.0, 0.0, 1.0)[1] > 0.9);

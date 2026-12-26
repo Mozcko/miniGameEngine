@@ -14,10 +14,10 @@ struct DecalData {
 
 layout(set = 2, binding = 9) uniform sampler2DArray decalColor;    // Premultiplied by its alpha
 layout(set = 2, binding = 10) uniform sampler2DArray decalSurface; // Normal xy, roughness, metallic
-layout(std430, set = 2, binding = 16) readonly buffer DecalList {
+layout(std430, set = 2, binding = 17) readonly buffer DecalList {
     DecalData decals[];
 };
-layout(std430, set = 2, binding = 17) readonly buffer DecalClusters {
+layout(std430, set = 2, binding = 18) readonly buffer DecalClusters {
     uint decalClusters[];
 };
 

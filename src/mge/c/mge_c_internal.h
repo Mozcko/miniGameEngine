@@ -235,6 +235,7 @@ struct mge_app {
     std::unique_ptr<mge::DecalSet> decals;         // Created by the first mge_decal_material_set
     std::unique_ptr<mge::ReflectionProbes> probes; // Made when there is a component (#526)
     mge::ScreenReflectionSettings screenReflections;
+    mge::VolumetricFogSettings volumetricFog;
     mge::ShadowSettings shadowSettings;
     bool skyEnabled = true;
     bool autoLighting = false;

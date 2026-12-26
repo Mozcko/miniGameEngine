@@ -563,6 +563,12 @@ public sealed unsafe class App
         NativeScreenReflections n = settings?.ToNative() ?? default;
         Check(Native.SetScreenReflections(Live, settings is null ? null : &n));
     }
+    /// <summary>Fog with shafts of light. null: off, as it is at first.</summary>
+    public void SetVolumetricFog(VolumetricFog? settings)
+    {
+        NativeVolumetricFog n = settings?.ToNative() ?? default;
+        Check(Native.SetVolumetricFog(Live, settings is null ? null : &n));
+    }
 
     /// <summary>Sun shadows for the recorded 3D draws.</summary>
     public void SetShadows(ShadowSettings settings)
