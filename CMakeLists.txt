@@ -243,6 +243,7 @@ if(MGE_INSTALL)
         "${miniGameEngine_SOURCE_DIR}/cmake/MgeGame.cmake"
         "${miniGameEngine_SOURCE_DIR}/cmake/MgeShaders.cmake"
         "${miniGameEngine_SOURCE_DIR}/cmake/MgeEmbedSpirv.cmake"
+        "${miniGameEngine_SOURCE_DIR}/cmake/MgeMslBindings.cmake"
         DESTINATION lib/cmake/mge
     )
     install(DIRECTORY templates/ DESTINATION share/mge/templates)
