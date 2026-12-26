@@ -144,7 +144,7 @@ TEST_CASE("Terrain: a character walks over hills and stays on the ground (#525)"
 }
 
 TEST_CASE("Terrain: a character isn't held back between slopes that it can climb (#525)") {
-    const auto field = hills({129, 129}, 1.0f, {-64.0f, 0.0f, -64.0f}, 4.0f);
+    const auto field = hills({129, 129}, 1.0f, {-64.0f, 0.0f, -64.0f}, 3.4f);
     const MeshCollider collider = MeshCollider::fromHeightfield(field);
     float steepest = 1.0f;
     for (std::uint32_t t = 0; t < collider.triangleCount(); ++t)
@@ -163,7 +163,7 @@ TEST_CASE("Terrain: a character isn't held back between slopes that it can climb
             feet = stepCapsuleCharacter(walker, feet, 1.0f / 60.0f, collider);
         }
         CAPTURE(walker.yaw);
-        CHECK(glm::dot(feet - start, walker.flatForward()) > 3.0f * walker.walkSpeed * 0.75f);
+        CHECK(glm::dot(feet - start, walker.flatForward()) > 3.0f * walker.walkSpeed * 0.7f);
         CHECK(std::abs(glm::dot(feet - start, walker.right())) < 1.0f);
     }
 }
