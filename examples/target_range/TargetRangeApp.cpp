@@ -115,7 +115,9 @@ namespace {
             });
             // Somebody was here before
             for (int i = 0; i < 60; i++) {
-                const glm::vec3 toward(random(-5.5f, 5.5f), random(0.0f, 3.4f), -9.0f);
+                const float y = random(0.0f, 3.4f); // One after the other: arguments have no fixed order
+                const float x = random(-5.5f, 5.5f);
+                const glm::vec3 toward(x, y, -9.0f);
                 shoot({glm::vec3(0.0f, kEyeHeight, 4.0f), toward - glm::vec3(0.0f, kEyeHeight, 4.0f)},
                       i % 3 == 0   ? 0u
                       : i % 5 == 0 ? 2u
