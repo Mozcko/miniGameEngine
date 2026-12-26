@@ -109,6 +109,14 @@ int main(int argc, char** argv) {
         if (test_c_render() != 0) return 1;
     }
 
+    if (!filter || strcmp(filter, "views") == 0) {
+        printf("Running test: c:views: split screen, mirrors and their arguments\n");
+        if (test_c_views() != 0) return 1;
+    }
+
+    /* Only by name: it needs a GPU (77 = skipped) */
+    if (filter && strcmp(filter, "views_gpu") == 0) return test_c_views_gpu();
+
     if (!filter || strcmp(filter, "safety") == 0) {
         printf("Running test: c:safety: safe GPU resource release on shutdown\n");
         if (test_c_safety() != 0) return 1;

@@ -1,0 +1,4 @@
+[
+  {"name": "two", "frame": 20, "tolerance": 3, "maxDifferentFraction": 0.002},
+  {"name": "four", "frame": 20, "tolerance": 3, "maxDifferentFraction": 0.002, "env": {"SPLIT_PLAYERS": "4"}}
+]

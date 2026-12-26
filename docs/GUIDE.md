@@ -567,6 +567,24 @@ m_renderer->setLighting(lighting);
 - **`SkyRenderer`**: Draws a procedural sky gradient with directional sun disc and twinkling night stars on a fullscreen triangle before opaque geometry.
 - **`DayNight`**: Advances continuous game time (0..24 hours) and interpolates zenith, horizon, ground colors, sun position, and lighting parameters across keyframes (dawn, noon, sunset, night).
 
+### Split Screen, Minimaps & Mirrors
+
+`mge::SceneViews` draws one scene from several cameras. Each `SceneView` has a camera and either a part of the window or a
+`RenderTexture`, which the UI and meshes can show:
+```cpp
+mge::SceneView left, right, map;
+left.rect = mge::splitScreen(2, 0);
+right.rect = mge::splitScreen(2, 1);
+map.texture = &m_mapTexture;                    // mge::RenderTexture(device, 256, 256)
+left.camera = *mge::viewCamera(registry, m_playerCameras[0], left.size(window));
+// …
+m_views->render(*m_renderer, scene, {map, left, right}, drawScene, castShadows);
+m_ui->image(&m_mapTexture.texture(), {10.0f, 10.0f}, {128.0f, 128.0f});
+```
+For a mirror, `mge::mirrorCamera(eye, {center, halfWidth, halfHeight})` is the camera. `examples/split_screen` is a small game
+for up to four players with a map, a mirror and a security camera; the
+[graphics README](../src/mge/graphics/README.md#several-cameras--mgegraphicssceneviewsh-528) has the details.
+
 ### SDF Raymarching Pass (`SdfRenderer`)
 
 `SdfRenderer` renders mathematical signed distance fields directly in screen space using a custom fragment shader that includes `mge/sdf_pass.glsl`. Because the pass performs depth testing and writes `gl_FragDepth`, SDF shapes accurately intersect rasterized meshes in the scene.

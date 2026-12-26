@@ -191,6 +191,33 @@ namespace mge {
         return texture;
     }
 
+    Texture2D Texture2D::blank(GpuDevice& device, std::uint32_t width, std::uint32_t height,
+                               SDL_GPUTextureFormat format, bool mipmaps) {
+        Texture2D texture;
+        SDL_GPUTextureCreateInfo info{};
+        info.type = SDL_GPU_TEXTURETYPE_2D;
+        info.format = format;
+        info.usage = SDL_GPU_TEXTUREUSAGE_SAMPLER | SDL_GPU_TEXTUREUSAGE_COLOR_TARGET;
+        info.width = width;
+        info.height = height;
+        info.layer_count_or_depth = 1;
+        info.num_levels = mipmaps ? fullMipCount(width, height) : 1;
+        info.sample_count = SDL_GPU_SAMPLECOUNT_1;
+        texture.m_texture = device.createTexture(info);
+        CommandBuffer cmd = device.acquireCommandBuffer();
+        if (!texture.m_texture || !cmd) return {};
+        ColorTarget target;
+        target.texture = texture.m_texture.get();
+        cmd.beginRenderPass(target); // Clears it
+        if (info.num_levels > 1) SDL_GenerateMipmapsForGPUTexture(cmd.get(), texture.m_texture.get());
+        if (!cmd.submit()) return {};
+        texture.m_width = width;
+        texture.m_height = height;
+        texture.m_levels = info.num_levels;
+        texture.m_format = format;
+        return texture;
+    }
+
     std::optional<DecodedImage> decodeImageFile(const std::filesystem::path& path) {
         const std::filesystem::path full = path.is_absolute() ? path : assetPath(path.generic_string());
         int width = 0, height = 0, channels = 0;

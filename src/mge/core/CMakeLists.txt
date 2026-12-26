@@ -77,6 +77,7 @@ add_library(mge_core STATIC
     math/Smoothing.h
     physics/JointDesc.h
     ecs/Camera.h ecs/Camera.cpp
+    View.h View.cpp
     ecs/Entity.h
     ecs/PoolGroup.h ecs/PoolGroup.cpp
     ecs/Registry.h ecs/Registry.cpp
@@ -183,6 +184,7 @@ mge_install_headers(core
     math/Smoothing.h
     physics/JointDesc.h
     ecs/Camera.h
+    View.h
     ecs/Entity.h
     ecs/PoolGroup.h
     ecs/Registry.h

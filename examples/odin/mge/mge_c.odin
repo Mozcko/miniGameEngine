@@ -726,6 +726,19 @@ Nav_Query_Options :: struct {
 	shortcut:          bool, // default true
 }
 
+/* A camera of the frame (#528): split screen, minimaps, mirrors. Fill it with view_default. */
+View :: struct {
+	struct_size: c.size_t,
+	target:      ^Texture, // From render_texture_create; nil = the window
+	rect:        [4]f32, // x, y, width, height, as fractions from the top left
+	view:        [16]f32,
+	proj:        [16]f32,
+	layers:      u32, // Shows the draws that have one of these bits
+	mirrored:    bool,
+	sky:         bool,
+	shadows:     bool,
+}
+
 /* --- Navigation on large maps and in the air (#518) --- */
 Grid_Hierarchy :: struct {}
 Nav_Volume :: struct {}
@@ -840,6 +853,17 @@ foreign lib {
 	texture_create_rgba :: proc(app: ^App, width, height: c.int, pixels: [^]u8) -> ^Texture ---
 	texture_destroy :: proc(texture: ^Texture) ---
 	ui_image :: proc(app: ^App, texture: ^Texture, x, y, w, h: f32, color: ^[4]f32) ---
+
+	/* Views (#528): on_render's draws, once for each one added in it. Without any for the window, the camera of
+	 * renderer_set_camera fills it. */
+	render_texture_create :: proc(app: ^App, width, height: c.int, mipmaps: bool) -> ^Texture ---
+	view_default :: proc(view: ^View) ---
+	view_set_split :: proc(view: ^View, count, index: c.int, rows: bool) ---
+	view_size :: proc(app: ^App, view: ^View, out_width, out_height: ^i32) ---
+	view_set_entity :: proc(app: ^App, view: ^View, camera: Entity) -> Result ---
+	view_set_mirror :: proc(view: ^View, eye, center, right, up: ^[3]f32, far_plane: f32) -> bool ---
+	renderer_add_view :: proc(app: ^App, view: ^View) -> Result ---
+	renderer_set_draw_layers :: proc(app: ^App, layers: u32) ---
 
 	/* Audio */
 	audio_sfx_create_preset :: proc(app: ^App, preset: Sfx_Preset, seed: u32) -> ^Audio_Sample ---

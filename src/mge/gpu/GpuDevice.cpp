@@ -314,6 +314,7 @@ namespace mge {
         info.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
         info.rasterizer_state.cull_mode = desc.cullMode;
         info.rasterizer_state.front_face = desc.frontFace;
+        info.rasterizer_state.enable_depth_clip = desc.depthClip;
         if (desc.colorFormat != SDL_GPU_TEXTUREFORMAT_INVALID) {
             info.target_info.color_target_descriptions = &color;
             info.target_info.num_color_targets = 1;

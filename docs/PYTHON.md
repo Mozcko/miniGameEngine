@@ -286,6 +286,30 @@ def on_render(self):
 nothing until its `state` is `AssetState.READY`; a failed one stays `FAILED`. `app.finish_assets()` waits for all
 pending loads. `renderer.sky_enabled = False` clears to the fog colour instead of drawing the sky.
 
+### Views: Split Screen, Minimaps, Mirrors
+What `on_render` draws is drawn once for every `View` added in it (#528). Without any for the window, the camera of
+`set_camera` fills it as always.
+
+```python
+def on_init(self):
+    self.map = mge.Texture2D.create_render(256, 256)
+
+def on_render(self):
+    r = self.renderer
+    ...  # draw_mesh
+    for player, camera in enumerate(self.cameras):  # Entities with Transform and Camera
+        view = mge.View()
+        view.set_split(2, player)
+        view.set_entity(self, camera)
+        r.add_view(view)
+    above = mge.View(target=self.map, layers=1)
+    above.set_entity(self, self.map_camera)
+    r.add_view(above)
+    r.draw_image(self.map, 10, 10, 128, 128)
+```
+`r.draw_layers = 2` puts the next draws in another layer, so that only views with that bit in `layers` show them. For a mirror:
+`view.set_mirror(eye, center, right, up)`, with half the width and half the height as vectors, and the texture on a flat box.
+
 ### glTF Models & Animation
 ```python
 def on_init(self):

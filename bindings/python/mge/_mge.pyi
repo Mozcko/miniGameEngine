@@ -3059,6 +3059,83 @@ class PostSettings:
     @ssao_intensity.setter
     def ssao_intensity(self, arg: float, /) -> None: ...
 
+class View:
+    """
+    A camera of a frame, for Renderer.add_view: split screen, minimaps, mirrors.
+    """
+
+    def __init__(self, target: Texture2D | None = None, rect: Vec4 = ..., view: Mat4 = ..., proj: Mat4 = ..., layers: int = 4294967295, sky: bool = True, shadows: bool = True) -> None: ...
+
+    @property
+    def target(self) -> Texture2D:
+        """From Texture2D.create_render; None = the window."""
+
+    @target.setter
+    def target(self, target: Texture2D | None) -> None: ...
+
+    @property
+    def rect(self) -> Vec4:
+        """x, y, width, height, as fractions from the top left."""
+
+    @rect.setter
+    def rect(self, arg: Vec4, /) -> None: ...
+
+    @property
+    def view(self) -> Mat4: ...
+
+    @view.setter
+    def view(self, arg: Mat4, /) -> None: ...
+
+    @property
+    def proj(self) -> Mat4: ...
+
+    @proj.setter
+    def proj(self, arg: Mat4, /) -> None: ...
+
+    @property
+    def layers(self) -> int:
+        """Shows the draws that have one of these bits (Renderer.draw_layers)."""
+
+    @layers.setter
+    def layers(self, arg: int, /) -> None: ...
+
+    @property
+    def mirrored(self) -> bool:
+        """Left and right swapped: set_mirror sets it."""
+
+    @mirrored.setter
+    def mirrored(self, arg: bool, /) -> None: ...
+
+    @property
+    def sky(self) -> bool: ...
+
+    @sky.setter
+    def sky(self, arg: bool, /) -> None: ...
+
+    @property
+    def shadows(self) -> bool: ...
+
+    @shadows.setter
+    def shadows(self, arg: bool, /) -> None: ...
+
+    def set_split(self, count: int, index: int, rows: bool = False) -> None:
+        """
+        The part of player index (from 0) of count: columns or, with rows, one above the other; from three on a grid.
+        """
+
+    def size(self, app: Application) -> tuple[int, int]:
+        """In pixels, for the aspect of the projection."""
+
+    def set_entity(self, app: Application, entity: Entity) -> None:
+        """
+        The Camera of an entity, with the aspect of the view: set target and rect before.
+        """
+
+    def set_mirror(self, eye: Vec3, center: Vec3, right: Vec3, up: Vec3, far: float = 100.0) -> bool:
+        """
+        What the eye sees in a flat mirror, given by its center and by half its width and half its height as vectors (right x up points to the front). Draw the texture on a flat box of that size: the faces of Mesh.create_cube show a texture upright. False, and nothing changed, if the eye is behind it.
+        """
+
 class Mesh:
     @staticmethod
     def create_cube(size: float = 1.0, app: Application | None = None) -> Mesh: ...
@@ -3095,6 +3172,12 @@ class Texture2D:
 
     @staticmethod
     def create_solid(width: int, height: int, color: Vec4, app: Application | None = None) -> Texture2D: ...
+
+    @staticmethod
+    def create_render(width: int, height: int, mipmaps: bool = False, app: Application | None = None) -> Texture2D:
+        """
+        A texture that views draw into (View.target), for meshes and draw_image. Black until the first frame that draws it; what is drawn into it shows its image of the frame before. mipmaps: for one that is seen from far away.
+        """
 
     @staticmethod
     def load(path: str, app: Application | None = None) -> Texture2D:
@@ -3168,6 +3251,20 @@ class Lighting:
     def fog_density(self, arg: float, /) -> None: ...
 
 class Renderer:
+    def add_view(self, view: View) -> None:
+        """
+        In on_render, for this frame: what is drawn in it is drawn once for each view. Without any for the window, the camera of set_camera fills it as always. Views with a target are drawn first, in their order.
+        """
+
+    @property
+    def draw_layers(self) -> int:
+        """
+        Bits of the next draw_mesh calls of this frame, for View.layers: 1 at the start of each frame, like models and particles, which are always in 1.
+        """
+
+    @draw_layers.setter
+    def draw_layers(self, arg: int, /) -> None: ...
+
     def set_post(self, settings: PostSettings | None) -> None:
         """
         Post-processing (off until the first call). None turns every effect off again.

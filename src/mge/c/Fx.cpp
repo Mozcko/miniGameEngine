@@ -222,18 +222,20 @@ namespace mge::c_impl {
                 s->playing = s->sequence.update(dt);
     }
 
-    void drawEffects(mge_app& app) {
-        if (app.emitters.empty() || !app.gpu || !app.meshRenderer || !app.gpu->frame()) return;
-        bool any = false;
-        for (const mge_particle_emitter* e : app.emitters) any = any || e->emitter.aliveCount() > 0;
-        if (!any || !beginScenePass(app)) return;
+    bool anyEffects(const mge_app& app) {
+        return std::any_of(app.emitters.begin(), app.emitters.end(),
+                           [](const mge_particle_emitter* e) { return e->emitter.aliveCount() > 0; });
+    }
+
+    void drawEffects(mge_app& app, MeshRenderer& renderer, const CameraMatrices& camera) {
+        if (!anyEffects(app)) return;
         if (!app.particleRenderer)
             app.particleRenderer = std::make_unique<ParticleRenderer>(app.gpu->device(), sceneFormat(app));
-        const glm::mat4 invView = glm::inverse(app.viewMatrix);
+        const glm::mat4 invView = glm::inverse(camera.view);
         const glm::vec3 right(invView[0]), up(invView[1]);
         for (const mge_particle_emitter* e : app.emitters)
-            app.particleRenderer->add(e->emitter, cameraPosition(app), right, up);
-        app.particleRenderer->flush(*app.meshRenderer);
+            app.particleRenderer->add(e->emitter, camera.position, right, up);
+        app.particleRenderer->flush(renderer);
     }
 
     void shutdownEffects(mge_app& app) {

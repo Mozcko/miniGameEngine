@@ -6,6 +6,8 @@ add_library(mge_graphics STATIC
     AssetLoaders.h AssetLoaders.cpp
     MeshRenderer.h MeshRenderer.cpp
     InspectRenderer.h InspectRenderer.cpp
+    RenderTexture.h RenderTexture.cpp
+    SceneViews.h SceneViews.cpp
     JointPalette.h JointPalette.cpp
     MorphTargets.h MorphTargets.cpp
     InstanceBuffer.h InstanceBuffer.cpp
@@ -73,6 +75,8 @@ mge_install_headers(graphics
     Lighting.h
     MeshRenderer.h
     InspectRenderer.h
+    RenderTexture.h
+    SceneViews.h
     Renderer2D.h
     RenderQueue.h
     SdfRenderer.h

@@ -2,6 +2,7 @@
 
 #include <mge/core/Json.h>
 #include <mge/core/LocalLights.h>
+#include <mge/core/View.h>
 #include <mge/gpu/CommandBuffer.h>
 #include <mge/gpu/GpuDevice.h>
 #include <mge/gpu/GpuMesh.h>
@@ -36,6 +37,8 @@ namespace mge {
     // }) (#360)
     json::Value renderStatsJson(const RenderStats& stats);
 
+    class RenderTexture;
+
     // Draws meshes (GpuMesh) with texture × vertex color, camera, and depth. Back-face culling
     // with counter-clockwise front faces (like MeshData), unless MeshMaterial::doubleSided. The material
     // picks Lambert or PBR shading (#363) and its optional normal/occlusion/emissive/metallic-roughness maps.
@@ -49,11 +52,17 @@ namespace mge {
         MeshRenderer(GpuDevice& device, SDL_GPUTextureFormat colorFormat);
 
         bool valid() const;
+        SDL_GPUTextureFormat colorFormat() const { return m_colorFormat; }
 
         // Begins the render pass on target (clears color and depth). The depth buffer is
         // (re)created if the size changes. false = failed (do not draw)
         bool begin(CommandBuffer& cmd, SDL_GPUTexture* target, std::uint32_t width, std::uint32_t height,
                    const glm::vec4& clearColor);
+        // Draws into a texture (#528), which has a depth buffer of its own and takes this renderer's colour
+        // format. After end(), RenderTexture::finish. Several passes per frame are fine.
+        bool begin(CommandBuffer& cmd, RenderTexture& target, const glm::vec4& clearColor);
+        // From here to end(), into this part of the target only (split screen, #528). Set the camera after it
+        void setViewport(const PixelRect& rect);
         // Like begin, but keeps the target's colour and clears only depth: draws on top of a finished image
         // (close-up prop inspection, InspectRenderer, #414)
         bool beginOverlay(CommandBuffer& cmd, SDL_GPUTexture* target, std::uint32_t width,
@@ -74,7 +83,7 @@ namespace mge {
         const Lighting& lighting() const { return m_lighting; }
         // The depth buffer of the last begin() (sampleable where the format allows): for
         // PostProcess::setDepth (SSAO, #366). Valid after end(), until the next begin() with another size
-        SDL_GPUTexture* depthTexture() const { return m_depth.get(); }
+        SDL_GPUTexture* depthTexture() const { return m_passDepth; }
         // Point/spot lights for this frame (#212; e.g. gatherLocalLights(world.registry(), lights)). Each
         // draw uses the up to 32 (kMaxLightsPerDraw) that reach its bounding sphere (an instanced draw: the
         // sphere around all its instances; batchQueue's cellSize keeps that local, #452). Kept until changed;
@@ -191,6 +200,7 @@ namespace mge {
         GpuTexture m_depth;
         std::uint32_t m_depthWidth = 0;
         std::uint32_t m_depthHeight = 0;
+        SDL_GPUTexture* m_passDepth = nullptr; // m_depth, or the one of a RenderTexture
 
         CommandBuffer* m_cmd = nullptr;
         bool m_keepColor = false;        // beginOverlay
@@ -214,6 +224,8 @@ namespace mge {
         GpuSampler m_shadowSampler;
         RenderStats m_stats;
 
+        bool beginPass(CommandBuffer& cmd, SDL_GPUTexture* target, SDL_GPUTexture* depthTexture,
+                       const glm::vec4& clearColor);
         GpuGraphicsPipeline createPipeline(MeshKind kind, MeshPass pass, bool doubleSided);
         SDL_GPUGraphicsPipeline* pipelineFor(MeshKind kind, MeshPass pass, bool doubleSided);
         // Binds the pipeline, pushes the lighting and material if needed and binds the textures

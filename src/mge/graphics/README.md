@@ -14,6 +14,8 @@ by default (`MODULES platform gpu graphics audio`).
 | `InspectRenderer.h/.cpp` | `InspectRenderer`, `InspectLightRig`: draws an inspected prop over the frame (`MeshRenderer::beginOverlay`: colour kept, depth cleared) with key/fill/rim lighting; `screenAnchor` for overlay labels (#414) |
 | `DynamicMesh.h/.cpp` | `DynamicMesh`: a mesh that changes every frame (ropes, cloths, trails); keeps its buffers, `update(device, meshData)` before `begin`, `mesh()` to draw (#512) |
 | `InstanceBuffer.h/.cpp` | `MeshInstance`, `InstanceBuffer` (per-frame instances, frustum culling), `batchQueue` (RenderQueue → instanced batches) (#214); skinned crowds with `MeshRenderer::drawSkinnedInstanced` (one pose per instance in the `JointPalette`) |
+| `RenderTexture.h/.cpp` | `RenderTexture`: a texture to draw into, that meshes and the UI can show (#528) |
+| `SceneViews.h/.cpp` | `SceneView`, `SceneFrame`, `SceneViews`: draws a scene from several cameras, with a shadow map for each (#528) |
 | `AssetLoaders.h/.cpp` | `registerGraphicsAssetLoaders(assets, device)`: AssetManager loaders for `Texture2D` (`decodeImageFile` on a worker) and `GpuModel` (glTF parse on a worker) (#219) |
 | `PostProcess.h/.cpp` | `PostProcess`: HDR scene target + bloom, tonemap (ACES/AgX), grading LUT, vignette, palette quantize/dither, low-res render scale, FXAA or SMAA 1x (`antialiasing`, #369), SSAO from the scene depth (`setDepth(renderer.depthTexture(), projection)`, #366), depth of field (`dof`, #408) and game passes (`mge/post.glsl`; LDR or HDR stage with optional depth, #408); `PostSettings::modern()/ps1()` (#215) |
 | `ShadowMap.h/.cpp` | `ShadowMap`, `ShadowPass`: cascaded sun shadow maps (depth array, casters per cascade), sampled by MeshRenderer; `drawSkinnedModels(registry, pass, palette)` for skinned glTF casters (#211); shadowed spot and point lights in an atlas (last layer, `atlasTiles`² tiles): `render(cmd, cascades, casters, lights, camera)` (#365; the single-spot overload of #212 remains) |
@@ -110,6 +112,46 @@ offscreen textures this way.
 
 **Cameras.** `MeshRenderer` expects projections with Z in [0, 1]. The core's `Camera` component
 produces them: `cameraMatrices(…).viewProjection` (see `src/mge/core/README.md` → Cameras).
+
+## Several cameras – `<mge/graphics/SceneViews.h>` (#528)
+
+Split screen, minimaps, mirrors and security cameras: the same scene from several cameras. `SceneViews` does the
+order, the passes, the viewports and the shadows; the game says once how to draw the scene.
+
+```cpp
+m_views = std::make_unique<mge::SceneViews>(device);
+m_views->shadows.enabled = true;
+m_map = mge::RenderTexture(device, 256, 256);
+
+// Each frame
+std::vector<mge::SceneView> views;
+mge::SceneView map;
+map.texture = &m_map;                                                        // Not the window
+map.camera = *mge::viewCamera(registry, m_mapCamera, map.size(window));      // An orthographic Camera
+views.push_back(map);
+for (int i = 0; i < 2; i++) {
+    mge::SceneView player;
+    player.rect = mge::splitScreen(2, i);
+    player.camera = *mge::viewCamera(registry, m_cameras[i], player.size(window));
+    views.push_back(player);
+}
+m_views->render(*m_renderer, scene, views,                                   // scene: SceneFrame
+    [&](mge::MeshRenderer& r, const mge::SceneView& view) { … r.draw(…); },
+    [&](mge::ShadowPass& pass, const mge::SceneView& view) { … pass.draw(…); });
+m_ui->image(&m_map.texture(), {10, 10}, {128, 128});
+```
+
+- **Order:** views with a texture first, as they are listed; then those of the window, in one pass. So what is drawn later
+  can show a texture of the same frame. A view that shows its own texture gets the image of the last frame.
+- **`layers`** is for the game: skip what a view shouldn't show (`view.layers & …`).
+- **Mirrors:** `mirrorCamera(eye, {center, right, up})` gives the camera, with the near plane on the glass, so that what is
+  behind the mirror isn't in its image. Set `mirrored`, and draw the texture on a rectangle of that size. Each view needs its
+  own mirror texture, because each one sees something else in it.
+- **`RenderTexture`** alone: `renderer.begin(cmd, texture, clearColor)` … `end()`, then `texture.finish(cmd)`. It takes the
+  colour format of the renderer; `texture()` keeps its address.
+- **Cost:** everything is drawn again for each view. `stats()` counts them all. The views of one pass need a shadow map each.
+
+The example [`split_screen`](../../../examples/split_screen/SplitScreenApp.cpp) has all of them.
 
 ## Debug draw – `<mge/graphics/DebugDraw.h>` (#38)
 

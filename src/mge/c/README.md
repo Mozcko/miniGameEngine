@@ -15,6 +15,8 @@ For the complete API reference, architecture rules, and guides, see [docs/C_API.
 | `Input.cpp` | Action and axis bindings, key queries, mouse delta, and test key injection. |
 | `Ecs.cpp` | Entity lifecycle, built-in components (Transform, Camera, CharacterController, RigidBody), runtime component registration, and systems. |
 | `Render.cpp` | Procedural meshes, GPU mesh uploads, drawing, lighting, camera matrices, sky day/night, and 2D UI drawing. |
+| `RenderSetup.cpp` | Post-processing, lights, shadows, sky and asset loads (#381). |
+| `Views.cpp` | Views and render textures (#528), and the end of a frame's 3D side: draws the recorded scene from every view. |
 | `Audio.cpp` | Procedural sfxr sound synthesis, WAV loading, playback, music songs, buses, and volume controls. |
 | `VoxelPhysics.cpp` | Block registration, voxel world management with C callbacks, and raycasting. |
 | `Abilities.cpp` | Abilities, effects, tags and their events (#514). |

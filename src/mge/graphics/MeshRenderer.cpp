@@ -1,6 +1,7 @@
 #include <mge/graphics/MeshRenderer.h>
 
 #include <mge/core/Log.h>
+#include <mge/graphics/RenderTexture.h>
 #include <mge/graphics/Environment.h>
 
 #include <shaders/debug_lines_frag.h>
@@ -210,6 +211,7 @@ namespace mge {
         lines.primitive = SDL_GPU_PRIMITIVETYPE_LINELIST;
         lines.cullMode = SDL_GPU_CULLMODE_NONE;
         lines.blend = BlendMode::Alpha;
+        lines.depthClip = true;
         m_lines = device.createGraphicsPipeline(lines);
 
         // Crisp pixels (pixel-art style textures) without repeating outside [0, 1], matching the GL renderer
@@ -302,12 +304,32 @@ namespace mge {
             m_depthWidth = width;
             m_depthHeight = height;
         }
+        return beginPass(cmd, target, m_depth.get(), clearColor);
+    }
+
+    bool MeshRenderer::begin(CommandBuffer& cmd, RenderTexture& target, const glm::vec4& clearColor) {
+        if (!valid() || !target.setFormat(m_colorFormat)) return false;
+        return beginPass(cmd, target.target(), target.depth(), clearColor);
+    }
+
+    void MeshRenderer::setViewport(const PixelRect& rect) {
+        if (!m_pass) return;
+        const SDL_GPUViewport viewport{float(rect.x),      float(rect.y), float(rect.width),
+                                       float(rect.height), 0.0f,          1.0f};
+        const SDL_Rect scissor{int(rect.x), int(rect.y), int(rect.width), int(rect.height)};
+        SDL_SetGPUViewport(m_pass.get(), &viewport);
+        SDL_SetGPUScissor(m_pass.get(), &scissor);
+    }
+
+    bool MeshRenderer::beginPass(CommandBuffer& cmd, SDL_GPUTexture* target, SDL_GPUTexture* depthTexture,
+                                 const glm::vec4& clearColor) {
+        m_passDepth = depthTexture;
         ColorTarget color;
         color.texture = target;
         color.clearColor = clearColor;
         color.clear = !m_keepColor;
         DepthTarget depth;
-        depth.texture = m_depth.get();
+        depth.texture = depthTexture;
         depth.store = true; // depthTexture()
         m_pass.end();
         m_scope.reset();
@@ -346,6 +368,7 @@ namespace mge {
         desc.skinnedVertexInput = kind == MeshKind::Skinned || kind == MeshKind::SkinnedInstanced ||
                                   kind == MeshKind::SkinnedMorphed;
         desc.cullMode = doubleSided ? SDL_GPU_CULLMODE_NONE : SDL_GPU_CULLMODE_BACK;
+        desc.depthClip = true;
         if (pass == MeshPass::Transparent) {
             desc.blend = BlendMode::Alpha;
             desc.depthWrite = false;
@@ -508,13 +531,14 @@ namespace mge {
                 data.splits[i] = c.cascades[std::size_t(i)].splitFar;
                 data.texel[i] = c.cascades[std::size_t(i)].texelSize;
             }
-            data.params = glm::vec4(float(c.count), s.depthBias, s.normalOffset, s.maxDistance);
-            // Camera forward from the view-projection (near → far through the screen centre)
-            const glm::mat4 inv = glm::inverse(m_viewProjection);
-            const glm::vec4 nearPoint = inv * glm::vec4(0.0f, 0.0f, 0.0f, 1.0f);
-            const glm::vec4 farPoint = inv * glm::vec4(0.0f, 0.0f, 1.0f, 1.0f);
-            const glm::vec3 forward =
-                glm::normalize(glm::vec3(farPoint) / farPoint.w - glm::vec3(nearPoint) / nearPoint.w);
+            // The cascades of a mirror end farther away, as they begin at the glass (#528)
+            const float end = c.count > 0 ? c.cascades[std::size_t(c.count - 1)].splitFar : 0.0f;
+            data.params =
+                glm::vec4(float(c.count), s.depthBias, s.normalOffset, std::max(s.maxDistance, end));
+            // Where the view depth grows: that is clip w in a perspective, and z in an orthographic camera
+            const glm::mat4 rows = glm::transpose(m_viewProjection);
+            const bool perspective = glm::length(glm::vec3(rows[3])) > 1e-6f;
+            const glm::vec3 forward = glm::normalize(glm::vec3(rows[perspective ? 3 : 2]));
             data.camera = glm::vec4(forward, 1.0f / float(std::max<std::uint32_t>(s.resolution, 1)));
             if (m_shadows->slotCount() > 0) {
                 for (int i = 0; i < m_shadows->slotCount() && i < kMaxShadowTiles; ++i) {

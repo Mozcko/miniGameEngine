@@ -179,4 +179,6 @@ __all__ = [
     # Large grids and volumes (#518)
     "GridHierarchy",
     "NavVolume",
+    # Views
+    "View",
 ]

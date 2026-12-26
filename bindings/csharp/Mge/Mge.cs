@@ -535,6 +535,15 @@ public sealed unsafe class App
         Check(Native.SetShadows(Live, &n));
     }
 
+    /// <summary>In Game.Render, for this frame. Views with a target are drawn first, in their order.</summary>
+    public void AddView(View view)
+    {
+        fixed (NativeView* r = &view.Raw) Check(Native.AddView(Live, r));
+    }
+    /// <summary>Bits of the 3D draws after it in this frame, for View.Layers (1 without it, like models and particles,
+    /// which are always in 1).</summary>
+    public void SetDrawLayers(uint layers) => Native.SetDrawLayers(Live, layers);
+
     /// <summary>The lighting used this frame (the set one, or the day/night one with auto lighting).</summary>
     public Lighting GetLighting()
     {
@@ -1073,6 +1082,12 @@ public sealed class Texture : SafeHandle
         if (width <= 0 || height <= 0 || pixels.Length != (long)width * height * 4) return null;
         fixed (byte* p = pixels) return Wrap(Native.TextureCreateRgba(app.Raw, width, height, p));
     }
+
+    /// <summary>One that views draw into (View.Target), for meshes and App.Image. It is black until the first frame that
+    /// draws it, and what is drawn into it shows its image of the frame before. mipmaps: for one that is seen from far
+    /// away.</summary>
+    public static Texture? Render(App app, int width, int height, bool mipmaps = false) =>
+        Wrap(Native.RenderTextureCreate(app.Raw, width, height, mipmaps));
 
     public AssetState State => (AssetState)Native.TextureState(handle);
     public unsafe (int Width, int Height) Size

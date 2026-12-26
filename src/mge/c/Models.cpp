@@ -167,15 +167,19 @@ namespace mge::c_impl {
         prepareSkinnedModels(registry, *app.palette); // Uploads: before the scene pass opens
     }
 
-    void drawModels(mge_app& app) {
-        if (app.models.empty() || !app.world || !app.gpu || !app.meshRenderer || !app.gpu->frame()) return;
-        Registry& registry = app.world->registry();
-        if (!anyModelEntity(registry) || !beginScenePass(app)) return;
-        RenderQueue queue;
-        enqueueModelEntities(registry, queue);
-        queue.sort(cameraPosition(app), -glm::vec3(glm::inverse(app.viewMatrix)[2]));
-        app.meshRenderer->submit(queue);
-        if (app.palette) drawSkinnedModels(registry, *app.meshRenderer, *app.palette);
+    bool anyModels(const mge_app& app) {
+        return !app.models.empty() && app.world && anyModelEntity(app.world->registry());
+    }
+
+    void enqueueModels(mge_app& app, RenderQueue& queue) {
+        if (anyModels(app)) enqueueModelEntities(app.world->registry(), queue);
+    }
+
+    void drawModels(mge_app& app, MeshRenderer& renderer, RenderQueue& queue, const CameraMatrices& camera) {
+        if (!anyModels(app)) return;
+        queue.sort(camera.position, -glm::vec3(glm::inverse(camera.view)[2]));
+        renderer.submit(queue);
+        if (app.palette) drawSkinnedModels(app.world->registry(), renderer, *app.palette);
     }
 
     void shutdownModels(mge_app& app) {
