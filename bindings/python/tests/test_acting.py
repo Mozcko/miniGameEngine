@@ -1,0 +1,133 @@
+"""Overlays, gestures, faces and mouths (#541-#544); mirrors tests/c/test_c_acting.c."""
+
+import json
+from pathlib import Path
+
+import mge
+import pytest
+
+DATA = Path(__file__).resolve().parents[2] / "testdata"
+GESTURES = {
+    "format": "mge-gestures",
+    "gestures": {
+        "wave": {"clip": "Spin", "blend": "additive"},
+        "bow": {"turns": {"Bone": [[0, [0, 0, 0]], [0.1, [30, 0, 0]], [0.2, [0, 0, 0]]]}},
+        "fly": {"clip": "Fly"},
+    },
+}
+FACE = {"format": "mge-face", "emotions": {"proud": {"turns": {"Bone": [-10, 0, 0]}}}}
+
+
+class Stage(mge.Application):
+    def __init__(self, frames=101):
+        super().__init__(headless=True, max_frames=frames)
+        self.set_manual_clock(1.0 / 60.0)
+        self.ana = mge.Model.load(str(DATA / "skinned.gltf"), self).instantiate()
+        self.bea = mge.Model.load(str(DATA / "face.gltf"), self).instantiate()
+
+
+def test_viseme_tracks():
+    track = mge.VisemeTrack.from_text("Mama, papa.", 1.0, "es")
+    assert track.duration == pytest.approx(1.0)
+    seconds, names, weights = zip(*track.keys)
+    assert "PP" in names and list(seconds) == sorted(seconds) and min(weights) >= 0
+    assert mge.VisemeTrack.from_text("Hello there").duration > 0.3
+    with pytest.raises(mge.EngineError):
+        mge.VisemeTrack.parse("nothing of the kind")
+    with pytest.raises(mge.EngineError):
+        mge.VisemeTrack.load("no/such.visemes")
+
+
+def test_errors():
+    stage = Stage()
+    ana = stage.ana
+    with pytest.raises(KeyError):
+        ana.overlay_clip("Jump", 0)
+    with pytest.raises(KeyError):
+        ana.gesture("nod")  # It knows none yet
+    with pytest.raises(mge.EngineError, match="mge-gestures"):
+        ana.parse_gestures("{}")
+    with pytest.raises(mge.EngineError):
+        ana.load_gestures("no/such.gestures.json")
+    with pytest.raises(mge.EngineError):
+        ana.face_from_model()  # Without morph targets
+    with pytest.raises(mge.EngineError, match="/nose"):
+        ana.parse_face('{"format": "mge-face", "nose": 1}')
+    with pytest.raises(mge.EngineError):
+        ana.load_face("no/such.face.json")
+    with pytest.raises(KeyError):
+        ana.viseme("zz")
+    assert ana.emotion("proud") == 0 and ana.lids == 0 and not ana.is_speaking and not ana.is_gesturing()
+    stage.world.destroy(ana.entity)
+    with pytest.raises(mge.EngineError):
+        ana.gesture("nod")
+
+
+def test_acting():
+    class Play(Stage):
+        def on_init(self):
+            ana, bea = self.ana, self.bea
+            ana.basic_gestures("Bone")
+            ana.parse_gestures(json.dumps(GESTURES))  # Together with the others
+            for name in ("nod", "wave", "bow"):
+                ana.gesture(name)
+            for name in ("fly", "shrug"):  # No such clip, no shoulders
+                with pytest.raises(KeyError):
+                    ana.gesture(name)
+            ana.parse_face(json.dumps(FACE))
+            ana.feel("proud", 0.8, seconds=0)
+            bea.face_from_model()
+            bea.set_idle_face(blink_every=0, glance_every=0)
+            bea.feel("angry", 0.6, 0.2)
+            with pytest.raises(KeyError):
+                bea.feel("proud")
+            bea.speak(mge.VisemeTrack.from_text("Mama, papa.", 1.0, "es"))
+
+        def on_update(self, dt):
+            ana, bea, frame = self.ana, self.bea, self.time.frame_count
+            ana.clear_overlay()
+            ana.overlay_clip("Idle", frame / 60, weight=0.5, joint="Bone", blend=mge.LayerBlend.ADDITIVE_FROM_REST)
+            ana.overlay_turn("Bone", mge.Vec3(10, 0, 0))
+            bea.clear_overlay()
+            bea.overlay_morph("mouthFrownLeft", 0.5)
+            if frame == 6:
+                assert 0.05 < bea.emotion("angry") < 0.55 and bea.is_speaking
+                assert ana.is_gesturing("bow") and ana.is_gesturing("wave")
+                assert ana.emotion("proud") == pytest.approx(0.8)
+            elif frame == 30:
+                assert bea.emotion("angry") == pytest.approx(0.6) and bea.lids == 0
+                assert ana.is_gesturing("nod") and not ana.is_gesturing("bow")
+                bea.blink()
+                bea.look(left=10, up=-5)
+                bea.feel(seconds=0.1)
+                ana.stop_gesture()
+            elif frame == 35:
+                assert bea.lids > 0.3
+            elif frame == 60:
+                assert not ana.is_gesturing() and bea.lids == 0 and bea.emotion("angry") < 1e-3
+            elif frame == 80:
+                assert not bea.is_speaking
+            if frame > 80:
+                bea.voice_level(0.9)
+            if frame == 99:
+                assert bea.viseme("aa") > 0.2
+                self.done = True
+
+    play = Play()
+    assert play.run() == 0 and play.done
+
+
+def test_mouth_follows_the_audio():
+    class Talk(Stage):
+        def on_init(self):
+            self.bea.speak(mge.VisemeTrack.from_text("Hello", 1.0))
+
+        def on_update(self, dt):
+            self.bea.follow_voice(0.1)  # The voice has stopped there
+            if self.time.frame_count == 100:
+                self.held = self.bea.is_speaking
+                self.bea.stop_speaking()
+                self.stopped = not self.bea.is_speaking
+
+    talk = Talk()
+    assert talk.run() == 0 and talk.held and talk.stopped

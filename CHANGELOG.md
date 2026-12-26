@@ -15,6 +15,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   dialogues, goes on with the section that a choice names (`<<section x>>`), and ends the same when it is skipped, moved in
   time or played; core `AnimationOverlay`, clips and faces over the animator of a character. Example `examples/last_train`
   (#541).
+- Gestures and additive animation: a layer of an `AnimatorController` can add its clip to those below (`LayerBlend::Additive`,
+  `subtractPose`, `addPose`), and the core component `BodyGestures` plays short movements over whatever a character does: clips,
+  or turns of joints from a `*.gestures.json`, with nods, shakes and shrugs for any skeleton (`GestureLibrary::basic`). Cutscenes
+  have a track `gesture`; dialogues, the tag `#gesture:nod` and the command `<<gesture Ana nod>>`. `mge validate` checks
+  `.gestures.json`. The overlay, gestures, faces and lip sync are also in C (`mge_overlay_*`, `mge_gesture_*`, `mge_face_*`,
+  `mge_lip_sync_*`), Python, Rust and C# (#544).
 - Python bindings: tweens (`Application.tween`, `cancel_tween`, …), `Ease` + `ease()`, `Sequence`, and the event bus
   (`subscribe`/`emit`/`publish`); callback exceptions stop the app and are raised by `run()`; parity 131 → 150 of 367 (#383).
 - Python bindings: `ThirdPersonCamera` + `ThirdPersonConfig` (with `apply(app, entity)`) and `Camera2D` (follow deadzone,

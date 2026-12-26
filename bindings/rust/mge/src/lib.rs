@@ -29,6 +29,7 @@ pub use mge_sys as sys;
 
 pub mod abilities;
 pub mod accessibility;
+pub mod acting;
 pub mod attributes;
 pub mod crash;
 pub mod fog;

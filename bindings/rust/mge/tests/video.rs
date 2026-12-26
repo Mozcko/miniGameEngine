@@ -69,10 +69,6 @@ fn videos_play_jump_and_end() {
         done: done.clone(),
         ..Default::default()
     };
-    let config = Config {
-        headless: true,
-        ..Default::default()
-    };
-    assert_eq!(mge::run(&config, game), 0);
+    assert_eq!(mge::run(&Config::headless(0), game), 0);
     assert!(done.get());
 }

@@ -1526,6 +1526,27 @@ m_stage.bind("Ana", ana);
 // Each frame, before updateFaces and updateLipSync; give it the commands of the runner, too (handleCommand)
 m_stage.update(registry, runner);
 ```
+Short movements over whatever a character is doing are gestures, the component `BodyGestures` (#544). Nods, head shakes and
+shrugs come for any skeleton; others are clips of the model, or turns of joints written by hand:
+```cpp
+mge::BodyGestures& body = registry.add<mge::BodyGestures>(ana);
+body.library = mge::GestureLibrary::basic("head", "shoulder_l", "shoulder_r");  // nod, shake, tilt, shrug
+body.library.gestures["wave"] = mge::BodyGesture::fromClip("Wave", "chest");    // Added to what it does, from the chest on
+body.library.useClips(model.skins[0].clips);                                    // How long the clips take
+body.play("nod", 0.6f);
+
+// Each frame, before updateSkinnedModels
+mge::updateBodyGestures(registry, dt);
+```
+```json
+{"format": "mge-gestures", "gestures": {
+   "wave": {"clip": "Wave", "joint": "chest", "blend": "additive"},
+   "bow": {"turns": {"chest": [[0, [0, 0, 0]], [0.5, [35, 0, 0]], [1.2, [0, 0, 0]]]}}}}
+```
+In a cutscene they are a track, `{"type": "gesture", "actor": "Ana", "cues": [{"time": 1, "name": "nod"}]}`; in a dialogue, a tag,
+`Ana: Of course. #gesture:nod`, or `<<gesture Ben shrug>>`. The layers of an `Animator` can be added in the same way, for a
+character that breathes or limps whatever it does: `layer.blend = mge::LayerBlend::Additive`.
+
 `examples/last_train` is a scene with two characters and two endings. To see one moment of it without a window:
 ```bash
 LAST_TRAIN_START=leave:7 mge capture --binary build/last_train --frames 5 --out shots/

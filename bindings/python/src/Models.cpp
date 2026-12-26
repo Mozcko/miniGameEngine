@@ -1,16 +1,14 @@
 // glTF models and animation for Python (#383): Model, ModelInstance and AnimatorController, mirroring the C
 // API's mge_model_* / mge_animation_* / mge_animator_* functions.
-#include "Models.h"
-#include "App.h"
+#include "ModelInstance.h"
 
-#include <mge/core/anim/Morph.h>
+#include <mge/core/anim/BodyGesture.h>
+#include <mge/core/anim/Face.h>
+#include <mge/core/anim/LipSync.h>
 #include <mge/gltf/GltfLoader.h>
 
 #include <algorithm>
 #include <filesystem>
-#include <variant>
-
-#include <nanobind/stl/variant.h>
 
 namespace mge::python {
 
@@ -96,6 +94,10 @@ namespace mge::python {
         // Animators step here, after the game set their parameters in on_update; their events stay readable
         // until the next frame
         registry.each<mge::Animator>([&](mge::Entity, mge::Animator& animator) { animator.update(dt); });
+        // What goes over them (Acting.cpp)
+        mge::updateBodyGestures(registry, dt);
+        mge::updateFaces(registry, dt);
+        mge::updateLipSync(registry, dt);
         const std::size_t skinned = registry.count<mge::SkinnedModelComponent>();
         mge::updateSkinnedModels(registry, dt, skinned > 8 ? m_app->world().engineWorld().jobs() : nullptr);
         mge::TransformSystem::update(registry);
@@ -140,155 +142,6 @@ namespace mge::python {
             return *pyApp;
         }
 
-        int findClip(const ModelData& data, const std::string& name) {
-            const auto it = std::find(data.clipNames.begin(), data.clipNames.end(), name);
-            return it == data.clipNames.end() ? -1 : int(it - data.clipNames.begin());
-        }
-
-        using Clip = std::variant<int, std::string>; // An index or a name
-        int clipIndex(const ModelData& data, const Clip& clip) {
-            if (const auto* name = std::get_if<std::string>(&clip)) {
-                const int index = findClip(data, *name);
-                if (index < 0) throw nb::key_error(("Unknown clip: " + *name).c_str());
-                return index;
-            }
-            const int index = std::get<int>(clip);
-            if (index < 0 || index >= int(data.clipNames.size())) throw nb::index_error("Clip out of range");
-            return index;
-        }
-
-        class PyModelInstance {
-        public:
-            PyModelInstance(std::shared_ptr<ModelData> data, mge::Entity root)
-                : m_data(std::move(data)), m_root(root) {}
-
-            PyEntity entity() const { return PyEntity(m_root); }
-            bool alive() const { return m_data->app && find(); }
-
-            std::optional<PyEntity> findNode(const std::string& name) const {
-                const ModelNodes& instance = checked();
-                const auto& nodes = m_data->model.nodes;
-                for (std::size_t i = 0; i < nodes.size() && i < instance.nodes.entities.size(); ++i)
-                    if (nodes[i].name == name) return PyEntity(instance.nodes.entities[i]);
-                return std::nullopt;
-            }
-
-            void play(const Clip& clip, bool loop, float speed) {
-                const int index = clipIndex(*m_data, clip);
-                for (const mge::Entity e : animatedEntities()) {
-                    registry().remove<mge::Animator>(e); // They don't mix: the Animator would win
-                    mge::AnimationPlayer player;
-                    player.clip = index;
-                    player.loop = loop;
-                    player.speed = speed;
-                    registry().remove<mge::AnimationPlayer>(e);
-                    registry().add<mge::AnimationPlayer>(e, player);
-                }
-            }
-
-            void stop() {
-                if (!alive()) return;
-                for (const mge::Entity e : find()->nodes.entities) registry().remove<mge::AnimationPlayer>(e);
-            }
-
-            float time() const {
-                const auto* player = first<mge::AnimationPlayer>();
-                return player ? player->time : 0.0f;
-            }
-
-            void attach(const mge::AnimatorController& controller) {
-                if (controller.layers[0].states.empty())
-                    throw nb::value_error("attach: the controller has no states");
-                // A snapshot: later edits of the controller don't reach animators already attached
-                const auto shared = std::make_shared<const mge::AnimatorController>(controller);
-                for (const mge::Entity e : animatedEntities()) {
-                    registry().remove<mge::AnimationPlayer>(e);
-                    registry().remove<mge::Animator>(e);
-                    registry().add<mge::Animator>(e, mge::Animator(shared));
-                }
-            }
-
-            // The Animator parameter `name`, checked: the engine ignores unknown ones
-            template <typename Fn>
-            void setParameter(const std::string& name, mge::AnimatorParameterType type, Fn&& fn) {
-                const ModelNodes& instance = checked();
-                bool any = false;
-                for (const mge::Entity e : instance.nodes.entities) {
-                    auto* animator = registry().tryGet<mge::Animator>(e);
-                    if (!animator) continue;
-                    any = true;
-                    const auto& parameters = animator->controller().parameters;
-                    if (std::none_of(parameters.begin(), parameters.end(),
-                                     [&](const auto& p) { return p.name == name && p.type == type; }))
-                        throw nb::key_error(("No animator parameter of that type: " + name).c_str());
-                    fn(*animator);
-                }
-                if (!any) throw EngineError("The model instance has no animator: call attach() first");
-            }
-
-            int state() const {
-                const auto* animator = first<mge::Animator>();
-                return animator ? animator->currentState(0) : -1;
-            }
-            std::optional<std::string> stateName() const {
-                const auto* animator = first<mge::Animator>();
-                if (!animator) return std::nullopt;
-                return animator->currentStateDesc(0).name;
-            }
-            float normalizedTime() const {
-                const auto* animator = first<mge::Animator>();
-                return animator ? animator->normalizedTime(0) : 0.0f;
-            }
-            std::vector<std::string> events() const {
-                std::vector<std::string> names;
-                if (const auto* animator = first<mge::Animator>())
-                    for (const mge::AnimationEvent& event : animator->events()) names.push_back(event.name);
-                return names;
-            }
-
-            void destroy() {
-                if (alive()) registry().destroy(m_root); // Its nodes go before the next draw
-            }
-
-        private:
-            mge::Registry& registry() const { return m_data->app->world().registry(); }
-
-            const ModelNodes* find() const {
-                if (!registry().valid(m_root)) return nullptr;
-                for (const ModelNodes& instance : m_data->instances)
-                    if (instance.root == m_root) return &instance;
-                return nullptr;
-            }
-
-            const ModelNodes& checked() const {
-                const ModelNodes* instance = m_data->app ? find() : nullptr;
-                if (!instance) throw EngineError("The model instance was destroyed");
-                return *instance;
-            }
-
-            // The skinned / morphed nodes: the ones animation calls act on
-            std::vector<mge::Entity> animatedEntities() const {
-                std::vector<mge::Entity> out;
-                for (const mge::Entity e : checked().nodes.entities)
-                    if (registry().has<mge::SkinnedModelComponent>(e) || registry().has<mge::MorphWeights>(e))
-                        out.push_back(e);
-                if (out.empty()) throw EngineError("The model has no skinned or morphed nodes to animate");
-                return out;
-            }
-
-            template <typename T> const T* first() const {
-                if (!m_data->app) return nullptr;
-                const ModelNodes* instance = find();
-                if (!instance) return nullptr;
-                for (const mge::Entity e : instance->nodes.entities)
-                    if (const T* component = registry().tryGet<T>(e)) return component;
-                return nullptr;
-            }
-
-            std::shared_ptr<ModelData> m_data;
-            mge::Entity m_root;
-        };
-
         struct PyModel {
             std::shared_ptr<ModelData> data;
         };
@@ -305,48 +158,50 @@ namespace mge::python {
     } // namespace
 
     void initModels(nb::module_& m) {
-        nb::class_<PyModelInstance>(m, "ModelInstance",
-                                    "One copy of a Model in the world. Its nodes follow the Transform of "
-                                    "`entity`; destroying that entity removes the instance.")
-            .def_prop_ro("entity", &PyModelInstance::entity, "The root entity: move its Transform.")
-            .def_prop_ro("is_alive", &PyModelInstance::alive)
-            .def("find_node", &PyModelInstance::findNode, nb::arg("name"),
-                 "The entity of a named node, or None.")
-            .def("play", &PyModelInstance::play, nb::arg("clip"), nb::arg("loop") = true,
-                 nb::arg("speed") = 1.0f,
-                 "Plays a clip (index or name) on every skinned or morphed node; replaces an animator.")
-            .def("stop", &PyModelInstance::stop, "Stops the clip and keeps the current pose.")
-            .def_prop_ro("animation_time", &PyModelInstance::time, "Seconds played by play().")
-            .def("attach", &PyModelInstance::attach, nb::arg("controller"),
-                 "Runs a copy of the controller on the instance; replaces a playing clip.")
-            .def(
-                "set_float",
-                [](PyModelInstance& self, const std::string& name, float value) {
-                    self.setParameter(name, mge::AnimatorParameterType::Float,
-                                      [&](mge::Animator& a) { a.setFloat(name, value); });
-                },
-                nb::arg("name"), nb::arg("value"))
-            .def(
-                "set_bool",
-                [](PyModelInstance& self, const std::string& name, bool value) {
-                    self.setParameter(name, mge::AnimatorParameterType::Bool,
-                                      [&](mge::Animator& a) { a.setBool(name, value); });
-                },
-                nb::arg("name"), nb::arg("value"))
-            .def(
-                "set_trigger",
-                [](PyModelInstance& self, const std::string& name) {
-                    self.setParameter(name, mge::AnimatorParameterType::Trigger,
-                                      [&](mge::Animator& a) { a.setTrigger(name); });
-                },
-                nb::arg("name"))
-            .def_prop_ro("state", &PyModelInstance::state,
-                         "Index of the animator's current state, -1 without an animator.")
-            .def_prop_ro("state_name", &PyModelInstance::stateName)
-            .def_prop_ro("normalized_time", &PyModelInstance::normalizedTime, "0 to 1 within the state.")
-            .def_prop_ro("events", &PyModelInstance::events,
-                         "Names of the events of the last step (valid until the next frame).")
-            .def("destroy", &PyModelInstance::destroy);
+        auto instance =
+            nb::class_<PyModelInstance>(m, "ModelInstance",
+                                        "One copy of a Model in the world. Its nodes follow the Transform of "
+                                        "`entity`; destroying that entity removes the instance.")
+                .def_prop_ro("entity", &PyModelInstance::entity, "The root entity: move its Transform.")
+                .def_prop_ro("is_alive", &PyModelInstance::alive)
+                .def("find_node", &PyModelInstance::findNode, nb::arg("name"),
+                     "The entity of a named node, or None.")
+                .def("play", &PyModelInstance::play, nb::arg("clip"), nb::arg("loop") = true,
+                     nb::arg("speed") = 1.0f,
+                     "Plays a clip (index or name) on every skinned or morphed node; replaces an animator.")
+                .def("stop", &PyModelInstance::stop, "Stops the clip and keeps the current pose.")
+                .def_prop_ro("animation_time", &PyModelInstance::time, "Seconds played by play().")
+                .def("attach", &PyModelInstance::attach, nb::arg("controller"),
+                     "Runs a copy of the controller on the instance; replaces a playing clip.")
+                .def(
+                    "set_float",
+                    [](PyModelInstance& self, const std::string& name, float value) {
+                        self.setParameter(name, mge::AnimatorParameterType::Float,
+                                          [&](mge::Animator& a) { a.setFloat(name, value); });
+                    },
+                    nb::arg("name"), nb::arg("value"))
+                .def(
+                    "set_bool",
+                    [](PyModelInstance& self, const std::string& name, bool value) {
+                        self.setParameter(name, mge::AnimatorParameterType::Bool,
+                                          [&](mge::Animator& a) { a.setBool(name, value); });
+                    },
+                    nb::arg("name"), nb::arg("value"))
+                .def(
+                    "set_trigger",
+                    [](PyModelInstance& self, const std::string& name) {
+                        self.setParameter(name, mge::AnimatorParameterType::Trigger,
+                                          [&](mge::Animator& a) { a.setTrigger(name); });
+                    },
+                    nb::arg("name"))
+                .def_prop_ro("state", &PyModelInstance::state,
+                             "Index of the animator's current state, -1 without an animator.")
+                .def_prop_ro("state_name", &PyModelInstance::stateName)
+                .def_prop_ro("normalized_time", &PyModelInstance::normalizedTime, "0 to 1 within the state.")
+                .def_prop_ro("events", &PyModelInstance::events,
+                             "Names of the events of the last step (valid until the next frame).")
+                .def("destroy", &PyModelInstance::destroy);
+        bindActing(m, instance);
 
         nb::class_<PyModel>(
             m, "Model", "A glTF model. Without a GPU it has its nodes, skins and clips but draws nothing.")

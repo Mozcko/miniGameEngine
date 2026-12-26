@@ -6021,6 +6021,142 @@ class ModelInstance:
 
     def destroy(self) -> None: ...
 
+    def clear_overlay(self) -> None:
+        """
+        The overlay_* calls stay until this one: each frame, clear and say again where each clip is.
+        """
+
+    def overlay_clip(self, clip: str, time: float, loop: bool = True, weight: float = 1.0, joint: str = '', blend: LayerBlend = LayerBlend.REPLACE) -> None:
+        """
+        A clip over the animation, now at `time` seconds. joint: only this one and those below.
+        """
+
+    def overlay_morph(self, target: str, value: float, weight: float = 1.0) -> None:
+        """A morph target."""
+
+    def overlay_turn(self, joint: str, degrees: Vec3) -> None:
+        """
+        Turns a joint a little more, around the axes of the character: x nods, y turns, z tilts.
+        """
+
+    def load_gestures(self, path: str) -> None:
+        """
+        Adds those of a .gestures.json, relative to the asset root, also in packs. Raises EngineError.
+        """
+
+    def parse_gestures(self, json: str) -> None:
+        """The same from its text."""
+
+    def basic_gestures(self, head: str, shoulder_left: str = '', shoulder_right: str = '') -> None:
+        """
+        For any skeleton: 'nod', 'shake' and 'tilt' with the head, 'shrug' with the shoulders.
+        """
+
+    def gesture(self, name: str, weight: float = 1.0, start: float = 0.0) -> None:
+        """
+        A short movement over whatever it is doing. start: seconds of it that have passed. Raises KeyError.
+        """
+
+    def stop_gesture(self, name: str = '') -> None:
+        """Without a name: all of them."""
+
+    def is_gesturing(self, name: str = '') -> bool:
+        """Without a name: any of them."""
+
+    def load_face(self, path: str) -> None:
+        """
+        What its face has, and the shapes of its mouth: a .face.json, relative to the asset root, also in packs. Raises EngineError.
+        """
+
+    def parse_face(self, json: str) -> None:
+        """The same from its text."""
+
+    def face_from_model(self) -> None:
+        """
+        From its morph targets, with the names of ARKit or Oculus. Raises EngineError.
+        """
+
+    def feel(self, emotion: str = '', intensity: float = 1.0, seconds: float = 0.3499999940395355) -> None:
+        """
+        Goes there from what it feels now. Without one: no emotion. Raises KeyError.
+        """
+
+    def emotion(self, name: str) -> float:
+        """How much of it, now."""
+
+    def blink(self) -> None: ...
+
+    @property
+    def lids(self) -> float:
+        """1: closed."""
+
+    def look(self, left: float, up: float) -> None:
+        """The eyes, in degrees."""
+
+    def set_idle_face(self, blink_every: float = 3.799999952316284, glance_every: float = 1.100000023841858, glance_degrees: float = 2.5, seed: int = 0) -> None:
+        """
+        Blinks and small jumps of the eyes: seconds between them, more or less; 0: none. seed: 0 = another one for each character.
+        """
+
+    def speak(self, track: VisemeTrack, start: float = 0.0) -> None:
+        """Moves the mouth. start: seconds of it that have passed."""
+
+    def follow_voice(self, seconds: float) -> None:
+        """
+        Each frame, with the time of the audio, so that they don't drift apart.
+        """
+
+    def voice_level(self, level: float) -> None:
+        """
+        Without a track: the mouth opens with the loudness of the voice, 0 to 1. Each frame.
+        """
+
+    def stop_speaking(self) -> None: ...
+
+    @property
+    def is_speaking(self) -> bool: ...
+
+    def viseme(self, name: str) -> float:
+        """How much of it ('PP', 'aa'...), now."""
+
+class LayerBlend(enum.Enum):
+    """How a clip goes over what is below."""
+
+    REPLACE = 0
+    """Instead of it, as much as the weight says."""
+
+    ADDITIVE = 1
+    """On top: what it changes from its first frame."""
+
+    ADDITIVE_FROM_REST = 2
+    """On top: what it changes from the rest pose of the skeleton."""
+
+class VisemeTrack:
+    """What a mouth does during a voice; see ModelInstance.speak."""
+
+    @staticmethod
+    def load(path: str) -> VisemeTrack:
+        """
+        Made with `mge lipsync voice.ogg`, Rhubarb or Amazon Polly. Relative to the asset root, also in packs. Raises EngineError.
+        """
+
+    @staticmethod
+    def parse(text: str) -> VisemeTrack:
+        """The same from its text."""
+
+    @staticmethod
+    def from_text(text: str, seconds: float = 0.0, language: str = 'en') -> VisemeTrack:
+        """
+        Guessed from what is said, in English ('en') or Spanish ('es'). seconds 0: as long as it takes to say it.
+        """
+
+    @property
+    def duration(self) -> float: ...
+
+    @property
+    def keys(self) -> list[tuple[float, str, float]]:
+        """(seconds, viseme, weight) of each."""
+
 class Model:
     """
     A glTF model. Without a GPU it has its nodes, skins and clips but draws nothing.
