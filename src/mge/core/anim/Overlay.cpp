@@ -38,12 +38,27 @@ namespace mge {
     }
 
     void AnimationOverlay::set(MorphPlay morph) {
+        for (MorphPlay& other : morphs)
+            if (other.source == morph.source && other.target == morph.target) {
+                other = std::move(morph);
+                return;
+            }
         insertBySource(morphs, std::move(morph));
+    }
+
+    void AnimationOverlay::turn(JointTurn joint) {
+        for (JointTurn& other : turns)
+            if (other.source == joint.source && other.joint == joint.joint) {
+                other = std::move(joint);
+                return;
+            }
+        insertBySource(turns, std::move(joint));
     }
 
     void AnimationOverlay::clear(OverlaySource source) {
         removeSource(clips, source);
         removeSource(morphs, source);
+        removeSource(turns, source);
     }
 
     const AnimationOverlay* findOverlay(Registry& registry, Entity entity) {
@@ -72,6 +87,14 @@ namespace mge {
             for (std::size_t j = 0; j < pose.local.size(); ++j)
                 if (top < 0 || isBelow(skeleton, static_cast<int>(j), top))
                     anim_detail::blendTransform(pose.local[j], over->local[j], play.weight);
+        }
+        for (const JointTurn& turn : overlay.turns) {
+            const int joint = skeleton.find(turn.joint);
+            if (joint < 0 || static_cast<std::size_t>(joint) >= pose.local.size() || turn.weight <= 0.0f)
+                continue;
+            glm::quat& rotation = pose.local[static_cast<std::size_t>(joint)].rotation;
+            const glm::quat rest(1.0f, 0.0f, 0.0f, 0.0f);
+            rotation = glm::normalize(glm::slerp(rest, turn.turn, std::min(turn.weight, 1.0f)) * rotation);
         }
     }
 

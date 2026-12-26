@@ -65,10 +65,27 @@ TEST_CASE("overlay: clips over a pose, by joint and in the order of their source
     CHECK(x(2) == 5.0f);
 }
 
+TEST_CASE("overlay: joints that turn a little more") {
+    const Skeleton s = skeleton();
+    Pose pose = s.restPose();
+    pose.local[2].rotation = glm::angleAxis(0.5f, glm::vec3(1, 0, 0));
+    AnimationOverlay over;
+    over.turn({"arm", glm::angleAxis(9.0f, glm::vec3(1, 0, 0))});
+    over.turn({"arm", glm::angleAxis(0.4f, glm::vec3(1, 0, 0)), 0.5f});
+    over.turn({"arm", glm::angleAxis(0.1f, glm::vec3(1, 0, 0)), 1.0f, OverlaySource::Face});
+    over.turn({"tail", glm::angleAxis(1.0f, glm::vec3(1, 0, 0))});
+    applyOverlay(over, s, {}, pose);
+    CHECK(glm::angle(pose.local[2].rotation) == doctest::Approx(0.8f));
+    CHECK(glm::angle(pose.local[1].rotation) == doctest::Approx(0.0f));
+    over.clear();
+    CHECK(over.turns.size() == 1);
+}
+
 TEST_CASE("overlay: morph weights come back") {
     MorphWeights face{{"smile", "blink"}, {0.2f, 0.0f}, 0};
     AnimationOverlay over;
-    over.set({"smile", 1.0f, 0.5f});
+    over.set({"smile", 0.7f, 0.5f});
+    over.set({"smile", 1.0f, 0.5f}); // Instead of that
     over.set({"smile", 0.0f, 0.5f, OverlaySource::Face});
     over.set({"nose", 1.0f});
     applyOverlay(over, face);

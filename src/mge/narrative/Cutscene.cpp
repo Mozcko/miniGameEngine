@@ -79,6 +79,10 @@ namespace mge::narrative {
                   {"voice", K::Text},
                   {"duration", K::NotNegative}}},
                 {"dialogue", "cues", {}, {{"node", K::Text, true}, {"hold", K::Bool}}},
+                {"visemes",
+                 "cues",
+                 {{"actor", K::Text, true}},
+                 {{"file", K::Text}, {"text", K::Text}, {"duration", K::NotNegative}}},
                 {"event", "cues", {}, {{"name", K::Text, true}, {"args", K::Arguments}}},
             };
             return kKinds;
@@ -146,8 +150,8 @@ namespace mge::narrative {
 
         class SectionReader {
         public:
-            SectionReader(Reader& r, Cutscene& cutscene, std::string name)
-                : m_r(r), m_cutscene(cutscene), m_name(std::move(name)) {}
+            SectionReader(Reader& r, Cutscene& cutscene, std::string name, const CutsceneFileReader& readFile)
+                : m_r(r), m_cutscene(cutscene), m_name(std::move(name)), m_readFile(readFile) {}
 
             CutsceneSection read(const json::Value& value, const std::string& path) {
                 if (value.contains("duration"))
@@ -161,6 +165,7 @@ namespace mge::narrative {
                 const auto byTime = [](const auto& a, const auto& b) { return a.time < b.time; };
                 std::stable_sort(m_section.camera.begin(), m_section.camera.end(), byTime);
                 std::stable_sort(m_section.cues.begin(), m_section.cues.end(), byTime);
+                speakLines();
                 m_section.duration =
                     value["duration"].isNumber() ? float(value["duration"].asNumber()) : m_end;
                 return std::move(m_section);
@@ -212,6 +217,8 @@ namespace mge::narrative {
                     m_section.morphs.push_back({value.string("actor"), value.string("target"), curve(items)});
                 else if (type == "value")
                     m_section.values[value.string("name")] = curve(items);
+                else if (type == "visemes")
+                    visemes(value, items, path);
                 else if (type != "camera")
                     for (const json::Value* item : items) cue(type, *item);
             }
@@ -300,6 +307,56 @@ namespace mge::narrative {
                 return keys;
             }
 
+            void visemes(const json::Value& value, const std::vector<const json::Value*>& items,
+                         const std::string& path) {
+                CutsceneSection::SpeechTrack track;
+                track.actor = value.string("actor");
+                for (const json::Value* item : items) {
+                    const std::string file = item->string("file"), text = item->string("text");
+                    const std::string at =
+                        path + "/cues/" + std::to_string(item - &value["cues"].asArray().front());
+                    VisemeTrack mouth;
+                    if (!file.empty()) {
+                        const std::optional<json::Value> read =
+                            m_readFile ? m_readFile(file) : std::optional<json::Value>();
+                        std::string why;
+                        std::optional<VisemeTrack> parsed;
+                        if (read) parsed = VisemeTrack::parse(json::write(*read), &why);
+                        if (parsed)
+                            mouth = std::move(*parsed);
+                        else
+                            m_r.error(at + "/file",
+                                      "can't read \"" + file + "\"" + (why.empty() ? why : ": " + why));
+                    } else if (!text.empty()) {
+                        mouth = visemesFromText(text, number(*item, "duration", 0.0f), m_cutscene.language);
+                    } else {
+                        m_r.error(at, "it needs a \"file\" or a \"text\"");
+                    }
+                    until(time(*item) + mouth.duration);
+                    track.cues.push_back({time(*item), std::make_shared<const VisemeTrack>(std::move(mouth))});
+                }
+                m_section.visemes.push_back(std::move(track));
+            }
+
+            // Whoever says a line moves the mouth, unless the file says how
+            void speakLines() {
+                const std::size_t written = m_section.visemes.size();
+                for (const CutsceneCue& cue : m_section.cues) {
+                    if (cue.type != CutsceneCue::Type::Line || cue.speaker.empty() || cue.text.empty()) continue;
+                    const auto begin = m_section.visemes.begin();
+                    const auto own = begin + std::ptrdiff_t(written);
+                    const auto theirs = [&](const auto& track) { return track.actor == cue.speaker; };
+                    if (std::any_of(begin, own, theirs)) continue;
+                    VisemeTrack mouth = visemesFromText(cue.text, 0.0f, m_cutscene.language);
+                    if (mouth.duration > cue.duration) // The line can also stay for longer than it takes
+                        mouth = visemesFromText(cue.text, cue.duration, m_cutscene.language);
+                    auto track = std::find_if(own, m_section.visemes.end(), theirs);
+                    if (track == m_section.visemes.end())
+                        track = m_section.visemes.insert(track, {cue.speaker, {}});
+                    track->cues.push_back({cue.time, std::make_shared<const VisemeTrack>(std::move(mouth))});
+                }
+            }
+
             void cue(const std::string& type, const json::Value& item) {
                 CutsceneCue cue;
                 cue.time = time(item);
@@ -328,6 +385,7 @@ namespace mge::narrative {
             Reader& m_r;
             Cutscene& m_cutscene;
             std::string m_name;
+            const CutsceneFileReader& m_readFile;
             CutsceneSection m_section;
             float m_end = 0.0f;
         };
@@ -377,6 +435,7 @@ namespace mge::narrative {
             for (const auto& track : entry.second.animations) names.insert(track.actor);
             for (const auto& track : entry.second.transforms) names.insert(track.actor);
             for (const auto& track : entry.second.morphs) names.insert(track.actor);
+            for (const auto& track : entry.second.visemes) names.insert(track.actor);
         }
         return {names.begin(), names.end()};
     }
@@ -402,10 +461,12 @@ namespace mge::narrative {
         if (value.integer("version", 1) != 1) r.error("/version", "unsupported version");
         checkObject(r, value,
                     {{"start", MemberKind::Text},
+                     {"language", MemberKind::Text},
                      {"blendOut", MemberKind::NotNegative},
                      {"duration", MemberKind::NotNegative}},
                     {"format", "version", "shots", "grades", "sections", "tracks"}, "");
         Cutscene cutscene;
+        cutscene.language = value.string("language");
         cutscene.blendOut = float(value["blendOut"].asNumber());
         if (const json::Value& shots = value["shots"]; shots.isString()) {
             const std::optional<json::Value> file =
@@ -426,7 +487,7 @@ namespace mge::narrative {
 
         if (value.contains("tracks")) {
             if (value.contains("sections")) r.error("/tracks", "they go in the sections");
-            cutscene.sections["main"] = SectionReader(r, cutscene, "main").read(value, "");
+            cutscene.sections["main"] = SectionReader(r, cutscene, "main", readFile).read(value, "");
         } else if (!value["sections"].isObject() || value["sections"].size() == 0) {
             r.error("", "it needs \"sections\" or \"tracks\"");
         }
@@ -437,7 +498,7 @@ namespace mge::narrative {
                 continue;
             }
             checkObject(r, section, {}, {"tracks", "duration", "next"}, path);
-            cutscene.sections[name] = SectionReader(r, cutscene, name).read(section, path);
+            cutscene.sections[name] = SectionReader(r, cutscene, name, readFile).read(section, path);
         }
         for (const auto& [name, section] : cutscene.sections)
             if (!section.next.empty() && !cutscene.sections.count(section.next))
@@ -502,6 +563,7 @@ namespace mge::narrative {
              Object{{"format", Object{{"const", "mge-cutscene"}}},
                     {"version", Object{{"const", 1}}},
                     {"start", text},
+                    {"language", text},
                     {"blendOut", seconds},
                     {"duration", seconds},
                     {"grades",

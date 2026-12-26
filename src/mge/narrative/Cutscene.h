@@ -2,6 +2,7 @@
 
 #include <mge/core/AssetManager.h>
 #include <mge/core/Json.h>
+#include <mge/core/anim/LipSync.h>
 #include <mge/core/math/Easing.h>
 #include <mge/narrative/ShotDirector.h>
 
@@ -11,6 +12,7 @@
 #include <cstdint>
 #include <functional>
 #include <map>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -26,7 +28,7 @@
 //             "ana"}]},
 //             {"type": "animation", "actor": "Ana", "clips": [{"time": 0, "clip": "sit", "in": 0.3}]},
 //             {"type": "line", "cues": [{"time": 1, "speaker": "Ana", "text": "You came.", "voice":
-//             "ana_1"}]},
+//             "ana_1"}]},                                                      // And her mouth says it
 //             {"type": "dialogue", "cues": [{"time": 4, "node": "Answer"}]}],   // Waits for the choice
 //             "next": "goodbye"},
 //         "angry": {...}, "goodbye": {...}}}
@@ -102,6 +104,15 @@ namespace mge::narrative {
             std::string target;
             std::vector<CutsceneCurveKey> keys;
         };
+        // For the LipSync of the actor (#542). Speakers without a track of their own have one from their lines
+        struct VisemeCue {
+            float time = 0.0f;
+            std::shared_ptr<const VisemeTrack> track;
+        };
+        struct SpeechTrack {
+            std::string actor;
+            std::vector<VisemeCue> cues;
+        };
         float duration = 0.0f; // From its tracks, if the file doesn't say it
         std::string next;      // Empty: the cutscene ends
         // By time
@@ -110,6 +121,7 @@ namespace mge::narrative {
         std::vector<AnimationTrack> animations;
         std::vector<TransformTrack> transforms;
         std::vector<MorphTrack> morphs;
+        std::vector<SpeechTrack> visemes;
         std::map<std::string, std::vector<CutsceneCurveKey>, std::less<>> values;
     };
 
@@ -117,6 +129,7 @@ namespace mge::narrative {
         ShotManifest shots; // Without timelines
         std::map<std::string, CutsceneSection, std::less<>> sections;
         std::string start;     // "main", or what the file says
+        std::string language;  // Of what is said, for the mouths: "en" (also if it's empty) or "es"
         float blendOut = 0.0f; // Seconds at the end in which the camera goes back to the game
 
         const CutsceneSection* find(std::string_view section) const;
@@ -125,7 +138,8 @@ namespace mge::narrative {
 
     float sampleCurve(const std::vector<CutsceneCurveKey>& keys, float time);
 
-    // For "shots": "office.shots.json", a file for several cutscenes: its JSON. Without it, that is an error
+    // For the files that it names, such as "shots": "office.shots.json" for several cutscenes, or those of
+    // visemes: their JSON. Without it, they are an error
     using CutsceneFileReader = std::function<std::optional<json::Value>(const std::string& path)>;
     // On error returns nothing and appends "path: message" lines to `errors` (if given)
     std::optional<Cutscene> parseCutscene(const json::Value& value,

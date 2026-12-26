@@ -14,6 +14,7 @@ add_library(mge_synth STATIC
     Music.h Music.cpp
     SpatialAudio.h SpatialAudio.cpp
     AudioStream.h AudioStream.cpp
+    SpeechAnalysis.h SpeechAnalysis.cpp
 )
 add_library(mge::synth ALIAS mge_synth)
 set_target_properties(mge_synth PROPERTIES EXPORT_NAME synth)
@@ -36,6 +37,7 @@ mge_install_headers(synth
     Mixer.h
     Music.h
     Offline.h
+    SpeechAnalysis.h
     Oscillator.h
     Reverb.h
     Sample.h

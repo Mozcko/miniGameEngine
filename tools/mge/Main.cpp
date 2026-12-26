@@ -13,6 +13,7 @@
 #include "Snapshot.h"
 #include "TextureTools.h"
 #include "FontTools.h"
+#include "LipSyncTools.h"
 #include "Process.h"
 #include "Validate.h"
 
@@ -59,6 +60,9 @@ int main(int argc, char* argv[]) {
     }
     if (cmd == "font") {
         return mge::cli::cmdFont(argc - 2, argv + 2);
+    }
+    if (cmd == "lipsync") {
+        return mge::cli::cmdLipSync(argc - 2, argv + 2);
     }
     if (cmd == "texture") {
         return mge::cli::cmdTexture(argc - 2, argv + 2);

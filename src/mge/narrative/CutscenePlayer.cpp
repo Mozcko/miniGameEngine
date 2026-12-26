@@ -2,6 +2,7 @@
 
 #include <mge/core/Log.h>
 #include <mge/core/ScratchVector.h>
+#include <mge/core/anim/LipSync.h>
 #include <mge/core/ecs/Camera.h>
 #include <mge/core/ecs/Registry.h>
 #include <mge/core/ecs/World.h>
@@ -143,6 +144,7 @@ namespace mge::narrative {
         m_playing = m_waiting = m_entered = false;
         m_tails.clear();
         clearOverlays(registry);
+        closeMouths(registry);
         if (m_wrote && registry.valid(m_camera)) {
             Transform* place = registry.tryGet<Transform>(m_camera);
             if (place && same(*place, m_written)) {
@@ -220,6 +222,7 @@ namespace mge::narrative {
         const CutsceneSection* section = current();
         m_entered = true;
         m_held = 0.0;
+        closeMouths(registry);
         m_nextCue = m_nextShot = 0;
         m_initial.clear();
         for (const CutsceneSection::TransformTrack& track : section->transforms) remember(registry, track);
@@ -441,6 +444,7 @@ namespace mge::narrative {
     void CutscenePlayer::evaluate(Registry& registry) {
         evaluateView(registry);
         poseActors(registry);
+        moveMouths(registry);
     }
 
     void CutscenePlayer::evaluateView(Registry& registry) {
@@ -541,6 +545,43 @@ namespace mge::narrative {
         for (const CutsceneSection::MorphTrack& track : section.morphs)
             if (AnimationOverlay* overlay = overlayOf(actor(track.actor)))
                 overlay->set({track.target, sampleCurve(track.keys, m_time), 1.0f, OverlaySource::Cutscene});
+    }
+
+    void CutscenePlayer::moveMouths(Registry& registry) {
+        const float now = m_time + (m_waiting ? static_cast<float>(m_held) : 0.0f); // Words end meanwhile
+        for (const CutsceneSection::SpeechTrack& speech : current()->visemes) {
+            const Entity entity = actor(speech.actor);
+            LipSync* lips = registry.valid(entity) ? registry.tryGet<LipSync>(entity) : nullptr;
+            if (!lips) continue;
+            const CutsceneSection::VisemeCue* cue = nullptr;
+            for (const CutsceneSection::VisemeCue& next : speech.cues)
+                if (next.time <= now) cue = &next;
+            if (cue && now > cue->time + cue->track->duration + lips->smoothing) cue = nullptr;
+            const auto known = std::find_if(m_said.begin(), m_said.end(),
+                                            [&](const auto& said) { return said.first == entity; });
+            const std::shared_ptr<const VisemeTrack> before = known == m_said.end() ? nullptr : known->second;
+            if (!cue) {
+                if (known == m_said.end()) continue;
+                if (lips->track() == before) lips->stop();
+                m_said.erase(known);
+                continue;
+            }
+            if (cue->track != before) {
+                lips->speak(cue->track);
+                if (known == m_said.end())
+                    m_said.emplace_back(entity, cue->track);
+                else
+                    known->second = cue->track;
+            }
+            if (lips->track() == cue->track) lips->follow(now - cue->time); // Or the game took it
+        }
+    }
+
+    void CutscenePlayer::closeMouths(Registry& registry) {
+        for (const auto& [entity, track] : m_said)
+            if (LipSync* lips = registry.valid(entity) ? registry.tryGet<LipSync>(entity) : nullptr)
+                if (lips->track() == track) lips->stop();
+        m_said.clear();
     }
 
     void addCutsceneSystem(World& world) {
