@@ -556,6 +556,9 @@ Large landscapes without blocks are a `Heightfield`: `addNoise` makes hills, `Te
 `MeshCollider::fromHeightfield` lets bodies and `CapsuleCharacterController`s stand on them (`src/mge/procgen/README.md`,
 `src/mge/graphics/README.md`; `examples/highlands`).
 
+`renderer.drawWater` draws lakes and seas with waves. Metal and polished floors mirror the room when it has a `ReflectionProbe`,
+and what is in view with `renderer.setScreenReflections` (`src/mge/graphics/README.md`; `examples/lagoon_hall`).
+
 Smooth edges and film-like motion come from `PostProcess`: `Antialiasing::Taa` and `motionBlur` (`src/mge/graphics/README.md`,
 Temporal antialiasing; key 5 in `examples/postfx`).
 

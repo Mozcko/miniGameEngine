@@ -38,6 +38,8 @@ by the CI `core-only` job, which builds this target on a machine without SDL/GL 
 | `ChaseCamera.h/.cpp` | `mge` | `ChaseCamera`: follows a vehicle from behind, with delay in the turns, a wider view at speed, look back and a collision probe (#511) |
 | `Particles.h/.cpp` | `mge` | Particle emitters (shapes, curves, fixed pools, deterministic), `addParticleSystem`, presets (#213) |
 | `Decals.h/.cpp` | `mge` | `Decal` component, `placeDecal`, `decalTransform`, `addDecalSystem` (lifetimes), `gatherDecals`: where decals are; `DecalSet` in mge_graphics draws them (#524) |
+| `Water.h/.cpp` | `mge` | `WaterWaves`, `waterHeight`, `waterNormal`: the waves that `MeshRenderer::drawWater` draws, for what floats on them (#526) |
+| `ReflectionProbe.h/.cpp` | `mge` | `ReflectionProbe` component, `gatherReflectionProbes`: where the probes are and what they cover; `ReflectionProbes` in mge_graphics takes their pictures (#526) |
 | `ai/StateMachine.h` | `mge` | Hierarchical FSM template (enter/update/exit, parent transitions, initial children, `path()`) (#210) |
 | `ai/BehaviorTree.h/.cpp` | `mge` | Behaviour trees (`bt::` composites, decorators, leaves), `Blackboard`, tracing (#210) |
 | `ai/Perception.h/.cpp` | `mge` | Sight cones + line-of-sight hook, hearing (`NoiseEvent`), memory; utility scoring (#210) |

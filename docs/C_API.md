@@ -363,6 +363,10 @@ headless and need no app; strings they return stay valid until the next call on 
 | `mge_terrain_set_layer(terrain, index, &layer)`, `mge_terrain_set_settings` | What a layer looks like (textures are copied), and how much detail is drawn. |
 | `mge_renderer_draw_terrain(app, terrain)` | In `on_render`, like `mge_renderer_draw_mesh`. |
 | `mge_rigid_body_set_terrain(app, entity, terrain)`, `mge_terrain_move_capsule` | Ground for `mge_physics_world_step`, and for a character that the game moves. |
+| `mge_renderer_draw_water(app, mesh, model, &water, time)`, `mge_water_default` | In `on_render`: a surface of water with waves (#526). `mge_mesh_create_grid` makes a mesh for it. Needs `mge_renderer_set_post`, also with every effect off, to show what is under it. |
+| `mge_water_height_at/normal_at(&water, x, z, time)` | The same waves, for what floats on them. |
+| `mge_reflection_probe_set/get/has/remove`, `mge_renderer_refresh_probes` | Component: the reflections of a room, for glTF models, terrain with `pbr` and water. Its picture is taken by itself. |
+| `mge_renderer_set_screen_reflections(app, &settings)` | Reflections of what is in view. `NULL`: off. |
 | `mge_tween_play(app, &desc)` | Eased float tween on the app clock (delay, plays, yoyo, unscaled); `on_update(value)` every frame, `on_complete` once. `mge_tween_cancel/is_active/count`, `mge_ease_apply`. |
 | `mge_sequence_create(app)` | Script of steps: `_call`, `_wait`, `_during(seconds, fn(t))`, `_wait_until(cond)`; `_set_loop`, `_play`, `_stop`, `_finished`. |
 | `mge_event_subscribe(app, type, fn, user)` | Integer-typed events with a copied payload: `mge_event_emit` (queued, delivered after `on_update`) or `mge_event_publish` (immediate); `mge_event_unsubscribe`. |
