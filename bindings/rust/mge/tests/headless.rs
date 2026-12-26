@@ -404,6 +404,7 @@ fn rendering_setup_lights_textures_and_assets_work_headless() {
             let shadows = ShadowSettings::default();
             assert!(shadows.enabled && (1..=4).contains(&shadows.cascade_count));
             let _ = app.set_shadows(&shadows);
+            assert!(app.set_gpu_driven(true).is_ok());
 
             app.set_sky_enabled(true);
             app.set_time_of_day(9.0);

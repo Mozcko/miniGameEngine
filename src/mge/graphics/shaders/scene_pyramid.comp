@@ -1,0 +1,23 @@
+#version 450
+
+// GpuScene (#521): a level of the depth pyramid from the finer one before it, half its size (rounded up). All
+// levels are in one buffer, one after the other.
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(std430, set = 1, binding = 0) buffer Pyramid {
+    float farthest[];
+};
+layout(set = 2, binding = 0) uniform Params {
+    uvec4 from; // xy: size of the finer level, z: where it begins
+};
+
+void main() {
+    uvec2 size = (from.xy + 1u) / 2u;
+    uvec2 cell = gl_GlobalInvocationID.xy;
+    if (any(greaterThanEqual(cell, size))) return;
+    uvec2 a = cell * 2u;
+    uvec2 b = min(a + 1u, from.xy - 1u);
+    float depth = max(max(farthest[from.z + a.y * from.x + a.x], farthest[from.z + a.y * from.x + b.x]),
+                      max(farthest[from.z + b.y * from.x + a.x], farthest[from.z + b.y * from.x + b.x]));
+    farthest[from.z + from.x * from.y + cell.y * size.x + cell.x] = depth;
+}

@@ -53,6 +53,7 @@ namespace mge {
     //
     // First those with a texture, in their order, which the later ones can already use; then the others,
     // together in one pass over the frame's target, each in its part. That pass is there also without views.
+    // The shadows are drawn with the renderer's GpuScene, too.
     class SceneViews {
     public:
         explicit SceneViews(GpuDevice& device) : m_device(device) {}

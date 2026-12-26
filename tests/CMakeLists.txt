@@ -289,6 +289,7 @@ if(MGE_BUILD_MODULES)
         render/test_particles2d.cpp
         render/test_local_lights.cpp
         render/test_light_clusters.cpp
+        render/test_gpu_scene.cpp
         render/test_occlusion.cpp
         render/test_morph.cpp
         render/test_pbr.cpp
@@ -552,9 +553,9 @@ if(MGE_BUILD_MODULES)
     add_test(NAME "c:views: two players, a map and a mirror on the GPU" COMMAND mge_c_tests views_gpu)
     set_tests_properties("c:views: two players, a map and a mirror on the GPU" PROPERTIES
         LABELS gpu SKIP_RETURN_CODE 77 FAIL_REGULAR_EXPRESSION "Validation Error"
-        ENVIRONMENT "SDL_VIDEODRIVER=offscreen;SDL_AUDIODRIVER=dummy;ASAN_OPTIONS=detect_leaks=0:abort_on_error=1")
+        ENVIRONMENT "SDL_VIDEODRIVER=offscreen;SDL_AUDIODRIVER=dummy;ASAN_OPTIONS=detect_leaks=0:abort_on_error=1;MGE_CAPTURE=5,8:${CMAKE_CURRENT_BINARY_DIR}/capture-c-views")
     add_test(NAME "c:lights: 196 point lights on the GPU" COMMAND mge_c_tests lights_gpu)
-    file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/capture-c)
+    file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/capture-c ${CMAKE_CURRENT_BINARY_DIR}/capture-c-views)
     set_tests_properties("c:lights: 196 point lights on the GPU" PROPERTIES
         LABELS gpu SKIP_RETURN_CODE 77 FAIL_REGULAR_EXPRESSION "Validation Error"
         ENVIRONMENT "SDL_VIDEODRIVER=offscreen;SDL_AUDIODRIVER=dummy;ASAN_OPTIONS=detect_leaks=0:abort_on_error=1;MGE_CAPTURE=2:${CMAKE_CURRENT_BINARY_DIR}/capture-c")

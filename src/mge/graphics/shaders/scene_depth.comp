@@ -1,0 +1,25 @@
+#version 450
+
+// GpuScene (#521): the finest level of the depth pyramid, from the depth buffer of the occluders. A cell holds
+// the farthest depth of its 4 × 4 pixels: what is behind that is hidden in all of them.
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 0, binding = 0) uniform sampler2D depthMap;
+layout(std430, set = 1, binding = 0) writeonly buffer Pyramid {
+    float farthest[];
+};
+layout(set = 2, binding = 0) uniform Params {
+    uvec4 view; // xy: size in pixels, which may be less than that of the depth buffer
+};
+
+void main() {
+    uvec2 size = (view.xy + 3u) / 4u;
+    uvec2 cell = gl_GlobalInvocationID.xy;
+    if (any(greaterThanEqual(cell, size))) return;
+    float depth = 0.0;
+    for (uint i = 0u; i < 16u; ++i) {
+        uvec2 pixel = min(cell * 4u + uvec2(i % 4u, i / 4u), view.xy - 1u);
+        depth = max(depth, texelFetch(depthMap, ivec2(pixel), 0).r);
+    }
+    farthest[cell.y * size.x + cell.x] = depth;
+}

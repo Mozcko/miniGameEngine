@@ -90,6 +90,8 @@ static int check_render_setup(mge_app* app, const char* pack_path) {
     shadows.cascade_count = 9; /* Clamped */
     TEST_ASSERT_EQ(mge_renderer_set_shadows(app, &shadows), MGE_OK);
     TEST_ASSERT_EQ(mge_renderer_set_shadows(app, NULL), MGE_OK);
+    TEST_ASSERT_EQ(mge_renderer_set_gpu_driven(app, true), MGE_OK);
+    TEST_ASSERT_EQ(mge_renderer_set_gpu_driven(NULL, true), MGE_ERROR_INVALID_ARGUMENT);
     shadows.struct_size = 1;
     TEST_ASSERT_EQ(mge_renderer_set_shadows(app, &shadows), MGE_ERROR_INVALID_ARGUMENT);
 

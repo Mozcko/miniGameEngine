@@ -1,5 +1,6 @@
 #include <mge/graphics/ShadowMap.h>
 
+#include <mge/graphics/GpuScene.h>
 #include <mge/core/Log.h>
 #include <mge/gpu/GpuTimer.h>
 
@@ -9,6 +10,7 @@
 #include <cmath>
 
 #include <shaders/mesh_instanced_vert.h>
+#include <shaders/mesh_scene_vert.h>
 #include <shaders/mesh_skinned_instanced_vert.h>
 #include <shaders/mesh_skinned_vert.h>
 #include <shaders/mesh_vert.h>
@@ -156,12 +158,41 @@ namespace mge {
     }
 
     void ShadowPass::submit(const RenderQueue& queue) {
+        bool onGpu = false;
+        if (m_pass && m_owner->m_gpuScene) {
+            m_owner->m_gpuScene->setQueue(queue);
+            onGpu = submit(*m_owner->m_gpuScene);
+        }
         for (const DrawItem& item : queue.items()) {
             if (!item.mesh || item.pass == MeshPass::Transparent) continue;
+            if (onGpu && GpuScene::accepts(item)) continue;
             if (item.mesh->boundsRadius > 0.0f && !m_frustum.intersects(worldBounds(*item.mesh, item.model)))
                 continue;
             draw(*item.mesh, item.model, item.texture, item.pass == MeshPass::Cutout);
         }
+    }
+
+    bool ShadowPass::submit(GpuScene& scene) {
+        if (!m_pass) return false;
+        if (scene.size() == 0) return true;
+        if (!scene.cull(*m_cmd, m_viewProjection)) return false;
+        for (const GpuScene::Batch& batch : scene.batches()) {
+            const bool cutout = batch.pass == MeshPass::Cutout;
+            SDL_GPUGraphicsPipeline* pipeline =
+                cutout ? m_owner->m_sceneCutout.get() : m_owner->m_scene.get();
+            if (pipeline != m_bound) SDL_BindGPUGraphicsPipeline(m_pass, pipeline);
+            m_bound = pipeline;
+            if (cutout) {
+                const Texture2D& albedo = batch.texture && *batch.texture ? *batch.texture : m_owner->m_white;
+                const SDL_GPUTextureSamplerBinding binding{albedo.gpu().get(),
+                                                           m_owner->m_albedoSampler.get()};
+                SDL_BindGPUFragmentSamplers(m_pass, 0, &binding, 1);
+            }
+            SDL_PushGPUVertexUniformData(m_cmd->get(), 0, &m_viewProjection, sizeof(m_viewProjection));
+            scene.draw(m_pass, batch);
+            ++m_drawCalls;
+        }
+        return true;
     }
 
     // --- ShadowMap ---
@@ -229,12 +260,19 @@ namespace mge {
         m_skinned = device.createGraphicsPipeline(desc);
         desc.vertexShader = &skinnedInstancedVertex;
         m_skinnedInstanced = device.createGraphicsPipeline(desc);
+        const GpuShader sceneVertex = device.createShader(shaders::kMeshSceneVert, twoStorageResources);
+        desc.vertexShader = &sceneVertex;
+        desc.skinnedVertexInput = false;
+        desc.instanceIndexInput = true;
+        m_scene = device.createGraphicsPipeline(desc);
+        desc.fragmentShader = &cutoutFragment;
+        m_sceneCutout = device.createGraphicsPipeline(desc);
         if (!valid()) MGE_LOG_ERROR("Graphics", "Failed to create the shadow map");
     }
 
     bool ShadowMap::valid() const {
         return m_texture && m_compare && m_albedoSampler && m_white && m_opaque && m_cutout && m_skinned &&
-               m_instanced && m_skinnedInstanced;
+               m_instanced && m_skinnedInstanced && m_scene && m_sceneCutout;
     }
 
     void ShadowMap::createTexture() {

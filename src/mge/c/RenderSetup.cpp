@@ -131,6 +131,7 @@ namespace mge::c_impl {
         app.drawList.clear();
         app.views.clear();
         app.sceneViews.reset();
+        app.gpuScene.reset();
         app.post.reset();
     }
 
@@ -405,6 +406,12 @@ mge_result mge_renderer_set_shadows(mge_app* app, const mge_shadow_settings* set
     out.depthBias = s.depth_bias;
     out.normalOffset = s.normal_offset;
     out.localLights = std::max(0, s.local_lights);
+    return MGE_OK;
+}
+
+mge_result mge_renderer_set_gpu_driven(mge_app* app, bool enabled) {
+    if (!app) return MGE_ERROR_INVALID_ARGUMENT;
+    app->gpuDriven = enabled;
     return MGE_OK;
 }
 

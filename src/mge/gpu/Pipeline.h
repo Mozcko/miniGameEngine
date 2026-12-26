@@ -31,6 +31,9 @@ namespace mge {
         bool gpuVertexInput = true;
         // true (with gpuVertexInput): GpuSkinVertex in slot 1 too, at locations 4 (joints) and 5 (weights)
         bool skinnedVertexInput = false;
+        // true (with gpuVertexInput): a uint per instance in slot 1, at location 4 (GpuScene, #521). Unlike
+        // gl_InstanceIndex, it follows the first instance of an indirect draw with every GPU API
+        bool instanceIndexInput = false;
         SDL_GPUPrimitiveType primitive = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
         SDL_GPUCullMode cullMode = SDL_GPU_CULLMODE_BACK;
         SDL_GPUFrontFace frontFace = SDL_GPU_FRONTFACE_COUNTER_CLOCKWISE;

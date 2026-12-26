@@ -19,11 +19,16 @@ layout(set = 2, binding = 5) uniform sampler2D emissiveMap;
 #define MGE_ENVIRONMENT
 #include "mge/lighting.glsl"
 
-// MeshMaterial (#363)
+// MeshMaterial (#363). MGE_MATERIAL_TABLE: from the vertex shader, which reads it from a table (#521)
+#ifdef MGE_MATERIAL_TABLE
+layout(location = 6) flat in vec4 materialPbr;
+layout(location = 7) flat in vec4 materialEmissive;
+#else
 layout(set = 3, binding = 3) uniform Material {
     vec4 materialPbr;      // x: metallic, y: roughness, z: normal scale, w: occlusion strength
     vec4 materialEmissive; // rgb: emissive factor, w: flags (1 PBR, 2 normal map, 4 occlusion map)
 };
+#endif
 
 layout(location = 0) in vec4 inColor;
 layout(location = 1) in vec2 inUv;

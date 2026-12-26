@@ -264,6 +264,7 @@ Hundreds of lights are fine; keep their ranges short.
 def on_init(self):
     r = self.renderer
     r.set_shadows(mge.ShadowSettings(resolution=2048, max_distance=40))  # None turns them off
+    r.set_gpu_driven(True)  # For thousands of draws per frame: the GPU culls them (#521)
     r.set_post(mge.PostSettings.modern())  # or PostSettings(bloom=True, tonemap=mge.Tonemap.ACES, ...)
 
     r.time_of_day = 8.0
