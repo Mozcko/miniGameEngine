@@ -251,6 +251,17 @@ snapshot is not `passed`/`updated`, 2 on a bad spec. `--update` (or `MGE_UPDATE_
 new goldens; look at them before committing. Other options: `--preset <p>`, `--binary <exe>`, `-- <game arguments>`.
 Frames always use `MGE_DETERMINISTIC=1`. Goldens are compressed PNGs written by the engine's own encoder.
 
+### `mge crash`
+Prints a crash report (#539, [how games write them](../src/mge/core/README.md#crash-reports--mgecorecrashreporth-539)) with the
+functions and lines of its stack:
+```bash
+mge crash crash-20261226-054220-10704-00.txt
+mge crash ~/.local/share/Studio/MyGame/crashes            # of a folder, the newest one
+mge crash report.txt --binary build-release/my_game       # the build before it was stripped
+```
+It needs `addr2line` (binutils, Linux) and the program that crashed with debug information (`-g`; the `dev` preset has it).
+Without them the stack stays as addresses.
+
 ### `mge inspect`
 Runs the game and reports its state as an agent or a script can read it (#360): the ECS (entities and their
 components), the profiler, and the sections the game and modules add. Nothing needs a window to be looked at.

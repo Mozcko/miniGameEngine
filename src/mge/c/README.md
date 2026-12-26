@@ -29,6 +29,7 @@ For the complete API reference, architecture rules, and guides, see [docs/C_API.
 | `Water.cpp` | Water, reflection probes and reflections of what is in view (#526). |
 | `VolumetricFog.cpp` | Volumetric fog (#527). |
 | `Lighting2D.cpp` | Sprites, 2D lights and their shadows, normal maps (#529). |
+| `CrashReports.cpp` | Crash reports, the folder of the player (#539). |
 | `Physics.cpp`, `Physics2D.cpp`, `Vehicles.cpp`, `SoftBodies.cpp` | Rigid bodies, joints and rays (#507, #509), 2D bodies (#510), vehicles (#511), ropes and cloths (#512). |
 
 ## Quick Start

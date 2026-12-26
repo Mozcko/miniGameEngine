@@ -63,6 +63,28 @@ MGE_C_API void mge_log_info(const char* category, const char* message);
 MGE_C_API void mge_log_warn(const char* category, const char* message);
 MGE_C_API void mge_log_error(const char* category, const char* message);
 
+/* --- Crash reports (#539) ---
+ * When the program dies, or at the first fatal error of the engine: a text file with the reason, the stack,
+ * the last log messages and the notes of the game. `mge crash <file>` shows functions and lines. */
+
+/* The folder of the player for saves and settings, created if missing. NULL: it can't be found. Valid until
+ * the next call. */
+MGE_C_API const char* mge_user_data_path(const char* organization, const char* application);
+/* As early as possible, on the main thread. directory: created when there is something to write. max_reports:
+ * the oldest are deleted (0: none). signals: false for a host with handlers of its own (then only fatal
+ * errors, and what mge_crash_reports_write writes). */
+MGE_C_API mge_result mge_crash_reports_install(const char* directory, const char* application,
+                                               int max_reports, bool signals);
+MGE_C_API void mge_crash_reports_remove(void);
+/* A line of the report: the level, the seed... Up to 32 keys; NULL or "" removes one */
+MGE_C_API void mge_crash_reports_note(const char* key, const char* value);
+/* Writes one now, for errors that the game catches. Its path, valid until the next call; NULL: not installed
+ */
+MGE_C_API const char* mge_crash_reports_write(const char* reason);
+/* The newest one in a directory, to tell the player about it; NULL: there are none. Valid until the next call
+ */
+MGE_C_API const char* mge_crash_reports_newest(const char* directory);
+
 /* --- Math Types (POD) --- */
 typedef struct mge_vec2 {
     float x;

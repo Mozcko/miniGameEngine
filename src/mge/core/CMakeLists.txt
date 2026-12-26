@@ -65,6 +65,7 @@ add_library(mge_core STATIC
     Random.h
     SpscQueue.h
     Clock.h Clock.cpp
+    CrashReport.h CrashReport.cpp
     FrameLimiter.h FrameLimiter.cpp
     EventBus.h EventBus.cpp
     FlyController.h FlyController.cpp
@@ -107,7 +108,7 @@ if(MGE_GLM_INCLUDE_DIR AND NOT MGE_GLM_INCLUDE_DIR STREQUAL "/usr/include")
 endif()
 # JobSystem (std::thread)
 find_package(Threads REQUIRED)
-target_link_libraries(mge_core PUBLIC Threads::Threads)
+target_link_libraries(mge_core PUBLIC Threads::Threads ${CMAKE_DL_LIBS}) # dladdr: CrashReport.cpp
 target_compile_features(mge_core PUBLIC cxx_std_17)
 # Last resort to find assets/ from any directory (see Assets.h)
 if(MGE_SOURCE_ASSET_FALLBACK)
@@ -173,6 +174,7 @@ mge_install_headers(core
     SpscQueue.h
     TaskGraph.h
     Clock.h
+    CrashReport.h
     FrameLimiter.h
     EventBus.h
     FlyController.h

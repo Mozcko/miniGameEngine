@@ -27,6 +27,7 @@ add_library(mge_c STATIC
     Water.cpp
     VolumetricFog.cpp
     Lighting2D.cpp
+    CrashReports.cpp
     VoxelPhysics.cpp
     Worlds.cpp
     mge_c.h
@@ -108,6 +109,7 @@ if(MGE_BUILD_C_SHARED)
         Water.cpp
         VolumetricFog.cpp
         Lighting2D.cpp
+    CrashReports.cpp
         VoxelPhysics.cpp
         Worlds.cpp
         mge_c.h

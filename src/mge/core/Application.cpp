@@ -1,4 +1,5 @@
 #include <mge/core/Application.h>
+#include <mge/core/CrashReport.h>
 #include <mge/Version.h>
 #include <mge/core/Inspect.h>
 #include <mge/core/Log.h>
@@ -15,6 +16,9 @@ namespace mge {
     Application::Application(ApplicationConfig config) : m_config(std::move(config)) {
         m_viewport = {static_cast<unsigned>(std::max(m_config.width, 0)),
                       static_cast<unsigned>(std::max(m_config.height, 0))};
+        // Crash reports of any game, also of one that doesn't install them (#539)
+        if (const char* env = std::getenv("MGE_CRASH_DIR"); env && *env)
+            installCrashReports({env, m_config.title});
         // Frame cap from environment (CI / smoke tests), only if the game did not set one
         if (m_config.maxFrames == 0) {
             if (const char* env = std::getenv("MGE_MAX_FRAMES")) {
