@@ -228,7 +228,7 @@ namespace mge {
                                                            {"qu", {{V::Kk, 1}}},
                                                            {"gue", {{V::Kk, 1}, {V::E, kVowel}}},
                                                            {"gui", {{V::Kk, 1}, {V::Ih, kVowel}}}};
-            static const auto join = [](const std::vector<Spelling>& own) {
+            const auto join = [](const std::vector<Spelling>& own) {
                 std::vector<Spelling> all = own;
                 all.insert(all.end(), kCommon.begin(), kCommon.end());
                 std::stable_sort(all.begin(), all.end(), [](const Spelling& a, const Spelling& b) {
