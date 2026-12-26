@@ -85,6 +85,7 @@ namespace mge {
         float normalScale = 1.0f;       // Strength of the normal map's XY
         float occlusionStrength = 1.0f; // 0 = ignore the occlusion map
         bool doubleSided = false;       // No back-face culling; back faces are lit with the flipped normal
+        bool receivesDecals = true;     // False: DecalSet leaves it as it is (#524), e.g. a character
         const Texture2D* metallicRoughnessTexture = nullptr;
         const Texture2D* normalTexture = nullptr; // Tangent space (OpenGL convention, +Y up), like glTF
         const Texture2D* occlusionTexture = nullptr;
@@ -107,6 +108,7 @@ namespace mge {
                    shading == o.shading && metallic == o.metallic && roughness == o.roughness &&
                    emissive == o.emissive && normalScale == o.normalScale &&
                    occlusionStrength == o.occlusionStrength && doubleSided == o.doubleSided &&
+                   receivesDecals == o.receivesDecals &&
                    metallicRoughnessTexture == o.metallicRoughnessTexture &&
                    normalTexture == o.normalTexture && occlusionTexture == o.occlusionTexture &&
                    emissiveTexture == o.emissiveTexture && sampler == o.sampler && mapSampler == o.mapSampler;

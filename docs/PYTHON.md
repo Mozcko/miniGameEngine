@@ -361,6 +361,18 @@ def on_init(self):
   `emitter.collision` (`enabled`, `bounce`, `friction`, `thickness`, `dies`) makes them hit what the camera sees, and
   `alive_count` is an upper bound. Without a GPU it is a normal emitter (`on_gpu` tells).
 
+### Decals
+```python
+def on_init(self):
+    self.renderer.set_decal_material("hole", mge.DecalMaterial(albedo=self.hole_texture))
+
+def shoot(self, hit):
+    hole = self.world.create()  # A bullet hole on whatever is there
+    self.world.add(hole, mge.decal_transform(hit.point, hit.normal, angle=30))
+    self.world.add(hole, mge.Decal("hole", size=mge.Vec3(0.1, 0.1, 0.1), lifetime=20))
+```
+A decal colours the surfaces inside its box (#524). With a lifetime, its entity is destroyed when it ends.
+
 ### UI Toolkit
 ```python
 def on_render(self):

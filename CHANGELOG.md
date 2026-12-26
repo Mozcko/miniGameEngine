@@ -213,6 +213,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`MotionVectors`, filled by `renderer.setMotion(post.motion())`); `SceneFrame::post` does all of it for `SceneViews`. In
   C with `MGE_AA_TAA`, `motion_blur` and `mge_renderer_reset_history` for cuts, also in Python, Rust and C#. Key 5 in
   `examples/postfx` (#523).
+- Decals: pictures on whatever surfaces are inside a box, such as bullet holes, blood or signs. They change the colour, the
+  normal and the roughness before the lighting, on meshes that rest or move, and thousands are fine. `Decal` component,
+  `placeDecal`, `addDecalSystem` (lifetimes), `DecalSet` (materials), `renderer.setDecals`, `MeshMaterial::receivesDecals`.
+  In C with `mge_decal_*`, also in Python, Rust and C#. Example `examples/target_range` (#524).
 
 ### Changed
 - ADR 0015: rigid bodies that rotate and joints go in the engine's own `mge_physics`; Jolt stays optional (#506).

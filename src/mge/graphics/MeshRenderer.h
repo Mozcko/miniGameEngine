@@ -7,6 +7,7 @@
 #include <mge/gpu/GpuDevice.h>
 #include <mge/gpu/GpuMesh.h>
 #include <mge/gpu/GpuTimer.h>
+#include <mge/graphics/DecalSet.h>
 #include <mge/graphics/GpuScene.h>
 #include <mge/graphics/InstanceBuffer.h>
 #include <mge/graphics/JointPalette.h>
@@ -31,6 +32,7 @@ namespace mge {
         std::array<std::uint64_t, kMeshPassCount> triangles{};
         std::uint32_t localLights = 0;       // In view, of those set (#520); summed over the cameras
         std::uint32_t localLightUploads = 0; // Times they were sorted into clusters: once for each camera
+        std::uint32_t decals = 0;            // In view (#524), summed over the cameras
         std::uint64_t instances = 0;         // Instances drawn by drawInstanced (#214)
         // Of the GpuScenes (#521), summed over the cameras. Each batch counts as a draw call, but only the
         // GPU knows how many of the objects and triangles it drew
@@ -38,7 +40,7 @@ namespace mge {
         std::uint32_t totalDrawCalls() const { return drawCalls[0] + drawCalls[1] + drawCalls[2]; }
         std::uint64_t totalTriangles() const { return triangles[0] + triangles[1] + triangles[2]; }
     };
-    // {"drawCalls", "triangles", "instances", "localLights", "localLightUploads", "passes": {name:
+    // {"drawCalls", "triangles", "instances", "localLights", "localLightUploads", "decals", "passes": {name:
     // {drawCalls, triangles}}}, for inspection files: app.addInspectSection("render", [&] { return
     // renderStatsJson(renderer.stats());
     // }) (#360)
@@ -114,6 +116,12 @@ namespace mge {
             m_lightGridDirty = true;
         }
         const std::vector<LocalLight>& localLights() const { return m_localLights; }
+        // Projected onto everything drawn from now on whose material receives them (#524): update() it each
+        // frame before begin(). Not owned; nullptr = none
+        void setDecals(const DecalSet* decals) {
+            m_decals = decals;
+            m_lightGridDirty = true;
+        }
         // Sun shadows (#211): the shadow map rendered this frame (its last render()'s cascades), or nullptr.
         // The pointer is kept: set it before each frame's draws (and nullptr to turn shadows off)
         void setShadows(const ShadowMap* shadows) {
@@ -252,7 +260,10 @@ namespace mge {
         bool m_lightingDirty = true;
         std::vector<LocalLight> m_localLights;
         LightClusters m_clusters;
-        bool m_lightGridDirty = true;   // The camera, the lights or their shadows changed
+        const DecalSet* m_decals = nullptr;
+        DecalSet m_noDecals; // Its textures are bound when there is none
+        LightClusters m_decalClusters;
+        bool m_lightGridDirty = true;   // The camera, the lights, their shadows or the decals changed
         bool m_localLightsDirty = true; // Only the uniform has to be pushed again
         const ShadowMap* m_shadows = nullptr;
         bool m_shadowsDirty = true;

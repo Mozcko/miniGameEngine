@@ -4,6 +4,7 @@
 #include "Render.h"
 
 #include <mge/core/LocalLights.h>
+#include <mge/graphics/DecalSet.h>
 #include <mge/graphics/PostProcess.h>
 #include <mge/graphics/RenderQueue.h>
 #include <mge/graphics/SceneViews.h>
@@ -19,6 +20,14 @@
 namespace mge::python {
 
     class PyApplication;
+
+    // mge::DecalMaterial with Python's textures (#524)
+    struct PyDecalMaterial {
+        std::shared_ptr<PyTexture2D> albedo;
+        std::shared_ptr<PyTexture2D> normal;
+        std::shared_ptr<PyTexture2D> metallicRoughness;
+        mge::DecalMaterial values; // Without textures
+    };
 
     // A camera of the frame (#528, mge_view of the C API)
     struct PyView {
@@ -72,6 +81,7 @@ namespace mge::python {
         void resetHistory() {
             if (m_post) m_post->resetHistory();
         }
+        void setDecalMaterial(const std::string& name, const PyDecalMaterial& material);
         void setGpuDriven(bool enabled) { m_gpuDriven = enabled; }
         void setShadows(const std::optional<mge::ShadowSettings>& settings);
 
@@ -111,6 +121,7 @@ namespace mge::python {
         std::unique_ptr<mge::SceneViews> m_sceneViews;
         bool m_gpuDriven = false;
         std::unique_ptr<mge::GpuScene> m_gpuScene; // Made when the first frame needs it (#521)
+        std::unique_ptr<mge::DecalSet> m_decals;   // Created by the first setDecalMaterial
         mge::ShadowSettings m_shadowSettings;
         std::vector<DrawItem> m_draws;
         std::vector<PyView> m_views;                               // Of this frame

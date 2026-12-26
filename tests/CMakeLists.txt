@@ -49,6 +49,7 @@ add_executable(mge_core_tests
     core/test_particles.cpp
     core/test_local_lights.cpp
     core/test_light_grid.cpp
+    core/test_decals.cpp
     core/test_lod_occlusion.cpp
     core/test_morph.cpp
     core/test_localization.cpp
@@ -262,7 +263,7 @@ if(MGE_BUILD_MODULES)
 
     # Visual snapshots (#358): `mge snapshot` per example with a snapshots.json (goldens in examples/<x>/snapshots/;
     # diffs in <build>/snapshots/<x>/). MGE_UPDATE_GOLDEN=1 rewrites the goldens
-    foreach(example sdf_scene action2d action3d catapult noir_room outpost spell_arena split_screen blizzard
+    foreach(example sdf_scene action2d action3d catapult noir_room outpost spell_arena split_screen blizzard target_range
             postfx)
         if(TARGET mge AND TARGET ${example} AND EXISTS ${PROJECT_SOURCE_DIR}/examples/${example}/snapshots.json)
             add_test(NAME "snapshot: ${example}"
@@ -290,6 +291,7 @@ if(MGE_BUILD_MODULES)
         render/test_particles2d.cpp
         render/test_local_lights.cpp
         render/test_light_clusters.cpp
+        render/test_decals.cpp
         render/test_gpu_scene.cpp
         render/test_gpu_particles.cpp
         render/test_temporal.cpp
@@ -521,6 +523,7 @@ if(MGE_BUILD_MODULES)
         c/test_c_render.c
         c/test_c_views.c
         c/test_c_lights.c
+        c/test_c_decals.c
         c/read_png.cpp
         c/test_c_safety.c
         c/test_c_nav.c
@@ -567,10 +570,16 @@ if(MGE_BUILD_MODULES)
         ENVIRONMENT "SDL_VIDEODRIVER=offscreen;SDL_AUDIODRIVER=dummy;ASAN_OPTIONS=detect_leaks=0:abort_on_error=1;MGE_DETERMINISTIC=1;MGE_CAPTURE=6,7:${CMAKE_CURRENT_BINARY_DIR}/capture-c-motion")
     add_test(NAME "c:lights: 196 point lights on the GPU" COMMAND mge_c_tests lights_gpu)
     file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/capture-c ${CMAKE_CURRENT_BINARY_DIR}/capture-c-views
-        ${CMAKE_CURRENT_BINARY_DIR}/capture-c-fx ${CMAKE_CURRENT_BINARY_DIR}/capture-c-motion)
+        ${CMAKE_CURRENT_BINARY_DIR}/capture-c-fx ${CMAKE_CURRENT_BINARY_DIR}/capture-c-motion
+        ${CMAKE_CURRENT_BINARY_DIR}/capture-c-decals)
     set_tests_properties("c:lights: 196 point lights on the GPU" PROPERTIES
         LABELS gpu SKIP_RETURN_CODE 77 FAIL_REGULAR_EXPRESSION "Validation Error"
         ENVIRONMENT "SDL_VIDEODRIVER=offscreen;SDL_AUDIODRIVER=dummy;ASAN_OPTIONS=detect_leaks=0:abort_on_error=1;MGE_CAPTURE=2:${CMAKE_CURRENT_BINARY_DIR}/capture-c")
+    add_test(NAME "c:decals: components, placing and lifetime" COMMAND mge_c_tests decals)
+    add_test(NAME "c:decals: on a floor on the GPU" COMMAND mge_c_tests decals_gpu)
+    set_tests_properties("c:decals: on a floor on the GPU" PROPERTIES
+        LABELS gpu SKIP_RETURN_CODE 77 FAIL_REGULAR_EXPRESSION "Validation Error"
+        ENVIRONMENT "SDL_VIDEODRIVER=offscreen;SDL_AUDIODRIVER=dummy;ASAN_OPTIONS=detect_leaks=0:abort_on_error=1;MGE_CAPTURE=3:${CMAKE_CURRENT_BINARY_DIR}/capture-c-decals")
     add_test(NAME "c:safety: safe gpu resource release on shutdown" COMMAND mge_c_tests safety)
     add_test(NAME "c:nav: navmesh, grid paths and flow fields" COMMAND mge_c_tests nav)
     add_test(NAME "c:physics: rigid bodies that rotate" COMMAND mge_c_tests physics)

@@ -217,6 +217,71 @@ def one_colour_png(path, rgba):
     )
 
 
+def test_decal_component():
+    world = mge.World()
+    at = mge.decal_transform(mge.Vec3(1, 2, 3), mge.Vec3(0, 1, 0))
+    assert at.position.y == 2.0
+    e = world.create()
+    world.add(e, at)
+    world.add(e, mge.Decal("hole", size=mge.Vec3(0.1, 0.1, 0.2), order=2, lifetime=30.0))
+    decal = world.get(e, mge.Decal)
+    assert (decal.material, decal.order, decal.lifetime, decal.enabled) == ("hole", 2, 30.0, True)
+    decal.color = mge.Vec4(1, 0, 0, 0.5)
+    assert world.get(e, mge.Decal).color.w == 0.5
+    world.remove(e, mge.Decal)
+    assert not world.has(e, mge.Decal)
+
+
+class DecalApp(mge.Application):
+    """A white floor from above with a decal, and one that is gone after a frame."""
+
+    def __init__(self, **options):
+        super().__init__(width=64, height=64, max_frames=8, **options)
+        self.set_manual_clock()
+
+    def on_init(self):
+        self.floor = self.renderer.create_plane(8, 8)
+        self.renderer.set_camera(
+            mge.Mat4.look_at(mge.Vec3(0, 10, 0), mge.Vec3(0, 0, 0), mge.Vec3(0, 0, -1)),
+            mge.Mat4.perspective(2 * math.atan(0.4), 1.0, 0.1, 50),
+        )
+        red_green = mge.Texture2D.create_rgba(2, 1, bytes((255, 0, 0, 255, 0, 255, 0, 255)))
+        self.renderer.set_decal_material("sign", mge.DecalMaterial(albedo=red_green, normal_scale=0.5))
+        self.renderer.set_decal_material("paint", mge.DecalMaterial())
+        self.renderer.sky_enabled = False
+        self.renderer.set_lighting(mge.Lighting(sun_intensity=0.0, sky_ambient=mge.Vec3(1, 1, 1)))
+        self.sign = self.place(mge.Decal("sign", size=mge.Vec3(4, 4, 1)))
+        self.brief = self.place(mge.Decal("paint", size=mge.Vec3(8, 8, 1), order=1, lifetime=0.05))
+        return True
+
+    def place(self, decal):
+        e = self.world.create()
+        self.world.add(e, mge.decal_transform(mge.Vec3(0, 0, 0), mge.Vec3(0, 1, 0)))
+        self.world.add(e, decal)
+        return e
+
+    def on_render(self):
+        if self.floor.is_alive:
+            self.renderer.draw_mesh(self.floor, mge.Mat4.identity())
+
+
+def test_decals_end_without_a_gpu():
+    app = DecalApp(headless=True)
+    assert app.run() == 0
+    assert app.world.has(app.sign, mge.Decal) and not app.world.has(app.brief, mge.Decal)
+
+
+def test_decals_on_the_gpu(tmp_path, monkeypatch):
+    """A decal in the captured pixels (needs a Vulkan device, e.g. lavapipe)."""
+    monkeypatch.setenv("SDL_VIDEODRIVER", "offscreen")
+    monkeypatch.setenv("MGE_CAPTURE", f"7:{tmp_path}")
+    if DecalApp().run() != 0:
+        pytest.skip("no GPU")
+    _, _, pixel = read_png(tmp_path / "frame_7.png")
+    assert pixel(18, 32) == (255, 0, 0) and pixel(46, 32) == (0, 255, 0)
+    assert pixel(8, 32) == (255, 255, 255)
+
+
 def test_scene_on_the_gpu(tmp_path, monkeypatch):
     """Tint, textures and shadows in the captured pixels (needs a Vulkan device, e.g. lavapipe)."""
     monkeypatch.setenv("SDL_VIDEODRIVER", "offscreen")

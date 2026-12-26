@@ -5,6 +5,7 @@
 #include <mge/audio/AudioModule.h>
 #include <mge/core/Application.h>
 #include <mge/core/Clock.h>
+#include <mge/core/Decals.h>
 #include <mge/core/LocalLights.h>
 #include <mge/core/Log.h>
 #include <mge/core/Time.h>
@@ -20,6 +21,7 @@
 #include <mge/gpu/GpuMesh.h>
 #include <mge/gpu/GpuModule.h>
 #include <mge/graphics/DayNight.h>
+#include <mge/graphics/DecalSet.h>
 #include <mge/graphics/DynamicMesh.h>
 #include <mge/graphics/JointPalette.h>
 #include <mge/graphics/MeshRenderer.h>
@@ -202,6 +204,7 @@ struct mge_app {
     std::unique_ptr<mge::SceneViews> sceneViews;
     bool gpuDriven = false; // Draws through gpuScene (#521), made when the first frame needs it
     std::unique_ptr<mge::GpuScene> gpuScene;
+    std::unique_ptr<mge::DecalSet> decals; // Created by the first mge_decal_material_set
     mge::ShadowSettings shadowSettings;
     bool skyEnabled = true;
     bool autoLighting = false;

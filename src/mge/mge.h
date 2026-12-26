@@ -16,6 +16,7 @@
 #include <mge/core/Assets.h>
 #include <mge/core/Camera2D.h>
 #include <mge/core/Clock.h>
+#include <mge/core/Decals.h>
 #include <mge/core/EventBus.h>
 #include <mge/core/ChaseCamera.h>
 #include <mge/core/FlyController.h>

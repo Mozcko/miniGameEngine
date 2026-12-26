@@ -6,6 +6,7 @@ add_library(mge_graphics STATIC
     AssetLoaders.h AssetLoaders.cpp
     MeshRenderer.h MeshRenderer.cpp
     LightClusters.h LightClusters.cpp
+    DecalSet.h DecalSet.cpp
     GpuScene.h GpuScene.cpp
     GpuParticles.h GpuParticles.cpp
     InspectRenderer.h InspectRenderer.cpp
@@ -60,7 +61,7 @@ mge_add_shaders(mge_graphics SHADERS shaders/mesh.vert shaders/mesh_skinned.vert
     shaders/post_fxaa.frag shaders/post_ssao.frag shaders/post_ssao_blur.frag shaders/post_dof.frag
     shaders/post_smaa_edges.frag shaders/post_smaa_weights.frag shaders/post_smaa_blend.frag
     shaders/env_sky.comp shaders/env_equirect.comp shaders/env_irradiance.comp shaders/env_specular.comp
-    shaders/env_brdf_lut.comp shaders/light_clusters.comp
+    shaders/env_brdf_lut.comp shaders/light_clusters.comp shaders/decal_pack.frag
     shaders/mesh_scene.vert shaders/mesh_scene.frag shaders/mesh_scene_cutout.frag
     shaders/scene_cull.comp shaders/scene_count.comp shaders/scene_list.comp shaders/scene_commands.comp
     shaders/scene_depth.comp shaders/scene_pyramid.comp
@@ -86,6 +87,7 @@ mge_install_headers(graphics
     Lighting.h
     MeshRenderer.h
     LightClusters.h
+    DecalSet.h
     GpuScene.h
     GpuParticles.h
     InspectRenderer.h

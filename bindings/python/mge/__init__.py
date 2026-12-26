@@ -182,4 +182,8 @@ __all__ = [
     "NavVolume",
     # Views
     "View",
+    # Decals (#524)
+    "Decal",
+    "DecalMaterial",
+    "decal_transform",
 ]

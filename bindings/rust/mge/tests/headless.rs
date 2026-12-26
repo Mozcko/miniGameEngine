@@ -392,6 +392,16 @@ fn rendering_setup_lights_textures_and_assets_work_headless() {
             assert_eq!(app.spot_light(lamp), Some(spot));
             app.remove_spot_light(lamp);
             assert!(!app.has_spot_light(lamp));
+            app.set_decal_material("hole", &mge::DecalMaterial::default())
+                .unwrap();
+            let mut hole = mge::Decal::new("hole", [0.1, 0.1, 0.2]);
+            hole.order = -3;
+            app.set_decal(lamp, &hole).unwrap();
+            assert_eq!(app.decal(lamp), Some(hole.clone()));
+            app.remove_decal(lamp);
+            assert!(!app.has_decal(lamp));
+            let placed = app.place_decal(&hole, [1.0, 2.0, 3.0], [0.0, 1.0, 0.0], 0.0);
+            assert_eq!(app.decal(placed).unwrap().material, "hole");
 
             // Settings round-trip through the C defaults; headless set calls are harmless
             let off = PostSettings::default();
