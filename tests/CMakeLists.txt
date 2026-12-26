@@ -57,6 +57,7 @@ add_executable(mge_core_tests
     core/test_water.cpp
     core/test_lod_occlusion.cpp
     core/test_morph.cpp
+    core/test_face.cpp
     core/test_lip_sync.cpp
     core/test_overlay.cpp
     core/test_localization.cpp
@@ -434,6 +435,7 @@ add_executable(mge_narrative_tests test_main.cpp
     narrative/test_narrative.cpp
     narrative/test_hotspots.cpp
     narrative/test_shot_director.cpp
+    narrative/test_dialogue_stage.cpp
     narrative/test_cutscenes.cpp
     narrative/test_camera_zones.cpp
     narrative/test_chapter_continuity.cpp

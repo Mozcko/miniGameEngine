@@ -31,6 +31,16 @@ namespace mge {
             }
             return false;
         }
+
+        // From the axes of a parent to those of the character, at rest
+        glm::quat restRotation(const Skeleton& skeleton, int joint) {
+            glm::quat rotation(1.0f, 0.0f, 0.0f, 0.0f);
+            for (int steps = 0; joint >= 0 && steps < skeleton.jointCount(); ++steps) {
+                rotation = skeleton.joint(joint).rest.rotation * rotation;
+                joint = skeleton.joint(joint).parent;
+            }
+            return glm::normalize(glm::quat_cast(glm::mat3(skeleton.rootTransform)) * rotation);
+        }
     } // namespace
 
     void AnimationOverlay::play(ClipPlay clip) {
@@ -53,6 +63,28 @@ namespace mge {
                 return;
             }
         insertBySource(turns, std::move(joint));
+    }
+
+    void AnimationOverlay::set(std::string_view target, float value, float weight, OverlaySource source) {
+        for (MorphPlay& other : morphs)
+            if (other.source == source && other.target == target) {
+                other.value = value;
+                other.weight = weight;
+                return;
+            }
+        insertBySource(morphs, {std::string(target), value, weight, source});
+    }
+
+    void AnimationOverlay::turn(std::string_view joint, const glm::quat& by, float weight,
+                                OverlaySource source, bool character) {
+        for (JointTurn& other : turns)
+            if (other.source == source && other.joint == joint) {
+                other.turn = by;
+                other.weight = weight;
+                other.character = character;
+                return;
+            }
+        insertBySource(turns, {std::string(joint), by, weight, source, character});
     }
 
     void AnimationOverlay::clear(OverlaySource source) {
@@ -94,7 +126,12 @@ namespace mge {
                 continue;
             glm::quat& rotation = pose.local[static_cast<std::size_t>(joint)].rotation;
             const glm::quat rest(1.0f, 0.0f, 0.0f, 0.0f);
-            rotation = glm::normalize(glm::slerp(rest, turn.turn, std::min(turn.weight, 1.0f)) * rotation);
+            glm::quat by = glm::slerp(rest, turn.turn, std::min(turn.weight, 1.0f));
+            if (turn.character) {
+                const glm::quat parent = restRotation(skeleton, skeleton.joint(joint).parent);
+                by = glm::conjugate(parent) * by * parent;
+            }
+            rotation = glm::normalize(by * rotation);
         }
     }
 

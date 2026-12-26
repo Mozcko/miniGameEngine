@@ -29,6 +29,8 @@
 //             {"type": "animation", "actor": "Ana", "clips": [{"time": 0, "clip": "sit", "in": 0.3}]},
 //             {"type": "line", "cues": [{"time": 1, "speaker": "Ana", "text": "You came.", "voice":
 //             "ana_1"}]},                                                      // And her mouth says it
+//             {"type": "emotion", "actor": "Ana", "keys": [{"time": 1, "emotion": "happy", "intensity":
+//             0.6}]},
 //             {"type": "dialogue", "cues": [{"time": 4, "node": "Answer"}]}],   // Waits for the choice
 //             "next": "goodbye"},
 //         "angry": {...}, "goodbye": {...}}}
@@ -70,6 +72,14 @@ namespace mge::narrative {
         float weight = 1.0f;
         bool loop = false;
         std::string joint; // Only this joint and those below
+    };
+
+    // What an actor with a Face feels from here on (#543)
+    struct CutsceneEmotion {
+        float time = 0.0f;
+        std::string emotion; // Of its FaceRig; empty or "none": no emotion
+        float intensity = 1.0f;
+        float fadeIn = 0.35f;
     };
 
     struct CutsceneCue {
@@ -115,6 +125,10 @@ namespace mge::narrative {
             std::vector<VisemeCue> cues;
             bool fromLines = false;
         };
+        struct EmotionTrack {
+            std::string actor;
+            std::vector<CutsceneEmotion> keys;
+        };
         float duration = 0.0f; // From its tracks, if the file doesn't say it
         std::string next;      // Empty: the cutscene ends
         // By time
@@ -124,6 +138,7 @@ namespace mge::narrative {
         std::vector<TransformTrack> transforms;
         std::vector<MorphTrack> morphs;
         std::vector<SpeechTrack> visemes;
+        std::vector<EmotionTrack> emotions; // One for each actor
         std::map<std::string, std::vector<CutsceneCurveKey>, std::less<>> values;
     };
 

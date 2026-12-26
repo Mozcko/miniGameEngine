@@ -7,6 +7,7 @@
 
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include <glm/gtc/quaternion.hpp>
@@ -24,12 +25,15 @@ namespace mge {
 
     class Registry;
 
-    // Who put it there; also the order in which they are applied
+    // Who put it there; also the order in which they are applied. On a face, the later ones win: a mouth that
+    // speaks over an emotion, a blink over both (#543)
     enum class OverlaySource : std::uint8_t {
         Game,
         Cutscene,
         Gesture,
-        Face
+        Emotion,
+        Speech,
+        Eyes
     };
 
     struct ClipPlay {
@@ -54,6 +58,9 @@ namespace mge {
         glm::quat turn{1.0f, 0.0f, 0.0f, 0.0f}; // In the space of its parent, after its own rotation
         float weight = 1.0f;
         OverlaySource source = OverlaySource::Game;
+        // The axes of `turn` are those of the character in its rest pose (y up, z forwards), however its
+        // bones were made, and not those of the parent
+        bool character = false;
     };
 
     // ECS component
@@ -66,6 +73,10 @@ namespace mge {
         // Instead of what its source has already set for that target or joint
         void set(MorphPlay morph);
         void turn(JointTurn joint);
+        // The same each frame, without copying a name that is there already
+        void set(std::string_view target, float value, float weight, OverlaySource source);
+        void turn(std::string_view joint, const glm::quat& by, float weight, OverlaySource source,
+                  bool character = false);
         void clear(OverlaySource source = OverlaySource::Game);
         bool empty() const { return clips.empty() && morphs.empty() && turns.empty(); }
     };

@@ -72,7 +72,7 @@ TEST_CASE("overlay: joints that turn a little more") {
     AnimationOverlay over;
     over.turn({"arm", glm::angleAxis(9.0f, glm::vec3(1, 0, 0))});
     over.turn({"arm", glm::angleAxis(0.4f, glm::vec3(1, 0, 0)), 0.5f});
-    over.turn({"arm", glm::angleAxis(0.1f, glm::vec3(1, 0, 0)), 1.0f, OverlaySource::Face});
+    over.turn({"arm", glm::angleAxis(0.1f, glm::vec3(1, 0, 0)), 1.0f, OverlaySource::Speech});
     over.turn({"tail", glm::angleAxis(1.0f, glm::vec3(1, 0, 0))});
     applyOverlay(over, s, {}, pose);
     CHECK(glm::angle(pose.local[2].rotation) == doctest::Approx(0.8f));
@@ -81,12 +81,33 @@ TEST_CASE("overlay: joints that turn a little more") {
     CHECK(over.turns.size() == 1);
 }
 
+TEST_CASE("overlay: a turn in the axes of the character (#543)") {
+    // Bones as those of Blender: the parent lies on its back and the joint is turned, too
+    std::vector<Joint> joints(2);
+    joints[0].name = "neck";
+    joints[0].rest.rotation = glm::angleAxis(1.2f, glm::normalize(glm::vec3(1, 2, 0)));
+    joints[1].name = "head";
+    joints[1].parent = 0;
+    joints[1].rest.rotation = glm::angleAxis(0.7f, glm::vec3(0, 0, 1));
+    Skeleton s(joints);
+    s.rootTransform = glm::mat4_cast(glm::angleAxis(-0.6f, glm::vec3(1, 0, 0)));
+    const auto facing = [&](const Pose& pose) {
+        return glm::quat_cast(glm::mat3(s.rootTransform)) * pose.local[0].rotation * pose.local[1].rotation;
+    };
+    Pose pose = s.restPose();
+    const glm::quat before = facing(pose), yaw = glm::angleAxis(0.5f, glm::vec3(0, 1, 0));
+    AnimationOverlay over;
+    over.turn("head", yaw, 1.0f, OverlaySource::Eyes, true);
+    applyOverlay(over, s, {}, pose);
+    CHECK(std::abs(glm::dot(facing(pose), yaw * before)) == doctest::Approx(1.0f));
+}
+
 TEST_CASE("overlay: morph weights come back") {
     MorphWeights face{{"smile", "blink"}, {0.2f, 0.0f}, 0};
     AnimationOverlay over;
     over.set({"smile", 0.7f, 0.5f});
     over.set({"smile", 1.0f, 0.5f}); // Instead of that
-    over.set({"smile", 0.0f, 0.5f, OverlaySource::Face});
+    over.set({"smile", 0.0f, 0.5f, OverlaySource::Speech});
     over.set({"nose", 1.0f});
     applyOverlay(over, face);
     CHECK(face.weights[0] == doctest::Approx(0.3f));

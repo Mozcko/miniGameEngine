@@ -56,6 +56,7 @@
 #include <mge/core/ai/StateMachine.h>
 #include <mge/core/anim/AnimationClip.h>
 #include <mge/core/anim/Animator.h>
+#include <mge/core/anim/Face.h>
 #include <mge/core/anim/Ik.h>
 #include <mge/core/anim/Morph.h>
 #include <mge/core/anim/LipSync.h>
@@ -202,6 +203,7 @@
 #include <mge/narrative/Cutscene.h>
 #include <mge/narrative/CutscenePlayer.h>
 #include <mge/narrative/DevShotDumper.h>
+#include <mge/narrative/DialogueStage.h>
 #include <mge/narrative/Hotspot.h>
 #include <mge/narrative/MovementLatch.h>
 #include <mge/narrative/Narrative.h>

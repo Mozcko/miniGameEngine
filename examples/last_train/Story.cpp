@@ -2,7 +2,7 @@
 
 #include <mge/core/Json.h>
 #include <mge/core/Log.h>
-#include <mge/core/anim/LipSync.h>
+#include <mge/core/anim/Face.h>
 #include <mge/core/ecs/Camera.h>
 #include <mge/core/ecs/Transform.h>
 
@@ -29,9 +29,10 @@ namespace last_train {
             return entity;
         }
         // With the shapes that the faces of People.cpp have
-        mge::VisemeSet mouth() {
+        mge::FaceRig face() {
             using V = mge::Viseme;
-            mge::VisemeSet set;
+            mge::FaceRig rig;
+            mge::VisemeSet& set = rig.visemes;
             set.set("jawOpen", {{V::Aa, 0.75f},
                                 {V::E, 0.45f},
                                 {V::Oh, 0.55f},
@@ -46,7 +47,16 @@ namespace last_train {
                                 {V::Ss, 0.1f}});
             set.set("wide", {{V::E, 0.5f}, {V::Ih, 0.7f}, {V::Ss, 0.5f}, {V::Dd, 0.2f}, {V::Nn, 0.2f}});
             set.set("round", {{V::Ou, 0.9f}, {V::Oh, 0.6f}, {V::Ch, 0.5f}, {V::Rr, 0.35f}});
-            return set;
+            rig.emotions["happy"] = {{{"smile", 0.9f}, {"squint", 0.3f}, {"browUp", 0.15f}}, {}};
+            rig.emotions["sad"] = {{{"browSad", 1.0f}, {"frown", 0.6f}, {"squint", 0.15f}},
+                                   {{"head", {7.0f, 0.0f, 0.0f}}}};
+            rig.emotions["angry"] = {{{"browDown", 1.0f}, {"squint", 0.45f}, {"frown", 0.5f}},
+                                     {{"head", {4.0f, 0.0f, 0.0f}}}};
+            rig.emotions["surprised"] = {{{"browUp", 1.0f}, {"jawOpen", 0.15f}},
+                                         {{"head", {-4.0f, 0.0f, 0.0f}}}};
+            rig.blink = {"blink"};
+            rig.eyes = {"eye_l", "eye_r"};
+            return rig;
         }
     } // namespace
 
@@ -55,7 +65,14 @@ namespace last_train {
           m_ben(actor(registry, {-12.0f, 0.0f, -1.35f})), m_train(actor(registry, {80.0f, 0.0f, 0.0f})),
           m_camera(actor(registry, {0.0f, 1.6f, 2.0f})) {
         registry.add<mge::Camera>(m_camera);
-        for (const mge::Entity person : {m_ana, m_ben}) registry.add<mge::LipSync>(person).shapes = mouth();
+        for (const mge::Entity person : {m_ana, m_ben}) {
+            mge::Face& own = registry.add<mge::Face>(person);
+            own.rig = face();
+            own.seed = person == m_ana ? 1 : 2;
+            registry.add<mge::LipSync>(person).shapes = own.rig.visemes;
+        }
+        m_stage.bind("Ana", m_ana);
+        m_stage.bind("Ben", m_ben);
         m_player.bind("Ana", m_ana);
         m_player.bind("Ben", m_ben);
         m_player.bind("Train", m_train);
@@ -96,7 +113,6 @@ namespace last_train {
     void Story::start() {
         m_ending.clear();
         m_runner = mge::DialogueRunner(m_program);
-        m_said = 0;
         m_registry.get<mge::Transform>(m_train).position = {80.0f, 0.0f, 0.0f};
         m_player.play();
     }
@@ -105,24 +121,9 @@ namespace last_train {
         handleCommands();
         m_player.update(m_registry, dt);
         handleEvents();
-        sayLine();
+        m_stage.update(m_registry, m_runner);
+        mge::updateFaces(m_registry, dt);
         mge::updateLipSync(m_registry, dt);
-    }
-
-    // Nobody has recorded them: the mouths go by the letters
-    void Story::sayLine() {
-        if (!m_runner.running() || m_runner.step() != mge::DialogueRunner::Step::Line ||
-            m_runner.stepCount() == m_said)
-            return;
-        m_said = m_runner.stepCount();
-        const mge::DialogueLine& line = m_runner.line();
-        for (const mge::Entity person : {m_ana, m_ben}) {
-            mge::LipSync& lips = m_registry.get<mge::LipSync>(person);
-            if (m_player.actor(line.speaker) == person)
-                lips.speak(mge::visemesFromText(line.text));
-            else
-                lips.stop();
-        }
     }
 
     void Story::skip() {
@@ -133,7 +134,8 @@ namespace last_train {
 
     void Story::handleCommands() {
         while (m_runner.running() && m_runner.step() == mge::DialogueRunner::Step::Command) {
-            if (!m_player.handleCommand(m_runner.command()))
+            if (!m_player.handleCommand(m_runner.command()) &&
+                !m_stage.handleCommand(m_registry, m_runner.command()))
                 MGE_LOG_WARN("LastTrain", "Unknown command: ", m_runner.command().name);
             m_runner.advance();
         }

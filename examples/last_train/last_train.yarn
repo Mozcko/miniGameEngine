@@ -1,15 +1,15 @@
 title: Platform
 ---
-Ana: You came.
-Ben: You left a note. "The last train." You've always been dramatic.
-Ana: And you've always been late.
-Ben: Ana... it's three hundred kilometres. You don't know anybody there.
-Ana: That's the idea.
-Ana: Say something true, Ben. For once.
+Ana: You came. #emotion:happy:0.5
+Ben: You left a note. "The last train." You've always been dramatic. #emotion:happy:0.4
+Ana: And you've always been late. #emotion:happy:0.7
+Ben: Ana... it's three hundred kilometres. You don't know anybody there. #emotion:sad:0.7
+Ana: That's the idea. #emotion:happy:0.3
+Ana: Say something true, Ben. For once. #emotion:sad:0.5
 -> Then go. I'll be fine.
     <<section leave>>
-    Ana: There it is.
+    Ana: There it is. #emotion:sad:0.4
 -> I don't want you to go.
     <<section stay>>
-    Ana: ...
+    Ana: ... #emotion:surprised:0.6
 ===

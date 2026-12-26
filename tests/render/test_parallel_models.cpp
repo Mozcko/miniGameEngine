@@ -113,7 +113,7 @@ namespace {
             if (i % 6 == 0) {
                 AnimationOverlay& over = registry.add<AnimationOverlay>(e);
                 over.play({"Run", rng.nextFloat01(), true, 0.6f, "joint2", OverlaySource::Gesture});
-                over.set({"b", 1.0f, 0.5f, OverlaySource::Face});
+                over.set({"b", 1.0f, 0.5f, OverlaySource::Speech});
             }
             if (i % 5 == 0) registry.add<MorphWeights>(e, MorphWeights{{"a", "b"}, {0.0f, 0.0f}, 0});
         }

@@ -3,8 +3,8 @@
 #include <mge/core/dialogue/Dialogue.h>
 #include <mge/core/ecs/Registry.h>
 #include <mge/narrative/CutscenePlayer.h>
+#include <mge/narrative/DialogueStage.h>
 
-#include <cstdint>
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -38,14 +38,13 @@ namespace last_train {
         bool load(const std::filesystem::path& folder);
         void handleCommands();
         void handleEvents();
-        void sayLine();
 
         mge::Registry& m_registry;
         mge::DialogueProgram m_program;
         mge::DialogueRunner m_runner;
         mge::narrative::CutscenePlayer m_player;
+        mge::narrative::DialogueStage m_stage; // Their mouths and faces during the dialogue
         mge::Entity m_ana, m_ben, m_train, m_camera;
-        std::uint64_t m_said = 0; // The step of the dialogue whose line they have started
         std::string m_ending;
         std::vector<std::string> m_sounds;
         bool m_valid = false;

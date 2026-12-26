@@ -175,7 +175,7 @@ TEST_CASE("lip sync: a character says a track, follows the audio, or only opens 
     const AnimationOverlay& overlay = registry.get<AnimationOverlay>(ana);
     REQUIRE(morph(overlay, "viseme_aa"));
     CHECK(morph(overlay, "viseme_aa")->value > 0.95f);
-    CHECK(morph(overlay, "viseme_aa")->source == OverlaySource::Face);
+    CHECK(morph(overlay, "viseme_aa")->source == OverlaySource::Speech);
     world.run(SystemPhase::Update, 0.5f);
     CHECK(morph(overlay, "viseme_U")->value > 0.95f);
     CHECK(morph(overlay, "viseme_aa")->value < 0.05f);

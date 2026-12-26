@@ -209,6 +209,17 @@
                         ],
                         "type": "string"
                       },
+                      "emotion": {
+                        "type": "string"
+                      },
+                      "in": {
+                        "minimum": 0,
+                        "type": "number"
+                      },
+                      "intensity": {
+                        "minimum": 0,
+                        "type": "number"
+                      },
                       "position": {
                         "items": {
                           "type": "number"
@@ -363,6 +374,7 @@
                     "line",
                     "dialogue",
                     "visemes",
+                    "emotion",
                     "event"
                   ],
                   "type": "string"
@@ -622,6 +634,17 @@
                   ],
                   "type": "string"
                 },
+                "emotion": {
+                  "type": "string"
+                },
+                "in": {
+                  "minimum": 0,
+                  "type": "number"
+                },
+                "intensity": {
+                  "minimum": 0,
+                  "type": "number"
+                },
                 "position": {
                   "items": {
                     "type": "number"
@@ -776,6 +799,7 @@
               "line",
               "dialogue",
               "visemes",
+              "emotion",
               "event"
             ],
             "type": "string"
