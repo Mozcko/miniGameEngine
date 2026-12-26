@@ -107,11 +107,20 @@ namespace mge {
                                           m_desc.capacity * static_cast<std::uint32_t>(sizeof(GpuParticle)));
     }
 
-    std::uint32_t GpuParticleEmitter::reserve(std::uint32_t count) {
-        const std::uint32_t room = m_desc.capacity - aliveAtMost();
-        const std::uint32_t taken = std::min(count, room);
+    void GpuParticleEmitter::setDesc(const ParticleEmitterDesc& desc) {
+        const std::uint32_t capacity = m_desc.capacity;
+        m_desc = desc;
+        m_desc.capacity = capacity;
+    }
+
+    void GpuParticleEmitter::emit(Step& step, std::uint32_t count) {
+        const std::uint32_t taken = std::min(count, m_desc.capacity - aliveAtMost());
         m_dropped += count - taken;
-        return taken;
+        step.spawned = m_end;
+        step.end = m_end += taken;
+        // Rounding: the GPU adds up their ages in single precision
+        const double longest = std::max({m_desc.lifeMin, m_desc.lifeMax, 1e-3f}) + 1e-4;
+        if (taken > 0) m_batches.push_back({m_end, m_time + longest});
     }
 
     void GpuParticleEmitter::add(const Step& step) {
@@ -136,9 +145,8 @@ namespace mge {
         m_rotation = rotation;
         m_time += dt;
         // Those whose time is over, however long they were given
-        const double lifeMax = std::max({m_desc.lifeMin, m_desc.lifeMax, 1e-3f}) + 1e-4;
-        while (m_oldest < m_batches.size() && m_time - m_batches[m_oldest].time > lifeMax)
-            m_first = std::max(m_first, m_batches[m_oldest++].end);
+        while (m_oldest < m_batches.size() && m_time > m_batches[m_oldest].gone)
+            m_first = m_batches[m_oldest++].end;
         if (m_oldest * 2 >= m_batches.size()) {
             m_batches.erase(m_batches.begin(), m_batches.begin() + std::ptrdiff_t(m_oldest));
             m_oldest = 0;
@@ -150,25 +158,19 @@ namespace mge {
         step.origin = origin;
         step.rotation = rotation;
         step.first = m_first;
-        step.spawned = m_end;
-        m_end += reserve(m_emission.advance(m_desc, dt));
-        step.end = m_end;
-        if (step.end > step.spawned) m_batches.push_back({m_end, m_time});
+        emit(step, m_emission.advance(m_desc, dt));
         if (step.end > step.first) add(step);
     }
 
     void GpuParticleEmitter::burst(int count, const glm::vec3& origin, const glm::quat& rotation) {
         m_origin = origin;
         m_rotation = rotation;
-        const std::uint32_t taken = count > 0 ? reserve(static_cast<std::uint32_t>(count)) : 0;
-        if (taken == 0) return;
         Step step;
         step.origin = origin;
         step.rotation = rotation;
-        step.first = step.spawned = m_end; // The others don't move
-        step.end = m_end += taken;
-        m_batches.push_back({m_end, m_time});
-        add(step);
+        step.first = m_end; // The others don't move
+        emit(step, static_cast<std::uint32_t>(std::max(count, 0)));
+        if (step.end > step.first) add(step);
     }
 
     void GpuParticleEmitter::clear() {

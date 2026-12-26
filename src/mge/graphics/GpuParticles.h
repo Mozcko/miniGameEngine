@@ -65,6 +65,9 @@ namespace mge {
         std::uint32_t aliveAtMost() const { return static_cast<std::uint32_t>(m_end - m_first); }
         std::uint64_t dropped() const { return m_dropped; }
         const ParticleEmitterDesc& desc() const { return m_desc; }
+        // Another gravity (wind), rate, colour and so on while it runs, also for the living particles where
+        // it concerns them. The capacity stays.
+        void setDesc(const ParticleEmitterDesc& desc);
 
     private:
         friend class GpuParticleRenderer;
@@ -79,10 +82,10 @@ namespace mge {
         };
         struct Batch { // Emitted at the same time
             std::uint64_t end = 0;
-            double time = 0.0;
+            double gone = 0.0; // When the last one is dead
         };
         void add(const Step& step);
-        std::uint32_t reserve(std::uint32_t count); // How many fit
+        void emit(Step& step, std::uint32_t count); // As many as fit
 
         ParticleEmitterDesc m_desc;
         ParticleEmission m_emission;

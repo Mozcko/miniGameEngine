@@ -221,6 +221,12 @@ TEST_CASE("GpuParticles: bursts, a full pool, the end and a moved origin (#522)"
     alive = renderer.read(ring);
     CHECK(alive.size() >= 70);
     CHECK(alive.size() <= ring.aliveAtMost());
+    desc.gravity = {0.0f, 60.0f, 0.0f}; // For the living ones too
+    desc.capacity = 7;
+    ring.setDesc(desc);
+    CHECK(ring.desc().capacity == 100);
+    run(device, renderer, ring, 1);
+    CHECK(renderer.read(ring).front().velocity.y == doctest::Approx(1.0f));
     ring.stop();
     ring.clear();
     CHECK(ring.finished());
