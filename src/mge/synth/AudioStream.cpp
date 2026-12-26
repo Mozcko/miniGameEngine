@@ -66,6 +66,11 @@ namespace mge {
         return total;
     }
 
+    bool AudioStream::wantsData() const {
+        if (m_epoch.load(std::memory_order_acquire) != m_requested.load(std::memory_order_acquire)) return true;
+        return !m_ended.load(std::memory_order_acquire) && buffered() < m_capacity / 2;
+    }
+
     void AudioStream::restart() {
         m_requested.fetch_add(1, std::memory_order_acq_rel);
     }
@@ -82,6 +87,14 @@ namespace mge {
                buffered() == 0;
     }
 
+    std::uint64_t AudioStream::playedFrames() const {
+        const std::uint32_t epoch = m_epoch.load(std::memory_order_acquire);
+        if (epoch != m_requested.load(std::memory_order_acquire)) return 0;
+        const std::uint64_t start = m_epochStart.load(std::memory_order_relaxed);
+        const std::uint64_t read = m_read.load(std::memory_order_acquire);
+        return read > start ? read - start : 0;
+    }
+
     std::size_t AudioStream::read(float* out, std::size_t frames) {
         const std::uint32_t epoch = m_epoch.load(std::memory_order_acquire);
         std::uint64_t read = m_read.load(std::memory_order_relaxed);
@@ -95,14 +108,24 @@ namespace mge {
             m_read.store(read, std::memory_order_release);
             return 0;
         }
+        const bool stopped = paused();
+        const float to = stopped ? 0.0f : gain();
+        const float from = m_heardGain < 0.0f ? to : m_heardGain;
+        if (stopped && from <= 0.0f) {
+            m_heardGain = 0.0f;
+            m_read.store(read, std::memory_order_release);
+            return 0;
+        }
         const std::uint64_t write = m_write.load(std::memory_order_acquire);
         const std::size_t available = write > read ? std::size_t(write - read) : 0;
         const std::size_t n = std::min(frames, available);
         for (std::size_t i = 0; i < n; ++i) {
             const std::size_t slot = std::size_t((read + i) % m_capacity) * 2;
-            out[i * 2] = m_ring[slot];
-            out[i * 2 + 1] = m_ring[slot + 1];
+            const float level = from == to ? to : from + (to - from) * (float(i + 1) / float(n));
+            out[i * 2] = m_ring[slot] * level;
+            out[i * 2 + 1] = m_ring[slot + 1] * level;
         }
+        if (n > 0 || stopped) m_heardGain = to;
         m_read.store(read + n, std::memory_order_release);
         if (n < frames && !m_ended.load(std::memory_order_acquire))
             m_underruns.fetch_add(1, std::memory_order_relaxed);

@@ -340,6 +340,37 @@ namespace mge {
         return enqueue(command);
     }
 
+    void Mixer::collectAttachedStreams() {
+        for (AttachedStream& slot : m_attached) {
+            if (!slot.stream) continue;
+            // Closed before the audio thread took it (without a device nobody ever does)
+            if (slot.stream->closed()) {
+                SlotState offered = SlotState::Offered;
+                slot.state.compare_exchange_strong(offered, SlotState::Free, std::memory_order_acq_rel);
+            }
+            if (slot.state.load(std::memory_order_acquire) == SlotState::Free) slot.stream.reset();
+        }
+    }
+
+    bool Mixer::attachStream(std::shared_ptr<AudioStream> stream, AudioBus bus) {
+        if (!stream || std::size_t(bus) >= busCount()) return false;
+        collectAttachedStreams();
+        for (AttachedStream& slot : m_attached) {
+            if (slot.stream) continue;
+            slot.stream = std::move(stream);
+            slot.bus = bus;
+            slot.state.store(SlotState::Offered, std::memory_order_release);
+            return true;
+        }
+        return false;
+    }
+
+    std::size_t Mixer::attachedStreams() {
+        collectAttachedStreams();
+        return std::size_t(std::count_if(m_attached.begin(), m_attached.end(),
+                                         [](const AttachedStream& slot) { return slot.stream != nullptr; }));
+    }
+
     bool Mixer::stopVoiceStream() {
         Command command;
         command.type = CommandType::StopVoiceStream;
@@ -802,6 +833,18 @@ namespace mge {
             }
             m_voiceStreamLevel.store(frames > 0 ? std::sqrt(sum / float(frames)) : 0.0f,
                                      std::memory_order_relaxed);
+        }
+        for (AttachedStream& slot : m_attached) {
+            SlotState state = SlotState::Offered;
+            if (!slot.state.compare_exchange_strong(state, SlotState::Taken, std::memory_order_acq_rel) &&
+                state != SlotState::Taken)
+                continue;
+            const bool last = slot.stream->closed();
+            if (last) slot.stream->setPaused(true); // Fades out in this block
+            const std::size_t got = slot.stream->read(m_streamBuffer.data(), frames);
+            float* bus = buffers[busIndex(slot.bus)].data();
+            for (std::size_t i = 0; i < got * 2; i++) bus[i] += m_streamBuffer[i];
+            if (last) slot.state.store(SlotState::Free, std::memory_order_release);
         }
         const std::size_t duckSource = m_ducking.enabled ? busIndex(m_ducking.source) : kMaxBuses;
         const std::size_t duckTarget = m_ducking.enabled ? busIndex(m_ducking.target) : kMaxBuses;

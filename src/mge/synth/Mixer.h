@@ -171,6 +171,12 @@ namespace mge {
         std::uint64_t voiceStreamCommandsApplied() const {
             return m_voiceCommandsApplied.load(std::memory_order_acquire);
         }
+        // Streams of their own (#532: the sound of a video), up to kMaxAttachedStreams at once, on top of the
+        // music and the voice-over. The mixer shares them until stream->close(). Their volume and pause are in
+        // the stream. false: no room, or an unknown bus
+        static constexpr std::size_t kMaxAttachedStreams = 8;
+        bool attachStream(std::shared_ptr<AudioStream> stream, AudioBus bus = AudioBus::Effects);
+        std::size_t attachedStreams(); // That haven't been let go
         // RMS of the voice-over stream's last block (mono, after its gain), for lip sync (jaw bones, morph
         // weights)
         float voiceStreamLevel() const { return m_voiceStreamLevel.load(std::memory_order_relaxed); }
@@ -386,6 +392,18 @@ namespace mge {
         };
         std::array<BusState, kMaxBuses> m_busState{};
         std::unique_ptr<std::array<std::array<float, kBlockFrames * 2>, kMaxBuses>> m_busBuffers;
+
+        // Attached streams (#532). The game thread fills a free slot and offers it; the audio thread takes it,
+        // and frees it once the stream is closed. The game thread drops the stream, so nothing is destroyed
+        // on the audio thread
+        enum class SlotState : std::uint8_t { Free, Offered, Taken };
+        struct AttachedStream {
+            std::atomic<SlotState> state{SlotState::Free};
+            std::shared_ptr<AudioStream> stream; // Game thread; the audio thread only between Taken and Free
+            AudioBus bus = AudioBus::Effects;
+        };
+        void collectAttachedStreams();
+        std::array<AttachedStream, kMaxAttachedStreams> m_attached{};
 
         // Voice-over stream and ducking (#409): audio thread state, published through atomics
         AudioStream* m_voiceStream = nullptr;

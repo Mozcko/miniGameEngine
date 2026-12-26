@@ -191,6 +191,16 @@ target_link_libraries(mge_physics_tests PRIVATE mge_physics doctest_header)
 mge_set_warnings(mge_physics_tests)
 doctest_discover_tests(mge_physics_tests TEST_PREFIX "physics: ")
 
+# Video (#532): on unless -DMGE_VIDEO=OFF
+if(MGE_VIDEO)
+    add_executable(mge_video_tests test_main.cpp video/test_video.cpp)
+    target_link_libraries(mge_video_tests PRIVATE mge_video doctest_header)
+    target_compile_definitions(mge_video_tests PRIVATE
+        MGE_VIDEO_CLIP="${CMAKE_CURRENT_SOURCE_DIR}/video/clips/sync.mpg")
+    mge_set_warnings(mge_video_tests)
+    doctest_discover_tests(mge_video_tests TEST_PREFIX "video: ")
+endif()
+
 # Optional Jolt module (#222): -DMGE_WITH_JOLT=ON
 if(MGE_WITH_JOLT)
     add_executable(mge_jolt_tests test_main.cpp jolt/test_jolt.cpp)

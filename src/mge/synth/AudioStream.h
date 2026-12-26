@@ -37,12 +37,25 @@ namespace mge {
         // --- Worker thread ---
         // Decodes into the ring until it is full or the data ends. Returns the frames written.
         std::size_t pump();
+        // Whether pump() has something to do: a restart, or less than half of the ring is left. From any thread
+        bool wantsData() const;
 
         // --- Game thread ---
         void restart();
         std::size_t capacity() const { return m_capacity; }
         std::size_t buffered() const; // Frames ready to play
         bool finished() const;        // Non-looping stream fully played
+        // Frames played since the start or the last restart(): a clock for what goes with the sound (video,
+        // #532). 0 until a restart has taken effect.
+        std::uint64_t playedFrames() const;
+        // Silent and in place while it is paused. This and the volume are ramped (no clicks)
+        void setPaused(bool paused) { m_paused.store(paused, std::memory_order_relaxed); }
+        bool paused() const { return m_paused.load(std::memory_order_relaxed); }
+        void setGain(float gain) { m_gain.store(gain, std::memory_order_relaxed); }
+        float gain() const { return m_gain.load(std::memory_order_relaxed); }
+        // For those given to Mixer::attachStream: the mixer lets go of it
+        void close() { m_closed.store(true, std::memory_order_release); }
+        bool closed() const { return m_closed.load(std::memory_order_acquire); }
         std::uint64_t underruns() const { return m_underruns.load(std::memory_order_relaxed); }
 
         // --- Audio thread ---
@@ -72,6 +85,10 @@ namespace mge {
         std::uint32_t m_readEpoch = 0;    // Consumer
         std::atomic<bool> m_ended{false}; // Producer reached the end of non-looping data
         std::atomic<std::uint64_t> m_underruns{0};
+        std::atomic<bool> m_paused{false};
+        std::atomic<bool> m_closed{false};
+        std::atomic<float> m_gain{1.0f};
+        float m_heardGain = -1.0f; // Consumer: that of its last frame. < 0: none yet
     };
 
 } // namespace mge
