@@ -15,7 +15,7 @@ per‑file reference, see the `README.md` in each folder under `src/`.
      addModule<AudioModule>()              mge_audio     AudioModule: the Mixer on the audio device (SDL3 audio stream)
  sandbox_world (lib, headless) ─────────►  mge_voxel     BlockRegistry, VoxelWorld, ChunkMesher, LOD, ChunkStreamer
    SandboxBlocks, SandboxTerrain,          mge_physics   swept collision, CharacterController, RigidBody, SpatialHash
-   SandboxSounds                           mge_procgen   MeshData, primitives, noise, SDF
+   SandboxSounds                           mge_procgen   MeshData, primitives, noise, SDF, terrain
                                            mge_gameplay  Attributes, abilities, items, inventories, quests and strategy (headless)
                                            mge_synth     Mixer (lock-free commands), samples, tones (headless)
                                            mge_core      Application runner + Module, ECS, cameras, Input, Log, Time, Profiler

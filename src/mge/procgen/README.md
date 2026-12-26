@@ -15,6 +15,9 @@ core‑only CI job. Programs that link it see `MGE_HAS_PROCGEN`, and `<mge/mge.h
 | `MeshOps.h/.cpp` | transform, append/merge, weld, flip, recompute normals, polygon triangulation, extrude, lathe, sweep |
 | `Brdf.h/.cpp` | CPU reference of the split-sum GGX BRDF integral for IBL: `integrateBrdf(nDotV, roughness)` → (scale, bias), `brdfLut(size)` image (R scale, G bias) |
 | `Noise.h/.cpp`, `NoiseBatch.cpp`, `detail/Simd.h` | `mge::Noise`: value, Perlin, simplex, Worley (2D/3D), fbm, ridged, billow, domain warp, batch sampling |
+| `Heightfield.h/.cpp` | `Heightfield`: ground as a grid of heights (#525, below) |
+| `SplatMap.h/.cpp` | `SplatMap`, `SplatRule`: which of 8 materials is where on it |
+| `TerrainLod.h/.cpp` | `TerrainLod`: which patches of it to draw, in which detail; for `Terrain` in mge_graphics |
 | `Sdf.h/.cpp` | `mge::sdf::`: signed distance primitives and operators, gradient normals, `surfaceNets` (SDF → MeshData) |
 | `detail/MeshBuilding.h/.cpp` | Internal helpers (oriented triangles, `revolve`), not public API |
 | `Primitives.h/.cpp` | `mge::primitives::` plane, box, uvSphere, icosphere, cylinder, cone, torus, capsule |
@@ -153,6 +156,29 @@ Tests (`tests/procgen/test_noise.cpp`):
 - fractal ranges, and that more octaves add fine detail relative to coarse;
 - domain warp;
 - batches equal single samples bit by bit: cell borders, equal coordinates, far away, any number of points.
+
+## Terrain – `<mge/procgen/Heightfield.h>`, `<mge/procgen/SplatMap.h>` (#525)
+
+```cpp
+auto field = std::make_shared<Heightfield>(glm::ivec2(2049), 1.0f, glm::vec3(-1024, 0, -1024)); // 4 km²
+HeightNoise hills;
+hills.height = 30.0f;
+field->addNoise(hills, &jobs());                                           // Or generate(), assign(), fromImage()
+auto splat = std::make_shared<SplatMap>(SplatMap::over(*field));           // At first, layer 0 is everywhere
+SplatRule rock;
+rock.layer = 1;
+rock.minSlope = 35.0f;
+splat->apply(*field, {rock}, &jobs());
+
+field->raise({x, z}, 6.0f, -2.0f);                                         // Digs
+float y = field->height(x, z);                                             // In the world
+```
+
+- `Terrain` (mge_graphics) draws both, and `MeshCollider::setHeightfield` (mge_physics) makes ground of the field. They keep
+  the `shared_ptr` and follow the edits by themselves; only the bodies that sleep there have to be woken.
+- `height`, `normal` and `raycast` follow the same triangles as the collision. Beyond the border it is as high as at the border.
+- `changes().since(revision, size)` is the rectangle that was edited, for whoever keeps a copy.
+- Edits run on the thread that calls them: not while a step of the physics or another job reads the field.
 
 ## Images and texture generators – `<mge/procgen/Image.h>`, `<mge/procgen/TextureGen.h>` (#34)
 

@@ -13,7 +13,7 @@ and `<mge/mge.h>` exposes it automatically.
 | `VoxelRaycast.h` | Forwarding header for voxel raycasting (`mge::raycastVoxels`) |
 | `VoxelCollision.h/.cpp` | `MoveOptions`, `MoveResult`, `moveAabb(box, delta, isSolid/world, options)` |
 | `CharacterController.h/.cpp` | `CharacterMode`, `CharacterInput`, `CharacterController`, `CharacterCamera`, `stepCharacter`, ECS systems |
-| `MeshCollider.h/.cpp` | `CollisionTriangle`, `Capsule`, `MeshRaycastHit`, `ShapeCastHit`, `ShapeContact`, `MeshCollider` (flat BVH, `queryAabb`, `raycast`, `sphereCast`, `capsuleCast`, `overlapSphere`, `overlapCapsule`) |
+| `MeshCollider.h/.cpp` | `CollisionTriangle`, `Capsule`, `MeshRaycastHit`, `ShapeCastHit`, `ShapeContact`, `MeshCollider` (flat BVH, `queryAabb`, `raycast`, `sphereCast`, `capsuleCast`, `overlapSphere`, `overlapCapsule`). `setHeightfield`: the ground of a terrain (#525), which follows its edits |
 | `CollisionWorld.h/.cpp` | `Collider`, `TriggerEvent`, `CollisionWorld` (oriented Box, Sphere, Capsule, Mesh + `VoxelWorld`, layers/masks, `raycast`/`sphereCast`/`capsuleCast`/`overlap*`, deterministic Enter/Stay/Exit triggers, `addCollisionWorldSystem`) |
 | `CapsuleCharacterController.h/.cpp` | `moveCapsule`, `CapsuleCharacterController`, `CapsuleCharacterCamera`, slopes, steps, ground snapping (built on `MeshCollider`) |
 | `RootMotionSystem.h/.cpp` | `addRootMotionSystem` (#371): Animator + `RootMotion` → `CharacterInput::rootMotion` of a `CharacterController` / `CapsuleCharacterController` (collisions still apply; optional yaw) |

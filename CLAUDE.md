@@ -96,6 +96,11 @@ No globbing: every target lists its sources explicitly – add new files to that
    `DecalSet` (`setMaterial(name, {&albedo, &normal, …})`, `update(registry)` before `begin`) + `renderer.setDecals(&set)`: listed per cluster like the lights
    (a second `LightClusters`), blended into colour/normal/roughness by `mge/decals.glsl` before lighting (all mesh passes; `MeshMaterial::receivesDecals`).
    C: `mge_decal_*`. Example `examples/target_range`.
+   Terrain (#525): headless in mge_procgen `Heightfield(samples, spacing, origin)` (`addNoise/generate/assign/fromImage`, brushes `raise/flatten/smooth`,
+   `height/normal/raycast`, `changes()`), `SplatMap::over(field)` (8 layers; `apply(field, {SplatRule…})`, `paint`), `TerrainLod` (CDLOD patches: change it and
+   `terrain.vert` together); collision `MeshCollider::fromHeightfield(field)` (shared_ptr, follows edits; wake sleeping bodies); mge_graphics `Terrain`:
+   `setHeightfield/setSplatMap/setLayer`, `update(&jobs)` before `begin`, `renderer.draw(terrain)`, `pass.draw(terrain, camPos)`. C: `mge_terrain_*`.
+   Example `examples/highlands`.
    Instancing (#214): `InstanceBuffer` (`add`/`addCulled(frustum, mesh, model)` → `upload()` before `begin`) +
    `renderer.drawInstanced(mesh, instances, first, count, texture, pass)` (`mesh_instanced.vert`, 96-byte `MeshInstance` in a
    vertex storage buffer); `batchQueue(queue, instances.instances())` + `renderer.submit(batches, instances)` instances a RenderQueue.

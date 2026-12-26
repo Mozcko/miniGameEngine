@@ -8,10 +8,14 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <optional>
+#include <utility>
 #include <vector>
 
 namespace mge {
+
+    class Heightfield;
 
     // Single world-space triangle stored in a static MeshCollider.
     struct CollisionTriangle {
@@ -79,25 +83,26 @@ namespace mge {
 
         static MeshCollider fromMesh(const MeshData& mesh, const glm::mat4& transform = glm::mat4(1.0f));
 
-        bool empty() const { return m_triangles.empty(); }
-        std::size_t triangleCount() const { return m_triangles.size(); }
-        const CollisionTriangle& triangle(std::size_t index) const { return m_triangles[index]; }
-        Aabb bounds() const { return m_bounds; }
+        // The surface of a terrain (#525) besides the triangles, or alone. It is not copied: the collider
+        // follows the edits of the field, which must not happen during a query. Wake the bodies that sleep on
+        // a part that changes. The triangles of the field come after the others. nullptr: none
+        void setHeightfield(std::shared_ptr<const Heightfield> field) { m_field = std::move(field); }
+        const Heightfield* heightfield() const { return m_field.get(); }
+        static MeshCollider fromHeightfield(std::shared_ptr<const Heightfield> field);
+
+        bool empty() const { return triangleCount() == 0; }
+        std::size_t triangleCount() const;
+        CollisionTriangle triangle(std::size_t index) const;
+        Aabb bounds() const;
 
         // Whether something can rest on the edge of a triangle that goes from its corner `edge` (0 to 2) to
         // the next. False when another triangle goes on from there flat or upwards, as seen from the front
         // (the side of its normal) or the back: hitting that edge would mean catching on a smooth surface.
         // Known after build(); until then every edge is sharp.
-        bool isSharpEdge(std::size_t triangleIndex, int edge, bool fromFront = true) const {
-            const std::size_t slot = triangleIndex * 6 + static_cast<std::size_t>(edge) * 2;
-            return m_smoothEdges.empty() || !m_smoothEdges[slot + (fromFront ? 0 : 1)];
-        }
+        bool isSharpEdge(std::size_t triangleIndex, int edge, bool fromFront = true) const;
         // The triangle that goes on from that edge, or kNoTriangle on a border or before build()
         static constexpr std::uint32_t kNoTriangle = 0xFFFFFFFFu;
-        std::uint32_t neighbor(std::size_t triangleIndex, int edge) const {
-            const std::size_t slot = triangleIndex * 3 + static_cast<std::size_t>(edge);
-            return m_neighbors.empty() ? kNoTriangle : m_neighbors[slot];
-        }
+        std::uint32_t neighbor(std::size_t triangleIndex, int edge) const;
         // Triangles that turn less than this (about 3.6 degrees) at their edge count as flat
         static constexpr float kFlatEdgeCosine = 0.998f;
 
@@ -136,6 +141,11 @@ namespace mge {
 
         void buildNode(std::uint32_t nodeIndex);
         void findSmoothEdges();
+        void queryField(const Aabb& queryBox, std::vector<std::uint32_t>& outIndices) const;
+        // One of the mesh as it is, or one of the field, which goes into `storage`
+        const CollisionTriangle& at(std::uint32_t index, CollisionTriangle& storage) const {
+            return index < m_triangles.size() ? m_triangles[index] : (storage = triangle(index));
+        }
 
         std::vector<CollisionTriangle> m_triangles;
         std::vector<std::uint32_t> m_triIndices;
@@ -143,6 +153,7 @@ namespace mge {
         std::vector<bool> m_smoothEdges;        // Per triangle and edge: from the front, from the back
         std::vector<std::uint32_t> m_neighbors; // Per triangle and edge
         Aabb m_bounds;
+        std::shared_ptr<const Heightfield> m_field;
     };
 
 } // namespace mge

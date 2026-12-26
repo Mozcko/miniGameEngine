@@ -2586,6 +2586,127 @@ class GroupOrders:
     def step(self, world: World, dt: float) -> None:
         """Moves all the units. In on_fixed_update."""
 
+class TerrainMove:
+    """What Terrain.move_capsule returns."""
+
+    @property
+    def feet(self) -> Vec3: ...
+
+    @property
+    def ground_normal(self) -> Vec3: ...
+
+    @property
+    def grounded(self) -> bool: ...
+
+    @property
+    def on_steep_slope(self) -> bool:
+        """Steeper than it can climb."""
+
+    @property
+    def hit_wall(self) -> bool: ...
+
+class TerrainRule:
+    """
+    Where a layer grows by itself, for Terrain.apply_rules. Heights in the world, slopes in degrees (0 is flat); noise (0 to 1) leaves patches without it.
+    """
+
+    def __init__(self, layer: int, min_height: float = float('-inf'), max_height: float = float('inf'), height_blend: float = 4.0, min_slope: float = 0.0, max_slope: float = 90.0, slope_blend: float = 6.0, strength: float = 1.0, noise: float = 0.0, noise_size: float = 24.0, seed: int = 0) -> None: ...
+
+    @property
+    def layer(self) -> int: ...
+
+class Terrain:
+    """
+    Ground as a grid of heights (#525), x to the right and z towards the camera, drawn with less detail in the distance: Renderer.draw_terrain in on_render. Rigid bodies (rigid_body) and capsules (move_capsule) stand on it, and all of them follow the edits. Everything but the drawing works in headless apps too.
+    """
+
+    def __init__(self, samples_x: int, samples_z: int, spacing: float = 1.0, origin: Vec3 = ..., app: Application | None = None) -> None:
+        """
+        Flat. 2049 x 2049 samples with a spacing of 1 are 4 square kilometres; origin is where the first one is.
+        """
+
+    @staticmethod
+    def from_png(path: str, min_height: float, max_height: float, spacing: float = 1.0, origin: Vec3 = ..., app: Application | None = None) -> Terrain:
+        """
+        From the brightness of a PNG, its top row at the lowest z: black is min_height, white max_height.
+        """
+
+    @property
+    def size(self) -> tuple[int, int]:
+        """Samples along x and z."""
+
+    @property
+    def spacing(self) -> float: ...
+
+    @property
+    def origin(self) -> Vec3:
+        """
+        Where the first sample is. Moves everything on it but the bodies made of it: move their Transform.
+        """
+
+    @origin.setter
+    def origin(self, arg: Vec3, /) -> None: ...
+
+    def heights(self) -> bytes:
+        """
+        Over the origin, row after row, as 32-bit floats: numpy.frombuffer(t.heights(), 'f4').
+        """
+
+    def set_heights(self, heights: object) -> None:
+        """A NumPy array of floats, or any sequence of numbers."""
+
+    def add_noise(self, seed: int = 0, height: float = 20.0, size: float = 200.0, octaves: int = 5, bend: float = 0.0, ridged: bool = False, sharpness: float = 2.0) -> None:
+        """
+        Adds hills to the heights that there are: from -height to height, or ranges of mountains from 0 to height with ridged. size: of the largest; bend: how far, in metres, everything is pushed around, for less regular shapes.
+        """
+
+    def raise_ground(self, x: float, z: float, radius: float, amount: float) -> None:
+        """
+        A round brush, strongest in the middle; a negative amount digs. After an edit, wake the bodies that lie there.
+        """
+
+    def flatten(self, x: float, z: float, radius: float, height: float, strength: float = 1.0) -> None:
+        """Towards a height in the world."""
+
+    def smooth(self, x: float, z: float, radius: float, strength: float = 0.5) -> None: ...
+
+    def smooth_all(self, times: int = 1) -> None: ...
+
+    def height_at(self, x: float, z: float) -> float:
+        """In the world; beyond the border as at the border."""
+
+    def normal_at(self, x: float, z: float) -> Vec3: ...
+
+    def raycast(self, origin: Vec3, direction: Vec3, max_distance: float) -> tuple[Vec3, Vec3] | None:
+        """(point, normal) of the ground that a ray meets, or None."""
+
+    def paint(self, x: float, z: float, radius: float, layer: int, strength: float = 1.0) -> None:
+        """One of the 8 layers takes the place of the others, most in the middle."""
+
+    def apply_rules(self, rules: _Sequence[TerrainRule]) -> None:
+        """Each rule covers what is there with its layer, one after the other."""
+
+    def layer_at(self, x: float, z: float) -> int:
+        """The layer with the most weight, e.g. for the sound of steps."""
+
+    def set_layer(self, index: int, albedo: Texture2D | None = None, normal: Texture2D | None = None, metallic_roughness: Texture2D | None = None, color: Vec3 = ..., tile_size: float = 4.0, roughness: float = 1.0, metallic: float = 0.0, normal_scale: float = 1.0, triplanar: bool = False) -> None:
+        """
+        What a layer looks like: the textures are copied. tile_size: in the world, for one copy of the picture; triplanar: also seen from the sides, for cliffs.
+        """
+
+    def set_look(self, detail: float = 128.0, texture_size: int = 512, pbr: bool = False, receives_decals: bool = True, variation: float = 0.0, variation_size: float = 40.0) -> None:
+        """
+        detail: up to how many samples from the camera all are drawn (96 or more). texture_size: of a layer, only before the first set_layer. variation (0 to 1): brighter and darker patches, so that one doesn't see the pictures repeat.
+        """
+
+    def move_capsule(self, feet: Vec3, radius: float, height: float, delta: Vec3, max_slope: float = 45.0, was_grounded: bool = False) -> TerrainMove:
+        """
+        Moves an upright capsule, such as a character, along the ground. was_grounded: after the last step, so that it stays on the ground downhill. Gravity is part of delta.
+        """
+
+    def rigid_body(self) -> RigidBody:
+        """A RigidBody of the ground, for an entity with a Transform at 0, 0, 0."""
+
 class SystemPhase(enum.Enum):
     FIXED = 0
 
@@ -3368,6 +3489,9 @@ class Renderer:
 
     def set_decal_material(self, name: str, material: DecalMaterial) -> None:
         """Adds a material for the Decal components that name it, or changes it."""
+
+    def draw_terrain(self, terrain: Terrain) -> None:
+        """In on_render, like draw_mesh."""
 
     def set_shadows(self, settings: ShadowSettings | None) -> None:
         """

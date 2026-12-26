@@ -30,6 +30,7 @@
 #include <mge/graphics/PostProcess.h>
 #include <mge/graphics/RenderTexture.h>
 #include <mge/graphics/SceneViews.h>
+#include <mge/graphics/Terrain.h>
 #include <mge/graphics/ShadowMap.h>
 #include <mge/graphics/Renderer2D.h>
 #include <mge/graphics/Sky.h>
@@ -151,6 +152,15 @@ struct mge_voxel_world {
     std::unique_ptr<mge::BlockRegistry> ownedRegistry;
 };
 
+struct mge_terrain { // #525
+    std::shared_ptr<mge::Heightfield> field;
+    std::shared_ptr<mge::SplatMap> splat; // With the first paint or rule
+    std::shared_ptr<mge::MeshCollider> collider;
+    mge::TerrainSettings settings;
+    mge_app* app = nullptr;              // nullptr after its shutdown too
+    std::shared_ptr<mge::Terrain> drawn; // With the first layer or drawing
+};
+
 struct mge_app {
     mge::c_impl::CApplication* app = nullptr;
     mge::World* world = nullptr;
@@ -196,8 +206,13 @@ struct mge_app {
         std::uint32_t layers = 1;
     };
     std::vector<DrawItem> drawList;
-    std::uint32_t drawLayers = 1; // Of the next draws
-    std::vector<mge_view> views;  // Of this frame (#528)
+    struct TerrainDraw {
+        std::shared_ptr<mge::Terrain> terrain;
+        std::uint32_t layers = 1;
+    };
+    std::vector<TerrainDraw> terrains; // Drawn in this frame (#525)
+    std::uint32_t drawLayers = 1;      // Of the next draws
+    std::vector<mge_view> views;       // Of this frame (#528)
     // 1×1 textures holding mge_renderer_draw_mesh colours, by RGBA8 value (texture × vertex colour = tint)
     std::unordered_map<std::uint32_t, mge::Texture2D> tintTextures;
     std::unique_ptr<mge::PostProcess> post; // Created by the first mge_renderer_set_post

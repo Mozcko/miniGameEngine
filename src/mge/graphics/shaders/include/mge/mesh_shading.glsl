@@ -19,6 +19,7 @@ layout(set = 2, binding = 5) uniform sampler2D emissiveMap;
 #define MGE_ENVIRONMENT
 #include "mge/lighting.glsl"
 #include "mge/decals.glsl"
+#include "mge/value_noise.glsl"
 
 // MeshMaterial (#363). MGE_MATERIAL_TABLE: from the vertex shader, which reads it from a table (#521)
 #ifdef MGE_MATERIAL_TABLE
@@ -38,21 +39,6 @@ layout(location = 3) in vec3 inWorldNormal;
 layout(location = 4) flat in vec2 inDetail; // x: scale, y: procedural detail intensity
 layout(location = 5) flat in vec4 inFlash;  // rgb: colour, a: amount (MeshMaterial::flash)
 layout(location = 0) out vec4 outColor;
-
-// 3D value noise (integer hash + smooth interpolation), in [0, 1]
-float hash(vec3 p) {
-    p = fract(p * 0.3183099 + 0.1);
-    p *= 17.0;
-    return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
-}
-float valueNoise(vec3 p) {
-    vec3 i = floor(p);
-    vec3 f = fract(p);
-    f = f * f * (3.0 - 2.0 * f);
-    return mix(mix(mix(hash(i), hash(i + vec3(1, 0, 0)), f.x), mix(hash(i + vec3(0, 1, 0)), hash(i + vec3(1, 1, 0)), f.x), f.y),
-               mix(mix(hash(i + vec3(0, 0, 1)), hash(i + vec3(1, 0, 1)), f.x), mix(hash(i + vec3(0, 1, 1)), hash(i + vec3(1, 1, 1)), f.x), f.y),
-               f.z);
-}
 
 // Tangent-space normal map applied with a per-pixel cotangent frame built from screen-space derivatives
 // (no vertex tangents needed; ADR 0013)

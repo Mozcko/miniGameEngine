@@ -87,7 +87,10 @@
 #include <mge/procgen/Image.h>
 #include <mge/procgen/MeshData.h>
 #include <mge/procgen/MeshOps.h>
+#include <mge/procgen/Heightfield.h>
 #include <mge/procgen/Noise.h>
+#include <mge/procgen/SplatMap.h>
+#include <mge/procgen/TerrainLod.h>
 #include <mge/procgen/Primitives.h>
 #include <mge/procgen/Sdf.h>
 #include <mge/procgen/TextureGen.h>
@@ -235,9 +238,12 @@
 #include <mge/graphics/DayNight.h>
 #include <mge/graphics/DebugDraw.h>
 #include <mge/graphics/DebugOverlay.h>
+#include <mge/graphics/DecalSet.h>
 #include <mge/graphics/DynamicMesh.h>
 #include <mge/graphics/Environment.h>
 #include <mge/graphics/GpuModel.h>
+#include <mge/graphics/GpuParticles.h>
+#include <mge/graphics/GpuScene.h>
 #include <mge/graphics/InstanceBuffer.h>
 #include <mge/graphics/JointPalette.h>
 #include <mge/graphics/Lighting.h>
@@ -253,6 +259,7 @@
 #include <mge/graphics/SdfRenderer.h>
 #include <mge/graphics/ShadowMap.h>
 #include <mge/graphics/Sky.h>
+#include <mge/graphics/Terrain.h>
 #include <mge/graphics/Texture2D.h>
 #include <mge/graphics/TilemapDraw.h>
 #include <mge/graphics/TtfFont.h>

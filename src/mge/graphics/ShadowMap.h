@@ -30,6 +30,7 @@ namespace mge {
 
     class GpuScene;
     class ShadowMap;
+    class Terrain;
 
     // Texture layer of the local-light shadow atlas; the sun's cascades use the layers before it
     inline constexpr int kShadowAtlasLayer = kMaxShadowCascades;
@@ -67,6 +68,9 @@ namespace mge {
         void submit(const RenderQueue& queue);
         // The objects of a scene that reach this cascade (#521). False if the GPU can't (logged)
         bool submit(GpuScene& scene);
+        // A terrain (#525), as seen from the camera of the main pass: its levels of detail depend on it.
+        // False if it isn't ready, or if the GPU can't (logged)
+        bool draw(const Terrain& terrain, const glm::vec3& cameraPosition);
         std::uint32_t drawCalls() const { return m_drawCalls; }
 
     private:
@@ -129,6 +133,7 @@ namespace mge {
     private:
         friend class ShadowPass;
         void createTexture();
+        GraphicsPipelineDesc pipelineDesc() const;
         void renderLayer(CommandBuffer& cmd, int layer, const glm::mat4& viewProjection, bool cycle,
                          const std::function<void(ShadowPass&)>& drawCasters);
         void renderAtlas(CommandBuffer& cmd, bool cycle, const std::function<void(ShadowPass&)>& drawCasters);
@@ -144,6 +149,7 @@ namespace mge {
         Texture2D m_white;
         GpuGraphicsPipeline m_opaque, m_cutout, m_skinned, m_instanced, m_skinnedInstanced, m_scene,
             m_sceneCutout;
+        GpuGraphicsPipeline m_terrain; // On first use
         GpuScene* m_gpuScene = nullptr;
         ShadowCascades m_cascades;
         std::uint32_t m_lastDrawCalls = 0;

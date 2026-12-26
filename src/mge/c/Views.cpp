@@ -54,7 +54,7 @@ namespace mge::c_impl {
 
     void drawScene(mge_app& app) {
         const GpuFrame* frame = app.gpu ? app.gpu->frame() : nullptr;
-        const bool anyDraw = !app.drawList.empty() || !app.views.empty() || app.post;
+        const bool anyDraw = !app.drawList.empty() || !app.terrains.empty() || !app.views.empty() || app.post;
         if (frame && app.meshRenderer && (anyDraw || anyModels(app) || anyEffects(app))) {
             std::vector<SceneView> views;
             for (const mge_view& view : app.views) views.push_back(sceneView(view));
@@ -92,6 +92,7 @@ namespace mge::c_impl {
             app.meshRenderer->setGpuScene(app.gpuScene.get());
             if (app.decals) app.decals->update(app.world->registry());
             app.meshRenderer->setDecals(app.decals.get());
+            for (const mge_app::TerrainDraw& t : app.terrains) t.terrain->update(&app.app->jobs());
             // All draws that a view shows, for the GPU to choose: one queue for views with the same layers
             std::map<std::uint32_t, RenderQueue> queues;
             const auto queueOf = [&](std::uint32_t layers) -> RenderQueue& {
@@ -113,6 +114,8 @@ namespace mge::c_impl {
             const bool drawn = app.sceneViews->render(
                 *app.meshRenderer, scene, views,
                 [&](MeshRenderer& renderer, const SceneView& view) {
+                    for (const mge_app::TerrainDraw& t : app.terrains)
+                        if (t.layers & view.layers) renderer.draw(*t.terrain);
                     if (app.gpuScene) {
                         RenderQueue& queue = queueOf(view.layers);
                         queue.sort(view.camera.position, -glm::vec3(glm::inverse(view.camera.view)[2]));
@@ -133,6 +136,8 @@ namespace mge::c_impl {
                     drawEffects(app, renderer, view.camera);
                 },
                 [&](ShadowPass& pass, const SceneView& view) {
+                    for (const mge_app::TerrainDraw& t : app.terrains)
+                        if (t.layers & view.layers) pass.draw(*t.terrain, view.camera.position);
                     if (app.gpuScene) {
                         pass.submit(queueOf(view.layers));
                     } else {
@@ -148,6 +153,7 @@ namespace mge::c_impl {
                 app.post->apply(*frame->cmd, frame->swapchain, static_cast<float>(app.app->time().elapsed()));
         }
         app.drawList.clear();
+        app.terrains.clear();
         app.views.clear();
         app.drawLayers = 1;
     }

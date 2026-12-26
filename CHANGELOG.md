@@ -217,6 +217,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   normal and the roughness before the lighting, on meshes that rest or move, and thousands are fine. `Decal` component,
   `placeDecal`, `addDecalSystem` (lifetimes), `DecalSet` (materials), `renderer.setDecals`, `MeshMaterial::receivesDecals`.
   In C with `mge_decal_*`, also in Python, Rust and C#. Example `examples/target_range` (#524).
+- Terrain from a grid of heights: 4 km² with a sample every metre in one or two draw calls, with less detail in the distance and
+  without cracks or jumps. `Heightfield` (from noise, a function or a picture; `raise`, `flatten` and `smooth` while the game
+  runs), `SplatMap` with rules by height and slope, `Terrain` with 8 blended materials (`renderer.draw(terrain)`), and
+  `MeshCollider::setHeightfield` for bodies, vehicles and characters. In C with `mge_terrain_*`, also in Python, Rust and C#.
+  Example `examples/highlands` (#525).
 
 ### Changed
 - ADR 0015: rigid bodies that rotate and joints go in the engine's own `mge_physics`; Jolt stays optional (#506).
@@ -248,6 +253,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `VoxelWorld::revision` and `eachDirty`; `ChunkSnapshot::capture` is four times as fast and can reuse memory (#503).
 
 ### Fixed
+- `CapsuleCharacterController` and `moveCapsule` no longer get stuck between two slopes that can be walked on (#525).
 - `Frustum::fromViewProjection` culled everything for a projection without a far plane (#520).
 - `mge_ui_image` (C, Rust, C#) and `draw_image` (Python) took the colour for a part of the image, so that a white one showed a
   single pixel all over (#528).

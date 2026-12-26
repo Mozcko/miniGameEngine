@@ -3,6 +3,7 @@
 
 #include <mge/core/Log.h>
 #include <mge/graphics/RenderTexture.h>
+#include <mge/graphics/Terrain.h>
 #include <mge/graphics/Environment.h>
 
 #include <shaders/debug_lines_frag.h>
@@ -421,8 +422,7 @@ namespace mge {
         };
     }
 
-    void MeshRenderer::prepareDraw(SDL_GPUGraphicsPipeline* pipeline, const Texture2D* texture,
-                                   const MeshMaterial& material) {
+    void MeshRenderer::prepareLighting(SDL_GPUGraphicsPipeline* pipeline) {
         if (pipeline != m_boundPipeline) {
             SDL_BindGPUGraphicsPipeline(m_pass.get(), pipeline);
             m_boundPipeline = pipeline;
@@ -437,6 +437,11 @@ namespace mge {
         }
         if (m_shadowsDirty) pushShadows();
         if (m_localLightsDirty || m_lightGridDirty) pushLocalLights();
+    }
+
+    void MeshRenderer::prepareDraw(SDL_GPUGraphicsPipeline* pipeline, const Texture2D* texture,
+                                   const MeshMaterial& material) {
+        prepareLighting(pipeline);
         const auto valid = [](const Texture2D* t) { return t && *t; };
         if (m_materialDirty || material != m_pushedMaterial) {
             int flags = 0;
@@ -456,6 +461,12 @@ namespace mge {
             return SDL_GPUTextureSamplerBinding{(valid(t) ? *t : m_white).gpu().get(), mapSampler};
         };
         const Texture2D& albedo = valid(texture) ? *texture : m_white;
+        bindTextures({SDL_GPUTextureSamplerBinding{albedo.gpu().get(), samplerFor(material.sampler)},
+                      map(material.metallicRoughnessTexture), map(material.normalTexture),
+                      map(material.occlusionTexture), map(material.emissiveTexture)});
+    }
+
+    void MeshRenderer::bindTextures(const std::array<SDL_GPUTextureSamplerBinding, 5>& material) {
         const bool shadows = m_shadows && m_shadows->valid() && m_shadows->settings().enabled;
         const EnvironmentMap* env = environment();
         const auto cube = [&](const GpuTexture& t) {
@@ -464,16 +475,17 @@ namespace mge {
         };
         const DecalSet& decals = m_decals && m_decals->valid() ? *m_decals : m_noDecals;
         const SDL_GPUTextureSamplerBinding bindings[11] = {
-            {albedo.gpu().get(), samplerFor(material.sampler)},
+            material[0],
             {shadows ? m_shadows->texture().get() : m_noShadows.get(),
              shadows ? m_shadows->compareSampler() : m_shadowSampler.get()},
-            map(material.metallicRoughnessTexture),
-            map(material.normalTexture),
-            map(material.occlusionTexture),
-            map(material.emissiveTexture),
+            material[1],
+            material[2],
+            material[3],
+            material[4],
             env ? cube(env->irradiance()) : cube(m_noEnvironment),
             env ? cube(env->specular()) : cube(m_noEnvironment),
-            env ? SDL_GPUTextureSamplerBinding{env->brdfLut().get(), env->sampler()} : map(nullptr),
+            env ? SDL_GPUTextureSamplerBinding{env->brdfLut().get(), env->sampler()}
+                : SDL_GPUTextureSamplerBinding{m_white.gpu().get(), m_materialSampler.get()},
             {decals.colorTexture(), decals.sampler()},
             {decals.surfaceTexture(), decals.sampler()}};
         SDL_BindGPUFragmentSamplers(m_pass.get(), 0, bindings, 11);
@@ -763,6 +775,34 @@ namespace mge {
             m_stats.drawCalls[std::size_t(batch.pass)]++;
         }
         m_stats.gpuObjects += scene.size();
+        return true;
+    }
+
+    bool MeshRenderer::draw(const Terrain& terrain) {
+        if (!m_pass || !terrain.ready()) return false;
+        if (!m_terrain) {
+            const GpuShader fragment = Terrain::createFragmentShader(m_device);
+            if (!fragment) return false;
+            GraphicsPipelineDesc desc;
+            desc.fragmentShader = &fragment;
+            desc.colorFormat = m_colorFormat;
+            desc.depthFormat = m_device.depthFormat();
+            desc.depthClip = true;
+            m_terrain = Terrain::createPipeline(m_device, desc);
+            if (!m_terrain) return false;
+        }
+        prepareLighting(m_terrain.get());
+        terrain.pushMaterial(*m_cmd);
+        m_materialDirty = true;
+        const Terrain::Textures textures = terrain.textures();
+        bindTextures({textures.color, textures.surface, textures.splat, textures.normals,
+                      SDL_GPUTextureSamplerBinding{m_white.gpu().get(), m_materialSampler.get()}});
+        const auto opaque = std::size_t(MeshPass::Opaque);
+        const std::uint32_t patches = terrain.draw(*m_cmd, m_pass.get(), m_viewProjection,
+                                                   Frustum::fromViewProjection(m_viewProjection),
+                                                   m_cameraPosition, m_stats.drawCalls[opaque]);
+        m_stats.triangles[opaque] +=
+            std::uint64_t(patches) * TerrainLod::kPatchQuads * TerrainLod::kPatchQuads * 2;
         return true;
     }
 

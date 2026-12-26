@@ -355,6 +355,14 @@ headless and need no app; strings they return stay valid until the next call on 
 | `mge_decal_material_set(app, name, &material)` | A material for decals (#524): textures of colour, normal and roughness, all optional, that are copied. |
 | `mge_decal_place(app, &decal, point, normal, angle)` | A new entity with a decal on a surface, such as a bullet hole where a ray hit. `lifetime` and `fade` make it go away by itself. |
 | `mge_decal_set/get/has/remove(app, entity…)` | The component on an entity of the game, e.g. with a parent that moves. Start from `mge_decal_default`. |
+| `mge_terrain_create(app, samples_x, samples_z, spacing, origin)`, `mge_terrain_create_from_png` | Ground as a grid of heights (#525). `app` may be NULL: then it can't be drawn. `mge_terrain_destroy`; bodies made of it keep theirs. |
+| `mge_terrain_add_noise`, `mge_terrain_set_heights` | Its shape: hills that add up, or your own numbers. |
+| `mge_terrain_raise/flatten/smooth(terrain, x, z, radius, …)` | Round brushes, also while the game runs: the drawing and the collision follow. Wake the bodies that lie there. |
+| `mge_terrain_height_at/normal_at/raycast` | Where the ground is, in the world. |
+| `mge_terrain_apply_rules`, `mge_terrain_paint`, `mge_terrain_layer_at` | Which of the 8 layers is where, by height and slope or by hand. |
+| `mge_terrain_set_layer(terrain, index, &layer)`, `mge_terrain_set_settings` | What a layer looks like (textures are copied), and how much detail is drawn. |
+| `mge_renderer_draw_terrain(app, terrain)` | In `on_render`, like `mge_renderer_draw_mesh`. |
+| `mge_rigid_body_set_terrain(app, entity, terrain)`, `mge_terrain_move_capsule` | Ground for `mge_physics_world_step`, and for a character that the game moves. |
 | `mge_tween_play(app, &desc)` | Eased float tween on the app clock (delay, plays, yoyo, unscaled); `on_update(value)` every frame, `on_complete` once. `mge_tween_cancel/is_active/count`, `mge_ease_apply`. |
 | `mge_sequence_create(app)` | Script of steps: `_call`, `_wait`, `_during(seconds, fn(t))`, `_wait_until(cond)`; `_set_loop`, `_play`, `_stop`, `_finished`. |
 | `mge_event_subscribe(app, type, fn, user)` | Integer-typed events with a copied payload: `mge_event_emit` (queued, delivered after `on_update`) or `mge_event_publish` (immediate); `mge_event_unsubscribe`. |

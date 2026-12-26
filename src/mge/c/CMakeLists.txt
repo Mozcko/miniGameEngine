@@ -17,6 +17,7 @@ add_library(mge_c STATIC
     Abilities.cpp
     Attributes.cpp
     SoftBodies.cpp
+    Terrain.cpp
     Strategy.cpp
     Vehicles.cpp
     Render.cpp
@@ -94,6 +95,7 @@ if(MGE_BUILD_C_SHARED)
         Abilities.cpp
         Attributes.cpp
         SoftBodies.cpp
+        Terrain.cpp
         Strategy.cpp
         Vehicles.cpp
         Render.cpp
