@@ -413,8 +413,9 @@ namespace {
                     mge::Pcg32 random(mge::hash2i(cx, cz, 525));
                     const glm::vec2 corner = glm::vec2(cx, cz) * float(kTreeCell) - half;
                     for (int i = 0; i < 70; ++i) {
-                        const glm::vec2 p =
-                            corner + glm::vec2(random.nextFloat01(), random.nextFloat01()) * float(kTreeCell);
+                        const float z = random.nextFloat01(); // One after the other: arguments have no
+                        const float x = random.nextFloat01(); // fixed order
+                        const glm::vec2 p = corner + glm::vec2(x, z) * float(kTreeCell);
                         const float size = 0.8f + 0.9f * random.nextFloat01();
                         const float turn = random.nextFloat01() * 6.2831853f;
                         const float dense = woods.simplex(p.x * 0.006f, p.y * 0.006f);
