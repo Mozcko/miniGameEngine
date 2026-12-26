@@ -75,6 +75,7 @@ nanobind_add_module(_mge NB_STATIC STABLE_ABI NB_SUPPRESS_WARNINGS
     src/Fonts.cpp
     src/Videos.cpp
     src/Rigs.cpp
+    src/Services.cpp
     src/Ui.cpp
     src/Voxel.cpp
     src/Worlds.cpp
@@ -93,6 +94,7 @@ target_link_libraries(_mge PRIVATE
     mge_physics
     mge_gameplay
     mge_net
+    mge_services
 )
 
 # Optional, like the C API: without -DMGE_WITH_JOLT=ON, mge.jolt_available() is False and JoltWorld() raises

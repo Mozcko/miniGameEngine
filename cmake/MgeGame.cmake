@@ -44,8 +44,8 @@ function(mge_add_game name)
             set(ARG_MODULES platform gpu graphics audio)
         endif()
         foreach(module IN LISTS ARG_MODULES)
-            if(NOT module MATCHES "^(platform|gpu|graphics|audio|physics|procgen|gltf|voxel|synth|ui|gameplay|narrative|video|core)$")
-                message(FATAL_ERROR "mge_add_game(${name}): unknown module '${module}' (platform, gpu, graphics, audio, physics, procgen, gltf, voxel, synth, ui, gameplay, narrative, video, core)")
+            if(NOT module MATCHES "^(platform|gpu|graphics|audio|physics|procgen|gltf|voxel|synth|ui|gameplay|narrative|services|video|core)$")
+                message(FATAL_ERROR "mge_add_game(${name}): unknown module '${module}' (platform, gpu, graphics, audio, physics, procgen, gltf, voxel, synth, ui, gameplay, narrative, services, video, core)")
             endif()
             target_link_libraries(${name} PRIVATE mge::${module})
         endforeach()
@@ -53,6 +53,12 @@ function(mge_add_game name)
 
     set_target_properties(${name} PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
     mge_set_warnings(${name})
+
+    if("services" IN_LIST ARG_MODULES AND MGE_STEAM_RUNTIME) # -DMGE_STEAMWORKS_SDK
+        add_custom_command(TARGET ${name} POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different "${MGE_STEAM_RUNTIME}" "$<TARGET_FILE_DIR:${name}>"
+            VERBATIM)
+    endif()
 
     # Build and run in one step
     add_custom_target(run-${name} COMMAND ${name} DEPENDS ${name} USES_TERMINAL COMMENT "Running ${name}")

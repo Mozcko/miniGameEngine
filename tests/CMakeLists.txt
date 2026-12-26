@@ -394,6 +394,26 @@ mge_set_warnings(mge_net_tests)
 doctest_discover_tests(mge_net_tests TEST_PREFIX "net: ")
 
 # Gameplay building blocks (#513): headless, also built by the core-only job
+add_executable(mge_services_tests test_main.cpp
+    services/test_local_services.cpp
+)
+target_link_libraries(mge_services_tests PRIVATE mge_services doctest_header)
+mge_set_warnings(mge_services_tests)
+doctest_discover_tests(mge_services_tests TEST_PREFIX "services: ")
+# The code for Steam, against a small imitation of its SDK, which can't be in the repository (#538)
+add_executable(mge_steam_tests test_main.cpp
+    services/fake_steam/FakeSteam.cpp
+    services/fake_steam/steam/steam_api.h
+    services/test_steam_services.cpp
+    ${miniGameEngine_SOURCE_DIR}/src/mge/services/LocalServices.cpp
+    ${miniGameEngine_SOURCE_DIR}/src/mge/services/PlatformServices.cpp
+    ${miniGameEngine_SOURCE_DIR}/src/mge/services/SteamServices.cpp
+)
+target_include_directories(mge_steam_tests PRIVATE services/fake_steam)
+target_link_libraries(mge_steam_tests PRIVATE mge_core doctest_header)
+mge_set_warnings(mge_steam_tests)
+doctest_discover_tests(mge_steam_tests TEST_PREFIX "services: ")
+
 add_executable(mge_gameplay_tests test_main.cpp
     gameplay/test_abilities.cpp
     gameplay/test_attributes.cpp
@@ -577,6 +597,7 @@ if(MGE_BUILD_MODULES)
         c/test_c_fonts.c
         c/test_c_video.c
         c/test_c_rigs.c
+        c/test_c_services.c
         c/test_c_fog.c
         c/test_c_lights2d.c
         c/read_png.cpp
@@ -646,6 +667,7 @@ if(MGE_BUILD_MODULES)
     add_test(NAME "c:touch: fingers, gestures and controls on the screen" COMMAND mge_c_tests touch)
     add_test(NAME "c:accessibility: colour vision, size of the text and subtitles" COMMAND mge_c_tests accessibility)
     add_test(NAME "c:fonts: loading, measuring, outlines and the font of the UI" COMMAND mge_c_tests fonts)
+    add_test(NAME "c:services: achievements, statistics, scores and files" COMMAND mge_c_tests services)
     add_test(NAME "c:rigs: 2D characters: clips, pieces, goals and events" COMMAND mge_c_tests rigs)
     add_test(NAME "c:rigs: drawn on the GPU" COMMAND mge_c_tests rigs_gpu)
     set_tests_properties("c:rigs: drawn on the GPU" PROPERTIES

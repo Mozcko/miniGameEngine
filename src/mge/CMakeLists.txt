@@ -8,6 +8,7 @@
 #   mge_net       -> networking (headless): UDP / simulated transports, reliable connections, sessions
 #   mge_gameplay  -> gameplay building blocks (headless): attributes, abilities, items
 #   mge_narrative -> narrative toolkit (headless, opt-in, ADR 0014): room cameras, shots, hotspots, clues, chapter saves
+#   mge_services  -> achievements, statistics, scores and cloud files (headless): local, and Steam with its SDK
 #   mge_video     -> optional (MGE_VIDEO, on by default): MPEG-1 video files, with their sound (headless)
 #   mge_jolt      -> optional (MGE_WITH_JOLT): full rigid-body dynamics and joints on Jolt Physics (headless)
 #   mge_lua       -> optional (MGE_LUA): Lua 5.4 gameplay scripting with hot reload (headless)
@@ -46,6 +47,7 @@ add_subdirectory(ui)
 add_subdirectory(net)
 add_subdirectory(gameplay)
 add_subdirectory(narrative)
+add_subdirectory(services)
 if(MGE_VIDEO)
     add_subdirectory(video)
 endif()
@@ -95,6 +97,7 @@ if(MGE_INSTALL)
         mge_net
         mge_gameplay
         mge_narrative
+        mge_services
     )
     if(MGE_VIDEO)
         list(APPEND MGE_EXPORT_TARGETS mge_video)

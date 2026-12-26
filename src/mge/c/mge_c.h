@@ -85,6 +85,128 @@ MGE_C_API const char* mge_crash_reports_write(const char* reason);
  */
 MGE_C_API const char* mge_crash_reports_newest(const char* directory);
 
+/* --- Platform services (#538) ---
+ * What a store gives a game: achievements, statistics, leaderboards, files in the cloud, presence and
+ * overlay. Behind them is Steam, if the engine was built with its SDK (-DMGE_STEAMWORKS_SDK) and it is
+ * running, or a folder of this machine. They don't need an app; main thread only.
+ */
+typedef struct mge_services mge_services;
+
+typedef struct mge_achievement {
+    const char* id; /* As in the store */
+    const char* title;
+    const char* description;
+    const char*
+        stat; /* It unlocks by itself when this statistic reaches the goal; NULL: only when asked to */
+    double goal;
+} mge_achievement;
+
+typedef struct mge_services_params {
+    size_t struct_size;
+    const char* directory; /* For the local ones, usually in mge_user_data_path; NULL: nothing is kept */
+    const mge_achievement* achievements; /* Those of the game (copied); none: every id is taken as good */
+    int achievement_count;
+    const char* player_name; /* For the local ones: "Player", "en" */
+    const char* language;
+    uint32_t steam_app_id; /* 0: Steam isn't tried */
+} mge_services_params;
+
+typedef enum mge_score_order {
+    MGE_SCORE_HIGHER_IS_BETTER = 0,
+    MGE_SCORE_LOWER_IS_BETTER = 1
+} mge_score_order;
+typedef enum mge_score_view {
+    MGE_SCORES_TOP = 0,
+    MGE_SCORES_AROUND_PLAYER = 1,
+    MGE_SCORES_FRIENDS = 2
+} mge_score_view;
+typedef enum mge_overlay_page {
+    MGE_OVERLAY_FRIENDS = 0,
+    MGE_OVERLAY_ACHIEVEMENTS = 1,
+    MGE_OVERLAY_COMMUNITY = 2,
+    MGE_OVERLAY_SETTINGS = 3
+} mge_overlay_page;
+typedef enum mge_service_event_kind {
+    MGE_SERVICE_ACHIEVEMENT_UNLOCKED = 0, /* name */
+    MGE_SERVICE_SCORE_SUBMITTED = 1,      /* Of request; name: the board, rank: that of the player now */
+    MGE_SERVICE_SCORES_RECEIVED = 2,      /* Of request; name: the board, score_count */
+    MGE_SERVICE_OVERLAY_SHOWN = 3,        /* A good moment for a pause */
+    MGE_SERVICE_OVERLAY_HIDDEN = 4
+} mge_service_event_kind;
+
+/* Strings of both are valid until the next mge_services_update */
+typedef struct mge_service_event {
+    mge_service_event_kind kind;
+    const char* name;
+    uint32_t request;
+    bool ok;  /* false: the request failed: no connection, no such board... */
+    int rank; /* 0: unknown */
+    int score_count;
+} mge_service_event;
+typedef struct mge_score_entry {
+    int rank; /* From 1 */
+    int score;
+    const char* player;
+    bool self;
+} mge_score_entry;
+
+MGE_C_API void mge_services_params_default(mge_services_params* params);
+/* params: NULL = the default ones. NULL: a wrong argument */
+MGE_C_API mge_services* mge_services_create(const mge_services_params* params);
+MGE_C_API void mge_services_destroy(mge_services* services);              /* Saves what is missing */
+MGE_C_API const char* mge_services_backend(const mge_services* services); /* "local" or "steam" */
+/* It shows its own messages, such as those of achievements; otherwise that is for the game */
+MGE_C_API bool mge_services_has_overlay(const mge_services* services);
+/* Each frame. Collects what has happened and saves what has changed */
+MGE_C_API void mge_services_update(mge_services* services, float dt);
+/* Of the last update */
+MGE_C_API int mge_services_event_count(const mge_services* services);
+MGE_C_API bool mge_services_get_event(const mge_services* services, int index, mge_service_event* out);
+MGE_C_API bool mge_services_get_score(const mge_services* services, int event, int index,
+                                      mge_score_entry* out);
+
+/* Strings: valid until the next call of the same function */
+MGE_C_API const char* mge_services_player_id(mge_services* services);
+MGE_C_API const char* mge_services_player_name(mge_services* services);
+MGE_C_API const char* mge_services_language(mge_services* services); /* "en", "es", "pt-BR"... */
+MGE_C_API void mge_services_set_player_name(mge_services* services,
+                                            const char* name); /* Only the local ones */
+
+MGE_C_API mge_result mge_services_unlock(mge_services* services, const char* achievement);
+MGE_C_API bool mge_services_unlocked(const mge_services* services, const char* achievement);
+/* Locks the achievements again and puts the statistics at 0 */
+MGE_C_API void mge_services_reset_progress(mge_services* services);
+MGE_C_API double mge_services_stat(const mge_services* services,
+                                   const char* name); /* 0 if it was never set */
+MGE_C_API mge_result mge_services_set_stat(mge_services* services, const char* name, double value);
+MGE_C_API mge_result mge_services_add_to_stat(mge_services* services, const char* name, double by);
+
+/* One entry for each player, the best. They return the number of an event that comes later, 0: a wrong
+ * argument */
+MGE_C_API uint32_t mge_services_submit_score(mge_services* services, const char* board, int score,
+                                             mge_score_order order);
+MGE_C_API uint32_t mge_services_request_scores(mge_services* services, const char* board, mge_score_view view,
+                                               int count);
+
+/* Small files that follow the player to other machines: "slot1.sav", "saves/slot1.sav" */
+MGE_C_API mge_result mge_services_write_file(mge_services* services, const char* name, const void* data,
+                                             size_t size);
+/* NULL: there is none. Valid until the next call */
+MGE_C_API const void* mge_services_read_file(mge_services* services, const char* name, size_t* out_size);
+MGE_C_API mge_result mge_services_delete_file(mge_services* services, const char* name);
+MGE_C_API int mge_services_file_count(mge_services* services); /* Also makes the list for the next one */
+MGE_C_API const char* mge_services_file_name(const mge_services* services, int index);
+
+/* What friends see, by the keys of the store; value NULL or "": no more */
+MGE_C_API void mge_services_set_presence(mge_services* services, const char* key, const char* value);
+MGE_C_API bool mge_services_open_overlay(mge_services* services,
+                                         mge_overlay_page page); /* false: there is none */
+MGE_C_API bool mge_services_open_url(mge_services* services, const char* url);
+MGE_C_API mge_result
+mge_services_sync(mge_services* services); /* Saves now; update does it, too, in a moment */
+/* At the start of main(): true = Steam is starting the game again, quit */
+MGE_C_API bool mge_restart_through_steam(uint32_t app_id);
+
 /* --- Math Types (POD) --- */
 typedef struct mge_vec2 {
     float x;

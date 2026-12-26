@@ -137,6 +137,10 @@ int main(int argc, char** argv) {
         printf("Running test: c:fonts: loading, measuring, outlines and the font of the UI\n");
         if (test_c_fonts() != 0) return 1;
     }
+    if (!filter || strcmp(filter, "services") == 0) {
+        printf("Running test: c:services: achievements, statistics, scores and files\n");
+        if (test_c_services() != 0) return 1;
+    }
     if (!filter || strcmp(filter, "rigs") == 0) {
         printf("Running test: c:rigs: 2D characters: clips, pieces, goals and events\n");
         if (test_c_rigs() != 0) return 1;
