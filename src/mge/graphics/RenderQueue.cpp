@@ -28,8 +28,8 @@ namespace mge {
     }
 
     std::uint64_t RenderQueue::revision() const {
-        static std::atomic<std::uint64_t> s_last{0};
-        if (m_revision == 0) m_revision = ++s_last;
+        static std::atomic<std::uint64_t> last{0};
+        if (m_revision == 0) m_revision = ++last;
         return m_revision;
     }
 

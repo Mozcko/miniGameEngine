@@ -95,6 +95,10 @@ No globbing: every target lists its sources explicitly – add new files to that
    Instancing (#214): `InstanceBuffer` (`add`/`addCulled(frustum, mesh, model)` → `upload()` before `begin`) +
    `renderer.drawInstanced(mesh, instances, first, count, texture, pass)` (`mesh_instanced.vert`, 96-byte `MeshInstance` in a
    vertex storage buffer); `batchQueue(queue, instances.instances())` + `renderer.submit(batches, instances)` instances a RenderQueue.
+   GPU-driven (#521): `renderer.setGpuScene(&scene)` (+ `shadowMap.setGpuScene`) sends `submit(queue)` through a `GpuScene`: opaque and cutout
+   items without morphs become persistent objects (matched by `DrawItem::sequence`, only changes uploaded), culled per camera by `scene_*.comp`
+   (frustum, then a depth pyramid of this frame's large occluders) into one multi-draw per batch; retained API `add/setModel/remove` +
+   `renderer.submit(scene)`. Same image as the CPU path (`tests/render/test_gpu_scene.cpp`). C: `mge_renderer_set_gpu_driven`.
    Crowds: `drawSkinnedInstanced(mesh, palette, firstJoint, jointCount, instances, first, count)` – instance i posed by joints
    `firstJoint + i * jointCount` (add one pose per instance to the palette, in order); also on `ShadowPass`.
    Shadows (#211): `ShadowSettings` (off by default) → `computeShadowCascades(view, fovY, aspect, near, sunDir, settings)` (core,

@@ -121,8 +121,8 @@ namespace mge {
 
     CommandBuffer::CommandBuffer(SDL_GPUDevice* device, SDL_GPUCommandBuffer* cmd)
         : m_device(device), m_cmd(cmd) {
-        static std::atomic<std::uint64_t> s_last{0};
-        m_serial = ++s_last;
+        static std::atomic<std::uint64_t> last{0};
+        m_serial = ++last;
     }
 
     CommandBuffer::CommandBuffer(CommandBuffer&& other) noexcept

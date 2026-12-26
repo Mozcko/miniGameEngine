@@ -862,6 +862,8 @@ foreign lib {
 	view_size :: proc(app: ^App, view: ^View, out_width, out_height: ^i32) ---
 	view_set_entity :: proc(app: ^App, view: ^View, camera: Entity) -> Result ---
 	view_set_mirror :: proc(view: ^View, eye, center, right, up: ^[3]f32, far_plane: f32) -> bool ---
+	/* The GPU culls the recorded draws, for thousands of them */
+	renderer_set_gpu_driven :: proc(app: ^App, enabled: bool) -> Result ---
 	renderer_add_view :: proc(app: ^App, view: ^View) -> Result ---
 	renderer_set_draw_layers :: proc(app: ^App, layers: u32) ---
 

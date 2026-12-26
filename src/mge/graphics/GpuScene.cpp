@@ -677,7 +677,7 @@ namespace mge {
             drawPyramid(cmd, viewProjection, viewport);
         }
         runCull(cmd, viewProjection, viewport, false, occluded);
-        return frame.submitBefore(cmd, "gpu culling");
+        return frame.submitBefore(cmd, "culling");
     }
 
     void GpuScene::draw(SDL_GPURenderPass* pass, const Batch& batch) const {

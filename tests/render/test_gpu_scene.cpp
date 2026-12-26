@@ -61,13 +61,16 @@ namespace {
     // Objects of every kind that a scene takes, and some it does not
     RenderQueue mixedQueue(const Assets& assets, int count, std::uint32_t seed = 521) {
         Pcg32 random(seed);
+        const auto between = [&random](float low, float high) {
+            return low + (high - low) * random.nextFloat01();
+        };
         RenderQueue queue;
         for (int i = 0; i < count; i++) {
-            const float x = random.range(-16.0f, 16.0f);
-            const float y = random.range(-7.0f, 7.0f);
-            const float z = random.range(-40.0f, 14.0f);
-            const float turn = random.range(0.0f, 6.0f);
-            const float scale = random.range(0.4f, 1.8f);
+            const float x = between(-16.0f, 16.0f);
+            const float y = between(-7.0f, 7.0f);
+            const float z = between(-40.0f, 14.0f);
+            const float turn = between(0.0f, 6.0f);
+            const float scale = between(0.4f, 1.8f);
             DrawItem item;
             item.model = glm::scale(glm::rotate(glm::translate(glm::mat4(1.0f), {x, y, z}), turn,
                                                 glm::normalize(glm::vec3(1, 2, 1))),
@@ -293,7 +296,9 @@ TEST_CASE("Render: a GpuScene follows its objects, and sends only what changed (
     CHECK(uploads.rebuilds == 0);
 
     for (const std::size_t i : {std::size_t(4), std::size_t(5), std::size_t(300)}) {
-        items[i].model = glm::translate(glm::mat4(1.0f), {float(i % 7), 1.0f, 12.0f});
+        // Never two faces in the same plane, where the order of the draws decides
+        items[i].model = glm::translate(
+            glm::mat4(1.0f), {float(i % 7), 1.0f + 0.13f * float(i % 7), 12.0f - 0.17f * float(i % 7)});
         scene.setModel(ids[i], items[i].model);
         scene.setModel(ids[i], items[i].model);
     }
@@ -323,7 +328,8 @@ TEST_CASE("Render: a GpuScene follows its objects, and sends only what changed (
     CHECK(uploads.rebuilds == 1);
     for (std::size_t i = 10; i < 100; i += 3) {
         items[i] = items[i + 1];
-        items[i].model = glm::translate(glm::mat4(1.0f), {float(i % 9) - 4.0f, -2.0f, 10.0f});
+        items[i].model = glm::translate(
+            glm::mat4(1.0f), {float(i % 9) - 4.0f, 0.05f * float(i) - 3.0f, 10.0f - 0.03f * float(i)});
         ids[i] = scene.add(items[i]);
         CHECK(ids[i] < items.size()); // The ids of removed ones
     }
@@ -382,4 +388,41 @@ TEST_CASE("Render: a GpuScene in several views of a frame, while its objects cha
     scene.takeUploads();
     render(device, renderer, first, cameraAt({3, 3, 20}));
     CHECK(scene.takeUploads().objects == 0);
+}
+
+TEST_CASE("Render: a GpuScene of any size, with every kind of projection (#521)") {
+    GpuTestContext gpu;
+    if (!gpu.available()) return;
+    GpuDevice& device = gpu.device();
+    Assets assets(device);
+    MeshRenderer renderer(device, SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM);
+    GpuScene scene(device);
+    const glm::mat4 view = glm::lookAt(kEye, glm::vec3(0.0f), glm::vec3(0, 1, 0));
+    const float aspect = float(kWidth) / float(kHeight);
+    const CameraMatrices cameras[] = {
+        cameraAt(kEye), viewCamera(view, glm::infinitePerspectiveRH_ZO(glm::radians(55.0f), aspect, 0.1f)),
+        viewCamera(view, glm::orthoRH_ZO(-12.0f, 12.0f, -9.0f, 9.0f, 0.1f, 80.0f))};
+    // Around the 128 objects of a workgroup
+    for (const int count : {1, 2, 127, 128, 129, 256, 257}) {
+        CAPTURE(count);
+        RenderQueue queue = mixedQueue(assets, count, std::uint32_t(count));
+        for (const CameraMatrices& camera : cameras) {
+            renderer.setGpuScene(nullptr);
+            const Frame cpu = render(device, renderer, queue, camera);
+            renderer.setGpuScene(&scene);
+            const Frame scened = render(device, renderer, queue, camera);
+            CHECK(differences(cpu.image, scened.image) == 0);
+        }
+    }
+    // Without bounds it can't be culled, nor does it hide others
+    assets.box.boundsRadius = 0.0f;
+    RenderQueue behind;
+    for (int i = 0; i < 5; i++) {
+        DrawItem item;
+        item.mesh = &assets.box;
+        item.model = glm::translate(glm::mat4(1.0f), {0.0f, 0.0f, 100.0f});
+        behind.add(item);
+    }
+    render(device, renderer, behind, cameras[0]);
+    CHECK(scene.readDrawn().objects == 5);
 }

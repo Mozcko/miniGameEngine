@@ -543,6 +543,9 @@ void onRender() override {
 }
 ```
 
+With thousands of meshes, let the GPU cull and draw the queue: `m_scene = std::make_unique<mge::GpuScene>(device);` and
+`m_renderer->setGpuScene(m_scene.get());`. The image stays the same (`src/mge/graphics/README.md`, GPU-driven drawing).
+
 ### Lighting & Atmospheric Fog
 
 Set scene lighting through `mge::Lighting`:
