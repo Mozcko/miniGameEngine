@@ -3,6 +3,7 @@
 // An imitation of the part of the SDK of Steamworks that SteamServices.cpp uses (#538), written for these
 // tests: the same names and arguments, and answers that arrive only in SteamAPI_RunCallbacks(), as in the
 // real one. What Steam "has" is in fakeSteam()
+// NOLINTBEGIN(readability-identifier-naming): the names of the SDK
 #include <cstdint>
 #include <map>
 #include <string>
@@ -214,3 +215,4 @@ ESteamAPIInitResult SteamAPI_InitEx(SteamErrMsg* message);
 void SteamAPI_Shutdown();
 void SteamAPI_RunCallbacks();
 bool SteamAPI_RestartAppIfNecessary(uint32 app);
+// NOLINTEND(readability-identifier-naming)
