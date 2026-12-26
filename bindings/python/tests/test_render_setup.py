@@ -268,7 +268,7 @@ class DecalApp(mge.Application):
 def test_decals_end_without_a_gpu():
     app = DecalApp(headless=True)
     assert app.run() == 0
-    assert app.world.valid(app.sign) and not app.world.valid(app.brief)
+    assert app.world.has(app.sign, mge.Decal) and not app.world.has(app.brief, mge.Decal)
 
 
 def test_decals_on_the_gpu(tmp_path, monkeypatch):

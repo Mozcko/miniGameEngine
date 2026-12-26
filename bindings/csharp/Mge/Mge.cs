@@ -601,12 +601,15 @@ public sealed unsafe class App
     public void RemoveDecal(Entity e) => Native.DecalRemove(Live, e.Value);
     /// <summary>A new entity with the decal on a surface, such as where a ray hit: upright on a wall, and turned
     /// counter-clockwise by angle degrees.</summary>
-    public Entity PlaceDecal(Decal decal, Vector3 point, Vector3 normal, float angle = 0)
+    public Entity PlaceDecal(Decal decal, (float X, float Y, float Z) point, (float X, float Y, float Z) normal,
+        float angle = 0)
     {
+        float* p = stackalloc float[3] { point.X, point.Y, point.Z };
+        float* up = stackalloc float[3] { normal.X, normal.Y, normal.Z };
         fixed (byte* material = System.Text.Encoding.UTF8.GetBytes(decal.Material + "\0"))
         {
             NativeDecal n = decal.ToNative((nint)material);
-            return new Entity(Native.DecalPlace(Live, &n, &point.X, &normal.X, angle));
+            return new Entity(Native.DecalPlace(Live, &n, p, up, angle));
         }
     }
 
@@ -1272,7 +1275,7 @@ public record struct Decal
     /// <summary>Of App.SetDecalMaterial.</summary>
     public string Material;
     /// <summary>Width, height, and depth of what it covers.</summary>
-    public Vector3 Size;
+    public (float X, float Y, float Z) Size;
     /// <summary>Times that of the material; A is the opacity.</summary>
     public (float R, float G, float B, float A) Color;
     /// <summary>Surfaces turned away by more degrees than this don't get it. 180: all do.</summary>
@@ -1296,7 +1299,7 @@ public record struct Decal
     }
     internal static unsafe Decal FromNative(NativeDecal n) => new()
     {
-        Material = Marshal.PtrToStringUTF8(n.Material) ?? "", Size = new(n.Size[0], n.Size[1], n.Size[2]),
+        Material = Marshal.PtrToStringUTF8(n.Material) ?? "", Size = (n.Size[0], n.Size[1], n.Size[2]),
         Color = (n.Color[0], n.Color[1], n.Color[2], n.Color[3]), MaxAngle = n.MaxAngle, Order = n.Order,
         Lifetime = n.Lifetime, Fade = n.Fade, Age = n.Age, Enabled = n.Enabled != 0,
     };
