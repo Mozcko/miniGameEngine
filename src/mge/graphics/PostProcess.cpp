@@ -372,7 +372,7 @@ namespace mge {
         if (!needsMotion()) return camera;
         if (m_motion) m_motion->discard(); // Not of this frame
         const glm::vec3 forward = -glm::normalize(glm::vec3(glm::inverse(camera.view)[2]));
-        if (m_historyFrames > 0 && glm::dot(forward, m_previousForward) < 0.866f) resetHistory();
+        if (m_moved && glm::dot(forward, m_previousForward) < 0.866f) resetHistory();
         m_previousForward = forward;
         m_camera = camera;
         m_cameraSet = true;

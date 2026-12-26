@@ -1,4 +1,5 @@
 // GPU-driven rendering (#521): the same images as the CPU path, and what the GPU leaves out
+#include "../InfinitePerspective.h"
 #include "../gpu/GpuTestContext.h"
 #include "RenderTest.h"
 
@@ -400,7 +401,7 @@ TEST_CASE("Render: a GpuScene of any size, with every kind of projection (#521)"
     const glm::mat4 view = glm::lookAt(kEye, glm::vec3(0.0f), glm::vec3(0, 1, 0));
     const float aspect = float(kWidth) / float(kHeight);
     const CameraMatrices cameras[] = {
-        cameraAt(kEye), viewCamera(view, glm::infinitePerspectiveRH_ZO(glm::radians(55.0f), aspect, 0.1f)),
+        cameraAt(kEye), viewCamera(view, mge_test::infinitePerspective(glm::radians(55.0f), aspect, 0.1f)),
         viewCamera(view, glm::orthoRH_ZO(-12.0f, 12.0f, -9.0f, 9.0f, 0.1f, 80.0f))};
     // Around the 128 objects of a workgroup
     for (const int count : {1, 2, 127, 128, 129, 256, 257}) {

@@ -87,8 +87,9 @@ void main() {
         return;
     }
     // Towards the mean until it is inside of the box
-    low = max(low, mean - 1.25 * deviation);
-    high = min(high, mean + 1.25 * deviation);
+    const vec3 own = toYCoCg(compressed(now)); // Always one of the colours that are there
+    low = min(max(low, mean - 1.25 * deviation), own);
+    high = max(min(high, mean + 1.25 * deviation), own);
     const vec3 middle = 0.5 * (low + high);
     const vec3 extent = 0.5 * (high - low) + 1e-4;
     vec3 before = toYCoCg(compressed(history(from)));

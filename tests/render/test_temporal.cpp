@@ -155,7 +155,7 @@ TEST_CASE("Render: motion vectors of the camera and of all kinds of meshes (#523
     // From one frame to the next
     const glm::vec3 behind(0.0f, 0.0f, -2.0f);
     const auto place = [&](int slot) { return glm::vec3(-2.0f + 1.4f * float(slot), 0.6f, 0.0f); };
-    const glm::vec3 step(0.12f, 0.05f, 0.1f);
+    const glm::vec3 step(0.3f, 0.05f, 0.1f);
     GpuScene::Id object = GpuScene::kNoObject;
     const auto draw = [&](int frame, bool useGpuScene) {
         const glm::vec3 now = step * float(frame);
@@ -443,14 +443,16 @@ TEST_CASE("Render: motion blur of what moves, and only of that (#523)") {
     const glm::vec2 perUnit = onImage(stage.camera, {1.5f, 0.8f, 0.5f}) - edge;
     CHECK(perUnit.x * 0.2f > 4.0f);
     const auto row = static_cast<std::uint32_t>(edge.y);
-    const auto at = [&](const Image& image, float dx) {
-        return int(image.pixel(static_cast<std::uint32_t>(edge.x + dx), row)[0]);
+    const auto at = [&](const Image& image, int column) {
+        return int(image.pixel(static_cast<std::uint32_t>(column), row)[0]);
     };
-    CHECK(at(sharp, 1.5f) < at(sharp, -1.5f) - 60);
-    CHECK(at(blurred, 1.0f) > at(sharp, 1.5f) + 15); // It covers this a part of the time
-    CHECK(at(blurred, -1.5f) < at(sharp, -1.5f) - 15);
-    CHECK(std::abs(at(blurred, 6.0f) - at(sharp, 6.0f)) < 4); // Farther than it went
-    CHECK(std::abs(at(blurred, -8.0f) - at(sharp, -8.0f)) < 4);
+    int last = int(edge.x) + 2; // Column of the box
+    while (last > int(edge.x) - 3 && at(sharp, last) < 120) last--;
+    CHECK(at(sharp, last) > at(sharp, last + 1) + 60);
+    CHECK(at(blurred, last + 1) > at(sharp, last + 1) + 20); // It covers this a part of the time
+    CHECK(at(blurred, last) < at(sharp, last) - 4);
+    CHECK(std::abs(at(blurred, last + 6) - at(sharp, last + 6)) < 2); // Farther than it went
+    CHECK(std::abs(at(blurred, last - 7) - at(sharp, last - 7)) < 2);
     // The one that rests stays sharp
     int wrong = 0;
     for (std::uint32_t py = 0; py < kSize; py++)
