@@ -32,6 +32,7 @@ pub mod attributes;
 pub mod fog;
 pub mod items;
 pub mod jolt;
+pub mod lighting2d;
 pub mod math;
 pub mod navigation;
 pub mod net;
@@ -1620,6 +1621,7 @@ pub struct AssetProgress {
 }
 
 /// A GPU texture; released on drop. `None` from the constructors when it can't be created.
+#[derive(Debug)]
 pub struct Texture {
     raw: *mut sys::mge_texture,
 }

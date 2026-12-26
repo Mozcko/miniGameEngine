@@ -3689,6 +3689,115 @@ class VolumetricFog:
     @samples.setter
     def samples(self, arg: int, /) -> None: ...
 
+class Light2D:
+    def __init__(self, color: Vec3 = ..., intensity: float = 1.0, range: float = 200.0, height: float = 60.0, inner_angle: float = 180.0, outer_angle: float = 180.0, softness: float = 4.0, casts_shadow: bool = True) -> None:
+        """
+        A point light, or a spot with outer_angle below 180, for Lighting2D.add_light. In world units: usually pixels.
+        """
+
+    @property
+    def color(self) -> Vec3: ...
+
+    @color.setter
+    def color(self, arg: Vec3, /) -> None: ...
+
+    @property
+    def intensity(self) -> float: ...
+
+    @intensity.setter
+    def intensity(self, arg: float, /) -> None: ...
+
+    @property
+    def range(self) -> float:
+        """There it ends."""
+
+    @range.setter
+    def range(self, arg: float, /) -> None: ...
+
+    @property
+    def height(self) -> float:
+        """
+        Over the picture. Lower: normal maps are seen more. 0: they don't count.
+        """
+
+    @height.setter
+    def height(self, arg: float, /) -> None: ...
+
+    @property
+    def inner_angle(self) -> float:
+        """Spots: degrees from the direction with all the light."""
+
+    @inner_angle.setter
+    def inner_angle(self, arg: float, /) -> None: ...
+
+    @property
+    def outer_angle(self) -> float:
+        """Where the light of spots ends. 180: a point light."""
+
+    @outer_angle.setter
+    def outer_angle(self, arg: float, /) -> None: ...
+
+    @property
+    def softness(self) -> float:
+        """Of the edges of its shadows, in world units."""
+
+    @softness.setter
+    def softness(self, arg: float, /) -> None: ...
+
+    @property
+    def casts_shadow(self) -> bool: ...
+
+    @casts_shadow.setter
+    def casts_shadow(self, arg: bool, /) -> None: ...
+
+class Lighting2D:
+    def __init__(self, ambient: Vec3 = ..., depth: float = 16.0) -> None:
+        """
+        Lights and shadows for 2D games, with y down as in Camera2D. Each frame: clear, add what is there, and Renderer.set_lighting_2d.
+        """
+
+    @property
+    def ambient(self) -> Vec3:
+        """Everywhere, also in shadows."""
+
+    @ambient.setter
+    def ambient(self, arg: Vec3, /) -> None: ...
+
+    @property
+    def depth(self) -> float:
+        """How deep light gets into what stops it."""
+
+    @depth.setter
+    def depth(self, arg: float, /) -> None: ...
+
+    def clear(self) -> None:
+        """Without lights and shapes."""
+
+    def add_light(self, light: Light2D, position: Vec2, direction: float = 0.0) -> None:
+        """
+        direction: of spots, in radians; 0 is to the right, and more is clockwise.
+        """
+
+    def add_occluder(self, points: _Sequence[Vec2], closed: bool = True) -> None:
+        """
+        A shape that light doesn't go through: its corners, or those of a line if it isn't closed.
+        """
+
+    def add_tiles(self, solid: _Sequence[_Sequence[bool]], tile_size: Vec2, origin: Vec2 = ...) -> None:
+        """
+        Rows of tiles from the top; those that are True stop light. The first one starts at origin.
+        """
+
+    def build(self, min: Vec2, max: Vec2) -> None:
+        """
+        For light_at without drawing. Renderer.set_lighting_2d does it too, for what is on screen.
+        """
+
+    def light_at(self, point: Vec2) -> Vec3:
+        """
+        The light there, as built, for a surface that faces the camera: is the player in the dark?
+        """
+
 class Mesh:
     @staticmethod
     def create_cube(size: float = 1.0, app: Application | None = None) -> Mesh: ...
@@ -3722,6 +3831,12 @@ class Mesh:
 class Texture2D:
     @staticmethod
     def create_rgba(width: int, height: int, pixels: bytes, app: Application | None = None) -> Texture2D: ...
+
+    @staticmethod
+    def create_normal_map(width: int, height: int, pixels: bytes, strength: float = 2.0, app: Application | None = None) -> Texture2D:
+        """
+        The normal map of a picture (RGBA) whose bright parts stand out, strength pixels from black to white.
+        """
 
     @staticmethod
     def create_solid(width: int, height: int, color: Vec4, app: Application | None = None) -> Texture2D: ...
@@ -3836,6 +3951,21 @@ class Renderer:
     def set_volumetric_fog(self, settings: VolumetricFog | None) -> None:
         """
         Fog with shafts of light, on everything that is drawn in 3D. None turns it off, as it is at first.
+        """
+
+    def draw_sprite(self, texture: Texture2D, position: Vec2, size: Vec2, pivot: Vec2 = ..., rotation: float = 0.0, flip_x: bool = False, flip_y: bool = False, uv_min: Vec2 = ..., uv_max: Vec2 = ..., tint: Vec4 = ..., nearest: bool = False, normal_map: Texture2D | None = None) -> None:
+        """
+        In on_render, like draw_image. position: of the pivot, in logical pixels. rotation: radians, clockwise. normal_map: for lights, x to the right of the texture and y to its top.
+        """
+
+    def set_lighting_2d(self, lighting: Lighting2D, camera: Camera2D | None = None) -> None:
+        """
+        In on_render, for what draw_rect, draw_sprite... draw in this frame. camera: the one it is drawn through; None: the world is the logical pixels of the window.
+        """
+
+    def set_lit(self, lit: bool) -> None:
+        """
+        False: what is drawn in 2D from here on isn't lit, like a HUD. Each frame begins with True.
         """
 
     def set_post(self, settings: PostSettings | None) -> None:

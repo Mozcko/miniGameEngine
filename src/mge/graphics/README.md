@@ -38,6 +38,7 @@ by default (`MODULES platform gpu graphics audio`).
 | `Renderer2D.h/.cpp` | `GpuFont` (font + atlas texture), `Renderer2D`: the batch on the GPU, pixel‑space UI drawn over the scene |
 | `DebugOverlay.h/.cpp` | `DebugOverlay`: FPS, frame‑time graph and named counters, drawn with `Renderer2D` |
 | `shaders/ui.vert/.frag` | 2D: orthographic projection in logical pixels; `texture × colour`, white when `uv.x < 0` |
+| `shaders/ui_lit.vert/.frag`, `include/mge/lighting2d.glsl` | The same with 2D lights (#529) |
 | `Lighting.h` | `Lighting`: sun, hemisphere ambient, linear fog; `Lighting::unlit()` |
 | `MorphTargets.h/.cpp` | `GpuMorphTargets` (target deltas in a vertex storage buffer), `uploadMorphTargets`, `MorphDraw::select` (8 largest weights) for `MeshRenderer::drawMorphed`/`drawSkinnedMorphed` (#368) |
 | `RenderQueue.h/.cpp` | `MeshPass`, `DrawItem`, `RenderQueue`: per‑frame draw list, sorted by pass and depth; `cull(frustum, occlusion)` drops items outside the view or hidden behind `OcclusionBuffer` occluders (#367) |
@@ -448,6 +449,36 @@ ui.flush(*frame->cmd, frame->swapchain);                 // draws on top, then c
     its scissor in physical pixels. `drawCalls()` and `vertexCount()` report the last flush.
 - **DPI:** `begin(width, height, scale)` takes the physical size; the UI works in `size()` = physical
   / scale. Round the display scale for the pixel font to keep it crisp.
+
+## Lights in 2D (#529)
+
+```cpp
+m_lighting.clear();                                       // mge::Lighting2D, of mge_core
+m_lighting.ambient = {0.1f, 0.12f, 0.2f};
+m_lighting.gather(world().registry());                    // Entities with Light2D or Occluder2D and a Transform
+m_lighting.add(torch, position);                          // Or without entities
+m_lighting.addTiles(first, last, tileSize, [&](const glm::ivec2& t) { return isSolid(t); });
+
+ui.begin(frame->width, frame->height, scale);
+ui.setLighting(m_lighting, camera, &jobs());              // The Camera2D of the draws below, for this frame
+drawTilemap(ui, map, textures, camera, {.normalMaps = &normals}); // One per tileset, like textures
+ui.sprite(&hero, {.position = …, .normalMap = &heroNormals});
+ui.setLit(false);                                         // The HUD
+ui.text(…);
+ui.flush(cmd, target);
+```
+
+- **Normal maps** have x to the right of the texture and y to its top, and turn with the sprite. `texgen::normalMap(image,
+  strength, tileSize)` (mge_procgen) makes one of a picture whose bright parts stand out. Without one a sprite is flat.
+- A light is `height` over the picture: with a low one bumps are seen best. At `height` 0 the direction doesn't count.
+- **Shadows** are made on the CPU, one row of directions per light (`shadowResolution`), of the `Occluder2D` shapes and of the
+  outline of the solid tiles. Light gets `depth` units into what stops it, so walls are seen; `softness` blurs the edges.
+- A game of tiles gives `addTiles` a few more than what is on screen: a wall out of view can stop a light that is out of view.
+- **Cost:** any number of lights. The view has 16 × 9 cells, and a pixel only looks at the lights of its own. Without
+  `setLighting` everything is drawn as before, with the same shaders.
+- Light isn't clamped: several lamps together go over 1 and saturate in an 8-bit target; with `PostProcess` they glow.
+
+The night of `examples/platformer2d` (**L**, or `PLATFORMER_NIGHT=1`) has all of it.
 
 ## Performance overlay – `<mge/graphics/DebugOverlay.h>` (#43)
 A panel with FPS, average and worst frame time, a frame‑time graph and the game's own counters. It

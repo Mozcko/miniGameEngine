@@ -213,6 +213,7 @@ auto texture = mge::Texture2D::fromPixels(device, image.width(), image.height(),
 |-----------|--------|
 | `Palette({stops})`, `Palette(from, to)` | Colour gradient; `sample(t)` |
 | `noise(rect, palette, scale, seed, octaves)` | Value‑noise fbm through a palette (dirt, stone, sand, water, lava) |
+| `normalMap(heights, strength, tileSize)` | A new image: the normal map (x to the right, y to the top) of a picture whose bright parts stand out, for 2D lights (#529) and `MeshMaterial::normalTexture` |
 | `speckle(rect, color, density, seed)` | Scattered dots |
 | `bricks(rect, palette, mortar, rows, columns, mortarPx, seed)` | Offset brick rows with per‑brick tone |
 | `planks(rect, palette, boards, seed)` | Boards with grain and dark seams |

@@ -231,6 +231,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   drawn in 3D: meshes, terrain, water, particles, SDF scenes and the sky. Even, on the ground or in banks that the wind moves
   (`renderer.setVolumetricFog`). In C with `mge_renderer_set_volumetric_fog`, also in Python, Rust and C#. Example
   `examples/misty_chapel` (#527).
+- Lights for 2D games: point and spot lights over the ambient light, soft shadows of shapes and tiles, and normal maps for
+  sprites and tilemaps, also made of a picture by code (`Lighting2D`, `renderer2D.setLighting`, `texgen::normalMap`; components
+  `Light2D` and `Occluder2D`). `lightAt` tells the game if somebody is in the dark. In C with `mge_lighting2d_*` and
+  `mge_ui_sprite`, also in Python, Rust and C#. In `examples/platformer2d`, L makes it night (#529).
 
 ### Changed
 - ADR 0015: rigid bodies that rotate and joints go in the engine's own `mge_physics`; Jolt stays optional (#506).

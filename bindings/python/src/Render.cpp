@@ -1,6 +1,7 @@
 #include "Render.h"
 #include "App.h"
 
+#include <mge/procgen/TextureGen.h>
 #include <mge/procgen/MeshOps.h>
 
 namespace mge::python {
@@ -334,6 +335,22 @@ namespace mge::python {
                                                    bytes.size(), app);
                 },
                 nb::arg("width"), nb::arg("height"), nb::arg("pixels"), nb::arg("app") = nullptr)
+            .def_static(
+                "create_normal_map",
+                [](int w, int h, nb::bytes bytes, float strength, mge::Application* app) {
+                    if (w <= 0 || h <= 0 || bytes.size() != std::size_t(w) * std::size_t(h) * 4)
+                        throw nb::value_error("pixels: width * height * 4 bytes");
+                    const auto* data = reinterpret_cast<const uint8_t*>(bytes.c_str());
+                    const mge::Image normals = mge::texgen::normalMap(
+                        mge::Image::fromPixels(static_cast<uint32_t>(w), static_cast<uint32_t>(h),
+                                               std::vector<uint8_t>(data, data + bytes.size())),
+                        strength);
+                    return PyTexture2D::createRgba(w, h, normals.data(), normals.pixels().size(), app);
+                },
+                nb::arg("width"), nb::arg("height"), nb::arg("pixels"), nb::arg("strength") = 2.0f,
+                nb::arg("app") = nullptr,
+                "The normal map of a picture (RGBA) whose bright parts stand out, strength pixels from black "
+                "to white.")
             .def_static("create_solid", &PyTexture2D::createSolid, nb::arg("width"), nb::arg("height"),
                         nb::arg("color"), nb::arg("app") = nullptr)
             .def_static("create_render", &PyTexture2D::createRender, nb::arg("width"), nb::arg("height"),

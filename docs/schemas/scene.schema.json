@@ -206,6 +206,44 @@
       },
       "type": "object"
     },
+    "component.Light2D": {
+      "additionalProperties": false,
+      "properties": {
+        "castsShadow": {
+          "type": "boolean"
+        },
+        "color": {
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "height": {
+          "type": "number"
+        },
+        "innerAngle": {
+          "type": "number"
+        },
+        "intensity": {
+          "type": "number"
+        },
+        "outerAngle": {
+          "type": "number"
+        },
+        "range": {
+          "type": "number"
+        },
+        "softness": {
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
     "component.LodGroup": {
       "additionalProperties": false,
       "properties": {
@@ -256,6 +294,21 @@
           },
           "maxItems": 2,
           "minItems": 2,
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "component.Occluder2D": {
+      "additionalProperties": false,
+      "properties": {
+        "closed": {
+          "type": "boolean"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "points": {
           "type": "array"
         }
       },
@@ -670,11 +723,17 @@
             "Inventory": {
               "$ref": "#/$defs/component.Inventory"
             },
+            "Light2D": {
+              "$ref": "#/$defs/component.Light2D"
+            },
             "LodGroup": {
               "$ref": "#/$defs/component.LodGroup"
             },
             "NavAgent": {
               "$ref": "#/$defs/component.NavAgent"
+            },
+            "Occluder2D": {
+              "$ref": "#/$defs/component.Occluder2D"
             },
             "Parent": {
               "$ref": "#/$defs/component.Parent"
