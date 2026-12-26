@@ -333,7 +333,18 @@ namespace mge {
         std::copy(attributes.begin(), attributes.end(), skinnedAttributes.begin());
         const auto skin = gpuSkinVertexAttributes();
         std::copy(skin.begin(), skin.end(), skinnedAttributes.begin() + attributes.size());
-        if (desc.gpuVertexInput && desc.skinnedVertexInput) {
+        const std::array<SDL_GPUVertexBufferDescription, 2> indexedBuffers{
+            buffer,
+            SDL_GPUVertexBufferDescription{1, sizeof(std::uint32_t), SDL_GPU_VERTEXINPUTRATE_INSTANCE, 0}};
+        std::array<SDL_GPUVertexAttribute, 5> indexedAttributes{};
+        std::copy(attributes.begin(), attributes.end(), indexedAttributes.begin());
+        indexedAttributes[4] = {4, 1, SDL_GPU_VERTEXELEMENTFORMAT_UINT, 0};
+        if (desc.gpuVertexInput && desc.instanceIndexInput) {
+            info.vertex_input_state.vertex_buffer_descriptions = indexedBuffers.data();
+            info.vertex_input_state.num_vertex_buffers = static_cast<Uint32>(indexedBuffers.size());
+            info.vertex_input_state.vertex_attributes = indexedAttributes.data();
+            info.vertex_input_state.num_vertex_attributes = static_cast<Uint32>(indexedAttributes.size());
+        } else if (desc.gpuVertexInput && desc.skinnedVertexInput) {
             info.vertex_input_state.vertex_buffer_descriptions = skinnedBuffers.data();
             info.vertex_input_state.num_vertex_buffers = static_cast<Uint32>(skinnedBuffers.size());
             info.vertex_input_state.vertex_attributes = skinnedAttributes.data();

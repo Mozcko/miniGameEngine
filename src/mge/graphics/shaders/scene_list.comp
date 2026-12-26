@@ -1,0 +1,29 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+
+// GpuScene (#521), step 3 of 4: lists the drawn objects without gaps, in the order of the entries, so an image
+// doesn't depend on which invocation was first.
+#include "mge/gpu_scene.glsl"
+
+layout(local_size_x = MGE_SCENE_BLOCK) in;
+
+layout(std430, set = 0, binding = 0) readonly buffer Entries {
+    uvec2 entries[]; // x: object, y: draw
+};
+layout(std430, set = 0, binding = 1) readonly buffer Blocks {
+    SceneBlock blocks[];
+};
+layout(std430, set = 1, binding = 0) writeonly buffer Visible {
+    uint visible[];
+};
+
+void main() {
+    uint local = gl_LocalInvocationIndex;
+    uint block = gl_WorkGroupID.x;
+    uint word = blocks[block].drawn[local / 32u];
+    uint bit = 1u << (local % 32u);
+    if ((word & bit) == 0u) return;
+    uint place = blocks[block].first + bitCount(word & (bit - 1u));
+    for (uint i = 0u; i < local / 32u; ++i) place += bitCount(blocks[block].drawn[i]);
+    visible[place] = entries[gl_GlobalInvocationID.x].x;
+}

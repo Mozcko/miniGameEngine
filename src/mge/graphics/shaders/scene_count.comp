@@ -1,0 +1,26 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+
+// GpuScene (#521), step 2 of 4: from the objects drawn in each block to those drawn before it. One after the
+// other, but there is a block for 128 objects only.
+#include "mge/gpu_scene.glsl"
+
+layout(local_size_x = 1) in;
+
+layout(std430, set = 1, binding = 0) buffer Blocks {
+    SceneBlock blocks[];
+};
+layout(set = 2, binding = 0) uniform Params {
+    uvec4 count; // x: blocks, without the last one, which is empty
+};
+
+void main() {
+    uint sum = 0u;
+    for (uint i = 0u; i < count.x; ++i) {
+        uint here = blocks[i].first;
+        blocks[i].first = sum;
+        sum += here;
+    }
+    blocks[count.x].drawn = uint[4](0u, 0u, 0u, 0u);
+    blocks[count.x].first = sum;
+}

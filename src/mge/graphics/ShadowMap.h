@@ -28,6 +28,7 @@
 // tile, a point light six: a cube), and MeshRenderer shadows the same lights in its setLocalLights() list.
 namespace mge {
 
+    class GpuScene;
     class ShadowMap;
 
     // Texture layer of the local-light shadow atlas; the sun's cascades use the layers before it
@@ -64,6 +65,8 @@ namespace mge {
                                   const InstanceBuffer& instances, std::uint32_t first, std::uint32_t count);
         // Opaque and cutout queue items (transparent ones don't cast)
         void submit(const RenderQueue& queue);
+        // The objects of a scene that reach this cascade (#521). False if the GPU can't (logged)
+        bool submit(GpuScene& scene);
         std::uint32_t drawCalls() const { return m_drawCalls; }
 
     private:
@@ -88,6 +91,8 @@ namespace mge {
         // Changes resolution/cascade count (recreates the texture when needed)
         void setSettings(const ShadowSettings& settings);
         const ShadowSettings& settings() const { return m_settings; }
+        // As MeshRenderer::setGpuScene, for ShadowPass::submit(queue). Not owned; nullptr = off
+        void setGpuScene(GpuScene* scene) { m_gpuScene = scene; }
 
         // Records one depth pass per cascade (drawCasters runs once per cascade), then the local-light atlas
         // (#365): up to settings().localLights lights of `lights` with castsShadow get tiles
@@ -137,7 +142,9 @@ namespace mge {
         GpuSampler m_compare;
         GpuSampler m_albedoSampler;
         Texture2D m_white;
-        GpuGraphicsPipeline m_opaque, m_cutout, m_skinned, m_instanced, m_skinnedInstanced;
+        GpuGraphicsPipeline m_opaque, m_cutout, m_skinned, m_instanced, m_skinnedInstanced, m_scene,
+            m_sceneCutout;
+        GpuScene* m_gpuScene = nullptr;
         ShadowCascades m_cascades;
         std::uint32_t m_lastDrawCalls = 0;
         std::optional<LocalLight> m_spot;

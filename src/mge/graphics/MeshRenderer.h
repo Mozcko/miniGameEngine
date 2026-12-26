@@ -7,6 +7,7 @@
 #include <mge/gpu/GpuDevice.h>
 #include <mge/gpu/GpuMesh.h>
 #include <mge/gpu/GpuTimer.h>
+#include <mge/graphics/GpuScene.h>
 #include <mge/graphics/InstanceBuffer.h>
 #include <mge/graphics/JointPalette.h>
 #include <mge/graphics/MorphTargets.h>
@@ -31,6 +32,9 @@ namespace mge {
         std::uint32_t localLights = 0;       // In view, of those set (#520); summed over the cameras
         std::uint32_t localLightUploads = 0; // Times they were sorted into clusters: once for each camera
         std::uint64_t instances = 0;         // Instances drawn by drawInstanced (#214)
+        // Of the GpuScenes (#521), summed over the cameras. Each batch counts as a draw call, but only the
+        // GPU knows how many of the objects and triangles it drew
+        std::uint64_t gpuObjects = 0;
         std::uint32_t totalDrawCalls() const { return drawCalls[0] + drawCalls[1] + drawCalls[2]; }
         std::uint64_t totalTriangles() const { return triangles[0] + triangles[1] + triangles[2]; }
     };
@@ -129,6 +133,12 @@ namespace mge {
                                 MeshPass pass = MeshPass::Opaque, const MeshMaterial& material = {});
         // Draws an already sorted queue (RenderQueue::sort)
         void submit(const RenderQueue& queue);
+        // From now on submit(queue) lets the GPU cull and draw the opaque and cutout meshes of the queue, all
+        // of them before the others (#521). Not owned; nullptr = off
+        void setGpuScene(GpuScene* scene) { m_gpuScene = scene; }
+        GpuScene* gpuScene() const { return m_gpuScene; }
+        // Draws the objects of a scene that this camera sees. False if the GPU can't (logged)
+        bool submit(GpuScene& scene);
         // Instancing (#214): `count` copies of mesh from instances[first…] (InstanceBuffer uploaded before
         // begin)
         void drawInstanced(const GpuMesh& mesh, const InstanceBuffer& instances, std::uint32_t first,
@@ -179,10 +189,11 @@ namespace mge {
             Skinned,
             Instanced,
             SkinnedInstanced,
-            Morphed,       // #368; pipelines created on first use
-            SkinnedMorphed // #368
+            Morphed,        // #368; pipelines created on first use
+            SkinnedMorphed, // #368
+            Scene           // GpuScene (#521); on first use too
         };
-        static constexpr std::size_t kMeshKindCount = 6;
+        static constexpr std::size_t kMeshKindCount = 7;
         static constexpr std::size_t kEagerMeshKinds = 4; // Pipelines created up front
 
         GpuDevice& m_device;
@@ -190,6 +201,8 @@ namespace mge {
         std::array<GpuShader, kMeshKindCount> m_vertexShaders;
         GpuShader m_fragment;
         GpuShader m_cutoutFragment;
+        GpuShader m_sceneFragment; // With the material table of a GpuScene
+        GpuShader m_sceneCutoutFragment;
         // [kind][pass][doubleSided]; double-sided pipelines are created on first use
         std::array<GpuGraphicsPipeline, kMeshKindCount * kMeshPassCount * 2> m_pipelines;
         GpuGraphicsPipeline m_lines;
@@ -204,6 +217,8 @@ namespace mge {
         std::uint32_t m_depthWidth = 0;
         std::uint32_t m_depthHeight = 0;
         SDL_GPUTexture* m_passDepth = nullptr; // m_depth, or the one of a RenderTexture
+        glm::uvec2 m_viewportSize{0};
+        GpuScene* m_gpuScene = nullptr;
 
         CommandBuffer* m_cmd = nullptr;
         bool m_keepColor = false;        // beginOverlay

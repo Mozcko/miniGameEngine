@@ -1,0 +1,101 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+
+// GpuScene (#521), step 1 of 4: which objects are in the view and not behind others. An invocation tests one
+// object: the same test as Frustum::intersects(worldBounds(mesh, model)), then the depth pyramid.
+#include "mge/gpu_scene.glsl"
+
+layout(local_size_x = MGE_SCENE_BLOCK) in;
+
+layout(std430, set = 0, binding = 0) readonly buffer Objects {
+    SceneObject objects[];
+};
+layout(std430, set = 0, binding = 1) readonly buffer Entries {
+    uvec2 entries[]; // x: object, y: draw
+};
+layout(std430, set = 0, binding = 2) readonly buffer Draws {
+    SceneDraw draws[];
+};
+layout(std430, set = 0, binding = 3) readonly buffer Pyramid {
+    float farthest[]; // See scene_pyramid.comp
+};
+layout(std430, set = 1, binding = 0) writeonly buffer Blocks {
+    SceneBlock blocks[];
+};
+layout(set = 2, binding = 0) uniform Params {
+    mat4 viewProjection;
+    vec4 planes[6];
+    uvec4 count;  // x: entries, y: 1 = only the large occluders, z: 1 = test against the pyramid
+    vec4 options; // xy: view in pixels, z: smallest occluder (its height / the view's), w: depth tolerance
+};
+
+shared uint drawn[MGE_SCENE_BLOCK / 32];
+
+bool hidden(vec3 center, float radius) {
+    vec3 low = vec3(1e30);
+    vec3 high = vec3(-1e30);
+    for (int i = 0; i < 8; ++i) {
+        vec3 corner = center + radius * vec3((i & 1) * 2 - 1, (i & 2) - 1, (i & 4) / 2 - 1);
+        vec4 clip = viewProjection * vec4(corner, 1.0);
+        if (clip.w <= 1e-6 || clip.z < 0.0) return false; // Reaches the camera
+        vec3 ndc = clip.xyz / clip.w;
+        low = min(low, ndc);
+        high = max(high, ndc);
+    }
+    // In pixels, the first row at the top
+    vec2 first = clamp((vec2(low.x, -high.y) * 0.5 + 0.5) * options.xy - 0.01, vec2(0.0), options.xy - 1.0);
+    vec2 last = clamp((vec2(high.x, -low.y) * 0.5 + 0.5) * options.xy + 0.01, vec2(0.0), options.xy - 1.0);
+    // The finest level where it covers at most 2 × 2 cells
+    uvec2 from = uvec2(first) / 4u;
+    uvec2 to = uvec2(last) / 4u;
+    uvec2 size = (uvec2(options.xy) + 3u) / 4u;
+    uint level = 0u;
+    while (max(to.x - from.x, to.y - from.y) > 1u) {
+        level += size.x * size.y;
+        size = (size + 1u) / 2u;
+        from /= 2u;
+        to /= 2u;
+    }
+    float behind = max(max(farthest[level + from.y * size.x + from.x], farthest[level + from.y * size.x + to.x]),
+                       max(farthest[level + to.y * size.x + from.x], farthest[level + to.y * size.x + to.x]));
+    return low.z > behind + options.w;
+}
+
+bool visible(uint index) {
+    uvec2 entry = entries[index];
+    SceneDraw draw = draws[entry.y];
+    bool occluders = count.y != 0u;
+    if (occluders && draw.occluder == 0u) return false;
+    if (draw.bounds.w <= 0.0) return !occluders; // Unknown bounds: always drawn
+    mat4 model = objects[entry.x].model;
+    vec3 center = (model * vec4(draw.bounds.xyz, 1.0)).xyz;
+    float radius = draw.bounds.w * max(max(length(model[0].xyz), length(model[1].xyz)), length(model[2].xyz));
+    for (int i = 0; i < 6; ++i)
+        if (dot(planes[i].xyz, center) + planes[i].w < -radius) return false;
+    if (occluders) {
+        vec3 up = vec3(viewProjection[0].y, viewProjection[1].y, viewProjection[2].y);
+        float w = (viewProjection * vec4(center, 1.0)).w;
+        return radius * length(up) >= options.z * max(w, 0.0);
+    }
+    return count.z == 0u || !hidden(center, radius);
+}
+
+void main() {
+    uint local = gl_LocalInvocationIndex;
+    if (local < drawn.length()) drawn[local] = 0u;
+    memoryBarrierShared();
+    barrier();
+    uint index = gl_GlobalInvocationID.x;
+    if (index < count.x && visible(index)) atomicOr(drawn[local / 32u], 1u << (local % 32u));
+    memoryBarrierShared();
+    barrier();
+    if (local != 0u) return;
+    SceneBlock block;
+    block.first = 0u;
+    for (int i = 0; i < drawn.length(); ++i) {
+        block.drawn[i] = drawn[i];
+        block.first += bitCount(drawn[i]);
+    }
+    block.unused = uint[3](0u, 0u, 0u);
+    blocks[gl_WorkGroupID.x] = block;
+}

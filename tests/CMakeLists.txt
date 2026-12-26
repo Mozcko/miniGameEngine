@@ -289,6 +289,7 @@ if(MGE_BUILD_MODULES)
         render/test_particles2d.cpp
         render/test_local_lights.cpp
         render/test_light_clusters.cpp
+        render/test_gpu_scene.cpp
         render/test_occlusion.cpp
         render/test_morph.cpp
         render/test_pbr.cpp
