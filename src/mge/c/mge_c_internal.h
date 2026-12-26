@@ -23,6 +23,7 @@
 #include <mge/graphics/DynamicMesh.h>
 #include <mge/graphics/JointPalette.h>
 #include <mge/graphics/MeshRenderer.h>
+#include <mge/graphics/GpuParticles.h>
 #include <mge/graphics/ParticleDraw.h>
 #include <mge/graphics/PostProcess.h>
 #include <mge/graphics/RenderTexture.h>
@@ -85,6 +86,8 @@ namespace mge::c_impl {
     // Attributes.cpp (#513): time off the modifiers, changes to the event bus
     void stepAttributes(mge_app& app, float dt);
     bool anyEffects(const mge_app& app);
+    // Moves the particles that live on the GPU, before the 3D pass
+    void simulateEffects(mge_app& app, mge::CommandBuffer& cmd);
     void drawEffects(mge_app& app, mge::MeshRenderer& renderer, const mge::CameraMatrices& camera);
     void shutdownEffects(mge_app& app);
     // Models.cpp (#377): animators and poses step and joints upload before on_render; models draw at its end
@@ -165,6 +168,7 @@ struct mge_app {
     std::vector<mge_particle_emitter*> emitters;
     std::vector<mge_sequence*> sequences;
     std::unique_ptr<mge::ParticleRenderer> particleRenderer;
+    std::unique_ptr<mge::GpuParticleRenderer> gpuParticleRenderer;
     // Immediate-mode UI toolkit (#378), created by the first mge_ui_begin
     std::unique_ptr<mge::ui::Context> ui;
     bool uiOpen = false;

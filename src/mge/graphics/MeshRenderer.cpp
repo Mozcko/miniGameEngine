@@ -312,6 +312,8 @@ namespace mge {
             m_depthHeight = height;
         }
         m_viewportSize = {width, height};
+        m_viewport = {0, 0, width, height};
+        m_sceneDepth = {};
         return beginPass(cmd, target, m_depth.get(), clearColor);
     }
 
@@ -329,6 +331,12 @@ namespace mge {
         SDL_SetGPUViewport(m_pass.get(), &viewport);
         SDL_SetGPUScissor(m_pass.get(), &scissor);
         m_viewportSize = rect.size();
+        m_viewport = rect;
+    }
+
+    void MeshRenderer::keepDepthCamera() {
+        if (!m_pass || m_passDepth != m_depth.get() || m_sceneDepth) return;
+        m_sceneDepth = {m_passDepth, m_viewport, m_viewProjection, m_cameraPosition};
     }
 
     bool MeshRenderer::beginPass(CommandBuffer& cmd, SDL_GPUTexture* target, SDL_GPUTexture* depthTexture,

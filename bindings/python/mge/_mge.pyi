@@ -4678,16 +4678,59 @@ class ParticleEmitterDesc:
     @seed.setter
     def seed(self, arg: int, /) -> None: ...
 
+class ParticleCollision:
+    """
+    What particles on the GPU do where they meet what the camera sees. What it doesn't see, or what isn't opaque, isn't there.
+    """
+
+    def __init__(self) -> None: ...
+
+    @property
+    def enabled(self) -> bool: ...
+
+    @enabled.setter
+    def enabled(self, arg: bool, /) -> None: ...
+
+    @property
+    def bounce(self) -> float:
+        """How much of the speed towards the surface comes back."""
+
+    @bounce.setter
+    def bounce(self, arg: float, /) -> None: ...
+
+    @property
+    def friction(self) -> float:
+        """How much of the speed along it is lost."""
+
+    @friction.setter
+    def friction(self, arg: float, /) -> None: ...
+
+    @property
+    def thickness(self) -> float:
+        """
+        World units: a surface that moves takes along the particles that far behind it.
+        """
+
+    @thickness.setter
+    def thickness(self, arg: float, /) -> None: ...
+
+    @property
+    def dies(self) -> bool:
+        """Ends there, like a drop of rain."""
+
+    @dies.setter
+    def dies(self, arg: bool, /) -> None: ...
+
 class ParticleEmitter:
     """
-    Particles stepped after on_update and drawn in the 3D pass while this object lives (keep a reference). Without an app, call update(dt).
+    Particles stepped after on_update and drawn in the 3D pass while this object lives (keep a reference). Without an app, call update(dt). gpu=True: on the GPU, for tens or hundreds of thousands (without one, on the CPU as usual).
     """
 
     @overload
-    def __init__(self, desc: ParticleEmitterDesc, app: Application | None = None) -> None: ...
+    def __init__(self, desc: ParticleEmitterDesc, app: Application | None = None, *, gpu: bool = False) -> None: ...
 
     @overload
-    def __init__(self, preset: ParticlePreset, app: Application | None = None) -> None: ...
+    def __init__(self, preset: ParticlePreset, app: Application | None = None, *, gpu: bool = False) -> None: ...
 
     @property
     def position(self) -> Vec3:
@@ -4719,7 +4762,18 @@ class ParticleEmitter:
     def update(self, dt: float) -> None: ...
 
     @property
-    def alive_count(self) -> int: ...
+    def alive_count(self) -> int:
+        """Living particles; on the GPU, at most."""
+
+    @property
+    def on_gpu(self) -> bool: ...
+
+    @property
+    def collision(self) -> ParticleCollision:
+        """With the scene, for emitters on the GPU."""
+
+    @collision.setter
+    def collision(self, arg: ParticleCollision, /) -> None: ...
 
     @property
     def emitting(self) -> bool: ...

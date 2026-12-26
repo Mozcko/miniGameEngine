@@ -356,6 +356,9 @@ def on_init(self):
 - The app steps its emitters after `on_update` and draws them as billboards in the 3D pass **while the Python object
   lives**: keep a reference, drop it to remove the particles. Without an app, call `update(dt)` yourself.
 - `burst(n)`, `play()`, `stop()` (living particles finish), `clear()`, `alive_count`, `emitting`, `finished`.
+- `ParticleEmitter(desc, self, gpu=True)` simulates them on the GPU, for tens or hundreds of thousands. There
+  `emitter.collision` (`enabled`, `bounce`, `friction`, `thickness`, `dies`) makes them hit what the camera sees, and
+  `alive_count` is an upper bound. Without a GPU it is a normal emitter (`on_gpu` tells).
 
 ### UI Toolkit
 ```python

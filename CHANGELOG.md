@@ -200,6 +200,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   what a camera doesn't see or what is behind other objects, and write the draw commands. `renderer.setGpuScene(&scene)` and
   a `RenderQueue` goes through it, for shadows too, with the same image: a fifth of the CPU time with 10,000 meshes. In C
   `mge_renderer_set_gpu_driven`, and in Python, Rust, C# and Odin (#521).
+- Particles on the GPU (`GpuParticleEmitter`, `GpuParticleRenderer`), for effects of hundreds of thousands. They take the
+  settings of `ParticleEmitter`, are sorted for each camera, and can bounce off, slide along or end at what the camera sees
+  (`ParticleCollision`). In C with `mge_particle_params.gpu` and `.collide`, also in Python, Rust and C#. Example
+  `examples/blizzard` (#522).
 - Any number of local lights: the view is cut into clusters and a compute shader lists the point and spot lights that reach
   each one, so a pixel only adds up its neighbours. A mesh or an instanced batch is no longer limited to 32 lights, the CPU
   doesn't pick lights per draw, and pictures with few lights stay the same. `LightGrid` (core), `LightClusters`,

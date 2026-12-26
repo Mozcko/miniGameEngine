@@ -8,6 +8,7 @@
 #include <mge/core/ChaseCamera.h>
 #include <mge/core/ThirdPersonCamera.h>
 #include <mge/core/Tween.h>
+#include <mge/graphics/GpuParticles.h>
 
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/quaternion.hpp>
@@ -16,10 +17,11 @@
 #include <algorithm>
 #include <cstring>
 #include <memory>
+#include <variant>
 
 struct mge_particle_emitter {
     mge_app* app = nullptr; // nullptr once the app shut down
-    mge::ParticleEmitter emitter;
+    std::variant<mge::ParticleEmitter, mge::GpuParticleEmitter> emitter;
     glm::vec3 position{0.0f};
     mge_entity attached = MGE_NULL_ENTITY;
 };
@@ -148,6 +150,10 @@ namespace {
         p.size_end = d.sizeOverLife.evaluate(1.0f) / std::max(d.sizeOverLife.evaluate(0.0f), 1e-6f);
         p.additive = d.blend == mge::ParticleBlend::Additive;
         p.seed = d.seed;
+        const mge::ParticleCollision collision;
+        p.collide_bounce = collision.bounce;
+        p.collide_friction = collision.friction;
+        p.collide_thickness = collision.thickness;
     }
 
     // Params → desc, keeping the preset's multi-key curves when the params still describe them
@@ -182,14 +188,30 @@ namespace {
         return d;
     }
 
-    mge_particle_emitter* createEmitter(mge_app* app, const mge::ParticleEmitterDesc& desc) {
+    // params: null for a preset, which is on the CPU
+    mge_particle_emitter* createEmitter(mge_app* app, const mge::ParticleEmitterDesc& desc,
+                                        const mge_particle_params* params = nullptr) {
         if (!app) {
             mge::c_impl::setLastError("mge_particles_create: app is NULL");
             return nullptr;
         }
-        auto* emitter = new mge_particle_emitter{app, mge::ParticleEmitter(desc)};
+        auto* emitter = new mge_particle_emitter{app, mge::ParticleEmitter{}};
+        if (params && params->gpu && app->gpu) {
+            mge::GpuParticleEmitter gpu(app->gpu->device(), desc);
+            gpu.collision = {params->collide, params->collide_bounce, params->collide_friction,
+                             params->collide_thickness, params->collide_dies};
+            if (gpu.valid()) emitter->emitter = std::move(gpu); // Else on the CPU
+        }
+        if (auto* cpu = std::get_if<mge::ParticleEmitter>(&emitter->emitter))
+            *cpu = mge::ParticleEmitter(desc);
         app->emitters.push_back(emitter);
         return emitter;
+    }
+
+    // Living particles, at most
+    std::size_t aliveIn(const mge_particle_emitter& e) {
+        if (const auto* gpu = std::get_if<mge::GpuParticleEmitter>(&e.emitter)) return gpu->aliveAtMost();
+        return std::get<mge::ParticleEmitter>(e.emitter).aliveCount();
     }
 
     // The emitter's pose this frame: its entity's Transform when attached (and still alive)
@@ -213,7 +235,7 @@ namespace mge::c_impl {
         for (mge_particle_emitter* e : app.emitters) {
             glm::quat rotation;
             const glm::vec3 origin = emitterOrigin(*e, rotation);
-            e->emitter.update(dt, origin, rotation);
+            std::visit([&](auto& emitter) { emitter.update(dt, origin, rotation); }, e->emitter);
         }
         // Copy: a step may destroy or create sequences
         const std::vector<mge_sequence*> sequences = app.sequences;
@@ -224,7 +246,18 @@ namespace mge::c_impl {
 
     bool anyEffects(const mge_app& app) {
         return std::any_of(app.emitters.begin(), app.emitters.end(),
-                           [](const mge_particle_emitter* e) { return e->emitter.aliveCount() > 0; });
+                           [](const mge_particle_emitter* e) { return aliveIn(*e) > 0; });
+    }
+
+    void simulateEffects(mge_app& app, CommandBuffer& cmd) {
+        for (mge_particle_emitter* e : app.emitters) {
+            auto* gpu = std::get_if<GpuParticleEmitter>(&e->emitter);
+            if (!gpu) continue;
+            if (!app.gpuParticleRenderer)
+                app.gpuParticleRenderer =
+                    std::make_unique<GpuParticleRenderer>(app.gpu->device(), sceneFormat(app));
+            app.gpuParticleRenderer->simulate(cmd, *gpu, &app.meshRenderer->sceneDepth());
+        }
     }
 
     void drawEffects(mge_app& app, MeshRenderer& renderer, const CameraMatrices& camera) {
@@ -234,16 +267,25 @@ namespace mge::c_impl {
         const glm::mat4 invView = glm::inverse(camera.view);
         const glm::vec3 right(invView[0]), up(invView[1]);
         for (const mge_particle_emitter* e : app.emitters)
-            app.particleRenderer->add(e->emitter, camera.position, right, up);
+            if (const auto* cpu = std::get_if<ParticleEmitter>(&e->emitter))
+                app.particleRenderer->add(*cpu, camera.position, right, up);
         app.particleRenderer->flush(renderer);
+        if (!app.gpuParticleRenderer) return;
+        for (mge_particle_emitter* e : app.emitters)
+            if (auto* gpu = std::get_if<GpuParticleEmitter>(&e->emitter))
+                app.gpuParticleRenderer->draw(renderer, *gpu, camera);
     }
 
     void shutdownEffects(mge_app& app) {
-        for (mge_particle_emitter* e : app.emitters) e->app = nullptr;
+        for (mge_particle_emitter* e : app.emitters) {
+            e->app = nullptr;
+            if (std::holds_alternative<GpuParticleEmitter>(e->emitter)) e->emitter = ParticleEmitter{};
+        }
         for (mge_sequence* s : app.sequences) s->app = nullptr;
         app.emitters.clear();
         app.sequences.clear();
         app.particleRenderer.reset();
+        app.gpuParticleRenderer.reset();
     }
 
 } // namespace mge::c_impl
@@ -260,7 +302,7 @@ MGE_C_API mge_particle_emitter* mge_particles_create(mge_app* app, const mge_par
     mge_particle_params local;
     toParams(mge::ParticleEmitterDesc{}, local);
     if (!readStruct(params, local, "mge_particle_params")) return nullptr;
-    return createEmitter(app, fromParams(local, mge::ParticleEmitterDesc{}));
+    return createEmitter(app, fromParams(local, mge::ParticleEmitterDesc{}), &local);
 }
 
 MGE_C_API mge_particle_emitter* mge_particles_create_preset(mge_app* app, mge_particle_preset preset) {
@@ -287,23 +329,23 @@ MGE_C_API void mge_particles_burst(mge_particle_emitter* emitter, int32_t count)
     if (!emitter || count <= 0) return;
     glm::quat rotation;
     const glm::vec3 origin = emitterOrigin(*emitter, rotation);
-    emitter->emitter.burst(count, origin, rotation);
+    std::visit([&](auto& e) { e.burst(count, origin, rotation); }, emitter->emitter);
 }
 
 MGE_C_API void mge_particles_play(mge_particle_emitter* emitter) {
-    if (emitter) emitter->emitter.play();
+    if (emitter) std::visit([](auto& e) { e.play(); }, emitter->emitter);
 }
 
 MGE_C_API void mge_particles_stop(mge_particle_emitter* emitter) {
-    if (emitter) emitter->emitter.stop();
+    if (emitter) std::visit([](auto& e) { e.stop(); }, emitter->emitter);
 }
 
 MGE_C_API size_t mge_particles_alive(const mge_particle_emitter* emitter) {
-    return emitter ? emitter->emitter.aliveCount() : 0;
+    return emitter ? aliveIn(*emitter) : 0;
 }
 
 MGE_C_API bool mge_particles_finished(const mge_particle_emitter* emitter) {
-    return !emitter || emitter->emitter.finished();
+    return !emitter || std::visit([](const auto& e) { return e.finished(); }, emitter->emitter);
 }
 
 /* --- Tweens --- */

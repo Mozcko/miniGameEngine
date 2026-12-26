@@ -1,0 +1,218 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+
+// Particles on the GPU (#522): one step of an emitter. The living ones age, move and collide with what the
+// camera saw, the new ones start; the same rules as ParticleEmitter (<mge/core/Particles.h>).
+layout(local_size_x = 128) in;
+
+#include "mge/particles.glsl"
+
+layout(set = 0, binding = 0) uniform sampler2D sceneDepth;
+layout(std430, set = 1, binding = 0) buffer Particles {
+    GpuParticle particles[];
+};
+layout(set = 2, binding = 0) uniform Step {
+    uvec4 range;       // x: first slot, y: capacity, z: count, w: index of the first new one
+    uvec4 random;      // xy: seed, zw: number of the first new one
+    vec4 time;         // x: seconds, y: what is left of the velocity, w: 1 = world space
+    vec4 gravity;      // xyz, w: shape
+    vec4 shift;        // xyz: of the world's origin
+    vec4 origin;       // xyz
+    vec4 rotation;     // Quaternion
+    vec4 axis;         // xyz, w: cosine of the cone's angle
+    vec4 extents;      // xyz: half the box, w: radius
+    vec4 lifeSpeed;    // min and max of each
+    vec4 sizeSpin;
+    vec4 collision;    // x: 1 = on, 2 = it kills, y: bounce, z: friction, w: thickness
+    vec4 rect;         // xy: corner, zw: size, in pixels of the depth buffer
+    mat4 viewProjection;
+    mat4 unproject;
+};
+
+const float kTwoPi = 6.2831853;
+const float kGap = 0.005; // Left between a particle and what it hit
+uint randomState;
+
+uint hash(uint v) { // PCG RXS-M-XS
+    uint state = v * 747796405u + 2891336453u;
+    uint word = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
+    return (word >> 22u) ^ word;
+}
+
+float random01() {
+    randomState = randomState * 747796405u + 2891336453u;
+    uint word = ((randomState >> ((randomState >> 28u) + 4u)) ^ randomState) * 277803737u;
+    return float(((word >> 22u) ^ word) >> 8u) / 16777216.0;
+}
+
+vec3 anyPerpendicular(vec3 v) {
+    return normalize(cross(v, abs(v.x) < 0.9 ? vec3(1, 0, 0) : vec3(0, 1, 0)));
+}
+
+vec3 randomDirection(vec3 direction, float cosMax) {
+    float z = mix(1.0, cosMax, random01());
+    float phi = kTwoPi * random01();
+    float r = sqrt(max(0.0, 1.0 - z * z));
+    vec3 u = anyPerpendicular(direction);
+    vec3 v = cross(direction, u);
+    return normalize(direction * z + u * (r * cos(phi)) + v * (r * sin(phi)));
+}
+
+GpuParticle spawn(uint index) {
+    uint low = random.z + index;
+    uint high = random.w + (low < random.z ? 1u : 0u);
+    randomState = hash(hash(hash(hash(low) ^ high) ^ random.x) ^ random.y);
+    vec3 offset = vec3(0.0);
+    vec3 direction;
+    int shape = int(gravity.w);
+    if (shape == 1) { // Sphere
+        direction = randomDirection(axis.xyz, -1.0);
+        offset = direction * (extents.w * pow(random01(), 1.0 / 3.0));
+    } else {
+        direction = randomDirection(axis.xyz, axis.w);
+        if (shape == 2) { // Cone
+            vec3 u = anyPerpendicular(axis.xyz);
+            vec3 v = cross(axis.xyz, u);
+            float angle = kTwoPi * random01();
+            float radius = extents.w * sqrt(random01());
+            offset = (u * cos(angle) + v * sin(angle)) * radius;
+        } else if (shape == 3) { // Box
+            offset.x = mix(-1.0, 1.0, random01());
+            offset.y = mix(-1.0, 1.0, random01());
+            offset.z = mix(-1.0, 1.0, random01());
+            offset *= extents.xyz;
+        }
+    }
+    float speed = mix(lifeSpeed.z, lifeSpeed.w, random01());
+    if (time.w > 0.5) {
+        offset = origin.xyz + rotateBy(rotation, offset);
+        direction = rotateBy(rotation, direction);
+    }
+    GpuParticle p;
+    p.positionAge = vec4(offset, 0.0);
+    p.velocityLife = vec4(direction * speed, max(mix(lifeSpeed.x, lifeSpeed.y, random01()), 1e-3));
+    p.look.x = mix(sizeSpin.x, sizeSpin.y, random01());
+    p.look.y = kTwoPi * random01();
+    p.look.z = mix(sizeSpin.z, sizeSpin.w, random01());
+    p.look.w = 0.0;
+    return p;
+}
+
+// The point that the camera saw in a pixel
+vec3 seenAt(ivec2 pixel, float depth) {
+    vec2 at = (vec2(pixel) + 0.5 - rect.xy) / rect.zw;
+    vec4 p = unproject * vec4(at.x * 2.0 - 1.0, 1.0 - at.y * 2.0, depth, 1.0);
+    return p.xyz / p.w;
+}
+
+// Along one axis of the image on the surface, towards the side that belongs to it: the depth of a plane grows
+// evenly from pixel to pixel, so two of them say what it has to be here
+vec3 tangent(ivec2 pixel, ivec2 along, float depth, vec3 point, ivec2 lo, ivec2 hi) {
+    float after = 0.0, before = 0.0, errorAfter = 2.0, errorBefore = 2.0;
+    if (all(lessThanEqual(pixel + 2 * along, hi))) {
+        after = texelFetch(sceneDepth, pixel + along, 0).r;
+        errorAfter = abs(2.0 * after - texelFetch(sceneDepth, pixel + 2 * along, 0).r - depth);
+    }
+    if (all(greaterThanEqual(pixel - 2 * along, lo))) {
+        before = texelFetch(sceneDepth, pixel - along, 0).r;
+        errorBefore = abs(2.0 * before - texelFetch(sceneDepth, pixel - 2 * along, 0).r - depth);
+    }
+    if (errorAfter < errorBefore) return seenAt(pixel + along, after) - point;
+    return point - seenAt(pixel - along, before);
+}
+
+// Whether something that the camera saw is in front of the point, and in which pixel
+bool hidden(vec3 position, out ivec2 pixel, out float depth) {
+    pixel = ivec2(0);
+    depth = 1.0;
+    vec4 clip = viewProjection * vec4(position, 1.0);
+    if (clip.w <= 0.0) return false;
+    vec3 ndc = clip.xyz / clip.w;
+    if (any(greaterThan(abs(ndc.xy), vec2(1.0))) || ndc.z < 0.0) return false;
+    ivec2 lo = ivec2(rect.xy);
+    ivec2 hi = lo + ivec2(rect.zw) - 1;
+    pixel = clamp(lo + ivec2(vec2(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5) * rect.zw), lo, hi);
+    depth = texelFetch(sceneDepth, pixel, 0).r;
+    return ndc.z > depth;
+}
+
+// Returns whether it hit something on its way
+bool collide(vec3 before, inout vec3 position, inout vec3 velocity) {
+    ivec2 pixel;
+    float depth;
+    if (!hidden(position, pixel, depth)) return false;
+    float reach = collision.w;
+    bool passed = false;
+    vec3 inFront = before;
+    ivec2 otherPixel;
+    float otherDepth;
+    if (!hidden(before, otherPixel, otherDepth)) {
+        // It went behind something in this step. Where: at a surface, or did it just pass behind an edge?
+        for (int i = 0; i < 5; ++i) {
+            vec3 middle = 0.5 * (inFront + position);
+            if (hidden(middle, otherPixel, otherDepth)) {
+                position = middle;
+                pixel = otherPixel;
+                depth = otherDepth;
+            } else {
+                inFront = middle;
+            }
+        }
+        reach = distance(inFront, position);
+        passed = true;
+    }
+    ivec2 lo = ivec2(rect.xy);
+    ivec2 hi = lo + ivec2(rect.zw) - 1;
+    vec3 point = seenAt(pixel, depth);
+    vec3 normal = cross(tangent(pixel, ivec2(1, 0), depth, point, lo, hi),
+                        tangent(pixel, ivec2(0, 1), depth, point, lo, hi));
+    float size = length(normal);
+    if (!(size > 0.0)) return false;
+    normal /= size;
+    if (dot(normal, point - seenAt(pixel, 0.0)) > 0.0) normal = -normal; // To the camera
+    // hidden() compares with the middle of the pixel: up to that much off the surface
+    float margin = kGap + distance(point, seenAt(pixel + ivec2(1, 0), depth));
+    float inside = dot(point - position, normal);
+    if (inside < -margin || inside > reach + margin) {
+        // Not at the plane through that pixel. Close to what is there: a corner, which has no other side to
+        // bounce off. Otherwise the particle just went behind something.
+        vec4 clip = viewProjection * vec4(position, 1.0);
+        vec4 seen = unproject * vec4(clip.xy / clip.w, depth, 1.0);
+        if (!passed || distance(seen.xyz / seen.w, position) > 2.0 * reach + 3.0 * margin) return false;
+        position = inFront;
+        velocity *= -collision.y;
+        return true;
+    }
+    position += normal * (inside + kGap);
+    float into = dot(velocity, normal);
+    if (into < 0.0) velocity = (velocity - normal * into) * (1.0 - collision.z) - normal * (into * collision.y);
+    return true;
+}
+
+void main() {
+    uint index = gl_GlobalInvocationID.x;
+    if (index >= range.z) return;
+    uint slot = particleSlot(range.x, index, range.y);
+    if (index >= range.w) {
+        particles[slot] = spawn(index - range.w);
+        return;
+    }
+    GpuParticle p = particles[slot];
+    if (p.positionAge.w >= p.velocityLife.w) return;
+    p.positionAge.w += time.x;
+    p.velocityLife.xyz = (p.velocityLife.xyz + gravity.xyz * time.x) * time.y;
+    p.positionAge.xyz += p.velocityLife.xyz * time.x - shift.xyz;
+    p.look.y += p.look.z * time.x;
+    if (collision.x > 0.5) {
+        bool world = time.w > 0.5;
+        vec4 back = vec4(-rotation.xyz, rotation.w);
+        vec3 position = world ? p.positionAge.xyz : origin.xyz + rotateBy(rotation, p.positionAge.xyz);
+        vec3 velocity = world ? p.velocityLife.xyz : rotateBy(rotation, p.velocityLife.xyz);
+        if (collide(position - velocity * time.x, position, velocity)) {
+            if (collision.x > 1.5) p.positionAge.w = p.velocityLife.w;
+            p.positionAge.xyz = world ? position : rotateBy(back, position - origin.xyz);
+            p.velocityLife.xyz = world ? velocity : rotateBy(back, velocity);
+        }
+    }
+    particles[slot] = p;
+}

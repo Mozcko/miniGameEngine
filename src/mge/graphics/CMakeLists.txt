@@ -7,6 +7,7 @@ add_library(mge_graphics STATIC
     MeshRenderer.h MeshRenderer.cpp
     LightClusters.h LightClusters.cpp
     GpuScene.h GpuScene.cpp
+    GpuParticles.h GpuParticles.cpp
     InspectRenderer.h InspectRenderer.cpp
     RenderTexture.h RenderTexture.cpp
     SceneViews.h SceneViews.cpp
@@ -61,7 +62,8 @@ mge_add_shaders(mge_graphics SHADERS shaders/mesh.vert shaders/mesh_skinned.vert
     shaders/env_brdf_lut.comp shaders/light_clusters.comp
     shaders/mesh_scene.vert shaders/mesh_scene.frag shaders/mesh_scene_cutout.frag
     shaders/scene_cull.comp shaders/scene_count.comp shaders/scene_list.comp shaders/scene_commands.comp
-    shaders/scene_depth.comp shaders/scene_pyramid.comp)
+    shaders/scene_depth.comp shaders/scene_pyramid.comp
+    shaders/particles_simulate.comp shaders/particles_sort.comp shaders/particles_gpu.vert)
 
 # For <mge/mge.h>: anything linking this module sees MGE_HAS_GRAPHICS
 target_compile_definitions(mge_graphics INTERFACE MGE_HAS_GRAPHICS=1)
@@ -81,6 +83,7 @@ mge_install_headers(graphics
     MeshRenderer.h
     LightClusters.h
     GpuScene.h
+    GpuParticles.h
     InspectRenderer.h
     RenderTexture.h
     SceneViews.h
