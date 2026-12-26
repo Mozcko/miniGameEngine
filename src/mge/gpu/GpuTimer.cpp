@@ -72,13 +72,24 @@ namespace mge {
 
     void GpuTimer::flush(CommandBuffer& cmd) {
         if (m_open.empty()) return;
+        addToOpen(run(cmd));
+        cmd.m_cmd = m_device.acquireCommandBuffer().release();
+    }
+
+    void GpuTimer::runBefore(CommandBuffer& cmd, const char* name) {
         const std::uint64_t ticks = run(cmd);
+        addToOpen(ticks);
+        Entry& entry = m_entries[find(name)];
+        entry.ticks += ticks;
+        entry.calls++;
+    }
+
+    void GpuTimer::addToOpen(std::uint64_t ticks) {
         for (std::size_t i = 0; i < m_open.size(); i++) {
             // Once for a scope inside of another one with the same name
             const auto first = std::find(m_open.begin(), m_open.end(), m_open[i]);
             if (static_cast<std::size_t>(first - m_open.begin()) == i) m_entries[m_open[i]].ticks += ticks;
         }
-        cmd.m_cmd = m_device.acquireCommandBuffer().release();
     }
 
     std::uint64_t GpuTimer::run(CommandBuffer& cmd) {

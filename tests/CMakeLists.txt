@@ -48,6 +48,7 @@ add_executable(mge_core_tests
     core/test_shadow_cascades.cpp
     core/test_particles.cpp
     core/test_local_lights.cpp
+    core/test_light_grid.cpp
     core/test_lod_occlusion.cpp
     core/test_morph.cpp
     core/test_localization.cpp
@@ -287,6 +288,7 @@ if(MGE_BUILD_MODULES)
         render/test_parallel_models.cpp
         render/test_particles2d.cpp
         render/test_local_lights.cpp
+        render/test_light_clusters.cpp
         render/test_occlusion.cpp
         render/test_morph.cpp
         render/test_pbr.cpp
@@ -514,6 +516,8 @@ if(MGE_BUILD_MODULES)
         c/test_c_model.c
         c/test_c_render.c
         c/test_c_views.c
+        c/test_c_lights.c
+        c/read_png.cpp
         c/test_c_safety.c
         c/test_c_nav.c
         c/test_c_physics.c
@@ -529,7 +533,7 @@ if(MGE_BUILD_MODULES)
     )
     set_target_properties(mge_c_tests PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON)
     target_include_directories(mge_c_tests PRIVATE ${miniGameEngine_SOURCE_DIR}/src)
-    target_link_libraries(mge_c_tests PRIVATE mge::c)
+    target_link_libraries(mge_c_tests PRIVATE mge::c mge::procgen)
     mge_set_warnings(mge_c_tests)
 
     add_test(NAME "c:lifecycle: headless lifecycle and timers" COMMAND mge_c_tests lifecycle)
@@ -549,6 +553,11 @@ if(MGE_BUILD_MODULES)
     set_tests_properties("c:views: two players, a map and a mirror on the GPU" PROPERTIES
         LABELS gpu SKIP_RETURN_CODE 77 FAIL_REGULAR_EXPRESSION "Validation Error"
         ENVIRONMENT "SDL_VIDEODRIVER=offscreen;SDL_AUDIODRIVER=dummy;ASAN_OPTIONS=detect_leaks=0:abort_on_error=1")
+    add_test(NAME "c:lights: 196 point lights on the GPU" COMMAND mge_c_tests lights_gpu)
+    file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/capture-c)
+    set_tests_properties("c:lights: 196 point lights on the GPU" PROPERTIES
+        LABELS gpu SKIP_RETURN_CODE 77 FAIL_REGULAR_EXPRESSION "Validation Error"
+        ENVIRONMENT "SDL_VIDEODRIVER=offscreen;SDL_AUDIODRIVER=dummy;ASAN_OPTIONS=detect_leaks=0:abort_on_error=1;MGE_CAPTURE=2:${CMAKE_CURRENT_BINARY_DIR}/capture-c")
     add_test(NAME "c:safety: safe gpu resource release on shutdown" COMMAND mge_c_tests safety)
     add_test(NAME "c:nav: navmesh, grid paths and flow fields" COMMAND mge_c_tests nav)
     add_test(NAME "c:physics: rigid bodies that rotate" COMMAND mge_c_tests physics)

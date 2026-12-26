@@ -169,6 +169,9 @@ namespace mge {
         bool submit();
         // Submits and blocks until the GPU finishes (downloads, tests)
         bool submitAndWait();
+        // Submits another command buffer now: the GPU does its work before this one's, whatever is open here.
+        // `name` (a literal) is its line while the GPU is being timed, inside of this one's open scopes.
+        bool submitBefore(CommandBuffer& earlier, const char* name);
         // Discards recorded commands
         void cancel();
 

@@ -3,6 +3,7 @@
 // double-sided), lighting and fog, flash.
 // Samplers (set 2): 0 albedo, 1 shadow map, 2 metallic-roughness, 3 normal, 4 occlusion, 5 emissive
 // (MeshRenderer binds a 1×1 white texture for any that is missing), 6-8 environment (#364).
+// Storage buffers (set 2): 9 local lights, 10 their clusters (#520).
 // Uniforms (set 3): 0 Lighting, 1 LocalLights, 2 Shadows, 3 Material.
 #ifndef MGE_MESH_SHADING_GLSL
 #define MGE_MESH_SHADING_GLSL

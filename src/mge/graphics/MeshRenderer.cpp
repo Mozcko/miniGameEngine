@@ -27,6 +27,7 @@ namespace mge {
         out["drawCalls"] = double(stats.totalDrawCalls());
         out["triangles"] = double(stats.totalTriangles());
         out["instances"] = double(stats.instances);
+        out["localLights"] = double(stats.localLights);
         out["localLightUploads"] = double(stats.localLightUploads);
         json::Value::Object passes;
         for (std::size_t p = 0; p < kMeshPassCount; ++p) {
@@ -129,16 +130,6 @@ namespace mge {
             glm::vec4 localParams{-1.0f, 0.0f, 0.0f, 0.0f};
         };
 
-        // Matches the LocalLights block in lighting.glsl (MGE_LOCAL_LIGHTS)
-        struct LocalLightsUniform {
-            glm::uvec4 count{0u};
-            std::array<glm::vec4, kMaxLightsPerDraw> positionRange{};
-            std::array<glm::vec4, kMaxLightsPerDraw> color{};
-            std::array<glm::vec4, kMaxLightsPerDraw> direction{};
-            std::array<glm::vec4, kMaxLightsPerDraw>
-                shadow{}; // x: first atlas slot (< 0: unshadowed), y: count
-        };
-
         LightingUniform toUniform(const Lighting& l, const glm::vec3& cameraPosition) {
             return {glm::vec4(-glm::normalize(l.sunDirection), 0.0f),
                     glm::vec4(l.sunColor, 0.0f),
@@ -152,12 +143,13 @@ namespace mge {
     }
 
     MeshRenderer::MeshRenderer(GpuDevice& device, SDL_GPUTextureFormat colorFormat)
-        : m_device(device), m_colorFormat(colorFormat) {
+        : m_device(device), m_colorFormat(colorFormat), m_clusters(device) {
         ShaderResources vertexResources;
         vertexResources.uniformBuffers = 1; // Transforms
         ShaderResources fragmentResources;
         // albedo, shadow map, metallic-roughness, normal, occlusion, emissive, irradiance, specular, BRDF LUT
         fragmentResources.samplers = 9;
+        fragmentResources.storageBuffers = 2; // Local lights, their clusters (#520)
         fragmentResources.uniformBuffers = 4; // Lighting (+ environment), LocalLights, Shadows, Material
         m_vertexShaders[std::size_t(MeshKind::Static)] =
             device.createShader(shaders::kMeshVert, vertexResources);
@@ -340,6 +332,7 @@ namespace mge {
         m_stats = {};
         m_lightingDirty = true; // New command buffer: must re-upload lighting uniforms
         m_localLightsDirty = true;
+        m_lightGridDirty = true;
         m_shadowsDirty = true;
         m_materialDirty = true;
         return static_cast<bool>(m_pass);
@@ -354,7 +347,7 @@ namespace mge {
         for (std::size_t i = 0; i < kEagerMeshKinds * kMeshPassCount * 2; i += 2) // The back-face culled ones
             if (!m_pipelines[i]) return false;
         return m_lines && m_sampler && m_materialSampler && m_white && m_noShadows && m_shadowSampler &&
-               m_noEnvironment;
+               m_noEnvironment && m_clusters.valid();
     }
 
     GpuGraphicsPipeline MeshRenderer::createPipeline(MeshKind kind, MeshPass pass, bool doubleSided) {
@@ -409,6 +402,7 @@ namespace mge {
             m_lightingDirty = false;
         }
         if (m_shadowsDirty) pushShadows();
+        if (m_localLightsDirty || m_lightGridDirty) pushLocalLights();
         const auto valid = [](const Texture2D* t) { return t && *t; };
         if (m_materialDirty || material != m_pushedMaterial) {
             int flags = 0;
@@ -445,6 +439,8 @@ namespace mge {
             env ? cube(env->specular()) : cube(m_noEnvironment),
             env ? SDL_GPUTextureSamplerBinding{env->brdfLut().get(), env->sampler()} : map(nullptr)};
         SDL_BindGPUFragmentSamplers(m_pass.get(), 0, bindings, 9);
+        SDL_GPUBuffer* const lights[2] = {m_clusters.lights(), m_clusters.clusters().get()};
+        SDL_BindGPUFragmentStorageBuffers(m_pass.get(), 0, lights, 2);
     }
 
     SDL_GPUSampler* MeshRenderer::samplerFor(const TextureSampler& sampler) {
@@ -487,38 +483,17 @@ namespace mge {
         return raw;
     }
 
-    void MeshRenderer::pushLocalLights(const GpuMesh& mesh, const glm::mat4& model) {
-        const float scale = std::max({glm::length(glm::vec3(model[0])), glm::length(glm::vec3(model[1])),
-                                      glm::length(glm::vec3(model[2]))});
-        pushLocalLights(glm::vec3(model * glm::vec4(mesh.boundsCenter, 1.0f)),
-                        mesh.boundsRadius > 0.0f ? mesh.boundsRadius * scale : 1e6f);
-    }
-
-    void MeshRenderer::pushLocalLights(const glm::vec3& center, float radius) {
-        std::array<std::uint32_t, kMaxLightsPerDraw> chosen{};
-        std::size_t count = 0;
-        if (!m_localLights.empty()) count = selectLocalLights(m_localLights, center, radius, chosen.data());
-        if (!m_localLightsDirty && count == m_pushedLightCount &&
-            std::equal(chosen.begin(), chosen.begin() + std::ptrdiff_t(count), m_pushedLights.begin()))
-            return;
-        LocalLightsUniform data;
-        data.count.x = std::uint32_t(count);
-        const bool shadows = m_shadows && m_shadows->valid() && m_shadows->settings().enabled;
-        for (std::size_t i = 0; i < count; ++i) {
-            const LocalLight& l = m_localLights[chosen[i]];
-            const ShadowedLight* shadowed = shadows ? m_shadows->findShadowed(l) : nullptr;
-            data.shadow[i] = shadowed
-                                 ? glm::vec4(float(shadowed->firstSlot), float(shadowed->tileCount), 0, 0)
-                                 : glm::vec4(-1.0f, 0.0f, 0.0f, 0.0f);
-            data.positionRange[i] = glm::vec4(l.position, l.range);
-            data.color[i] = glm::vec4(l.color, l.cosInner);
-            data.direction[i] = glm::vec4(l.direction, l.cosOuter);
+    void MeshRenderer::pushLocalLights() {
+        if (m_lightGridDirty) {
+            const bool shadows = m_shadows && m_shadows->valid() && m_shadows->settings().enabled;
+            m_clusters.build(*m_cmd, m_localLights, m_viewProjection, shadows ? m_shadows : nullptr);
+            m_lightGridDirty = false;
+            m_stats.localLights += m_clusters.lightCount();
+            m_stats.localLightUploads += m_clusters.lightCount() > 0 ? 1 : 0;
         }
+        const LightClusters::Uniform data = m_clusters.uniform();
         SDL_PushGPUFragmentUniformData(m_cmd->get(), 1, &data, sizeof(data));
-        m_pushedLights = chosen;
-        m_pushedLightCount = count;
         m_localLightsDirty = false;
-        m_stats.localLightUploads++;
     }
 
     void MeshRenderer::pushShadows() {
@@ -563,7 +538,6 @@ namespace mge {
                             MeshPass pass, const MeshMaterial& material) {
         if (!m_pass || mesh.empty()) return;
         prepareDraw(pipelineFor(MeshKind::Static, pass, material.doubleSided), texture, material);
-        pushLocalLights(mesh, model);
         const Transforms transforms{m_viewProjection, model,
                                     glm::vec4(material.detailScale, material.detailStrength, 0.0f, 0.0f),
                                     material.flash};
@@ -594,7 +568,6 @@ namespace mge {
             return;
         }
         prepareDraw(pipelineFor(MeshKind::Skinned, pass, material.doubleSided), texture, material);
-        pushLocalLights(mesh, model);
         const SkinnedTransforms transforms{
             m_viewProjection, model, glm::vec4(material.detailScale, material.detailStrength, 0.0f, 0.0f),
             glm::uvec4(firstJoint, jointCount, 0u, 0u), material.flash};
@@ -620,7 +593,6 @@ namespace mge {
         SDL_GPUGraphicsPipeline* pipeline = pipelineFor(MeshKind::Morphed, pass, material.doubleSided);
         if (!pipeline) return;
         prepareDraw(pipeline, texture, material);
-        pushLocalLights(mesh, model);
         const MorphTransforms transforms{m_viewProjection, model,
                                          glm::vec4(material.detailScale, material.detailStrength, 0.0f, 0.0f),
                                          material.flash, toUniform(morph)};
@@ -654,7 +626,6 @@ namespace mge {
         SDL_GPUGraphicsPipeline* pipeline = pipelineFor(MeshKind::SkinnedMorphed, pass, material.doubleSided);
         if (!pipeline) return;
         prepareDraw(pipeline, texture, material);
-        pushLocalLights(mesh, model);
         const SkinnedMorphTransforms transforms{
             m_viewProjection,
             model,
@@ -678,22 +649,6 @@ namespace mge {
             drawMorphed(*item.mesh, item.morph, item.model, item.texture, item.pass, item.material);
     }
 
-    // Local lights for the bounding sphere of all the instances
-    void MeshRenderer::pushInstanceLights(const GpuMesh& mesh, const InstanceBuffer& instances,
-                                          std::uint32_t first, std::uint32_t count) {
-        if (m_localLights.empty()) {
-            pushLocalLights(glm::vec3(0.0f), 0.0f);
-            return;
-        }
-        glm::vec3 lo(1e30f), hi(-1e30f);
-        for (std::uint32_t i = first; i < first + count; ++i) {
-            const Sphere s = worldBounds(mesh, instances.instances()[i].model);
-            lo = glm::min(lo, s.center - glm::vec3(s.radius));
-            hi = glm::max(hi, s.center + glm::vec3(s.radius));
-        }
-        pushLocalLights((lo + hi) * 0.5f, glm::length(hi - lo) * 0.5f);
-    }
-
     void MeshRenderer::drawInstanced(const GpuMesh& mesh, const InstanceBuffer& instances,
                                      std::uint32_t first, std::uint32_t count, const Texture2D* texture,
                                      MeshPass pass, const MeshMaterial& material) {
@@ -705,7 +660,6 @@ namespace mge {
             return;
         }
         prepareDraw(pipelineFor(MeshKind::Instanced, pass, material.doubleSided), texture, material);
-        pushInstanceLights(mesh, instances, first, count);
         const InstancedTransforms transforms{
             m_viewProjection, glm::vec4(material.detailScale, material.detailStrength, 0.0f, 0.0f),
             glm::uvec4(first, count, 0u, 0u), material.flash};
@@ -753,7 +707,6 @@ namespace mge {
             return;
         }
         prepareDraw(pipelineFor(MeshKind::SkinnedInstanced, pass, material.doubleSided), texture, material);
-        pushInstanceLights(mesh, instances, first, count);
         const SkinnedInstancedTransforms transforms{
             m_viewProjection, glm::vec4(material.detailScale, material.detailStrength, 0.0f, 0.0f),
             glm::uvec4(first, count, 0u, 0u), glm::uvec4(firstJoint, jointCount, 0u, 0u), material.flash};

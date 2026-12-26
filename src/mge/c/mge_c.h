@@ -544,7 +544,7 @@ MGE_C_API void mge_post_settings_modern(mge_post_settings* settings);
 MGE_C_API mge_result mge_renderer_set_post(mge_app* app, const mge_post_settings* settings);
 
 /* Point and spot lights: components lit at their entity's Transform (spots shine along its rotation's -Z).
- * Up to 32 reach each draw. */
+ * As many as you like: a pixel adds up those near it (up to 126). */
 typedef struct mge_point_light {
     float color[3];
     float intensity;

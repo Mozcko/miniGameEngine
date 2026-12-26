@@ -6,9 +6,9 @@
 #include <cstdint>
 #include <vector>
 
-// Local lights (#212), headless: point and spot light components, gathered once per frame into a flat list;
-// each draw then picks the few lights that affect its bounds (MeshRenderer::setLocalLights does that on the
-// GPU side). Light reaches 0 at `range` with a smooth falloff: (1 − (d / range)²)².
+// Local lights (#212), headless: point and spot light components, gathered once per frame into a flat list
+// for MeshRenderer::setLocalLights, which sorts them into the clusters of the view (LightGrid.h, #520). Light
+// reaches 0 at `range` with a smooth falloff: (1 − (d / range)²)².
 namespace mge {
 
     class Registry;
@@ -58,11 +58,13 @@ namespace mge {
     // Every enabled PointLight / SpotLight with a Transform (WorldTransform when present), in entity order
     void gatherLocalLights(Registry& registry, std::vector<LocalLight>& out);
 
-    constexpr std::size_t kMaxLightsPerDraw = 32; // Enough that neighbouring batches agree (#457)
+    // Of selectLocalLights
+    constexpr std::size_t kMaxLightsPerDraw = 32;
 
     // Indices of the (up to `maxLights`) lights that reach a sphere, strongest first (estimated brightness at
     // the sphere's nearest point; spots also by whether the sphere is inside their cone). Ties keep list
-    // order. Returns the count written to `out`.
+    // order. Returns the count written to `out`. For a game's own renderer or logic (which lamps shine on
+    // this character?): MeshRenderer doesn't need it since #520.
     std::size_t selectLocalLights(const std::vector<LocalLight>& lights, const glm::vec3& center,
                                   float radius, std::uint32_t* out,
                                   std::size_t maxLights = kMaxLightsPerDraw);

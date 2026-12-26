@@ -14,6 +14,7 @@ namespace mge {
                 sum.drawCalls[i] += stats.drawCalls[i];
                 sum.triangles[i] += stats.triangles[i];
             }
+            sum.localLights += stats.localLights;
             sum.localLightUploads += stats.localLightUploads;
             sum.instances += stats.instances;
         }
