@@ -54,8 +54,8 @@ namespace mge {
         double m_time = 0.0;
     };
 
-    // The sound of the video, for an AudioStream: at the sample rate of the mixer, and from the second 0 of the
-    // video (the file may start one of them later).
+    // The sound of the video, for an AudioStream: at the sample rate of the mixer, and from the second 0 of
+    // the video (the file may start one of them later).
     class VideoAudioDecoder final : public StreamDecoder {
     public:
         // nullptr if there is none

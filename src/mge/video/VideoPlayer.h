@@ -27,9 +27,10 @@ namespace mge {
         std::size_t framesAhead = 4;
     };
 
-    // Plays a video file (#532): the pictures for the game to draw, and the sound through its mixer. The sound
-    // sets the pace, and the pictures follow it: they never drift apart, and slow frames of the game skip some.
-    // Without sound, or without an audio device, time is that of update(). For MPEG-1 files, see VideoDecoder.h.
+    // Plays a video file (#532): the pictures for the game to draw, and the sound through its mixer. The
+    // sound sets the pace, and the pictures follow it: they never drift apart, and slow frames of the game
+    // skip some. Without sound, or without an audio device, time is that of update(). For MPEG-1 files, see
+    // VideoDecoder.h.
     //
     //     mge::VideoPlayer video;                                               // With mge_graphics:
     //     mge::VideoTexture screen;
@@ -39,7 +40,8 @@ namespace mge {
     //     ui.image(screen.texture().gpu(), …);
     //     if (video.ended() || skip) video.close();
     //
-    // Under MGE_DETERMINISTIC=1 each frame of the game shows the same picture in every run. One thread uses it.
+    // Under MGE_DETERMINISTIC=1 each frame of the game shows the same picture in every run. One thread uses
+    // it.
     class VideoPlayer {
     public:
         VideoPlayer();

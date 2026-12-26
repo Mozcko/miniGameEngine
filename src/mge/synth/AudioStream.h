@@ -37,7 +37,8 @@ namespace mge {
         // --- Worker thread ---
         // Decodes into the ring until it is full or the data ends. Returns the frames written.
         std::size_t pump();
-        // Whether pump() has something to do: a restart, or less than half of the ring is left. From any thread
+        // Whether pump() has something to do: a restart, or less than half of the ring is left. From any
+        // thread
         bool wantsData() const;
 
         // --- Game thread ---

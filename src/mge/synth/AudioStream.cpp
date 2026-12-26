@@ -67,7 +67,8 @@ namespace mge {
     }
 
     bool AudioStream::wantsData() const {
-        if (m_epoch.load(std::memory_order_acquire) != m_requested.load(std::memory_order_acquire)) return true;
+        if (m_epoch.load(std::memory_order_acquire) != m_requested.load(std::memory_order_acquire))
+            return true;
         return !m_ended.load(std::memory_order_acquire) && buffered() < m_capacity / 2;
     }
 

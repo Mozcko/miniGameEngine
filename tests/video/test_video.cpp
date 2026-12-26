@@ -14,8 +14,8 @@
 #include <thread>
 #include <vector>
 
-// clips/sync.mpg (make_clip.py): 4 s, 25 fps, 160x96. Each frame has its number in binary in the second row of
-// blocks, and each second starts with a flash of 3 frames and a beep of 0.12 s.
+// clips/sync.mpg (make_clip.py): 4 s, 25 fps, 160x96. Each frame has its number in binary in the second row
+// of blocks, and each second starts with a flash of 3 frames and a beep of 0.12 s.
 namespace {
     constexpr double kFrameRate = 25.0;
     constexpr int kFrames = 100;
@@ -137,8 +137,8 @@ TEST_CASE("video: the sound is resampled and starts where it is asked to (#532)"
 }
 
 namespace {
-    // Plays it as a game would, with a device that takes 1/60 s of sound per frame. Compares what is on screen
-    // and what is heard at each moment.
+    // Plays it as a game would, with a device that takes 1/60 s of sound per frame. Compares what is on
+    // screen and what is heard at each moment.
     void checkSync(mge::VideoPlayer& video, mge::Mixer& mixer, double from, double to, bool threads) {
         std::vector<float> heard(std::size_t(mixer.sampleRate() / 60) * 2);
         int flashes = 0;

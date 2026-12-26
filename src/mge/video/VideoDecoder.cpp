@@ -58,7 +58,8 @@ namespace mge {
         };
 
         // Big-endian start codes: 00 00 01 code. The size of the data if there are no more
-        std::size_t findStartCode(const std::vector<std::uint8_t>& data, std::size_t from, std::uint8_t code) {
+        std::size_t findStartCode(const std::vector<std::uint8_t>& data, std::size_t from,
+                                  std::uint8_t code) {
             for (std::size_t i = from; i + 4 <= data.size(); ++i)
                 if (data[i] == 0 && data[i + 1] == 0 && data[i + 2] == 1 && data[i + 3] == code) return i;
             return data.size();
@@ -84,7 +85,7 @@ namespace mge {
             if (i + 12 > data.size()) return {data.size(), data.size(), -1.0};
             header.end = std::min(i + (std::size_t(data[at + 4]) << 8 | data[at + 5]), data.size());
             const std::size_t last = data.size() - 12;
-            while (i < last && data[i] == 0xFF) ++i;     // Stuffing
+            while (i < last && data[i] == 0xFF) ++i;   // Stuffing
             if (i < last && data[i] >> 6 == 1) i += 2; // Size of the buffer
             if (i <= last && data[i] >> 4 == 2) {
                 header.decodeTime = readTime(&data[i]);
@@ -99,8 +100,8 @@ namespace mge {
             return header;
         }
 
-        // How many frames the video has. Only the first packet and the last ones are read: their times and the
-        // frames after them. (pl_mpeg gives the time of the last packet, which may hold the last second.)
+        // How many frames the video has. Only the first packet and the last ones are read: their times and
+        // the frames after them. (pl_mpeg gives the time of the last packet, which may hold the last second.)
         std::int64_t videoFrames(const std::vector<std::uint8_t>& data, double frameRate) {
             constexpr std::uint8_t kVideo = 0xE0;
             constexpr std::uint8_t kPicture = 0x00;
@@ -204,7 +205,8 @@ namespace mge {
         auto source = std::make_unique<Source>(std::move(bytes));
         plm_video_t* file = source->decoder;
         if (!plm_demux_has_headers(source->packets.demux) || !plm_video_has_header(file)) {
-            MGE_LOG_ERROR("Video", "Not an MPEG-1 video (.mpg); see docs/ASSETS.md for how to convert others");
+            MGE_LOG_ERROR("Video",
+                          "Not an MPEG-1 video (.mpg); see docs/ASSETS.md for how to convert others");
             return nullptr;
         }
         VideoInfo info;
@@ -215,8 +217,8 @@ namespace mge {
         info.pixelAspect = float(plm_video_get_pixel_aspect_ratio(file));
         if (info.width <= 0 || info.height <= 0 || info.frameRate <= 0.0 ||
             std::int64_t(info.width) * info.height > kMaxPixels) {
-            MGE_LOG_ERROR("Video", "Unsupported video: ", info.width, "x", info.height, " at ", info.frameRate,
-                          " frames per second");
+            MGE_LOG_ERROR("Video", "Unsupported video: ", info.width, "x", info.height, " at ",
+                          info.frameRate, " frames per second");
             return nullptr;
         }
         info.hasAudio = plm_demux_get_num_audio_streams(source->packets.demux) > 0;
@@ -234,7 +236,8 @@ namespace mge {
 
     bool VideoDecoder::seek(double seconds) {
         // The one that is on screen at that time, not the next one
-        const std::int64_t last = std::max<std::int64_t>(std::llround(m_info.seconds * m_info.frameRate), 1) - 1;
+        const std::int64_t last =
+            std::max<std::int64_t>(std::llround(m_info.seconds * m_info.frameRate), 1) - 1;
         const std::int64_t wanted =
             std::clamp<std::int64_t>(std::int64_t(std::max(seconds, 0.0) * m_info.frameRate + 1e-6), 0, last);
         const double time = double(wanted) / m_info.frameRate;
@@ -320,8 +323,7 @@ namespace mge {
             if (offset >= double(samples->count)) continue; // All of it is before
             // The sound of the file starts later: silence until then
             if (offset < 0.0) m_silence = std::size_t(std::lround(-offset / m_step));
-            m_samples.assign(samples->interleaved,
-                             samples->interleaved + std::size_t(samples->count) * 2);
+            m_samples.assign(samples->interleaved, samples->interleaved + std::size_t(samples->count) * 2);
             m_position = std::max(offset, 0.0);
             break;
         }

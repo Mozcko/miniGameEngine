@@ -91,8 +91,9 @@ namespace mge {
         }
         bool late = false;
         if (found) {
-            late = !jump && skipped < kMaxSkipped &&
-                   pictures->time() + 1.0 / pictures->info().frameRate < clock.load(std::memory_order_relaxed);
+            late =
+                !jump && skipped < kMaxSkipped &&
+                pictures->time() + 1.0 / pictures->info().frameRate < clock.load(std::memory_order_relaxed);
             skipped = late ? skipped + 1 : 0;
             picture.time = pictures->time();
             if (!late) {
