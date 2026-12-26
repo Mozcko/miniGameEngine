@@ -121,8 +121,9 @@ namespace mge {
         const Texture2D* texture = nullptr; // nullptr = white
         MeshPass pass = MeshPass::Opaque;
         glm::vec3 center{0.0f}; // World-space center (for sorting)
-        MeshMaterial material;
+        MeshMaterial material{};
         MorphDraw morph{}; // Morph targets (#368): count > 0 → MeshRenderer::drawMorphed (never instanced)
+        std::uint32_t sequence = 0; // Set by RenderQueue::add: how many it got before this one
     };
 
     // Per-frame draw queue. sort() orders it for correct and fast rendering:
@@ -133,7 +134,11 @@ namespace mge {
     class RenderQueue {
     public:
         void add(const DrawItem& item);
-        void clear() { m_items.clear(); }
+        void clear() {
+            m_items.clear();
+            m_nextSequence = 0;
+            m_revision = 0;
+        }
         // depth = distance along the view direction: dot(center - cameraPosition, cameraForward)
         void sort(const glm::vec3& cameraPosition, const glm::vec3& cameraForward);
         // Removes items whose mesh bounds (GpuMesh::boundsCenter/Radius at the item's model matrix) are
@@ -144,8 +149,13 @@ namespace mge {
 
         const std::vector<DrawItem>& items() const { return m_items; }
         std::size_t size() const { return m_items.size(); }
+        // Two queues with the same revision and size have the same items, but for their order (GpuScene,
+        // #521)
+        std::uint64_t revision() const;
 
     private:
         std::vector<DrawItem> m_items;
+        std::uint32_t m_nextSequence = 0;
+        mutable std::uint64_t m_revision = 0; // 0: changed since the last one was given
     };
 }

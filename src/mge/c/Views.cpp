@@ -11,6 +11,7 @@
 #include <cmath>
 #include <cstring>
 #include <limits>
+#include <map>
 
 namespace {
 
@@ -82,12 +83,41 @@ namespace mge::c_impl {
             scene.sky = app.skyEnabled ? &sky : nullptr;
             RenderQueue models;
             enqueueModels(app, models);
+            if (!app.gpuDriven) {
+                app.gpuScene.reset();
+            } else if (!app.gpuScene) {
+                app.gpuScene = std::make_unique<GpuScene>(app.gpu->device());
+            }
+            app.meshRenderer->setGpuScene(app.gpuScene.get());
+            // All draws that a view shows, for the GPU to choose: one queue for views with the same layers
+            std::map<std::uint32_t, RenderQueue> queues;
+            const auto queueOf = [&](std::uint32_t layers) -> RenderQueue& {
+                const auto [found, inserted] = queues.try_emplace(layers);
+                if (!inserted) return found->second;
+                for (const mge_app::DrawItem& item : app.drawList) {
+                    if (!(item.layers & layers) || !item.mesh || !item.mesh->alive) continue;
+                    const Texture2D* texture =
+                        item.texture && item.texture->alive ? &item.texture->gpu() : item.tint;
+                    found->second.add({&item.mesh->gpu(), item.model, texture});
+                }
+                if (layers & 1u) enqueueModels(app, found->second);
+                return found->second;
+            };
 
             if (!app.sceneViews) app.sceneViews = std::make_unique<SceneViews>(app.gpu->device());
             app.sceneViews->shadows = app.shadowSettings;
             const bool drawn = app.sceneViews->render(
                 *app.meshRenderer, scene, views,
                 [&](MeshRenderer& renderer, const SceneView& view) {
+                    if (app.gpuScene) {
+                        RenderQueue& queue = queueOf(view.layers);
+                        queue.sort(view.camera.position, -glm::vec3(glm::inverse(view.camera.view)[2]));
+                        renderer.submit(queue);
+                        if (!(view.layers & 1u)) return;
+                        if (app.palette) drawSkinnedModels(app.world->registry(), renderer, *app.palette);
+                        drawEffects(app, renderer, view.camera);
+                        return;
+                    }
                     for (const mge_app::DrawItem& item : app.drawList) {
                         if (!(item.layers & view.layers) || !item.mesh || !item.mesh->alive) continue;
                         const Texture2D* texture =
@@ -99,11 +129,15 @@ namespace mge::c_impl {
                     drawEffects(app, renderer, view.camera);
                 },
                 [&](ShadowPass& pass, const SceneView& view) {
-                    for (const mge_app::DrawItem& item : app.drawList)
-                        if ((item.layers & view.layers) && item.mesh && item.mesh->alive)
-                            pass.draw(item.mesh->gpu(), item.model);
+                    if (app.gpuScene) {
+                        pass.submit(queueOf(view.layers));
+                    } else {
+                        for (const mge_app::DrawItem& item : app.drawList)
+                            if ((item.layers & view.layers) && item.mesh && item.mesh->alive)
+                                pass.draw(item.mesh->gpu(), item.model);
+                        if (view.layers & 1u) pass.submit(models);
+                    }
                     if (!(view.layers & 1u)) return;
-                    pass.submit(models);
                     if (app.palette) drawSkinnedModels(app.world->registry(), pass, *app.palette);
                 });
             if (drawn && app.post)

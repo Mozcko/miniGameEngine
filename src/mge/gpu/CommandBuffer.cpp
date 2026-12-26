@@ -3,6 +3,7 @@
 #include <mge/core/Log.h>
 #include <mge/gpu/GpuTimer.h>
 
+#include <atomic>
 #include <utility>
 
 namespace mge {
@@ -118,11 +119,17 @@ namespace mge {
         cancel();
     }
 
+    CommandBuffer::CommandBuffer(SDL_GPUDevice* device, SDL_GPUCommandBuffer* cmd)
+        : m_device(device), m_cmd(cmd) {
+        static std::atomic<std::uint64_t> last{0};
+        m_serial = ++last;
+    }
+
     CommandBuffer::CommandBuffer(CommandBuffer&& other) noexcept
         : m_device(std::exchange(other.m_device, nullptr)), m_cmd(std::exchange(other.m_cmd, nullptr)),
           m_computePass(std::exchange(other.m_computePass, nullptr)),
           m_activeComputePass(std::exchange(other.m_activeComputePass, nullptr)),
-          m_timer(std::exchange(other.m_timer, nullptr)) {
+          m_timer(std::exchange(other.m_timer, nullptr)), m_serial(other.m_serial) {
         if (m_activeComputePass) {
             m_activeComputePass->setCommandBuffer(this);
         }
@@ -136,6 +143,7 @@ namespace mge {
             m_computePass = std::exchange(other.m_computePass, nullptr);
             m_activeComputePass = std::exchange(other.m_activeComputePass, nullptr);
             m_timer = std::exchange(other.m_timer, nullptr);
+            m_serial = other.m_serial;
             if (m_activeComputePass) {
                 m_activeComputePass->setCommandBuffer(this);
             }

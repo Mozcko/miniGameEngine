@@ -132,7 +132,7 @@ namespace mge {
     class CommandBuffer {
     public:
         CommandBuffer() = default;
-        CommandBuffer(SDL_GPUDevice* device, SDL_GPUCommandBuffer* cmd) : m_device(device), m_cmd(cmd) {}
+        CommandBuffer(SDL_GPUDevice* device, SDL_GPUCommandBuffer* cmd);
         ~CommandBuffer();
         CommandBuffer(const CommandBuffer&) = delete;
         CommandBuffer& operator=(const CommandBuffer&) = delete;
@@ -177,6 +177,8 @@ namespace mge {
 
         SDL_GPUCommandBuffer* get() const { return m_cmd; }
         explicit operator bool() const { return m_cmd != nullptr; }
+        // Another one for each command buffer, while SDL uses the same pointers again
+        std::uint64_t serial() const { return m_serial; }
 
     private:
         friend class ComputePass;
@@ -196,5 +198,6 @@ namespace mge {
         SDL_GPUComputePass* m_computePass = nullptr;
         ComputePass* m_activeComputePass = nullptr;
         GpuTimer* m_timer = nullptr; // Only while a frame is being timed
+        std::uint64_t m_serial = 0;
     };
 }

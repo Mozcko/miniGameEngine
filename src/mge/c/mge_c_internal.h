@@ -196,6 +196,8 @@ struct mge_app {
     std::unordered_map<std::uint32_t, mge::Texture2D> tintTextures;
     std::unique_ptr<mge::PostProcess> post; // Created by the first mge_renderer_set_post
     std::unique_ptr<mge::SceneViews> sceneViews;
+    bool gpuDriven = false; // Draws through gpuScene (#521), made when the first frame needs it
+    std::unique_ptr<mge::GpuScene> gpuScene;
     mge::ShadowSettings shadowSettings;
     bool skyEnabled = true;
     bool autoLighting = false;

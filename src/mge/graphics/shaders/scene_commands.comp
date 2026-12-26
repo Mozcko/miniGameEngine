@@ -1,0 +1,43 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+
+// GpuScene (#521), step 4 of 4: an SDL_GPUIndexedIndirectDrawCommand for each draw, with those of its objects
+// that are in the list of scene_list.comp.
+#include "mge/gpu_scene.glsl"
+
+layout(local_size_x = 64) in;
+
+layout(std430, set = 0, binding = 0) readonly buffer Draws {
+    SceneDraw draws[];
+};
+layout(std430, set = 0, binding = 1) readonly buffer Blocks {
+    SceneBlock blocks[];
+};
+layout(std430, set = 1, binding = 0) writeonly buffer Commands {
+    uint commands[];
+};
+layout(set = 2, binding = 0) uniform Params {
+    uvec4 count; // x: draws
+};
+
+// Drawn objects before this entry
+uint drawnBefore(uint entry) {
+    uint block = entry / MGE_SCENE_BLOCK;
+    uint local = entry % MGE_SCENE_BLOCK;
+    uint sum = blocks[block].first;
+    for (uint i = 0u; i < local / 32u; ++i) sum += bitCount(blocks[block].drawn[i]);
+    if (local % 32u != 0u) sum += bitCount(blocks[block].drawn[local / 32u] & ((1u << (local % 32u)) - 1u));
+    return sum;
+}
+
+void main() {
+    uint index = gl_GlobalInvocationID.x;
+    if (index >= count.x) return;
+    SceneDraw draw = draws[index];
+    uint first = drawnBefore(draw.firstEntry);
+    commands[index * 5u] = draw.indexCount;
+    commands[index * 5u + 1u] = drawnBefore(draw.firstEntry + draw.entryCount) - first;
+    commands[index * 5u + 2u] = draw.firstIndex;
+    commands[index * 5u + 3u] = uint(draw.vertexOffset);
+    commands[index * 5u + 4u] = first;
+}

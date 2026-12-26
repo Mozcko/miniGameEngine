@@ -535,6 +535,11 @@ public sealed unsafe class App
         Check(Native.SetShadows(Live, &n));
     }
 
+    /// <summary>Lets the GPU decide which meshes and models each camera sees, without those behind others, and draw them
+    /// with few commands (off by default). Same image, for thousands of draws per frame, best with the same draws in the
+    /// same order each frame.</summary>
+    public void SetGpuDriven(bool enabled) => Check(Native.SetGpuDriven(Live, enabled));
+
     /// <summary>In Game.Render, for this frame. Views with a target are drawn first, in their order.</summary>
     public void AddView(View view)
     {

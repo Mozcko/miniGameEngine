@@ -49,6 +49,7 @@ namespace mge::python {
         m_tints.clear();
         m_views.clear();
         m_sceneViews.reset();
+        m_gpuScene.reset();
         m_post.reset();
         m_skyRenderer.reset();
         m_meshRenderer.reset();
@@ -187,6 +188,12 @@ namespace mge::python {
                 },
                 nb::arg("settings").none(),
                 "Sun shadows, and those of lights with cast_shadow. None turns them off.")
+            .def(
+                "set_gpu_driven", [scene](PyRenderer& r, bool enabled) { scene(r).setGpuDriven(enabled); },
+                nb::arg("enabled"),
+                "Lets the GPU decide which meshes and models each camera sees, without those behind others, "
+                "and draw them with few commands (off by default). Same image, for thousands of draws per "
+                "frame, best with the same draws in the same order each frame.")
             .def(
                 "get_lighting",
                 [scene](PyRenderer& r) {

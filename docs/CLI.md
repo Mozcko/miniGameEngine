@@ -274,7 +274,7 @@ frame, the last state is written (with a warning). Format, version 1:
   "sections": {
     "gpu": {"driver": "vulkan", "vsync": true, "timing": false, "width": 1280, "height": 720,
             "trackedResources": {"mesh": 3}, "trackedTotal": 3},
-    "render": {"drawCalls": 40, "triangles": 81234, "instances": 0, "localLights": 7, "localLightUploads": 1,
+    "render": {"drawCalls": 40, "triangles": 81234, "instances": 0, "gpuObjects": 0, "localLights": 7, "localLightUploads": 1,
                "passes": {"opaque": {"drawCalls": 30, "triangles": 80000}, "cutout": {}, "transparent": {}}}
   }
 }

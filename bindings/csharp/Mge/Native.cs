@@ -388,6 +388,7 @@ public static unsafe partial class Native
     [LibraryImport(Library, EntryPoint = "mge_spot_light_remove")] public static partial void SpotLightRemove(nint app, ulong entity);
     [LibraryImport(Library, EntryPoint = "mge_shadow_settings_default")] public static partial void ShadowSettingsDefault(NativeShadowSettings* settings);
     [LibraryImport(Library, EntryPoint = "mge_renderer_set_shadows")] public static partial int SetShadows(nint app, NativeShadowSettings* settings);
+    [LibraryImport(Library, EntryPoint = "mge_renderer_set_gpu_driven")] public static partial int SetGpuDriven(nint app, [MarshalAs(UnmanagedType.U1)] bool enabled);
     [LibraryImport(Library, EntryPoint = "mge_sky_set_enabled")] public static partial void SkySetEnabled(nint app, [MarshalAs(UnmanagedType.U1)] bool enabled);
     [LibraryImport(Library, EntryPoint = "mge_sky_get_time_of_day")] public static partial float SkyGetTimeOfDay(nint app);
     [LibraryImport(Library, EntryPoint = "mge_sky_set_day_length")] public static partial void SkySetDayLength(nint app, float seconds);

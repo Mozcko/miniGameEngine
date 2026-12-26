@@ -9,6 +9,9 @@
 #include <shaders/mesh_cutout_frag.h>
 #include <shaders/mesh_frag.h>
 #include <shaders/mesh_instanced_vert.h>
+#include <shaders/mesh_scene_cutout_frag.h>
+#include <shaders/mesh_scene_frag.h>
+#include <shaders/mesh_scene_vert.h>
 #include <shaders/mesh_skinned_instanced_vert.h>
 #include <shaders/mesh_skinned_vert.h>
 #include <shaders/mesh_morph_vert.h>
@@ -27,6 +30,7 @@ namespace mge {
         out["drawCalls"] = double(stats.totalDrawCalls());
         out["triangles"] = double(stats.totalTriangles());
         out["instances"] = double(stats.instances);
+        out["gpuObjects"] = double(stats.gpuObjects);
         out["localLights"] = double(stats.localLights);
         out["localLightUploads"] = double(stats.localLightUploads);
         json::Value::Object passes;
@@ -184,6 +188,17 @@ namespace mge {
         m_vertexShaders[std::size_t(MeshKind::SkinnedMorphed)] =
             device.createShader(shaders::kMeshSkinnedMorphVert, skinnedMorphResources);
 
+        // GpuScene (#521): objects and materials, which the fragment shader gets from the vertex shader
+        ShaderResources sceneResources;
+        sceneResources.storageBuffers = 2;
+        sceneResources.uniformBuffers = 1;
+        m_vertexShaders[std::size_t(MeshKind::Scene)] =
+            device.createShader(shaders::kMeshSceneVert, sceneResources);
+        ShaderResources sceneFragmentResources = fragmentResources;
+        sceneFragmentResources.uniformBuffers = 3; // Without Material
+        m_sceneFragment = device.createShader(shaders::kMeshSceneFrag, sceneFragmentResources);
+        m_sceneCutoutFragment = device.createShader(shaders::kMeshSceneCutoutFrag, sceneFragmentResources);
+
         for (std::size_t kind = 0; kind < kEagerMeshKinds; ++kind)
             for (std::size_t pass = 0; pass < kMeshPassCount; ++pass)
                 m_pipelines[(kind * kMeshPassCount + pass) * 2] =
@@ -296,11 +311,13 @@ namespace mge {
             m_depthWidth = width;
             m_depthHeight = height;
         }
+        m_viewportSize = {width, height};
         return beginPass(cmd, target, m_depth.get(), clearColor);
     }
 
     bool MeshRenderer::begin(CommandBuffer& cmd, RenderTexture& target, const glm::vec4& clearColor) {
         if (!valid() || !target.setFormat(m_colorFormat)) return false;
+        m_viewportSize = {target.width(), target.height()};
         return beginPass(cmd, target.target(), target.depth(), clearColor);
     }
 
@@ -311,6 +328,7 @@ namespace mge {
         const SDL_Rect scissor{int(rect.x), int(rect.y), int(rect.width), int(rect.height)};
         SDL_SetGPUViewport(m_pass.get(), &viewport);
         SDL_SetGPUScissor(m_pass.get(), &scissor);
+        m_viewportSize = rect.size();
     }
 
     bool MeshRenderer::beginPass(CommandBuffer& cmd, SDL_GPUTexture* target, SDL_GPUTexture* depthTexture,
@@ -355,7 +373,10 @@ namespace mge {
         desc.vertexShader = &m_vertexShaders[std::size_t(kind)];
         // Cutout: discards alpha < 0.5 and writes depth. With back-face culling, like an opaque cube with
         // holes (crossed plants already provide both sides as separate quads)
-        desc.fragmentShader = pass == MeshPass::Cutout ? &m_cutoutFragment : &m_fragment;
+        const bool scene = kind == MeshKind::Scene;
+        desc.fragmentShader = pass == MeshPass::Cutout ? (scene ? &m_sceneCutoutFragment : &m_cutoutFragment)
+                                                       : (scene ? &m_sceneFragment : &m_fragment);
+        desc.instanceIndexInput = scene;
         desc.colorFormat = m_colorFormat;
         desc.depthFormat = m_device.depthFormat();
         desc.skinnedVertexInput = kind == MeshKind::Skinned || kind == MeshKind::SkinnedInstanced ||
@@ -645,8 +666,30 @@ namespace mge {
     }
 
     void MeshRenderer::submit(const RenderQueue& queue) {
-        for (const DrawItem& item : queue.items())
+        bool onGpu = false;
+        if (m_pass && m_gpuScene) {
+            m_gpuScene->setQueue(queue);
+            onGpu = submit(*m_gpuScene);
+        }
+        for (const DrawItem& item : queue.items()) {
+            if (onGpu && GpuScene::accepts(item)) continue;
             drawMorphed(*item.mesh, item.morph, item.model, item.texture, item.pass, item.material);
+        }
+    }
+
+    bool MeshRenderer::submit(GpuScene& scene) {
+        if (!m_pass || !pipelineFor(MeshKind::Scene, MeshPass::Opaque, false)) return false;
+        if (scene.size() == 0) return true;
+        if (!scene.cull(*m_cmd, m_viewProjection, m_viewportSize)) return false;
+        for (const GpuScene::Batch& batch : scene.batches()) {
+            prepareDraw(pipelineFor(MeshKind::Scene, batch.pass, batch.material.doubleSided), batch.texture,
+                        batch.material);
+            SDL_PushGPUVertexUniformData(m_cmd->get(), 0, &m_viewProjection, sizeof(m_viewProjection));
+            scene.draw(m_pass.get(), batch);
+            m_stats.drawCalls[std::size_t(batch.pass)]++;
+        }
+        m_stats.gpuObjects += scene.size();
+        return true;
     }
 
     void MeshRenderer::drawInstanced(const GpuMesh& mesh, const InstanceBuffer& instances,

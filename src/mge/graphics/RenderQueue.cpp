@@ -7,6 +7,7 @@
 #include <mge/graphics/InstanceBuffer.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 
@@ -20,7 +21,16 @@ namespace mge {
     }
 
     void RenderQueue::add(const DrawItem& item) {
-        if (item.mesh && !item.mesh->empty()) m_items.push_back(item);
+        if (!item.mesh || item.mesh->empty()) return;
+        m_items.push_back(item);
+        m_items.back().sequence = m_nextSequence++;
+        m_revision = 0;
+    }
+
+    std::uint64_t RenderQueue::revision() const {
+        static std::atomic<std::uint64_t> last{0};
+        if (m_revision == 0) m_revision = ++last;
+        return m_revision;
     }
 
     void RenderQueue::sort(const glm::vec3& cameraPosition, const glm::vec3& cameraForward) {
@@ -55,6 +65,7 @@ namespace mge {
             kept++;
         }
         m_items.erase(m_items.begin() + static_cast<std::ptrdiff_t>(kept), m_items.end());
+        if (kept != before) m_revision = 0;
         return before - kept;
     }
 }

@@ -590,6 +590,11 @@ typedef struct mge_shadow_settings {
 MGE_C_API void mge_shadow_settings_default(mge_shadow_settings* settings); /* enabled = true */
 MGE_C_API mge_result mge_renderer_set_shadows(mge_app* app, const mge_shadow_settings* settings);
 
+/* Lets the GPU decide which of the recorded meshes and models each camera sees, without those behind others,
+ * and draw them with few commands (off by default). Same image, for thousands of draws per frame; it needs
+ * the same draws in the same order each frame to be at its best, as only what changed is sent. */
+MGE_C_API mge_result mge_renderer_set_gpu_driven(mge_app* app, bool enabled);
+
 /* Sky and day/night. The sky is drawn behind the 3D pass (on by default). With auto_lighting the sun, ambient
  * and fog follow the time of day instead of mge_renderer_set_lighting; a day length > 0 advances it every
  * frame (seconds per 24 hours). */

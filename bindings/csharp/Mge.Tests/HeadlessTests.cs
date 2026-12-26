@@ -368,6 +368,7 @@ public class HeadlessTests
             var shadows = ShadowSettings.Default;
             Assert.True(shadows.Enabled && shadows.CascadeCount is >= 1 and <= 4);
             try { app.SetShadows(shadows); } catch (MgeException) { }
+            app.SetGpuDriven(true);
 
             app.SetSkyEnabled(true);
             app.SetTimeOfDay(9f);

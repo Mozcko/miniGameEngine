@@ -802,6 +802,12 @@ impl App {
         let raw = settings.to_raw();
         check(unsafe { sys::mge_renderer_set_shadows(self.raw, &raw) })
     }
+    /// Lets the GPU decide which meshes and models each camera sees, without those behind others, and draw them
+    /// with few commands (off by default). Same image, for thousands of draws per frame, best with the same
+    /// draws in the same order each frame.
+    pub fn set_gpu_driven(&mut self, enabled: bool) -> Result<()> {
+        check(unsafe { sys::mge_renderer_set_gpu_driven(self.raw, enabled) })
+    }
     /// The lighting used this frame (the set one, or the day/night one with auto lighting).
     pub fn lighting(&self) -> Lighting {
         let mut raw: sys::mge_lighting = unsafe { std::mem::zeroed() };

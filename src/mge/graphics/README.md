@@ -14,6 +14,7 @@ by default (`MODULES platform gpu graphics audio`).
 | `LightClusters.h/.cpp` | `LightClusters` (#520): the local lights of a camera sorted into the clusters of a `LightGrid` by a compute shader (`light_clusters.comp`); used by `MeshRenderer` |
 | `InspectRenderer.h/.cpp` | `InspectRenderer`, `InspectLightRig`: draws an inspected prop over the frame (`MeshRenderer::beginOverlay`: colour kept, depth cleared) with key/fill/rim lighting; `screenAnchor` for overlay labels (#414) |
 | `DynamicMesh.h/.cpp` | `DynamicMesh`: a mesh that changes every frame (ropes, cloths, trails); keeps its buffers, `update(device, meshData)` before `begin`, `mesh()` to draw (#512) |
+| `GpuScene.h/.cpp` | `GpuScene` (#521): meshes that stay on the GPU, which culls them for each camera and writes the draw commands (below) |
 | `InstanceBuffer.h/.cpp` | `MeshInstance`, `InstanceBuffer` (per-frame instances, frustum culling), `batchQueue` (RenderQueue → instanced batches) (#214); skinned crowds with `MeshRenderer::drawSkinnedInstanced` (one pose per instance in the `JointPalette`) |
 | `RenderTexture.h/.cpp` | `RenderTexture`: a texture to draw into, that meshes and the UI can show (#528) |
 | `SceneViews.h/.cpp` | `SceneView`, `SceneFrame`, `SceneViews`: draws a scene from several cameras, with a shadow map for each (#528) |
@@ -114,6 +115,32 @@ offscreen textures this way.
 
 **Cameras.** `MeshRenderer` expects projections with Z in [0, 1]. The core's `Camera` component
 produces them: `cameraMatrices(…).viewProjection` (see `src/mge/core/README.md` → Cameras).
+
+## GPU-driven drawing – `<mge/graphics/GpuScene.h>` (#521)
+For thousands of meshes per frame, when recording their draws takes the CPU too long. The image is the same.
+
+```cpp
+m_scene = std::make_unique<mge::GpuScene>(device);   // Release it before the device
+m_renderer->setGpuScene(m_scene.get());              // submit(queue) goes through it from now on
+m_shadowMap->setGpuScene(m_scene.get());             // Shadows as well (SceneViews does this for its own)
+```
+
+- With a `RenderQueue`, add the same items in the same order each frame: one that didn't change is not sent again. `cull()`
+  is not needed. Without a queue, `add`, `setModel` and `remove` keep the objects, and `renderer.submit(*m_scene)` draws them.
+- It takes opaque and cutout meshes. Transparent ones and those with morph targets are drawn as before.
+- What is behind large objects is left out. Their depth is drawn first, in the same frame, so nothing appears late.
+  `occluderSize` says how large, `occlusion = false` turns it off.
+- One draw call for all objects with the same buffers, textures, samplers, pass and `doubleSided`; colours, roughness and the
+  like are in a table and don't split it. Meshes share buffers when they come from `uploadMeshesPacked` (glTF models do).
+- Where two opaque surfaces are exactly in the same place, another one may win than on the CPU: the order is by batch.
+- `stats().gpuObjects` counts the objects tested. Only the GPU knows how many of them it drew: `readDrawn()` waits for that.
+- 10,000 meshes, 1% of them moving: about 80 ns of CPU time each with their queue, instead of 410 (`mge_bench --filter
+  "render queue"`).
+
+Per camera: `scene_cull.comp` tests the objects, `scene_count.comp`, `scene_list.comp` and `scene_commands.comp` turn the
+result into a list without gaps and the indirect draws, always in the same order. For occlusion that runs twice: first for the
+large objects, whose depth becomes a pyramid (`scene_depth.comp`, `scene_pyramid.comp`), then for all. `mesh_scene.vert` reads
+the object and its material. GPU times: `gpu.culling`.
 
 ## Several cameras – `<mge/graphics/SceneViews.h>` (#528)
 
