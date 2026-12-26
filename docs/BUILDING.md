@@ -304,7 +304,7 @@ superseded runs are cancelled):
 | Job | What it proves |
 |-----|----------------|
 | `gcc`, `clang` | `ci` preset (Debug, `-Werror`) builds; all tests pass headless, including GPU and render tests and the smoke runs on Mesa lavapipe (Vulkan) with validation enforced |
-| `macos` | `ci` preset on `macos-15` (Apple Silicon): builds with `-Werror` and MSL shaders (`spirv-cross`), runs the non-GPU test suite and the Metal GPU/render tests |
+| `macos` | `ci` preset on `macos-15` (Apple Silicon): builds with `-Werror` and MSL shaders (`spirv-cross`), runs the non-GPU test suite. The GPU and render tests run too where there is a Metal device; GitHub's virtual machines have none, so there they skip themselves |
 | `sanitizers` | `asan` preset: the same tests and smoke runs under ASan + UBSan, with no display server |
 | `tsan` | `tsan` preset (clang): core, procgen and voxel tests under ThreadSanitizer (job system, parallel generation/meshing) |
 | `core-only` | `mge_core`, `mge_procgen` and `mge_voxel` build and their tests pass on a machine **without** SDL/GL headers |
