@@ -2144,6 +2144,18 @@ pub struct ParticleParams {
     pub size_end: f32,
     pub additive: bool,
     pub seed: u64,
+    /// Simulated on the GPU, for tens or hundreds of thousands (without one: on the CPU as usual)
+    pub gpu: bool,
+    /// On the GPU: with what the camera sees; what it doesn't see isn't there
+    pub collide: bool,
+    /// A particle ends where it hits, like a drop of rain
+    pub collide_dies: bool,
+    /// How much of the speed towards the surface comes back
+    pub collide_bounce: f32,
+    /// How much of the speed along the surface is lost
+    pub collide_friction: f32,
+    /// World units: a surface that moves takes along particles this far behind it
+    pub collide_thickness: f32,
 }
 
 impl ParticleParams {
@@ -2177,6 +2189,12 @@ impl ParticleParams {
             size_end: r.size_end,
             additive: r.additive,
             seed: r.seed,
+            gpu: r.gpu,
+            collide: r.collide,
+            collide_dies: r.collide_dies,
+            collide_bounce: r.collide_bounce,
+            collide_friction: r.collide_friction,
+            collide_thickness: r.collide_thickness,
         }
     }
     fn to_raw(self) -> sys::mge_particle_params {
@@ -2206,6 +2224,12 @@ impl ParticleParams {
             size_end: self.size_end,
             additive: self.additive,
             seed: self.seed,
+            gpu: self.gpu,
+            collide: self.collide,
+            collide_dies: self.collide_dies,
+            collide_bounce: self.collide_bounce,
+            collide_friction: self.collide_friction,
+            collide_thickness: self.collide_thickness,
         }
     }
 }
@@ -2244,6 +2268,7 @@ impl ParticleEmitter {
     pub fn stop(&mut self) {
         unsafe { sys::mge_particles_stop(self.raw) }
     }
+    /// On the GPU: at most
     pub fn alive(&self) -> usize {
         unsafe { sys::mge_particles_alive(self.raw) }
     }

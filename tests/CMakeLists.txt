@@ -555,8 +555,13 @@ if(MGE_BUILD_MODULES)
     set_tests_properties("c:views: two players, a map and a mirror on the GPU" PROPERTIES
         LABELS gpu SKIP_RETURN_CODE 77 FAIL_REGULAR_EXPRESSION "Validation Error"
         ENVIRONMENT "SDL_VIDEODRIVER=offscreen;SDL_AUDIODRIVER=dummy;ASAN_OPTIONS=detect_leaks=0:abort_on_error=1;MGE_CAPTURE=5,8:${CMAKE_CURRENT_BINARY_DIR}/capture-c-views")
+    add_test(NAME "c:fx: particles on the GPU that collide with the scene" COMMAND mge_c_tests fx_gpu)
+    set_tests_properties("c:fx: particles on the GPU that collide with the scene" PROPERTIES
+        LABELS gpu SKIP_RETURN_CODE 77 FAIL_REGULAR_EXPRESSION "Validation Error"
+        ENVIRONMENT "SDL_VIDEODRIVER=offscreen;SDL_AUDIODRIVER=dummy;ASAN_OPTIONS=detect_leaks=0:abort_on_error=1;MGE_DETERMINISTIC=1;MGE_CAPTURE=80:${CMAKE_CURRENT_BINARY_DIR}/capture-c-fx")
     add_test(NAME "c:lights: 196 point lights on the GPU" COMMAND mge_c_tests lights_gpu)
-    file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/capture-c ${CMAKE_CURRENT_BINARY_DIR}/capture-c-views)
+    file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/capture-c ${CMAKE_CURRENT_BINARY_DIR}/capture-c-views
+        ${CMAKE_CURRENT_BINARY_DIR}/capture-c-fx)
     set_tests_properties("c:lights: 196 point lights on the GPU" PROPERTIES
         LABELS gpu SKIP_RETURN_CODE 77 FAIL_REGULAR_EXPRESSION "Validation Error"
         ENVIRONMENT "SDL_VIDEODRIVER=offscreen;SDL_AUDIODRIVER=dummy;ASAN_OPTIONS=detect_leaks=0:abort_on_error=1;MGE_CAPTURE=2:${CMAKE_CURRENT_BINARY_DIR}/capture-c")

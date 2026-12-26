@@ -1,9 +1,11 @@
 """Particles (#383): emitters stepped by the app or by hand, settings and presets."""
 
 import gc
+import math
 
 import mge
 import pytest
+from test_render_setup import read_png
 
 
 def test_desc_presets_and_keys():
@@ -102,3 +104,85 @@ def test_attached_emitters_follow_their_entity():
     app = Game(headless=True, max_frames=1)
     assert app.run() == 0
     assert app.emitter.alive_count == 2
+
+
+def test_emitters_for_the_gpu_without_one():
+    class Game(mge.Application):
+        def on_init(self):
+            self.snow = mge.ParticleEmitter(mge.ParticlePreset.RAIN, self, gpu=True)
+            self.snow.collision.enabled = True
+
+    app = Game(headless=True, max_frames=3)
+    app.set_manual_clock(1 / 60)
+    assert app.run() == 0
+    assert not app.snow.on_gpu
+    assert app.snow.alive_count > 0  # As usual, on the CPU
+    with pytest.raises(ValueError, match="needs an app"):
+        mge.ParticleEmitter(mge.ParticlePreset.RAIN, gpu=True)
+
+    collision = mge.ParticleCollision()
+    assert not collision.enabled and collision.bounce > 0 and collision.thickness > 0
+    collision.dies = True
+    app.snow.collision = collision
+    assert app.snow.collision.dies and not app.snow.collision.enabled
+
+
+class RainApp(mge.Application):
+    """The same drops left and right on a floor seen from above at 45 degrees; only the left ones collide."""
+
+    def __init__(self):
+        super().__init__(width=128, height=128, modules=mge.ModuleFlags.PLATFORM.value | mge.ModuleFlags.GPU.value,
+                         max_frames=61)
+        self.set_manual_clock(1 / 60)
+
+    def on_init(self):
+        r = self.renderer
+        self.floor = r.create_cube(1.0)
+        r.sky_enabled = False
+        black = mge.Vec3(0, 0, 0)
+        r.set_lighting(mge.Lighting(sky_ambient=black, ground_ambient=black, fog_color=black, sun_intensity=0))
+        r.set_camera(mge.Mat4.look_at(mge.Vec3(0, 6, 6), black, mge.Vec3(0, 1, 0)),
+                     mge.Mat4.perspective(math.radians(50), 1.0, 0.1, 50))
+        desc = mge.ParticleEmitterDesc()
+        desc.capacity = 2000
+        desc.rate = 0
+        desc.shape = mge.EmitterShape.BOX
+        desc.box_half_extents = mge.Vec3(1, 0.2, 1)
+        desc.life_min = desc.life_max = 10
+        desc.speed_min = desc.speed_max = 0
+        desc.size_min = desc.size_max = 0.3
+        desc.color_over_life = [(0, mge.Vec4(1, 1, 1, 1))]
+        self.emitters = []
+        for x in (-2, 2):
+            emitter = mge.ParticleEmitter(desc, self, gpu=True)
+            assert emitter.on_gpu
+            emitter.position = mge.Vec3(x, 2, 0)
+            emitter.collision.enabled = x < 0
+            emitter.collision.bounce = 0
+            emitter.burst(2000)
+            self.emitters.append(emitter)
+        self.alive = [e.alive_count for e in self.emitters]
+        return True
+
+    def on_render(self):
+        self.renderer.draw_mesh(self.floor, mge.Transform(position=mge.Vec3(0, -0.5, 0), scale=mge.Vec3(9, 1, 9)))
+
+    def on_shutdown(self):
+        self.floor.destroy()
+
+
+def test_particles_on_the_gpu(tmp_path, monkeypatch):
+    """They lie on the floor in the captured pixels (needs a Vulkan device, e.g. lavapipe)."""
+    monkeypatch.setenv("SDL_VIDEODRIVER", "offscreen")
+    monkeypatch.setenv("MGE_CAPTURE", f"60:{tmp_path}")
+    app = RainApp()
+    if app.run() != 0:
+        pytest.skip("no GPU")
+    assert app.alive == [2000, 2000]
+    for emitter in app.emitters:  # Gone with the GPU, but still usable
+        assert not emitter.on_gpu and emitter.alive_count == 0
+        emitter.burst(1)
+        assert emitter.alive_count == 1
+    _, _, pixel = read_png(tmp_path / "frame_60.png")
+    assert min(pixel(39, 64)) > 200  # (-2, 0, 0)
+    assert max(pixel(89, 64)) < 5

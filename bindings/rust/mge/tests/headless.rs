@@ -547,6 +547,9 @@ fn particles_and_camera_components_work_headless() {
             params.capacity = 8;
             params.rate = 1000.0; // Saturates the pool
             params.size_end = 3.0;
+            params.gpu = true; // No GPU here: on the CPU
+            params.collide = true;
+            assert_eq!((params.collide_bounce, params.collide_dies), (0.3, false));
             let mut custom = ParticleEmitter::new(app, &params).unwrap();
             custom.attach(Some(eye));
             custom.attach(None);

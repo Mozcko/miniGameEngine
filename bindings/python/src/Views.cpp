@@ -108,6 +108,7 @@ namespace mge::python {
 
         if (!m_sceneViews) m_sceneViews = std::make_unique<mge::SceneViews>(m_app->gpu()->device());
         m_sceneViews->shadows = m_shadowSettings;
+        m_app->particles().simulate(*frame.cmd, m_meshRenderer->sceneDepth(), sceneFormat());
         const bool drawn = m_sceneViews->render(
             *m_meshRenderer, scene, views,
             [&](mge::MeshRenderer& renderer, const mge::SceneView& view) {

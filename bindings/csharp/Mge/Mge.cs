@@ -1413,6 +1413,16 @@ public record struct ParticleParams
     public float SizeEnd;
     public bool Additive;
     public ulong Seed;
+    /// <summary>Simulated on the GPU, for tens or hundreds of thousands (without one: on the CPU as usual).</summary>
+    public bool Gpu;
+    /// <summary>On the GPU: with what the camera sees. What it doesn't see isn't there.</summary>
+    public bool Collide;
+    /// <summary>A particle ends where it hits, like a drop of rain.</summary>
+    public bool CollideDies;
+    /// <summary>How much of the speed towards the surface comes back, and how much of that along it is lost.</summary>
+    public float CollideBounce, CollideFriction;
+    /// <summary>World units: a surface that moves takes along particles this far behind it.</summary>
+    public float CollideThickness;
 
     public static unsafe ParticleParams Preset(ParticlePreset preset)
     {
@@ -1429,6 +1439,8 @@ public record struct ParticleParams
             ColorStart = (n.ColorStart[0], n.ColorStart[1], n.ColorStart[2], n.ColorStart[3]),
             ColorEnd = (n.ColorEnd[0], n.ColorEnd[1], n.ColorEnd[2], n.ColorEnd[3]),
             SizeEnd = n.SizeEnd, Additive = n.Additive != 0, Seed = n.Seed,
+            Gpu = n.Gpu != 0, Collide = n.Collide != 0, CollideDies = n.CollideDies != 0,
+            CollideBounce = n.CollideBounce, CollideFriction = n.CollideFriction, CollideThickness = n.CollideThickness,
         };
     }
 
@@ -1447,6 +1459,8 @@ public record struct ParticleParams
         n.ColorStart[0] = ColorStart.R; n.ColorStart[1] = ColorStart.G; n.ColorStart[2] = ColorStart.B; n.ColorStart[3] = ColorStart.A;
         n.ColorEnd[0] = ColorEnd.R; n.ColorEnd[1] = ColorEnd.G; n.ColorEnd[2] = ColorEnd.B; n.ColorEnd[3] = ColorEnd.A;
         n.SizeEnd = SizeEnd; n.Additive = (byte)(Additive ? 1 : 0); n.Seed = Seed;
+        n.Gpu = (byte)(Gpu ? 1 : 0); n.Collide = (byte)(Collide ? 1 : 0); n.CollideDies = (byte)(CollideDies ? 1 : 0);
+        n.CollideBounce = CollideBounce; n.CollideFriction = CollideFriction; n.CollideThickness = CollideThickness;
         return n;
     }
 }
@@ -1484,6 +1498,7 @@ public sealed class ParticleEmitter : SafeHandle
     public void Play() => Native.ParticlesPlay(handle);
     /// <summary>Stops emitting; living particles finish.</summary>
     public void Stop() => Native.ParticlesStop(handle);
+    /// <summary>On the GPU: at most.</summary>
     public int Alive => (int)Native.ParticlesAlive(handle);
     /// <summary>Emission over and every particle dead.</summary>
     public bool Finished => Native.ParticlesFinished(handle);

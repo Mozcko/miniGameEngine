@@ -478,7 +478,11 @@ public class HeadlessTests
 
             Sparks = ParticleEmitter.Create(app, ParticlePreset.Sparks)!;
             Sparks.SetPosition(1, 2, 3);
-            var p = ParticleParams.Preset(ParticlePreset.Smoke) with { Capacity = 8, Rate = 1000, SizeEnd = 3 };
+            var p = ParticleParams.Preset(ParticlePreset.Smoke) with
+            {
+                Capacity = 8, Rate = 1000, SizeEnd = 3, Gpu = true, Collide = true, // No GPU here: on the CPU
+            };
+            Assert.Equal((0.3f, 0.2f, 0.1f), (p.CollideBounce, p.CollideFriction, p.CollideThickness));
             Custom = ParticleEmitter.Create(app, p)!;
             Custom.Attach(eye);
             Custom.Attach(null);

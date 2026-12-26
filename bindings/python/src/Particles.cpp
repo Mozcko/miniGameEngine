@@ -13,13 +13,29 @@ namespace mge::python {
 
     // --- PyParticleEmitter ---
 
-    PyParticleEmitter::PyParticleEmitter(const mge::ParticleEmitterDesc& desc, PyApplication* app)
-        : m_app(app), m_emitter(desc) {
+    PyParticleEmitter::PyParticleEmitter(const mge::ParticleEmitterDesc& desc, PyApplication* app, bool gpu)
+        : m_app(app) {
+        if (gpu && !app) throw nb::value_error("An emitter on the GPU needs an app");
+        if (gpu && app->gpu()) {
+            mge::GpuParticleEmitter emitter(app->gpu()->device(), desc);
+            if (emitter.valid()) m_emitter = std::move(emitter);
+        }
+        if (cpu()) m_emitter = mge::ParticleEmitter(desc);
         if (m_app) m_app->particles().add(this);
     }
 
     PyParticleEmitter::~PyParticleEmitter() {
         if (m_app) m_app->particles().remove(this);
+    }
+
+    void PyParticleEmitter::detach() {
+        m_app = nullptr;
+        if (gpu()) m_emitter = mge::ParticleEmitter(gpu()->desc());
+    }
+
+    std::size_t PyParticleEmitter::aliveCount() const {
+        if (cpu()) return cpu()->aliveCount();
+        return std::get<mge::GpuParticleEmitter>(m_emitter).aliveAtMost();
     }
 
     void PyParticleEmitter::setPosition(const glm::vec3& position) {
@@ -44,14 +60,14 @@ namespace mge::python {
         glm::vec3 origin;
         glm::quat rotation;
         pose(origin, rotation);
-        m_emitter.burst(count, origin, rotation);
+        visit([&](auto& emitter) { emitter.burst(count, origin, rotation); });
     }
 
     void PyParticleEmitter::update(float dt) {
         glm::vec3 origin;
         glm::quat rotation;
         pose(origin, rotation);
-        m_emitter.update(dt, origin, rotation);
+        visit([&](auto& emitter) { emitter.update(dt, origin, rotation); });
     }
 
     // --- PyParticles ---
@@ -66,7 +82,19 @@ namespace mge::python {
 
     bool PyParticles::any() const {
         return std::any_of(m_emitters.begin(), m_emitters.end(),
-                           [](const PyParticleEmitter* e) { return e->emitter().aliveCount() > 0; });
+                           [](const PyParticleEmitter* e) { return e->aliveCount() > 0; });
+    }
+
+    void PyParticles::simulate(mge::CommandBuffer& cmd, const mge::SceneDepth& scene,
+                               SDL_GPUTextureFormat format) {
+        for (PyParticleEmitter* emitter : m_emitters) {
+            mge::GpuParticleEmitter* gpu = emitter->gpu();
+            if (!gpu) continue;
+            if (!m_gpuRenderer)
+                m_gpuRenderer = std::make_unique<mge::GpuParticleRenderer>(m_app->gpu()->device(), format);
+            gpu->collision = emitter->collision;
+            m_gpuRenderer->simulate(cmd, *gpu, &scene);
+        }
     }
 
     void PyParticles::draw(mge::MeshRenderer& renderer, const mge::CameraMatrices& camera,
@@ -75,15 +103,19 @@ namespace mge::python {
         if (!m_renderer->valid()) return;
         const glm::mat4 invView = glm::inverse(camera.view);
         for (const PyParticleEmitter* emitter : m_emitters)
-            m_renderer->add(emitter->emitter(), camera.position, glm::vec3(invView[0]),
-                            glm::vec3(invView[1]));
+            if (emitter->cpu())
+                m_renderer->add(*emitter->cpu(), camera.position, glm::vec3(invView[0]),
+                                glm::vec3(invView[1]));
         m_renderer->flush(renderer);
+        if (!m_gpuRenderer) return;
+        for (PyParticleEmitter* emitter : m_emitters)
+            if (emitter->gpu()) m_gpuRenderer->draw(renderer, *emitter->gpu(), camera);
     }
 
     void PyParticles::shutdown() {
         for (PyParticleEmitter* emitter : m_emitters) emitter->detach();
         m_emitters.clear();
-        m_renderer.reset();
+        resetRenderer();
     }
 
     // --- Bindings ---
@@ -202,21 +234,35 @@ namespace mge::python {
                 "Additive blending (fire, sparks) instead of alpha.")
             .def_rw("seed", &Desc::seed, "Same seed and steps = same particles.");
 
+        using Collision = mge::ParticleCollision;
+        nb::class_<Collision>(m, "ParticleCollision",
+                              "What particles on the GPU do where they meet what the camera sees. What it "
+                              "doesn't see, or what isn't opaque, isn't there.")
+            .def(nb::init<>())
+            .def_rw("enabled", &Collision::enabled)
+            .def_rw("bounce", &Collision::bounce, "How much of the speed towards the surface comes back.")
+            .def_rw("friction", &Collision::friction, "How much of the speed along it is lost.")
+            .def_rw("thickness", &Collision::thickness,
+                    "World units: a surface that moves takes along the particles that far behind it.")
+            .def_rw("dies", &Collision::dies, "Ends there, like a drop of rain.");
+
         nb::class_<PyParticleEmitter>(m, "ParticleEmitter",
                                       "Particles stepped after on_update and drawn in the 3D pass while this "
-                                      "object lives (keep a reference). Without an app, call update(dt).")
+                                      "object lives (keep a reference). Without an app, call update(dt). "
+                                      "gpu=True: on the GPU, for tens or hundreds of thousands (without "
+                                      "one, on the CPU as usual).")
             .def(
                 "__init__",
-                [](PyParticleEmitter* self, const Desc& desc, mge::Application* app) {
-                    new (self) PyParticleEmitter(desc, static_cast<PyApplication*>(app));
+                [](PyParticleEmitter* self, const Desc& desc, mge::Application* app, bool gpu) {
+                    new (self) PyParticleEmitter(desc, static_cast<PyApplication*>(app), gpu);
                 },
-                nb::arg("desc"), nb::arg("app") = nb::none())
+                nb::arg("desc"), nb::arg("app") = nb::none(), nb::kw_only(), nb::arg("gpu") = false)
             .def(
                 "__init__",
-                [](PyParticleEmitter* self, ParticlePreset preset, mge::Application* app) {
-                    new (self) PyParticleEmitter(presetDesc(preset), static_cast<PyApplication*>(app));
+                [](PyParticleEmitter* self, ParticlePreset preset, mge::Application* app, bool gpu) {
+                    new (self) PyParticleEmitter(presetDesc(preset), static_cast<PyApplication*>(app), gpu);
                 },
-                nb::arg("preset"), nb::arg("app") = nb::none())
+                nb::arg("preset"), nb::arg("app") = nb::none(), nb::kw_only(), nb::arg("gpu") = false)
             .def_prop_rw("position", &PyParticleEmitter::position, &PyParticleEmitter::setPosition,
                          nb::rv_policy::copy, "Where it emits; setting it detaches it from its entity.")
             .def("attach", &PyParticleEmitter::attach, nb::arg("entity").none(),
@@ -224,17 +270,28 @@ namespace mge::python {
             .def_prop_ro("attached", &PyParticleEmitter::attached)
             .def("burst", &PyParticleEmitter::burst, nb::arg("count"), "Emits `count` particles now.")
             .def(
-                "play", [](PyParticleEmitter& e) { e.emitter().play(); }, "Starts or restarts emitting.")
+                "play", [](PyParticleEmitter& e) { e.visit([](auto& emitter) { emitter.play(); }); },
+                "Starts or restarts emitting.")
             .def(
-                "stop", [](PyParticleEmitter& e) { e.emitter().stop(); },
+                "stop", [](PyParticleEmitter& e) { e.visit([](auto& emitter) { emitter.stop(); }); },
                 "Stops emitting; living particles finish.")
             .def(
-                "clear", [](PyParticleEmitter& e) { e.emitter().clear(); }, "Removes every particle.")
+                "clear", [](PyParticleEmitter& e) { e.visit([](auto& emitter) { emitter.clear(); }); },
+                "Removes every particle.")
             .def("update", &PyParticleEmitter::update, nb::arg("dt"))
-            .def_prop_ro("alive_count", [](const PyParticleEmitter& e) { return e.emitter().aliveCount(); })
-            .def_prop_ro("emitting", [](const PyParticleEmitter& e) { return e.emitter().emitting(); })
+            .def_prop_ro("alive_count", &PyParticleEmitter::aliveCount,
+                         "Living particles; on the GPU, at most.")
+            .def_prop_ro("on_gpu", [](PyParticleEmitter& e) { return e.gpu() != nullptr; })
+            .def_rw("collision", &PyParticleEmitter::collision, "With the scene, for emitters on the GPU.")
+            .def_prop_ro("emitting",
+                         [](const PyParticleEmitter& e) {
+                             return e.visit([](const auto& emitter) { return emitter.emitting(); });
+                         })
             .def_prop_ro(
-                "finished", [](const PyParticleEmitter& e) { return e.emitter().finished(); },
+                "finished",
+                [](const PyParticleEmitter& e) {
+                    return e.visit([](const auto& emitter) { return emitter.finished(); });
+                },
                 "Emission over and every particle dead.");
     }
 

@@ -106,6 +106,7 @@ namespace mge::c_impl {
 
             if (!app.sceneViews) app.sceneViews = std::make_unique<SceneViews>(app.gpu->device());
             app.sceneViews->shadows = app.shadowSettings;
+            simulateEffects(app, *frame->cmd);
             const bool drawn = app.sceneViews->render(
                 *app.meshRenderer, scene, views,
                 [&](MeshRenderer& renderer, const SceneView& view) {

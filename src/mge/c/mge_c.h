@@ -1867,6 +1867,15 @@ typedef struct mge_particle_params {
     float size_end; /* Size multiplier at the end of life (default 1) */
     bool additive;  /* Additive blending instead of alpha */
     uint64_t seed;
+    /* Simulated on the GPU, for tens or hundreds of thousands (without one: on the CPU as before). Only these
+       can collide with what the camera sees; what it doesn't see, or what isn't opaque, isn't there. */
+    bool gpu;
+    bool collide;
+    bool collide_dies;       /* A particle ends where it hits, like a drop of rain */
+    float collide_bounce;    /* How much of the speed towards the surface comes back (default 0.3) */
+    float collide_friction;  /* How much of the speed along it is lost (default 0.2) */
+    float collide_thickness; /* World units: a surface that moves takes along particles this far behind it
+                                (0.1) */
 } mge_particle_params;
 /* Fills params with the defaults of a preset (struct_size included), to tweak before mge_particles_create. */
 MGE_C_API void mge_particle_params_preset(mge_particle_params* params, mge_particle_preset preset);
@@ -1879,6 +1888,7 @@ MGE_C_API void mge_particles_attach(mge_particle_emitter* emitter, mge_entity en
 MGE_C_API void mge_particles_burst(mge_particle_emitter* emitter, int32_t count);
 MGE_C_API void mge_particles_play(mge_particle_emitter* emitter);
 MGE_C_API void mge_particles_stop(mge_particle_emitter* emitter); /* Living particles finish */
+/* On the GPU: an upper bound (those emitted within the longest life). */
 MGE_C_API size_t mge_particles_alive(const mge_particle_emitter* emitter);
 /* Emission over and every particle dead. */
 MGE_C_API bool mge_particles_finished(const mge_particle_emitter* emitter);
