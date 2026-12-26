@@ -167,7 +167,7 @@ namespace mge {
                     if (!last) add(start + length, values[i]); // Then the next key at the same time
                 } else {
                     const int cuts =
-                        std::max(easing.straight() ? 1 : std::clamp(static_cast<int>(length), 4, 12),
+                        std::max(easing.straight() ? 1 : static_cast<int>(std::clamp(length, 4.0f, 12.0f)),
                                  pieces(values[i], next));
                     for (int c = 1; c < cuts; ++c) {
                         const float t = static_cast<float>(c) / static_cast<float>(cuts);
@@ -555,7 +555,8 @@ namespace mge {
                 // A joint takes the shorter way between two keys: none is more than a quarter turn from the
                 // next
                 const auto quarters = [](float a, float b) {
-                    return std::min(static_cast<int>(std::ceil(std::abs(b - a) / (kPi * 0.5f))), 256);
+                    const float turns = std::ceil(std::abs(b - a) / (kPi * 0.5f));
+                    return turns < 256.0f ? static_cast<int>(turns) : 256;
                 };
                 const auto asRotation = [](const float& angle) {
                     const glm::quat q = rotationFromAngle2D(angle);
@@ -679,7 +680,7 @@ namespace mge {
                     const Value& pairs = frame["zOrder"];
                     for (std::size_t i = 0; i + 1 < pairs.size(); i += 2) {
                         const int slot = pairs[i].asInt(-1);
-                        const int place = slot + pairs[i + 1].asInt();
+                        const std::int64_t place = std::int64_t{slot} + pairs[i + 1].asInt();
                         if (slot < 0 || place < 0 || static_cast<std::size_t>(slot) >= count ||
                             static_cast<std::size_t>(place) >= count || order[std::size_t(place)] >= 0 ||
                             moved[std::size_t(slot)])
