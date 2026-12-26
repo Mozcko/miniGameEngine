@@ -33,7 +33,7 @@ namespace mge {
     // What the views of a frame have in common
     struct SceneFrame {
         CommandBuffer* cmd = nullptr;
-        // For the views without a texture: the swapchain, or PostProcess::beginScene
+        // For the views without a texture: the swapchain, or PostProcess::beginScene. Null: only the others
         SDL_GPUTexture* target = nullptr;
         std::uint32_t width = 0;
         std::uint32_t height = 0;

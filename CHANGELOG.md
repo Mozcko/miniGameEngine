@@ -222,6 +222,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   runs), `SplatMap` with rules by height and slope, `Terrain` with 8 blended materials (`renderer.draw(terrain)`), and
   `MeshCollider::setHeightfield` for bodies, vehicles and characters. In C with `mge_terrain_*`, also in Python, Rust and C#.
   Example `examples/highlands` (#525).
+- Water and reflections. `renderer.drawWater(mesh, model, WaterMaterial, time)` bends and dims what is under it, with waves that
+  `waterHeight` knows for what floats on them, and foam at the shore. A `ReflectionProbe` component gives PBR materials, terrain
+  and water the reflections of the room they are in (`ReflectionProbes`), and `setScreenReflections` those of what is in view.
+  In C with `mge_renderer_draw_water`, `mge_reflection_probe_*` and `mge_renderer_set_screen_reflections`, also in Python, Rust
+  and C#. Example `examples/lagoon_hall` (#526).
 
 ### Changed
 - ADR 0015: rigid bodies that rotate and joints go in the engine's own `mge_physics`; Jolt stays optional (#506).
@@ -253,6 +258,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `VoxelWorld::revision` and `eachDirty`; `ChunkSnapshot::capture` is four times as fast and can reuse memory (#503).
 
 ### Fixed
+- Python: a mesh, texture or terrain made after `Application.run()` returned no longer crashes; it is inert (#526).
 - `CapsuleCharacterController` and `moveCapsule` no longer get stuck between two slopes that can be walked on (#525).
 - `Frustum::fromViewProjection` culled everything for a projection without a far plane (#520).
 - `mge_ui_image` (C, Rust, C#) and `draw_image` (Python) took the colour for a part of the image, so that a white one showed a

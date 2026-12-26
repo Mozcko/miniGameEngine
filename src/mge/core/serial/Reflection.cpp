@@ -1,6 +1,7 @@
 #include <mge/core/serial/Reflection.h>
 
 #include <mge/core/Decals.h>
+#include <mge/core/ReflectionProbe.h>
 #include <mge/core/LocalLights.h>
 #include <mge/core/Log.h>
 #include <mge/core/ecs/Camera.h>
@@ -202,6 +203,8 @@ namespace mge {
         MGE_REFLECT(reflection, SpotLight, color, intensity, range, innerAngle, outerAngle, enabled,
                     castsShadow);
         MGE_REFLECT(reflection, Decal, material, size, color, maxAngle, order, lifetime, fade, age, enabled);
+        MGE_REFLECT(reflection, ReflectionProbe, size, offset, blend, intensity, diffuse, boxProjection,
+                    enabled, layers, revision);
     }
 
 } // namespace mge

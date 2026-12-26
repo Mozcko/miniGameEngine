@@ -134,6 +134,7 @@ namespace mge {
                 m_capturing = capture;
             }
         }
+        m_device->setWindowTarget(m_frame.swapchain); // Also the offscreen one: a capture shows the same
         if (m_timer) {
             if (m_realSwapchain) m_cmd = m_device->acquireCommandBuffer();
             if (m_cmd) {

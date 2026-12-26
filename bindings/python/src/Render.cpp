@@ -71,8 +71,11 @@ namespace mge::python {
         return createAndRegister(mge::primitives::icosphere(radius, 2), app);
     }
 
-    std::shared_ptr<PyMesh> PyMesh::createPlane(float width, float depth, mge::Application* app) {
-        return createAndRegister(mge::primitives::plane(width, depth), app);
+    std::shared_ptr<PyMesh> PyMesh::createPlane(float width, float depth, mge::Application* app, int columns,
+                                                int rows) {
+        return createAndRegister(
+            mge::primitives::plane(width, depth, std::clamp(columns, 1, 1024), std::clamp(rows, 1, 1024)),
+            app);
     }
 
     std::shared_ptr<PyMesh> PyMesh::createCylinder(float radius, float height, int sectors,
@@ -281,8 +284,8 @@ namespace mge::python {
         return PyMesh::createSphere(radius, rings, sectors, m_app);
     }
 
-    std::shared_ptr<PyMesh> PyRenderer::createPlane(float width, float depth) {
-        return PyMesh::createPlane(width, depth, m_app);
+    std::shared_ptr<PyMesh> PyRenderer::createPlane(float width, float depth, int columns, int rows) {
+        return PyMesh::createPlane(width, depth, m_app, columns, rows);
     }
 
     std::shared_ptr<PyMesh> PyRenderer::createCylinder(float radius, float height, int sectors) {
@@ -298,7 +301,8 @@ namespace mge::python {
             .def_static("create_sphere", &PyMesh::createSphere, nb::arg("radius") = 0.5f,
                         nb::arg("rings") = 16, nb::arg("sectors") = 16, nb::arg("app") = nullptr)
             .def_static("create_plane", &PyMesh::createPlane, nb::arg("width") = 1.0f,
-                        nb::arg("depth") = 1.0f, nb::arg("app") = nullptr)
+                        nb::arg("depth") = 1.0f, nb::arg("app") = nullptr, nb::arg("columns") = 1,
+                        nb::arg("rows") = 1)
             .def_static("create_cylinder", &PyMesh::createCylinder, nb::arg("radius") = 0.5f,
                         nb::arg("height") = 1.0f, nb::arg("sectors") = 16, nb::arg("app") = nullptr)
             .def_static("upload", &PyMesh::upload, nb::arg("vertices"), nb::arg("indices"),
@@ -417,7 +421,9 @@ namespace mge::python {
             .def("create_cube", &PyRenderer::createCube, nb::arg("size") = 1.0f)
             .def("create_sphere", &PyRenderer::createSphere, nb::arg("radius") = 0.5f, nb::arg("rings") = 16,
                  nb::arg("sectors") = 16)
-            .def("create_plane", &PyRenderer::createPlane, nb::arg("width") = 1.0f, nb::arg("depth") = 1.0f)
+            .def("create_plane", &PyRenderer::createPlane, nb::arg("width") = 1.0f, nb::arg("depth") = 1.0f,
+                 nb::arg("columns") = 1, nb::arg("rows") = 1,
+                 "columns, rows: how many squares, such as for water with waves (draw_water).")
             .def("create_cylinder", &PyRenderer::createCylinder, nb::arg("radius") = 0.5f,
                  nb::arg("height") = 1.0f, nb::arg("sectors") = 16);
     }

@@ -26,6 +26,7 @@ For the complete API reference, architecture rules, and guides, see [docs/C_API.
 | `Quests.cpp` | Quests, their variables and events, and their commands in dialogues (#516). |
 | `Attributes.cpp` | Attributes, modifiers and their changes (#513). |
 | `Terrain.cpp` | Terrain: heights, layers, drawing and collision (#525). |
+| `Water.cpp` | Water, reflection probes and reflections of what is in view (#526). |
 | `Physics.cpp`, `Physics2D.cpp`, `Vehicles.cpp`, `SoftBodies.cpp` | Rigid bodies, joints and rays (#507, #509), 2D bodies (#510), vehicles (#511), ropes and cloths (#512). |
 
 ## Quick Start

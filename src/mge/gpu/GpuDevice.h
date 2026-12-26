@@ -45,6 +45,15 @@ namespace mge {
         // Depth format chosen when creating the device (chooseDepthFormat: D32/D24/D16)
         SDL_GPUTextureFormat depthFormat() const { return m_depthFormat; }
 
+        // What GpuModule gives the game to draw the window into, for this frame. Shaders can't read it, nor
+        // can it be copied from; those that need that have to draw into a texture of their own first
+        void setWindowTarget(const SDL_GPUTexture* target) { m_windowTarget = target; }
+        bool isWindowTarget(const SDL_GPUTexture* texture) const {
+            return texture && texture == m_windowTarget;
+        }
+        // Whether shaders can read what createDepthTarget(…, true) gives
+        bool canSampleDepth() const;
+
         // --- Resources ---
         GpuBuffer createBuffer(SDL_GPUBufferUsageFlags usage, std::uint32_t size);
         GpuTransferBuffer createTransferBuffer(SDL_GPUTransferBufferUsage usage, std::uint32_t size);
@@ -153,6 +162,7 @@ namespace mge {
         std::unique_ptr<HotReloadState> m_hotReload;
 
         SDL_GPUDevice* m_device = nullptr;
+        const SDL_GPUTexture* m_windowTarget = nullptr;
         SDL_GPUTextureFormat m_depthFormat = SDL_GPU_TEXTUREFORMAT_D16_UNORM;
         GpuResourceTracker m_tracker;
     };

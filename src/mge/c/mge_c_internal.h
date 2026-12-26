@@ -29,6 +29,7 @@
 #include <mge/graphics/ParticleDraw.h>
 #include <mge/graphics/PostProcess.h>
 #include <mge/graphics/RenderTexture.h>
+#include <mge/graphics/ReflectionProbes.h>
 #include <mge/graphics/SceneViews.h>
 #include <mge/graphics/Terrain.h>
 #include <mge/graphics/ShadowMap.h>
@@ -109,6 +110,10 @@ namespace mge::c_impl {
     mge::Lighting frameLighting(const mge_app& app);
     // Views.cpp (#528), after on_render: shadows, the recorded draws from every view, post-processing
     void drawScene(mge_app& app);
+    // Water.cpp (#526), before the views are drawn: takes the pictures of reflection probes
+    void updateReflections(mge_app& app, const mge::SceneFrame& scene,
+                           const std::function<void(mge::MeshRenderer&, const mge::SceneView&)>& draw,
+                           const std::function<void(mge::ShadowPass&, const mge::SceneView&)>& castShadows);
 
     class CApplication;
 
@@ -211,15 +216,25 @@ struct mge_app {
         std::uint32_t layers = 1;
     };
     std::vector<TerrainDraw> terrains; // Drawn in this frame (#525)
-    std::uint32_t drawLayers = 1;      // Of the next draws
-    std::vector<mge_view> views;       // Of this frame (#528)
+    struct WaterDraw {
+        mge_mesh* mesh = nullptr;
+        glm::mat4 model{1.0f};
+        mge::WaterMaterial water;
+        double time = 0.0;
+        std::uint32_t layers = 1;
+    };
+    std::vector<WaterDraw> waters; // Drawn in this frame (#526)
+    std::uint32_t drawLayers = 1;  // Of the next draws
+    std::vector<mge_view> views;   // Of this frame (#528)
     // 1×1 textures holding mge_renderer_draw_mesh colours, by RGBA8 value (texture × vertex colour = tint)
     std::unordered_map<std::uint32_t, mge::Texture2D> tintTextures;
     std::unique_ptr<mge::PostProcess> post; // Created by the first mge_renderer_set_post
     std::unique_ptr<mge::SceneViews> sceneViews;
     bool gpuDriven = false; // Draws through gpuScene (#521), made when the first frame needs it
     std::unique_ptr<mge::GpuScene> gpuScene;
-    std::unique_ptr<mge::DecalSet> decals; // Created by the first mge_decal_material_set
+    std::unique_ptr<mge::DecalSet> decals;         // Created by the first mge_decal_material_set
+    std::unique_ptr<mge::ReflectionProbes> probes; // Made when there is a component (#526)
+    mge::ScreenReflectionSettings screenReflections;
     mge::ShadowSettings shadowSettings;
     bool skyEnabled = true;
     bool autoLighting = false;

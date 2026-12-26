@@ -392,6 +392,20 @@ fn rendering_setup_lights_textures_and_assets_work_headless() {
             assert_eq!(app.spot_light(lamp), Some(spot));
             app.remove_spot_light(lamp);
             assert!(!app.has_spot_light(lamp));
+            let probe = mge::water::ReflectionProbe::new([4.0, 3.0, 5.0]);
+            app.set_reflection_probe(lamp, &probe).unwrap();
+            assert_eq!(app.reflection_probe(lamp), Some(probe));
+            app.remove_reflection_probe(lamp);
+            assert!(!app.has_reflection_probe(lamp));
+            app.refresh_probes();
+            app.set_screen_reflections(Some(&mge::water::ScreenReflections::default()))
+                .unwrap();
+            app.set_screen_reflections(None).unwrap();
+            let mut water = mge::water::Water::default();
+            assert!((0..50).any(|x| water.height_at(x as f32, 0.0, 1.0) > 0.01));
+            assert!(water.normal_at(0.0, 0.0, 1.0)[1] > 0.9);
+            water.wave_height = 0.0;
+            assert_eq!(water.height_at(3.0, 0.0, 1.0), 0.0);
             app.set_decal_material("hole", &mge::DecalMaterial::default())
                 .unwrap();
             let mut hole = mge::Decal::new("hole", [0.1, 0.1, 0.2]);

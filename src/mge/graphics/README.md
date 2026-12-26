@@ -15,6 +15,10 @@ by default (`MODULES platform gpu graphics audio`).
 | `LightClusters.h/.cpp` | `LightClusters` (#520): the local lights of a camera sorted into the clusters of a `LightGrid` by a compute shader (`light_clusters.comp`); used by `MeshRenderer` |
 | `DecalSet.h/.cpp` | `DecalSet`, `DecalMaterial` (#524): pictures on the surfaces inside a box, such as bullet holes (below) |
 | `Terrain.h/.cpp`, `detail/MaterialLayers.h/.cpp` | `Terrain`, `TerrainLayer`, `TerrainSettings` (#525): draws a `Heightfield` (below) |
+| `Water.h` | `WaterMaterial` for `MeshRenderer::drawWater` (#526, below) |
+| `ReflectionProbes.h/.cpp`, `detail/EnvironmentFilter.h/.cpp` | `ReflectionProbes` (#526): takes and keeps the pictures of the `ReflectionProbe` components (below) |
+| `SceneCopy.h/.cpp` | The image and the depth of the scene so far, for water and reflections; used by `MeshRenderer` (#526) |
+| `detail/MeshFragment.h` | How many textures and buffers every shader with the lighting of meshes takes: meshes, terrain, water |
 | `InspectRenderer.h/.cpp` | `InspectRenderer`, `InspectLightRig`: draws an inspected prop over the frame (`MeshRenderer::beginOverlay`: colour kept, depth cleared) with key/fill/rim lighting; `screenAnchor` for overlay labels (#414) |
 | `DynamicMesh.h/.cpp` | `DynamicMesh`: a mesh that changes every frame (ropes, cloths, trails); keeps its buffers, `update(device, meshData)` before `begin`, `mesh()` to draw (#512) |
 | `GpuScene.h/.cpp` | `GpuScene` (#521): meshes that stay on the GPU, which culls them for each camera and writes the draw commands (below) |
@@ -111,7 +115,7 @@ void onRender() override {
 | **Local lights** (#212, #520) | `gatherLocalLights(registry, lights)` → `setLocalLights(lights)`: hundreds of `PointLight`s and `SpotLight`s are fine. The view is cut into 16 × 9 × 24 clusters, a compute shader lists the lights that may reach each one, and a pixel adds up those of its own cluster (up to 126). It runs once for each camera of a frame, just before the first draw after `setCamera`, and costs nothing without lights in view (`stats().localLights`, `gpu.light clusters`). Ranges matter more than the number of lights: where many overlap, each pixel pays for all of them |
 | **Sampler** | Nearest filtering, clamp to edge (pixel‑art look, as the GL renderer) |
 | **Depth** | Owned by the renderer, `device.depthFormat()` (D32/D24), recreated when the target size changes (window resize) |
-| **Uniforms** | Vertex set 1 binding 0 `{viewProjection, model, material}`, pushed per draw. Fragment set 2 binding 0 `albedo`; set 3 binding 0 `Lighting` (all `vec4`, so std140 rules don't matter), pushed when it changes or the command buffer is new; set 2 bindings 9 and 10 are the storage buffers of the local lights and their clusters |
+| **Uniforms** | Vertex set 1 binding 0 `{viewProjection, model, material}`, pushed per draw. Fragment set 2 binding 0 `albedo`; set 3 binding 0 `Lighting` (all `vec4`, so std140 rules don't matter), pushed when it changes or the command buffer is new; the other bindings of set 2 are in `mesh_shading.glsl`, `reflections.glsl` and `decals.glsl`: 14 textures, then the storage buffers of the local lights, the decals and their clusters |
 | **Stats** | `stats()`: draw calls and triangles **per pass** (`RenderStats`, indexed by `MeshPass`), plus totals; `drawCalls()` and `triangles()` are shortcuts |
 
 `begin` also works on any colour target, not only the swapchain; the render tests draw into
@@ -236,6 +240,42 @@ renderer.draw(terrain);
   sample: `SplatMap::over(field, 2)` needs a quarter.
 
 The example is `examples/highlands`.
+
+## Water and reflections (#526)
+
+```cpp
+WaterMaterial sea;
+sea.waves.height = 0.5f;
+renderer.drawWater(grid, model, sea, time);         // After everything opaque, before what is blended
+boat.y = level + waterHeight(sea.waves, {x, z}, time); // <mge/core/Water.h>
+
+ScreenReflectionSettings screen;
+screen.enabled = true;
+renderer.setScreenReflections(screen);
+
+ReflectionProbe hall;                               // Component, <mge/core/ReflectionProbe.h>
+hall.size = {20.0f, 8.0f, 30.0f};                   // Ends at the walls
+registry.add<ReflectionProbe>(entity, hall);
+probes.update(renderer, sceneFrame, registry, draw, castShadows); // Each frame, before SceneViews::render
+renderer.setReflectionProbes(&probes);
+```
+
+What a smooth surface mirrors comes from the first of these that knows it: the image (screen-space reflections), the smallest
+probe around it, the larger ones, the `EnvironmentMap`, and the hemisphere light.
+
+- **Water** reads the image and the depth of the scene drawn so far, which are copied once per camera. So the target has to be one
+  that shaders can read (`PostProcess::beginScene`, a `RenderTexture`); right on the window it is only blended over what is
+  there. Its mesh is flat; the waves need a vertex every metre or so, the ripples none.
+- **Probes** see everything the `draw` callback draws for their `SceneView::layers`, six times, once: another picture is
+  taken only when the probe moves, its `revision` changes or after `invalidate()`, and at most `perFrame` in a frame. Leave out
+  what moves. `boxProjection` places the picture on the sides of the box, so that a floor mirrors the walls where they are.
+  `diffuse` also takes the ambient light from it, for rooms that the sky doesn't reach.
+- **Screen-space reflections** are for `Shading::Pbr` below `maxRoughness`, terrain and water. They look into the frame before
+  (water: into this one), so there are none in the first frame, nor of what is out of view or hidden. The image fades out at its borders.
+- **Cost:** with probes and screen reflections off the shaders skip them. The rays cost the most: fewer `steps`, a lower
+  `maxRoughness`.
+
+The example is `examples/lagoon_hall`.
 
 ## Several cameras – `<mge/graphics/SceneViews.h>` (#528)
 

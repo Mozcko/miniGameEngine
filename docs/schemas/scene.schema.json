@@ -296,6 +296,49 @@
       },
       "type": "object"
     },
+    "component.ReflectionProbe": {
+      "additionalProperties": false,
+      "properties": {
+        "blend": {
+          "type": "number"
+        },
+        "boxProjection": {
+          "type": "boolean"
+        },
+        "diffuse": {
+          "type": "number"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "intensity": {
+          "type": "number"
+        },
+        "layers": {
+          "type": "number"
+        },
+        "offset": {
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "revision": {
+          "type": "number"
+        },
+        "size": {
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
     "component.RigidBody": {
       "additionalProperties": false,
       "properties": {
@@ -638,6 +681,9 @@
             },
             "PointLight": {
               "$ref": "#/$defs/component.PointLight"
+            },
+            "ReflectionProbe": {
+              "$ref": "#/$defs/component.ReflectionProbe"
             },
             "RigidBody": {
               "$ref": "#/$defs/component.RigidBody"

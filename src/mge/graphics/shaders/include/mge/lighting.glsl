@@ -3,6 +3,16 @@
 #ifndef MGE_LIGHTING_GLSL
 #define MGE_LIGHTING_GLSL
 
+#ifdef MGE_REFLECTIONS
+#define MGE_MAX_PROBES 16
+struct ReflectionProbe {
+    vec4 toBox[3];  // Rows: world to the box, [-1, 1] on each axis
+    vec4 halfSize;  // Metres; w: over how many of them it fades outside
+    vec4 position;  // Where it was taken; w: layer
+    vec4 options;   // x: intensity, y: how much of the ambient light it replaces, z: 1 = box projection
+};
+#endif
+
 // Fragment: set 3, binding 0. All vec4 to avoid relying on std140 alignment rules.
 layout(set = 3, binding = 0) uniform Lighting {
     vec4 toSun;          // xyz: direction toward the sun (normalized)
@@ -14,6 +24,17 @@ layout(set = 3, binding = 0) uniform Lighting {
     vec4 cameraPosition; // xyz
 #ifdef MGE_ENVIRONMENT
     vec4 environmentParams; // Image-based lighting (#364): x intensity (0 = off), y last specular mip (roughness 1)
+#endif
+#ifdef MGE_REFLECTIONS
+    // The image of the scene that reflections look into (mge/reflections.glsl, #526)
+    mat4 sceneToClip;   // World to clip space of its camera
+    mat4 sceneFromClip;
+    vec4 sceneToUv;     // xy: scale, zw: offset, from NDC
+    vec4 sceneUvLimits; // xy: least, zw: greatest
+    vec4 sceneTrace;    // x: reach (0 = off), y: thickness, z: steps, w: greatest roughness
+    vec4 sceneTrace2;   // x: intensity, y: last mip, z: pixels per metre at a depth of 1, w: 1 = there is an image
+    vec4 probeParams;   // x: count, y: last specular mip, z: mip with the irradiance
+    ReflectionProbe probes[MGE_MAX_PROBES]; // The smallest first
 #endif
 };
 
@@ -97,10 +118,10 @@ layout(set = 3, binding = 1) uniform LocalLights {
     vec4 localLightOptions; // x: 1 = perspective: f = log2, else f(depth) = depth
     vec4 decalSlices;       // As localLightSlices, for the clusters of the decals (mge/decals.glsl)
 };
-layout(std430, set = 2, binding = 11) readonly buffer LocalLightList {
+layout(std430, set = 2, binding = 14) readonly buffer LocalLightList {
     ClusteredLight localLights[];
 };
-layout(std430, set = 2, binding = 12) readonly buffer LocalLightClusters {
+layout(std430, set = 2, binding = 15) readonly buffer LocalLightClusters {
     uint localLightClusters[];
 };
 
@@ -188,12 +209,42 @@ layout(set = 2, binding = 7) uniform samplerCube environmentSpecular;
 layout(set = 2, binding = 8) uniform sampler2D environmentBrdfLut;
 #endif
 
-// Diffuse ambient light arriving around normal n: the environment's irradiance, or the hemisphere
-vec3 diffuseAmbient(vec3 n) {
-#ifdef MGE_ENVIRONMENT
-    if (environmentParams.x > 0.0) return textureLod(environmentIrradiance, n, 0.0).rgb * environmentParams.x;
+#ifdef MGE_REFLECTIONS
+#include "mge/reflections.glsl"
 #endif
-    return hemisphereAmbient(n);
+
+// Diffuse ambient light arriving around normal n: the environment's irradiance, or the hemisphere, and the
+// reflection probes that replace it (#526)
+vec3 diffuseAmbient(vec3 n, vec3 worldPosition) {
+    vec3 light;
+#ifdef MGE_ENVIRONMENT
+    if (environmentParams.x > 0.0) light = textureLod(environmentIrradiance, n, 0.0).rgb * environmentParams.x;
+    else
+#endif
+        light = hemisphereAmbient(n);
+#ifdef MGE_REFLECTIONS
+    if (probeParams.x > 0.0) light = addProbes(light, worldPosition, n, probeParams.z, true);
+#endif
+    return light;
+}
+
+// Light arriving along r at a surface of that roughness, seen from v: what it reflects, before Fresnel.
+// inView: how much of the reflections of what is in view to use, 0 to 1
+vec3 specularAmbient(vec3 n, vec3 v, vec3 worldPosition, float roughness, float inView) {
+    vec3 r = reflect(-v, n);
+    vec3 light;
+#ifdef MGE_ENVIRONMENT
+    if (environmentParams.x > 0.0)
+        light = textureLod(environmentSpecular, r, roughness * environmentParams.y).rgb * environmentParams.x;
+    else
+#endif
+        light = hemisphereAmbient(normalize(mix(r, n, roughness * roughness)));
+#ifdef MGE_REFLECTIONS
+    if (probeParams.x > 0.0) light = addProbes(light, worldPosition, r, roughness * probeParams.y, false);
+    vec4 seen = traceScene(worldPosition, r, v, roughness);
+    light = mix(light, seen.rgb, seen.a * inView);
+#endif
+    return light;
 }
 
 // Fraction of sunlight reaching worldPosition (1 = lit, 0 = in shadow)
@@ -208,7 +259,7 @@ float sunVisibility(vec3 worldPosition, vec3 n) {
 // Computes hemispheric ambient (× occlusion) + diffuse sunlight (Lambert) [+ local lights]
 vec3 calculateLighting(vec3 albedo, vec3 normal, vec3 worldPosition, float occlusion) {
     vec3 n = normalize(normal);
-    vec3 ambient = diffuseAmbient(n) * occlusion;
+    vec3 ambient = diffuseAmbient(n, worldPosition) * occlusion;
     float sunAmount = max(dot(n, toSun.xyz), 0.0);
     if (sunAmount > 0.0) sunAmount *= sunVisibility(worldPosition, n);
     vec3 light = ambient + sunColor.rgb * sunAmount;
@@ -282,35 +333,27 @@ vec3 environmentBrdf(vec3 f0, float roughness, float nv) {
     return f0 * ab.x + ab.y;
 }
 
-// Ambient light. With an environment (#364): split-sum image-based lighting (irradiance, prefiltered specular
-// at the roughness's mip, BRDF LUT). Otherwise the hemisphere, for diffuse and along the (roughness-bent)
-// reflection for specular, with the analytic environment BRDF
-vec3 pbrAmbient(PbrSurface s, vec3 v) {
+// Ambient light: diffuse, and what the surface reflects (specularAmbient), weighted with the split-sum BRDF: from
+// the lookup table of the environment (#364), or else an analytic one
+vec3 pbrAmbient(PbrSurface s, vec3 v, vec3 worldPosition) {
     float nv = max(dot(s.normal, v), 1e-4);
     vec3 f0 = mix(vec3(0.04), s.albedo, s.metallic);
+    vec3 specularWeight;
 #ifdef MGE_ENVIRONMENT
     if (environmentParams.x > 0.0) {
         vec2 ab = textureLod(environmentBrdfLut, vec2(nv, s.roughness), 0.0).rg;
-        vec3 specularWeight = f0 * ab.x + ab.y;
-        vec3 prefiltered =
-            textureLod(environmentSpecular, reflect(-v, s.normal), s.roughness * environmentParams.y).rgb;
-        vec3 irradiance = textureLod(environmentIrradiance, s.normal, 0.0).rgb;
-        vec3 diffuseIbl = (1.0 - specularWeight) * (1.0 - s.metallic) * s.albedo * irradiance;
-        return (diffuseIbl + specularWeight * prefiltered) * (s.occlusion * environmentParams.x);
-    }
+        specularWeight = f0 * ab.x + ab.y;
+    } else
 #endif
-    vec3 specularColor = environmentBrdf(f0, s.roughness, nv);
-    vec3 r = reflect(-v, s.normal);
-    vec3 specularDirection = normalize(mix(r, s.normal, s.roughness * s.roughness));
-    vec3 diffuse = (1.0 - specularColor) * (1.0 - s.metallic) * s.albedo * hemisphereAmbient(s.normal);
-    vec3 specular = specularColor * hemisphereAmbient(specularDirection);
-    return (diffuse + specular) * s.occlusion;
+        specularWeight = environmentBrdf(f0, s.roughness, nv);
+    vec3 diffuse = (1.0 - specularWeight) * (1.0 - s.metallic) * s.albedo * diffuseAmbient(s.normal, worldPosition);
+    return (diffuse + specularWeight * specularAmbient(s.normal, v, worldPosition, s.roughness, 1.0)) * s.occlusion;
 }
 
 // Sun (shadowed) + hemisphere ambient [+ local lights] for a PBR surface seen from the camera
 vec3 calculatePbrLighting(PbrSurface s, vec3 worldPosition) {
     vec3 v = normalize(cameraPosition.xyz - worldPosition);
-    vec3 color = pbrAmbient(s, v);
+    vec3 color = pbrAmbient(s, v, worldPosition);
     if (dot(s.normal, toSun.xyz) > 0.0)
         color += pbrDirect(s, v, toSun.xyz, sunColor.rgb * sunVisibility(worldPosition, s.normal));
 #ifdef MGE_LOCAL_LIGHTS

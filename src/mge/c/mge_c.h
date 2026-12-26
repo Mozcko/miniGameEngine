@@ -364,6 +364,8 @@ MGE_C_API mge_result mge_system_add(mge_app* app, mge_system_phase phase, const 
 MGE_C_API mge_mesh* mge_mesh_create_cube(mge_app* app, float size);
 MGE_C_API mge_mesh* mge_mesh_create_sphere(mge_app* app, float radius, int rings, int sectors);
 MGE_C_API mge_mesh* mge_mesh_create_plane(mge_app* app, float width, float depth);
+/* The same with this many squares, 1 to 1024 each, such as for water with waves (mge_renderer_draw_water) */
+MGE_C_API mge_mesh* mge_mesh_create_grid(mge_app* app, float width, float depth, int columns, int rows);
 MGE_C_API mge_mesh* mge_mesh_create_cylinder(mge_app* app, float radius, float height, int sectors);
 /* x y z positions and 3 indices per triangle: white, with smooth normals. It draws nothing if an index is out
  * of range. */
@@ -1216,6 +1218,86 @@ typedef struct mge_terrain_move {
 MGE_C_API mge_result mge_terrain_move_capsule(const mge_terrain* terrain, const float feet[3], float radius,
                                               float height, const float delta[3], float max_slope,
                                               bool was_grounded, mge_terrain_move* out_move);
+
+/* --- Water and reflections (#526) --- */
+
+/* A surface of water along x and z: waves that move, what is under it bent and dimmed with the depth, foam
+ * where it is shallow, and reflections of the sky, of reflection probes and of what is in view. That needs
+ * mge_renderer_set_post, also with every effect off, or a render texture: without, one only sees through it a
+ * little, as the picture of the window itself can't be read. */
+typedef struct mge_water {
+    size_t struct_size;
+    float wave_height;       /* From the calm level to the highest crest, in metres. 0: calm */
+    float wave_length;       /* Of the longest waves, from crest to crest */
+    float wave_speed;        /* Times that of real waves of these lengths */
+    float wave_direction[2]; /* Where they go to, in x and z */
+    float wave_spread;       /* 0: all of them the same way; 1: up to 60 degrees to the sides */
+    float color[3];          /* Light that deep water gives back */
+    float absorption[3];     /* Of the light of what is under it, lost per metre. 0: like glass */
+    float refraction;        /* How much the waves bend what is under it. 0: not at all */
+    float ripples;           /* Strength of the small waves that only the light shows */
+    float ripple_size;       /* Of the largest of them, in metres */
+    float roughness;         /* Small for a small sharp sun */
+    float reflection;        /* How much is mirrored; default 1 */
+    bool screen_reflections; /* Also what else is in view (default true) */
+    float foam_color[3];
+    float foam; /* Where the water is less deep than this, in metres. 0: none */
+} mge_water;
+
+MGE_C_API void mge_water_default(mge_water* water);
+/* In on_render, like mge_renderer_draw_mesh; drawn after everything opaque. The mesh is flat, with vertices
+ * every metre or so if the waves should be seen (mge_mesh_create_grid). NULL water: the defaults. time: in
+ * seconds, such as mge_time_elapsed */
+MGE_C_API mge_result mge_renderer_draw_water(mge_app* app, mge_mesh* mesh, const float model[16],
+                                             const mge_water* water, double time);
+/* The same waves, for what floats on them or dives: above the calm level at x, z in the world */
+MGE_C_API float mge_water_height_at(const mge_water* water, float x, float z, double time);
+MGE_C_API void mge_water_normal_at(const mge_water* water, float x, float z, double time,
+                                   float out_normal[3]);
+
+/* Component: what the place looks like from here, in all directions, for the glTF models, terrain with pbr
+ * and water in its box. Everything drawn in on_render is in the picture, which is taken by itself, one per
+ * frame, and again when the entity moves or `revision` changes. The box is around the entity's Transform;
+ * give a room one that ends at the walls. Smaller probes cover larger ones. */
+typedef struct mge_reflection_probe {
+    float size[3];
+    float offset[3]; /* From the middle of the box to where the picture is taken */
+    float blend;     /* Outside of the box it fades over this many metres (default 0.5) */
+    float intensity;
+    float diffuse;       /* 0 to 1: how much it also replaces the ambient light; default 0 */
+    bool box_projection; /* Default true; false: as if everything were far away (outside) */
+    bool enabled;
+    uint32_t layers; /* Of mge_renderer_set_draw_layers: what is in the picture. Leave out what moves */
+    uint32_t revision;
+} mge_reflection_probe;
+
+MGE_C_API void mge_reflection_probe_default(mge_reflection_probe* probe);
+MGE_C_API mge_result mge_reflection_probe_set(mge_app* app, mge_entity entity,
+                                              const mge_reflection_probe* probe);
+MGE_C_API mge_result mge_reflection_probe_get(mge_app* app, mge_entity entity,
+                                              mge_reflection_probe* out_probe);
+MGE_C_API bool mge_reflection_probe_has(mge_app* app, mge_entity entity);
+MGE_C_API void mge_reflection_probe_remove(mge_app* app, mge_entity entity);
+/* Takes the pictures of all probes again, after the light or the scene changed */
+MGE_C_API void mge_renderer_refresh_probes(mge_app* app);
+
+/* Reflections of what the camera sees, on smooth glTF models and terrain with pbr (off by default). They
+ * show the frame before, and only what is in it: a probe or the sky fills in the rest. Like the water they
+ * need mge_renderer_set_post. */
+typedef struct mge_screen_reflections {
+    size_t struct_size;
+    bool enabled;
+    float max_distance;  /* How far away a surface sees something, in metres (default 30) */
+    float max_roughness; /* Rougher surfaces don't have them (default 0.45) */
+    float thickness;     /* How far behind something a ray still hits it, in metres (default 0.4) */
+    float intensity;     /* 1: they replace the other reflections */
+    int32_t steps;       /* Along each ray, up to 256 (default 40) */
+} mge_screen_reflections;
+
+MGE_C_API void mge_screen_reflections_default(mge_screen_reflections* settings); /* enabled = true */
+/* NULL: off */
+MGE_C_API mge_result mge_renderer_set_screen_reflections(mge_app* app,
+                                                         const mge_screen_reflections* settings);
 
 /* --- Joints (#509) ---
  * They hold two bodies together where they are when the joint is made, or one to the world. Angles, positions
