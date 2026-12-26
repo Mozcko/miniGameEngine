@@ -14,4 +14,7 @@ Menus work with the mouse, the arrow keys + Enter, or the D-pad + A (B / Esc goe
   button and II for the menu. Tap (the number tells how many), swipe to dash, hold to pause, pinch and turn the player with two fingers
   (with the mouse: Ctrl).
 
-`UI_DEMO_SCREEN=pause|settings|inventory|capture|quit|touch` starts on a screen (the smoke tests use it).
+- **Accessibility** (#535), in the settings: the size of the text, high contrast, colours for the colour-blind, and subtitles with
+  a conversation to try them.
+
+`UI_DEMO_SCREEN=pause|settings|accessibility|inventory|capture|quit|touch` starts on a screen (the smoke tests use it).

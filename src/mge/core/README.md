@@ -10,6 +10,7 @@ by the CI `core-only` job, which builds this target on a machine without SDL/GL 
 | `Module.h` | `mge` | Interface for optional engine modules (`onInit`/`onFrameBegin`/`onFrameEnd`/`onShutdown`) |
 | `Input.h/.cpp` | `mge` | `Key`/`MouseButton` enums, `InputState` (per‑frame edges, mouse, wheel), `ActionMap` (named actions and axes). SDL‑free: the platform module feeds it, tests inject it |
 | `Touch.h/.cpp` | `mge` | `Gestures` of the fingers on the screen, `MouseTouch` to try them with the mouse (#536), [below](#touch-and-gestures--mgecoretouchh-536) |
+| `ColorVision.h/.cpp` | `mge` | Colour blindness (#535): `applyColorVision` simulates it or corrects a colour for it, `parseColorVision`; `contrastRatio` of two colours (WCAG). The filter for the whole image is `GpuModule::setColorVision` |
 | `Random.h` | `mge` | Deterministic randomness: `Pcg32` (reference PCG32), `mix64`/`splitmix64`, coordinate hashes `hash2i`/`hash3i`, `toFloat01` |
 | `math/Geometry.h/.cpp` | `mge` | `Aabb`, `Sphere`, `Plane`, `Ray`, `Frustum` (from view‑projection), ray tests (`intersectRayAabb/Sphere/Plane/Triangle`) |
 | `math/Lod.h/.cpp` | `mge` | `LodGroup` component, `lodScreenSize`, `selectLod` (hysteresis), `updateLodGroups` (#367) |

@@ -171,6 +171,7 @@ namespace mge::python {
         PyModels& models() { return m_models; }
         PyParticles& particles() { return m_particles; }
         PyUi& ui() { return m_ui; }
+        PySubtitles& subtitles() { return m_subtitles; }
         PyAbilities& abilities() { // Created on first use
             if (!m_abilities) m_abilities = std::make_unique<PyAbilities>(this);
             return *m_abilities;
@@ -206,6 +207,7 @@ namespace mge::python {
         PyModels m_models{this};
         PyParticles m_particles{this};
         PyUi m_ui{this};
+        PySubtitles m_subtitles{this};
         std::unique_ptr<PyAbilities> m_abilities;
         std::unique_ptr<PyItems> m_items;
         PyReplay m_replays{this, {}};

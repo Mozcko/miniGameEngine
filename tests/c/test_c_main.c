@@ -129,6 +129,10 @@ int main(int argc, char** argv) {
         printf("Running test: c:touch: fingers, gestures and controls on the screen\n");
         if (test_c_touch() != 0) return 1;
     }
+    if (!filter || strcmp(filter, "accessibility") == 0) {
+        printf("Running test: c:accessibility: colour vision, size of the text and subtitles\n");
+        if (test_c_accessibility() != 0) return 1;
+    }
     if (!filter || strcmp(filter, "water") == 0) {
         printf("Running test: c:water: waves, probes and settings\n");
         if (test_c_water() != 0) return 1;

@@ -63,6 +63,25 @@ namespace mge::ui {
 
     Context::~Context() = default;
 
+    Style Style::highContrast(const Style& from) {
+        const glm::vec4 white(1.0f);
+        const glm::vec4 black(0.0f, 0.0f, 0.0f, 1.0f);
+        Style style = from;
+        style.text = white;
+        style.textMuted = {0.85f, 0.85f, 0.85f, 1.0f};
+        style.panel = style.frame = black;
+        style.panelBorder = style.frameBorder = white;
+        style.frameHovered = {0.0f, 0.16f, 0.45f, 1.0f};
+        style.frameActive = {0.0f, 0.10f, 0.30f, 1.0f};
+        style.accent = {0.0f, 0.40f, 0.85f, 1.0f}; // White on it can be read, and it is seen on black
+        style.focus = {1.0f, 1.0f, 0.0f, 1.0f};
+        style.border = std::max(from.border, 2.0f);
+        style.focusWidth = std::max(from.focusWidth, 4.0f);
+        style.panelImage = {};
+        style.buttonImage = {};
+        return style;
+    }
+
     // --- Frame ---
 
     void Context::begin(const glm::vec2& screenSize, const UiInput& input, const Insets& safeArea) {
@@ -462,6 +481,12 @@ namespace mge::ui {
         m_draw.push_back(std::move(cmd));
     }
 
+    void Context::drawFrame(const Rect& rect, const glm::vec4& color) {
+        drawRect(rect, color);
+        if (m_style.frameBorder.a > 0.0f && m_style.border > 0.0f)
+            drawOutline(rect, m_style.frameBorder, m_style.border * m_scale);
+    }
+
     void Context::drawText(const glm::vec2& pos, std::string_view text, const glm::vec4& color, float scale) {
         DrawCommand cmd;
         cmd.kind = DrawCommand::Kind::Text;
@@ -572,7 +597,7 @@ namespace mge::ui {
         if (m_style.buttonImage.texture)
             drawNineSlice(r, m_style.buttonImage, color / glm::max(m_style.frame, glm::vec4(1e-3f)));
         else
-            drawRect(r, color);
+            drawFrame(r, color);
         const glm::vec4 textColor =
             options.color.a > 0.0f ? options.color : (options.muted ? m_style.textMuted : m_style.text);
         const float innerW = std::max(r.size.x - 2.0f * pad, 0.0f);
@@ -647,7 +672,7 @@ namespace mge::ui {
         const bool activated = interact(id, r, false, hovered, held);
         if (activated) value = !value;
         const Rect boxRect{{r.pos.x + pad, r.center().y - box * 0.5f}, glm::vec2(box)};
-        drawRect(boxRect, hovered ? m_style.frameHovered : m_style.frame);
+        drawFrame(boxRect, hovered ? m_style.frameHovered : m_style.frame);
         if (value) drawRect(boxRect.shrink(std::max(2.0f, box * 0.2f)), m_style.accent);
         drawText(glm::round(glm::vec2(boxRect.max().x + pad, r.center().y - box * 0.5f)), shown,
                  m_style.text);
@@ -691,7 +716,7 @@ namespace mge::ui {
             drawText(glm::round(glm::vec2(r.pos.x + pad, r.center().y - lineHeight() * 0.5f)), shown,
                      m_style.text);
         const float t = range != 0.0f ? clamp01((value - min) / range) : 0.0f;
-        drawRect(track, m_style.frame);
+        drawFrame(track, m_style.frame);
         drawRect({track.pos, {track.size.x * t, track.size.y}}, m_style.accent);
         const float thumb = lineHeight();
         drawRect({{track.pos.x + track.size.x * t - thumb * 0.25f, r.center().y - thumb * 0.5f},
@@ -705,7 +730,7 @@ namespace mge::ui {
     void Context::progressBar(float fraction, std::string_view overlay, const glm::vec4& color) {
         const float pad = m_style.framePadding * m_scale;
         const Rect r = allocate({m_style.sliderWidth * m_scale, lineHeight() + pad});
-        drawRect(r, m_style.frame);
+        drawFrame(r, m_style.frame);
         drawRect({r.pos, {r.size.x * clamp01(fraction), r.size.y}}, color.a > 0.0f ? color : m_style.accent);
         if (!overlay.empty()) {
             const glm::vec2 size{lineWidth(*m_font, overlay, textScale()), lineHeight()};
@@ -727,7 +752,7 @@ namespace mge::ui {
         const Rect r = place(size * m_scale + glm::vec2(2.0f * pad), Size::autoSize(), Size::autoSize());
         bool hovered = false, held = false;
         const bool activated = interact(wid, r, false, hovered, held);
-        drawRect(r, held ? m_style.frameActive : hovered ? m_style.frameHovered : m_style.frame);
+        drawFrame(r, held ? m_style.frameActive : hovered ? m_style.frameHovered : m_style.frame);
         drawImage(r.shrink(pad), texture, uvMin, uvMax);
         if (m_focus == wid) drawOutline(r, m_style.focus, m_style.focusWidth * m_scale);
         m_last = r;
@@ -794,7 +819,7 @@ namespace mge::ui {
             drawText(glm::round(glm::vec2(r.pos.x + pad, r.center().y - lineHeight() * 0.5f)), name,
                      m_style.text);
         const Rect box{{r.pos.x + pad + labelWidth, r.pos.y}, {r.size.x - labelWidth - pad, r.size.y}};
-        drawRect(box, hovered ? m_style.frameHovered : m_style.frameActive);
+        drawFrame(box, hovered ? m_style.frameHovered : m_style.frameActive);
         DrawCommand push;
         push.kind = DrawCommand::Kind::PushClip;
         push.rect = clip().intersect(box.shrink(pad * 0.5f));

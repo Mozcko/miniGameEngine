@@ -21,6 +21,10 @@ int mgeVorbisRead(void* handle, float* out, int channels, int frames) {
     return stb_vorbis_get_samples_float_interleaved((stb_vorbis*)handle, channels, out, frames * channels);
 }
 
+int mgeVorbisFrames(void* handle) {
+    return (int)stb_vorbis_stream_length_in_samples((stb_vorbis*)handle);
+}
+
 int mgeVorbisRewind(void* handle) {
     return stb_vorbis_seek_start((stb_vorbis*)handle);
 }

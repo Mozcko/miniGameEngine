@@ -15,6 +15,7 @@ extern "C" int mgeDecodeVorbisMemory(const unsigned char* mem, int len, int* cha
 extern "C" void* mgeVorbisOpen(const unsigned char* mem, int len, int* channels, int* sampleRate);
 extern "C" int mgeVorbisRead(void* handle, float* out, int channels, int frames);
 extern "C" int mgeVorbisRewind(void* handle);
+extern "C" int mgeVorbisFrames(void* handle);
 extern "C" void mgeVorbisClose(void* handle);
 
 namespace mge {
@@ -85,6 +86,10 @@ namespace mge {
 
     VorbisStreamDecoder::~VorbisStreamDecoder() {
         if (m_handle) mgeVorbisClose(m_handle);
+    }
+
+    float VorbisStreamDecoder::seconds() const {
+        return m_handle ? float(double(mgeVorbisFrames(m_handle)) / double(m_sourceRate)) : 0.0f;
     }
 
     bool VorbisStreamDecoder::rewind() {

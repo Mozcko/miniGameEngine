@@ -39,6 +39,7 @@
 #include <mge/core/Profiler.h>
 #include <mge/core/Random.h>
 #include <mge/core/Replay.h>
+#include <mge/core/ColorVision.h>
 #include <mge/core/Sequence.h>
 #include <mge/core/SpscQueue.h>
 #include <mge/core/TaskGraph.h>
@@ -218,6 +219,7 @@
 // --- UI (headless): immediate-mode widgets ---
 #ifdef MGE_HAS_UI
 #include <mge/ui/DialogueBox.h>
+#include <mge/ui/Subtitles.h>
 #include <mge/ui/TextLayout.h>
 #include <mge/ui/Ui.h>
 #endif

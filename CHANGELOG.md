@@ -249,6 +249,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and a stick and buttons for the thumbs in the UI toolkit (`touchStick`, `touchButton`). At the desk, `MGE_MOUSE_TOUCH=1` makes
   a finger of the mouse, and two with Ctrl. `lastUsedDevice()` can now be `InputDevice::Touch`. Replays record it. In C with
   `mge_input_touch_*`, `mge_gesture_*` and `mge_ui_touch_*`, also in Python, Rust and C# (#536).
+- Accessibility: `ui::Subtitles` (who says what, for as long as the voice speaks or it takes to read, with sounds in brackets,
+  from a dialogue or an `.srt`/`.vtt` file), a filter for or like the colour-blind over the whole image
+  (`GpuModule::setColorVision`, `MGE_COLOR_VISION=deutan`), `Context::setTextScale`, `Style::highContrast()` and `contrastRatio`.
+  `AudioModule::voiceStreamSeconds()` tells how long a voice line is. In C with `mge_subtitle_*`, `mge_set_color_vision` and
+  `mge_ui_set_text_scale`, also in Python, Rust and C# (#535).
 
 ### Changed
 - ADR 0015: rigid bodies that rotate and joints go in the engine's own `mge_physics`; Jolt stays optional (#506).

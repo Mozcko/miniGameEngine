@@ -5,6 +5,7 @@
 #include <mge/gameplay/Attributes.h>
 #include <mge/core/Clock.h>
 
+#include <nanobind/stl/optional.h>
 #include <nanobind/stl/variant.h>
 
 #include <algorithm>
@@ -384,6 +385,7 @@ namespace mge::python {
         namespace nb = nanobind;
         nb::gil_scoped_acquire gil;
         m_scene.update(dt);
+        m_subtitles.subtitles.update(dt);
         if (m_platform) m_input.updateGestures(time().unscaledDelta());
         nb::handle self = nb::detail::trampoline(this).base();
         if (self.is_valid() && nb::hasattr(self, "on_update"))
@@ -688,6 +690,23 @@ namespace mge::python {
                 "ui",
                 [](mge::Application& baseApp) -> PyUi& { return static_cast<PyApplication&>(baseApp).ui(); },
                 nb::rv_policy::reference_internal, "The immediate-mode UI, built in on_render.")
+            .def_prop_ro(
+                "subtitles",
+                [](mge::Application& baseApp) -> PySubtitles& {
+                    return static_cast<PyApplication&>(baseApp).subtitles();
+                },
+                nb::rv_policy::reference_internal,
+                "Who says what; drawn with subtitles.draw() inside of the UI.")
+            .def(
+                "set_color_vision",
+                [](mge::Application& baseApp, const std::optional<mge::ColorVision>& vision) {
+                    mge::GpuModule* gpu = static_cast<PyApplication&>(baseApp).gpu();
+                    if (gpu) gpu->setColorVision(vision.value_or(mge::ColorVision{})); // Headless: no image
+                },
+                nb::arg("vision").none(),
+                "A filter over the whole image, also the UI, for or like somebody who is colour-blind; None "
+                "turns it "
+                "off. MGE_COLOR_VISION=deutan starts any game with it.")
             .def_prop_ro("viewport", [](mge::Application& app) {
                 const auto vp = app.viewport();
                 return nb::make_tuple(vp.x, vp.y);

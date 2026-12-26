@@ -146,6 +146,7 @@ namespace mge {
             stopVoiceStream();
             return false;
         }
+        const float seconds = decoder->seconds();
         // Half a second of ring: lines start at once and stay small
         auto stream =
             std::make_unique<AudioStream>(std::move(decoder), std::size_t(m_mixer.sampleRate()) / 2, false);
@@ -157,6 +158,7 @@ namespace mge {
         }
         m_voiceStreams.push_back({std::move(stream), ++m_voiceCommandsSent});
         m_voicePlaying = true;
+        m_voiceSeconds = seconds;
         collectVoiceStreams();
         startStreamWorker();
         m_streamsWake.notify_one();

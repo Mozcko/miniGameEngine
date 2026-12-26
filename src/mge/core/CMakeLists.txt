@@ -68,6 +68,7 @@ add_library(mge_core STATIC
     Clock.h Clock.cpp
     CrashReport.h CrashReport.cpp
     Replay.h Replay.cpp
+    ColorVision.h ColorVision.cpp
     FrameLimiter.h FrameLimiter.cpp
     EventBus.h EventBus.cpp
     FlyController.h FlyController.cpp
@@ -178,6 +179,7 @@ mge_install_headers(core
     TaskGraph.h
     Clock.h
     CrashReport.h
+    ColorVision.h
     Replay.h
     FrameLimiter.h
     EventBus.h

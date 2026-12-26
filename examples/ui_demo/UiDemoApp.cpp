@@ -2,8 +2,9 @@
 // with mge::ui – pause menu, settings (volume sliders, player name, key rebinding in a scroll list) and an
 // inventory grid with drag & drop and tooltips. Everything works with mouse, keyboard or gamepad (D-pad / A /
 // B / Start). With the fingers (#536): a stick, two buttons, and gestures on the arena; MGE_MOUSE_TOUCH=1 for
-// the mouse. UI_DEMO_SCREEN=touch|pause|settings|inventory|capture|quit starts on that screen (smoke tests).
-// Zero assets.
+// the mouse. Accessibility (#535): size of the text, high contrast, colours for the colour-blind and
+// subtitles. UI_DEMO_SCREEN=touch|pause|settings|accessibility|inventory|capture|quit starts on that screen
+// (smoke tests). Zero assets.
 #include <mge/mge.h>
 
 #include <glm/gtc/matrix_transform.hpp>
@@ -23,6 +24,7 @@ namespace {
         Game,
         Pause,
         Settings,
+        Accessibility,
         Inventory,
         Capture,
         ConfirmQuit
@@ -97,6 +99,11 @@ namespace {
                 if (s == "pause") m_screen = Screen::Pause;
                 if (s == "settings") m_screen = Screen::Settings;
                 if (s == "inventory") m_screen = Screen::Inventory;
+                if (s == "accessibility") {
+                    m_screen = Screen::Accessibility;
+                    m_highContrast = true;
+                    m_textSize = 1.5f;
+                }
                 if (s == "capture") {
                     m_screen = Screen::Capture;
                     m_capturing = 0;
@@ -108,6 +115,7 @@ namespace {
 
         void onUpdate(float dt) override {
             m_numbers.update(dt);
+            m_subtitles.update(dt);
             if (m_screen == Screen::Game) {
                 const glm::vec2 move{m_platform->axis("MoveX"), m_platform->axis("MoveY")};
                 m_player += (move + m_stick + m_dash) * 220.0f * dt;
@@ -148,8 +156,11 @@ namespace {
             }
             mge::ui::UiInput input = mge::ui::uiInputFrom(m_platform->input());
             if (m_screen == Screen::Capture) input = {}; // The capture reads raw keys
+            m_ui.setTextScale(m_textSize);
+            m_ui.style() = m_highContrast ? mge::ui::Style::highContrast() : mge::ui::Style{};
             m_ui.begin(screen, input);
             buildUi(screen);
+            m_subtitles.draw(m_ui);
             m_ui.end();
 
             m_ui2d->begin(frame->width, frame->height, 1);
@@ -243,6 +254,7 @@ namespace {
                 break;
             case Screen::Pause: pauseMenu(); break;
             case Screen::Settings: settings(); break;
+            case Screen::Accessibility: accessibility(); break;
             case Screen::Inventory: inventory(); break;
             case Screen::Capture:
                 settings();
@@ -295,9 +307,40 @@ namespace {
                 m_ui.endLayout();
             }
             m_ui.endScroll();
+            if (m_ui.button("Accessibility")) go(Screen::Accessibility);
             if (m_ui.button("Back")) go(Screen::Pause);
             m_ui.endPanel();
             if (m_screen == Screen::Settings && m_ui.backPressed()) go(Screen::Pause);
+        }
+
+        void accessibility() {
+            m_ui.beginPanel("accessibility", mge::ui::Anchor::Top, {600, 0});
+            mge::ui::TextOptions title;
+            title.align = mge::ui::Align::Center;
+            m_ui.label("ACCESSIBILITY", title);
+            m_ui.slider("Text size", m_textSize, 1.0f, 2.0f, 0.5f); // Whole pixels of the built-in font
+            m_ui.toggle("High contrast", m_highContrast);
+            // Moves what can't be told apart to other colours. The game that way: MGE_COLOR_VISION=deutan
+            const char* const names[] = {"off", "red (protan)", "green (deutan)", "blue (tritan)"};
+            mge::ColorVision vision = m_gpu->colorVision();
+            const int now = int(vision.deficiency) % 4;
+            if (m_ui.button(std::string("Colour filter: ") + names[now] + "##filter")) {
+                vision.deficiency = static_cast<mge::ColorDeficiency>((now + 1) % 4);
+                vision.simulate = false;
+                m_gpu->setColorVision(vision);
+                click();
+            }
+            m_ui.toggle("Subtitles", m_subtitles.settings.enabled);
+            m_ui.toggle("Names of the speakers", m_subtitles.settings.speakerNames);
+            m_ui.slider("Background", m_subtitles.settings.background, 0.0f, 1.0f, 0.25f);
+            if (m_ui.button("Back")) go(Screen::Settings);
+            m_ui.endPanel();
+            if (m_ui.backPressed()) go(Screen::Settings);
+            if (m_subtitles.visible().empty()) { // To see what they are like
+                m_subtitles.say("Ash", "The bridge is out. We have to go around, through the old mill.");
+                m_subtitles.say("Bo", "In this storm?", {0.0f, 2.0f});
+                m_subtitles.caption("Thunder", {3.0f, 1.0f});
+            }
         }
 
         void inventory() {
@@ -427,6 +470,9 @@ namespace {
         std::unique_ptr<mge::Renderer2D> m_ui2d;
         mge::ui::Context m_ui;
         mge::ui::DamageNumbers m_numbers;
+        mge::ui::Subtitles m_subtitles;
+        float m_textSize = 1.0f;
+        bool m_highContrast = false;
         std::vector<mge::Texture2D> m_icons;
         std::array<int, kSlots> m_slots{};
         Screen m_screen = Screen::Game;

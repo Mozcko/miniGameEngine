@@ -1,4 +1,8 @@
 [
   {"name": "touch", "frame": 10, "tolerance": 3, "maxDifferentFraction": 0.002, "env": {"UI_DEMO_SCREEN": "touch"}},
-  {"name": "inventory", "frame": 10, "tolerance": 3, "maxDifferentFraction": 0.002, "env": {"UI_DEMO_SCREEN": "inventory"}}
+  {"name": "inventory", "frame": 10, "tolerance": 3, "maxDifferentFraction": 0.002, "env": {"UI_DEMO_SCREEN": "inventory"}},
+  {"name": "accessibility", "frame": 125, "tolerance": 3, "maxDifferentFraction": 0.002, "env": {"UI_DEMO_SCREEN": "accessibility"}},
+  {"name": "inventory_deutan", "frame": 10, "tolerance": 3, "maxDifferentFraction": 0.002, "env": {"UI_DEMO_SCREEN": "inventory", "MGE_COLOR_VISION": "deutan"}},
+  {"name": "inventory_deutan_corrected", "frame": 10, "tolerance": 3, "maxDifferentFraction": 0.002, "env": {"UI_DEMO_SCREEN": "inventory", "MGE_COLOR_VISION": "deutan-correct"}},
+  {"name": "inventory_tritan", "frame": 10, "tolerance": 3, "maxDifferentFraction": 0.002, "env": {"UI_DEMO_SCREEN": "inventory", "MGE_COLOR_VISION": "tritan"}}
 ]

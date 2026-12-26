@@ -32,6 +32,7 @@ For the complete API reference, architecture rules, and guides, see [docs/C_API.
 | `CrashReports.cpp` | Crash reports, the folder of the player (#539). |
 | `Replays.cpp` | Records and plays the input (#537). |
 | `Touch.cpp` | Fingers, gestures and controls on the screen (#536). |
+| `Accessibility.cpp` | Colour vision, contrast and subtitles (#535). |
 | `Physics.cpp`, `Physics2D.cpp`, `Vehicles.cpp`, `SoftBodies.cpp` | Rigid bodies, joints and rays (#507, #509), 2D bodies (#510), vehicles (#511), ropes and cloths (#512). |
 
 ## Quick Start

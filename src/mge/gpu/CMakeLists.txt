@@ -4,6 +4,7 @@ add_library(mge_gpu STATIC
     Handles.h
     Shader.h
     Pipeline.h
+    ColorVisionFilter.h ColorVisionFilter.cpp
     GpuDevice.h GpuDevice.cpp
     CommandBuffer.h CommandBuffer.cpp
     FrameCapture.h FrameCapture.cpp
@@ -21,7 +22,7 @@ target_include_directories(mge_gpu PUBLIC
     $<BUILD_INTERFACE:${miniGameEngine_SOURCE_DIR}/src>
     $<INSTALL_INTERFACE:include>
 )
-mge_add_shaders(mge_gpu SHADERS shaders/noise.comp)
+mge_add_shaders(mge_gpu SHADERS shaders/noise.comp shaders/color_vision.vert shaders/color_vision.frag)
 target_link_libraries(mge_gpu PUBLIC mge_core mge_procgen mge_platform SDL3::SDL3)
 # GPU validation (Vulkan layers) enabled by default in Debug
 target_compile_definitions(mge_gpu PRIVATE
@@ -38,6 +39,7 @@ mge_set_warnings(mge_gpu)
 target_compile_definitions(mge_gpu INTERFACE MGE_HAS_GPU=1)
 
 mge_install_headers(gpu
+    ColorVisionFilter.h
     CommandBuffer.h
     FrameCapture.h
     GpuDevice.h

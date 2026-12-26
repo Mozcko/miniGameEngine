@@ -216,4 +216,13 @@ __all__ = [
     "Gesture",
     "GestureSettings",
     "GestureType",
+    # Accessibility (#535)
+    "ColorDeficiency",
+    "ColorVision",
+    "SubtitleCue",
+    "SubtitleSettings",
+    "SubtitleTrack",
+    "Subtitles",
+    "apply_color_vision",
+    "contrast_ratio",
 ]

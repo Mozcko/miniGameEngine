@@ -33,6 +33,7 @@ namespace mge {
         std::size_t read(float* out, std::size_t frames) override;
         bool rewind() override;
         int sourceSampleRate() const { return m_sourceRate; }
+        float seconds() const; // How long all of it is
 
     private:
         VorbisStreamDecoder() = default;

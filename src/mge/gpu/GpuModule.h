@@ -1,6 +1,8 @@
 #pragma once
 
 #include <mge/core/Module.h>
+#include <mge/core/ColorVision.h>
+#include <mge/gpu/ColorVisionFilter.h>
 #include <mge/gpu/CommandBuffer.h>
 #include <mge/gpu/GpuDevice.h>
 #include <mge/gpu/GpuTimer.h>
@@ -64,6 +66,12 @@ namespace mge {
         void setTiming(bool timing) { m_timing = timing; }
         bool timing() const { return m_timing; }
 
+        // Colour blindness (#535), from the next frame on: everything the game draws, with its UI, goes
+        // through it. An option for the player (correct), or to check a game (simulate).
+        // MGE_COLOR_VISION=deutan starts any game with it, see parseColorVision.
+        void setColorVision(const ColorVision& vision) { m_colorVision = vision; }
+        const ColorVision& colorVision() const { return m_colorVision; }
+
     private:
         // The one that belongs to the swapchain image: the game's, unless the frame is timed
         CommandBuffer& presentCmd() { return m_timer ? m_presentCmd : m_cmd; }
@@ -85,7 +93,12 @@ namespace mge {
         bool m_timing = false;
         std::unique_ptr<GpuTimer> m_timer; // For this frame
         CommandBuffer m_presentCmd;
-        // What the game draws into on a captured or timed frame
+        ColorVision m_colorVision;
+        bool m_filtering = false; // This frame
+        std::unique_ptr<ColorVisionFilter> m_filter;
+        GpuTexture m_filtered; // Only for captures: a swapchain image can't be read back
+        std::uint32_t m_filteredWidth = 0, m_filteredHeight = 0;
+        // What the game draws into on a captured, timed or filtered frame
         GpuTexture m_offscreen;
         std::uint32_t m_offscreenWidth = 0, m_offscreenHeight = 0;
         SDL_GPUTexture* m_realSwapchain = nullptr; // Null on the others

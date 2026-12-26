@@ -4,6 +4,7 @@ add_library(mge_ui STATIC
     TextLayout.h TextLayout.cpp
     Ui.h Ui.cpp TouchControls.cpp
     DialogueBox.h DialogueBox.cpp
+    Subtitles.h Subtitles.cpp
 )
 add_library(mge::ui ALIAS mge_ui)
 set_target_properties(mge_ui PROPERTIES EXPORT_NAME ui)
@@ -19,6 +20,7 @@ target_compile_definitions(mge_ui INTERFACE MGE_HAS_UI=1)
 
 mge_install_headers(ui
     DialogueBox.h
+    Subtitles.h
     TextLayout.h
     Ui.h
 )

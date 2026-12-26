@@ -7,6 +7,7 @@ Headless (core + procgen): layout, widgets and focus navigation produce a `ui::D
 |---|---|
 | `Ui.h/.cpp` | `ui::Context` (begin/end, panels, rows/columns, `Size`, anchors, widgets, focus, IDs), `Style`, `NineSlice`, `UiInput` + `uiInputFrom(InputState)`, `DrawList` |
 | `TouchControls.cpp` | `touchStick`, `touchButton`, `wantsTouch`: controls on the screen for the thumbs (#536) |
+| `Subtitles.h/.cpp` | `Subtitles`: who says what, from a dialogue, a voice line or an `.srt`/`.vtt` file (#535) |
 | `DialogueBox.h/.cpp` | `ui::DialogueBox`: draws a `DialogueRunner` – speaker (+ optional portrait), rich-text typewriter that never cuts a tag (`{p=0.3}` pauses), options as buttons, optional timed choices (`choiceTimeoutSeconds`, #timeout fallback), bounded `transcript()`; keeps the last line up while commands run (#221, #410). `typewriterReveal` is the testable core |
 | `TextLayout.h/.cpp` | `wrapText`, `lineWidth`, `measureText`, `Align` |
 
@@ -66,3 +67,27 @@ if (phone) {
 - `wantsTouch(touch)`: this finger landed on a control or a panel, so the game ignores it (`Gestures::update` takes that).
 - Panels and buttons win over a stick whose area they are in. The other widgets take the first finger as the mouse.
 - `drawn = false`, or `Style`, for another look. The example is `examples/ui_demo`.
+
+## Subtitles, large text and high contrast (#535)
+
+```cpp
+mge::ui::Subtitles subtitles;
+audio->playVoiceStream("vo/" + line.id + ".ogg");
+subtitles.say(line, {audio->voiceStreamSeconds()}); // A DialogueLine; or say("Ash", "The bridge is out.")
+subtitles.caption("Door creaks");                   // [Door creaks], for a sound that matters
+subtitles.update(dt);
+subtitles.draw(ui); // Between begin and end, at the bottom of the screen
+```
+
+- Without the seconds of a voice, a line stays as long as it takes to read (`settings.charactersPerSecond`). Long ones are cut into
+  parts of two lines, at the end of a sentence if they can, and the parts share the time.
+- Another line of the same speaker ends the one before; those of others are shown together. `clear()` when the player skips.
+- `whileTrue` instead of the seconds: the last part stays as long as the voice does.
+- For a video or a cutscene, `SubtitleTrack::load("intro.srt")` (or `.vtt`) and, each frame, `subtitles.follow(&track, video.time())`.
+- `settings` are for the player: `enabled`, `captions`, `speakerNames`, `speakerColors`, `textScale`, `background`.
+
+`ui.setTextScale(1.5f)` makes the texts larger, and the widgets around them, but not the paddings as `setScale` does. The built-in
+font keeps whole pixels; with a TTF any size is sharp. `ui.style() = Style::highContrast()` is white, black and yellow with
+outlines, with a contrast of 7 or more. Leave room in the layout for both: columns that grow, no text over pictures. The colours
+of the whole game: [`GpuModule::setColorVision`](../gpu/README.md#colour-blindness-535). Example: `examples/ui_demo`, Settings →
+Accessibility.
