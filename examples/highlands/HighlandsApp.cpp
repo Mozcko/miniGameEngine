@@ -28,12 +28,8 @@ namespace {
     constexpr int kTextureSize = 256;
     constexpr float kTreeDistance = 420.0f;
     constexpr int kTreeCell = 64; // Metres
-    enum Ground {
-        kGrass,
-        kRock,
-        kSnow,
-        kGravel
-    };
+    // Layers of the terrain
+    constexpr int kGrass = 0, kRock = 1, kSnow = 2, kGravel = 3;
 
     float smooth(float from, float to, float x) {
         const float t = std::clamp((x - from) / (to - from), 0.0f, 1.0f);
