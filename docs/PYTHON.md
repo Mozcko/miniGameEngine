@@ -411,6 +411,15 @@ def on_render(self):
 Water bends and dims what is under it (#526). Models with smooth PBR materials, terrain with `pbr` and water take their reflections
 from what is in view, then from the smallest probe around them, then from the sky.
 
+### Volumetric fog
+```python
+def on_init(self):
+    self.renderer.set_volumetric_fog(mge.VolumetricFog(density=0.04, height_falloff=0.3, noise=0.6))
+    return True
+```
+The sun, through its shadows (`set_shadows`), and the local lights are seen in it as shafts and halos (#527).
+`set_volumetric_fog(None)` turns it off.
+
 ### UI Toolkit
 ```python
 def on_render(self):

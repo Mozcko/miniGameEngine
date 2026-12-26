@@ -89,6 +89,9 @@ namespace mge::python {
             if (m_post) m_post->resetHistory();
         }
         void setDecalMaterial(const std::string& name, const PyDecalMaterial& material);
+        void setVolumetricFog(const std::optional<mge::VolumetricFogSettings>& settings) {
+            m_volumetricFog = settings.value_or(mge::VolumetricFogSettings{});
+        }
         void setScreenReflections(const std::optional<mge::ScreenReflectionSettings>& settings) {
             m_screenReflections = settings.value_or(mge::ScreenReflectionSettings{});
         }
@@ -152,6 +155,7 @@ namespace mge::python {
         std::unique_ptr<mge::DecalSet> m_decals;         // Created by the first setDecalMaterial
         std::unique_ptr<mge::ReflectionProbes> m_probes; // Made when there is a component (#526)
         mge::ScreenReflectionSettings m_screenReflections;
+        mge::VolumetricFogSettings m_volumetricFog;
         mge::ShadowSettings m_shadowSettings;
         std::vector<DrawItem> m_draws;
         std::vector<TerrainItem> m_terrains;
@@ -173,5 +177,7 @@ namespace mge::python {
     void addViewMethods(nanobind::class_<PyRenderer>& cls);
     // Water and reflections (#526), in Water.cpp
     void addWaterMethods(nanobind::class_<PyRenderer>& cls);
+    // Volumetric fog (#527), in VolumetricFog.cpp
+    void addFogMethods(nanobind::class_<PyRenderer>& cls);
 
 } // namespace mge::python

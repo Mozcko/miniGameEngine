@@ -1,0 +1,4 @@
+[
+  {"name": "morning", "frame": 20, "tolerance": 6, "maxDifferentFraction": 0.02},
+  {"name": "night", "frame": 20, "tolerance": 6, "maxDifferentFraction": 0.02, "env": {"CHAPEL_NIGHT": "1"}}
+]

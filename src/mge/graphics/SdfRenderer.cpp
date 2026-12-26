@@ -17,6 +17,7 @@ namespace mge {
             glm::vec4 fogColor;
             glm::vec4 fogParams;
             glm::vec4 cameraPosition;
+            VolumetricFog::Uniform fog; // MGE_FOG_VOLUME_BINDING
         };
 
         // Fragment shader uniforms for SDF raymarching (set 3, binding 1, matching sdf_pass.glsl)
@@ -33,6 +34,7 @@ namespace mge {
                              SDL_GPUTextureFormat depthFormat, const ShaderBytecode& fragment) {
         ShaderResources vsResources{};
         ShaderResources fsResources{};
+        fsResources.samplers = 1;       // Volumetric fog (#527)
         fsResources.uniformBuffers = 2; // Slot 0: Lighting, Slot 1: SdfUniforms
 
         const GpuShader vs = device.createShader(shaders::kSkyVert, vsResources);
@@ -59,7 +61,9 @@ namespace mge {
     void SdfRenderer::draw(MeshRenderer& renderer, const SdfFrame& frame, const Lighting& lighting) {
         if (!valid() || !renderer.currentPass() || !renderer.currentCommandBuffer()) return;
 
+        const VolumetricFog& fog = renderer.prepareVolumetricFog();
         SDL_GPURenderPass* pass = renderer.currentPass();
+        if (!pass) return;
         CommandBuffer* cmd = renderer.currentCommandBuffer();
 
         SDL_BindGPUGraphicsPipeline(pass, m_pipeline.get());
@@ -73,7 +77,8 @@ namespace mge {
             glm::vec4(lighting.groundAmbient, 0.0f),
             glm::vec4(lighting.fogColor, 0.0f),
             glm::vec4(lighting.fogStart, lighting.fogEnd, lighting.fog ? 1.0f : 0.0f, 0.0f),
-            glm::vec4(frame.cameraPosition, 1.0f)};
+            glm::vec4(frame.cameraPosition, 1.0f),
+            fog.uniform()};
         SDL_PushGPUFragmentUniformData(cmd->get(), 0, &lightingUniform, sizeof(lightingUniform));
 
         // Slot 1: SdfUniforms (std140 layout matching sdf_pass.glsl)
@@ -84,6 +89,8 @@ namespace mge {
                                       {frame.params[0], frame.params[1], frame.params[2], frame.params[3]}};
         SDL_PushGPUFragmentUniformData(cmd->get(), 1, &sdfUniforms, sizeof(sdfUniforms));
 
+        const SDL_GPUTextureSamplerBinding volume = fog.texture();
+        SDL_BindGPUFragmentSamplers(pass, 0, &volume, 1);
         SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
     }
 

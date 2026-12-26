@@ -155,6 +155,7 @@ namespace mge::c_impl {
                 if (!(view.layers & 1u)) return;
                 if (app.palette) drawSkinnedModels(app.world->registry(), pass, *app.palette);
             };
+            app.meshRenderer->setVolumetricFog(app.volumetricFog, app.app->time().elapsed());
             updateReflections(app, scene, draw, castShadows);
             const bool drawn = app.sceneViews->render(*app.meshRenderer, scene, views, draw, castShadows);
             if (drawn && app.post)

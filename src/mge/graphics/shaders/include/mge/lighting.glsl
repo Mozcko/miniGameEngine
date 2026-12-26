@@ -1,7 +1,18 @@
-// Directional lighting (sun), hemispheric ambient, linear distance fog, and PBR shading (#363).
+// Directional lighting (sun), hemispheric ambient, linear distance fog, volumetric fog (#527) and PBR shading (#363).
 // Used by mesh_shading.glsl (mesh.frag, mesh_cutout.frag) and sdf_pass.glsl.
 #ifndef MGE_LIGHTING_GLSL
 #define MGE_LIGHTING_GLSL
+
+// Compute shaders (fog_scatter.comp) have their uniforms and resources elsewhere
+#ifndef MGE_LIGHTING_UNIFORMS
+#define MGE_LIGHTING_UNIFORMS 3 // Sets
+#define MGE_LIGHTING_RESOURCES 2
+#define MGE_SHADOW_MAP_BINDING 1
+#define MGE_LOCAL_LIGHTS_BINDING 15 // Then the clusters
+#endif
+#ifndef MGE_SHADOW_RADIUS
+#define MGE_SHADOW_RADIUS 1 // PCF over (2 × radius + 1)² texels
+#endif
 
 #ifdef MGE_REFLECTIONS
 #define MGE_MAX_PROBES 16
@@ -14,7 +25,7 @@ struct ReflectionProbe {
 #endif
 
 // Fragment: set 3, binding 0. All vec4 to avoid relying on std140 alignment rules.
-layout(set = 3, binding = 0) uniform Lighting {
+layout(set = MGE_LIGHTING_UNIFORMS, binding = 0) uniform Lighting {
     vec4 toSun;          // xyz: direction toward the sun (normalized)
     vec4 sunColor;       // rgb
     vec4 skyAmbient;     // rgb: ambient for upward-facing normals
@@ -36,13 +47,23 @@ layout(set = 3, binding = 0) uniform Lighting {
     vec4 probeParams;   // x: count, y: last specular mip, z: mip with the irradiance
     ReflectionProbe probes[MGE_MAX_PROBES]; // The smallest first
 #endif
+#ifdef MGE_FOG_VOLUME_BINDING
+    // Volumetric fog (mge/fog.glsl, #527)
+    mat4 fogVolumeClip;   // World to clip space
+    vec4 fogVolumeDepth;  // dot(it, (world, 1)) = depth
+    vec4 fogVolumeSlices; // x: slices (0 = off), y: 1 / distance
+#endif
 };
+
+#ifdef MGE_FOG_VOLUME_BINDING
+#include "mge/fog.glsl"
+#endif
 
 #ifdef MGE_SHADOWS
 // Sun shadows (#211): cascaded shadow map (depth array, compare sampler) at fragment set 2 binding 1, and the
 // cascades at set 3 binding 2. count = 0: no shadows (MeshRenderer binds a dummy map).
-layout(set = 2, binding = 1) uniform sampler2DArrayShadow shadowMap;
-layout(set = 3, binding = 2) uniform Shadows {
+layout(set = MGE_LIGHTING_RESOURCES, binding = MGE_SHADOW_MAP_BINDING) uniform sampler2DArrayShadow shadowMap;
+layout(set = MGE_LIGHTING_UNIFORMS, binding = 2) uniform Shadows {
     mat4 shadowViewProjection[4];
     vec4 shadowSplits;    // View depth where each cascade ends
     vec4 shadowTexel;     // World size of one texel per cascade
@@ -61,12 +82,12 @@ float sampleCascade(int c, vec3 worldPosition, vec3 n) {
     vec2 uv = vec2(p.x * 0.5 + 0.5, 0.5 - p.y * 0.5); // Y-up NDC, texture rows from the top
     if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0))) || p.z > 1.0) return 1.0;
     float depth = p.z - shadowParams.y;
-    // 3×3 PCF
+    // PCF
     float lit = 0.0;
-    for (int y = -1; y <= 1; ++y)
-        for (int x = -1; x <= 1; ++x)
+    for (int y = -MGE_SHADOW_RADIUS; y <= MGE_SHADOW_RADIUS; ++y)
+        for (int x = -MGE_SHADOW_RADIUS; x <= MGE_SHADOW_RADIUS; ++x)
             lit += texture(shadowMap, vec4(uv + vec2(x, y) * shadowCamera.w, float(c), depth));
-    return lit / 9.0;
+    return lit / float((2 * MGE_SHADOW_RADIUS + 1) * (2 * MGE_SHADOW_RADIUS + 1));
 }
 
 // Local-light shadow (#365) from atlas slot `slot`: 1 = lit, 0 = in shadow. Perspective depth, 3×3 PCF kept
@@ -85,10 +106,10 @@ float sampleShadowSlot(int slot, vec3 worldPosition, vec3 n) {
     vec2 atlasUv = rect.xy + uv * rect.zw;
     float depth = p.z - localShadowParams.y;
     float lit = 0.0;
-    for (int y = -1; y <= 1; ++y)
-        for (int x = -1; x <= 1; ++x)
+    for (int y = -MGE_SHADOW_RADIUS; y <= MGE_SHADOW_RADIUS; ++y)
+        for (int x = -MGE_SHADOW_RADIUS; x <= MGE_SHADOW_RADIUS; ++x)
             lit += texture(shadowMap, vec4(clamp(atlasUv + vec2(x, y) * texel, lo, hi), localShadowParams.x, depth));
-    return lit / 9.0;
+    return lit / float((2 * MGE_SHADOW_RADIUS + 1) * (2 * MGE_SHADOW_RADIUS + 1));
 }
 
 // 1 = fully lit by the sun, 0 = in shadow
@@ -111,17 +132,17 @@ float calculateShadow(vec3 worldPosition, vec3 n) {
 // reach it (LightClusters fills them before the pass), so the number of lights in the scene doesn't matter.
 // Fragment: set 3, binding 1, and storage buffers after the samplers of mesh_shading.glsl.
 #include "mge/light_clusters.glsl"
-layout(set = 3, binding = 1) uniform LocalLights {
+layout(set = MGE_LIGHTING_UNIFORMS, binding = 1) uniform LocalLights {
     mat4 localLightClip;    // World to clip space
     vec4 localLightDepth;   // dot(it, (world, 1)) = depth
     vec4 localLightSlices;  // x: where the lights begin, y: end (nothing is lit outside), slice = z × f(depth) + w
     vec4 localLightOptions; // x: 1 = perspective: f = log2, else f(depth) = depth
     vec4 decalSlices;       // As localLightSlices, for the clusters of the decals (mge/decals.glsl)
 };
-layout(std430, set = 2, binding = 14) readonly buffer LocalLightList {
+layout(std430, set = MGE_LIGHTING_RESOURCES, binding = MGE_LOCAL_LIGHTS_BINDING) readonly buffer LocalLightList {
     ClusteredLight localLights[];
 };
-layout(std430, set = 2, binding = 15) readonly buffer LocalLightClusters {
+layout(std430, set = MGE_LIGHTING_RESOURCES, binding = MGE_LOCAL_LIGHTS_BINDING + 1) readonly buffer LocalLightClusters {
     uint localLightClusters[];
 };
 
@@ -374,10 +395,15 @@ float calculateFogFactor(vec3 worldPosition) {
     return fogParams.z * clamp((distanceToCamera - fogParams.x) / max(fogParams.y - fogParams.x, 0.001), 0.0, 1.0);
 }
 
-// Applies fog by blending toward fogColor based on distance
+// Applies fog by blending toward fogColor based on distance, then the volumetric fog
 vec3 applyFog(vec3 litColor, vec3 worldPosition) {
     float fog = calculateFogFactor(worldPosition);
-    return mix(litColor, fogColor.rgb, fog);
+    vec3 color = mix(litColor, fogColor.rgb, fog);
+#ifdef MGE_FOG_VOLUME_BINDING
+    vec4 volume = volumetricFog(worldPosition);
+    color = color * volume.a + volume.rgb;
+#endif
+    return color;
 }
 
 // Applies full lighting and fog

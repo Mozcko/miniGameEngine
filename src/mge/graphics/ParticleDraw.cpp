@@ -58,12 +58,25 @@ namespace mge {
         return Texture2D::fromPixels(device, kSize, kSize, rgba.data());
     }
 
+    void bindParticleTextures(CommandBuffer& cmd, SDL_GPURenderPass* pass,
+                              const SDL_GPUTextureSamplerBinding& texture, const VolumetricFog& fog,
+                              ParticleBlend blend) {
+        struct {
+            VolumetricFog::Uniform fog;
+            glm::vec4 options;
+        } const uniform{fog.uniform(), glm::vec4(blend == ParticleBlend::Additive ? 0.0f : 1.0f, 0, 0, 0)};
+        SDL_PushGPUFragmentUniformData(cmd.get(), 0, &uniform, sizeof(uniform));
+        const SDL_GPUTextureSamplerBinding bindings[2] = {texture, fog.texture()};
+        SDL_BindGPUFragmentSamplers(pass, 0, bindings, 2);
+    }
+
     ParticleRenderer::ParticleRenderer(GpuDevice& device, SDL_GPUTextureFormat colorFormat)
         : m_device(device) {
         ShaderResources vertexResources;
         vertexResources.uniformBuffers = 1;
         ShaderResources fragmentResources;
-        fragmentResources.samplers = 1;
+        fragmentResources.samplers = 2; // The second one: volumetric fog (#527)
+        fragmentResources.uniformBuffers = 1;
         const GpuShader vertex = device.createShader(shaders::kParticleVert, vertexResources);
         const GpuShader fragment = device.createShader(shaders::kParticleFrag, fragmentResources);
         GraphicsPipelineDesc desc;
@@ -146,6 +159,7 @@ namespace mge {
 
     void ParticleRenderer::flush(MeshRenderer& renderer) {
         m_drawCalls = 0;
+        const VolumetricFog& fog = renderer.prepareVolumetricFog();
         SDL_GPURenderPass* pass = renderer.currentPass();
         CommandBuffer* cmd = renderer.currentCommandBuffer();
         const auto count = std::uint32_t(m_vertices.size());
@@ -170,8 +184,7 @@ namespace mge {
                                                                                  : m_alpha.get());
             SDL_PushGPUVertexUniformData(cmd->get(), 0, &viewProjection, sizeof(viewProjection));
             SDL_BindGPUVertexBuffers(pass, 0, &binding, 1);
-            SDL_GPUTextureSamplerBinding texture{b.texture->gpu().get(), m_sampler.get()};
-            SDL_BindGPUFragmentSamplers(pass, 0, &texture, 1);
+            bindParticleTextures(*cmd, pass, {b.texture->gpu().get(), m_sampler.get()}, fog, b.blend);
             SDL_DrawGPUPrimitives(pass, b.count, 1, b.first, 0);
             ++m_drawCalls;
         }
