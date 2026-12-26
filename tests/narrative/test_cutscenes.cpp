@@ -2,6 +2,7 @@
 #include <doctest/doctest.h>
 
 #include <mge/core/AssetManager.h>
+#include <mge/core/anim/Attention.h>
 #include <mge/core/anim/Face.h>
 #include <mge/core/anim/BodyGesture.h>
 #include <mge/core/anim/LipSync.h>
@@ -46,6 +47,8 @@ namespace {
                     {"time": 0.5, "emotion": "sad"}, {"time": 2, "emotion": "angry", "intensity": 0.8, "in": 1}]},
                 {"type": "gesture", "actor": "Ana", "cues": [{"time": 1.9, "name": "nod"},
                                                               {"time": 3.4, "name": "nod", "weight": 0.5}]},
+                {"type": "look", "actor": "Ana", "keys": [
+                    {"time": 0.5, "target": "Ben", "in": 0.5}, {"time": 2, "target": "camera", "in": 1}]},
                 {"type": "value", "name": "rain", "keys": [{"time": 0, "value": 2}, {"time": 4, "value": 4, "ease": "linear"}]},
                 {"type": "sound", "cues": [{"time": 0, "id": "rain"}]},
                 {"type": "line", "cues": [{"time": 0.5, "speaker": "Ana", "text": "You came.", "voice": "ana_1", "duration": 1}]},
@@ -56,6 +59,7 @@ namespace {
                 {"type": "transform", "actor": "Ben", "keys": [{"time": 1, "position": [0, 0, -5]}]},
                 {"type": "event", "cues": [{"time": 1, "name": "slam"}]}]},
             "goodbye": {"tracks": [
+                {"type": "look", "actor": "Ana", "keys": [{"time": 0.5, "position": [4, 1.6, 20], "weight": 0.5, "in": 1}]},
                 {"type": "emotion", "actor": "Ana", "keys": [{"time": 1, "emotion": "none", "in": 2}]},
                 {"type": "camera", "keys": [{"time": 0, "shot": {"position": [0, 1, 5], "target": [0, 1, 0]}}]},
                 {"type": "animation", "actor": "Ana", "clips": [{"time": 0, "clip": "wave", "duration": 1.5, "in": 0.5, "out": 0.5}]},
@@ -89,6 +93,7 @@ namespace {
             runner = std::make_unique<DialogueRunner>(program);
             ana = registry.create();
             registry.add<Transform>(ana).position = {0.0f, 0.0f, 2.0f};
+            registry.add<Attention>(ana);
             registry.add<BodyGestures>(ana).library = GestureLibrary::basic("head");
             registry.add<Face>(ana).rig.emotions = {{"sad", {}}, {"angry", {}}, {"happy", {}}};
             ben = registry.create();
@@ -132,6 +137,7 @@ namespace {
             return 0.0f;
         }
         glm::vec3 at(Entity entity) { return registry.get<Transform>(entity).position; }
+        Attention& looks() { return registry.get<Attention>(ana); }
         const std::vector<ClipPlay>& clips() { return registry.get<AnimationOverlay>(ana).clips; }
     };
 
@@ -308,6 +314,9 @@ TEST_CASE("cutscene: skipping and seeking end as playing it (#541)") {
             }
             CHECK(s->clips().empty());
             CHECK_FALSE(s->registry.get<Face>(s->ana).held());
+            CHECK_FALSE(s->looks().held());
+            CHECK(s->looks().headGaze().weight == 0.5f);
+            CHECK(s->looks().headGaze().degrees == played.looks().headGaze().degrees);
         }
     }
 }
@@ -339,6 +348,9 @@ TEST_CASE("cutscene: a moment is the same wherever it's reached from (#541)") {
     CHECK(sought.feels("sad") == stepped.feels("sad"));
     CHECK(sought.feels("angry") > 0.05f);
     CHECK(sought.feels("angry") == stepped.feels("angry"));
+    CHECK(sought.looks().headGaze().degrees == stepped.looks().headGaze().degrees);
+    CHECK(sought.looks().eyesGaze().degrees == stepped.looks().eyesGaze().degrees);
+    CHECK(sought.looks().eyesGaze().degrees != sought.looks().headGaze().degrees);
     sought.player.seek(sought.registry, 0.0f);
     CHECK(sought.feels("sad") == 0.0f);
     CHECK(close(sought.at(sought.ana), {0.0f, 0.0f, 2.0f}));
@@ -452,6 +464,63 @@ TEST_CASE("cutscene: what they feel, and what the dialogue makes them feel (#543
     CHECK_FALSE(face.held());
     face.update(1.0f);
     CHECK(s.feels("happy") == doctest::Approx(0.7f)); // As the game has it
+}
+
+TEST_CASE("cutscene: where they look, and what the dialogue does with it (#545)") {
+    Stage s;
+    s.registry.add<Attention>(s.ben);
+    Attention& looks = s.looks();
+    const auto gazeTo = [&](const AttentionTarget& target) {
+        return gazeAt(s.registry, s.ana, target).degrees;
+    };
+    s.player.play();
+    s.update(0.4f);
+    CHECK_FALSE(looks.held());
+    s.update(0.2f); // The eyes go first
+    CHECK(looks.held());
+    CHECK(looks.eyesGaze().weight > looks.headGaze().weight);
+    s.update(0.9f);
+    CHECK(looks.headGaze().weight == 1.0f);
+    CHECK(looks.headGaze().degrees.x == doctest::Approx(looks.reach.x)); // He is behind her
+    s.registry.get<Transform>(s.ben).position = {1.0f, 0.0f, 4.0f};
+    s.update(0.1f);
+    CHECK(looks.headGaze().degrees == gazeTo({"ben", s.ben})); // It follows him
+    s.update(1.8f);                                            // At 3.4: the camera
+    CHECK(looks.headGaze().degrees == looks.eyesGaze().degrees);
+    CHECK(looks.headGaze().degrees ==
+          glm::clamp(gazeTo({"camera", kNullEntity, s.at(s.camera)}), -looks.reach, looks.reach));
+    s.update(1.0f);
+    REQUIRE(s.player.waiting()); // From here on, it is the dialogue's
+    CHECK_FALSE(looks.held());
+    looks.look("speaker", s.ben, attention::kSpeaker);
+    looks.update(s.registry, s.ana, 5.0f);
+    CHECK(looks.headGaze().degrees.x == doctest::Approx(gazeTo({"ben", s.ben}).x));
+    s.runner->advance();
+    while (s.runner->running()) {
+        if (s.runner->step() == DialogueRunner::Step::Options) s.runner->choose(0);
+        s.runner->advance();
+    }
+    s.update(0.4f);
+    REQUIRE(s.player.section() == "main");
+    CHECK_FALSE(looks.held()); // Until the next key
+    looks.forget();
+
+    // One that is there when a section ends goes on in the next one
+    Stage on;
+    on.player.setCutscene(parse(R"({"format": "mge-cutscene", "sections": {
+        "main": {"next": "b", "duration": 1, "tracks": [{"type": "look", "actor": "Ana", "keys": [
+            {"time": 0, "target": "Ben", "in": 0.5}]}]},
+        "b": {"duration": 2, "tracks": []}}})"));
+    on.registry.get<Transform>(on.ben).position = {1.0f, 0.0f, 4.0f};
+    on.player.play();
+    on.update(1.5f);
+    REQUIRE(on.player.section() == "b");
+    on.registry.get<Transform>(on.ben).position = {-1.0f, 0.0f, 4.0f};
+    on.update(0.1f);
+    CHECK(on.looks().held());
+    CHECK(on.looks().headGaze().degrees.x < 0.0f);
+    on.player.stop(on.registry);
+    CHECK_FALSE(on.looks().held());
 }
 
 TEST_CASE("cutscene: gestures end while it waits, and go on after a section (#544)") {

@@ -89,6 +89,17 @@ namespace mge::narrative {
         float weight = 1.0f;
     };
 
+    // Where an actor with an Attention looks from here on (#545), also in the sections that follow
+    struct CutsceneLook {
+        float time = 0.0f;
+        std::string target; // An actor, or "camera". Empty or "none": wherever the animation looks
+        std::optional<glm::vec3> position{}; // From the target, in its axes; without one, in the world
+        float weight = 1.0f;
+        float fadeIn = 0.5f; // Of the head. The eyes get there before
+
+        bool none() const { return (target.empty() || target == "none") && !position; }
+    };
+
     struct CutsceneCue {
         enum class Type : std::uint8_t {
             Sound,    // id
@@ -140,6 +151,10 @@ namespace mge::narrative {
             std::string actor;
             std::vector<CutsceneGesture> cues;
         };
+        struct LookTrack {
+            std::string actor;
+            std::vector<CutsceneLook> keys;
+        };
         float duration = 0.0f; // From its tracks, if the file doesn't say it
         std::string next;      // Empty: the cutscene ends
         // By time
@@ -151,6 +166,7 @@ namespace mge::narrative {
         std::vector<SpeechTrack> visemes;
         std::vector<EmotionTrack> emotions; // One for each actor
         std::vector<GestureTrack> gestures;
+        std::vector<LookTrack> looks; // One for each actor
         std::map<std::string, std::vector<CutsceneCurveKey>, std::less<>> values;
     };
 
@@ -162,7 +178,7 @@ namespace mge::narrative {
         float blendOut = 0.0f; // Seconds at the end in which the camera goes back to the game
 
         const CutsceneSection* find(std::string_view section) const;
-        std::vector<std::string> actors() const; // Those of its tracks, sorted
+        std::vector<std::string> actors() const; // Those of its tracks and who they look at, sorted
     };
 
     float sampleCurve(const std::vector<CutsceneCurveKey>& keys, float time);

@@ -91,6 +91,13 @@ namespace mge::narrative {
                  "cues",
                  {{"actor", K::Text, true}},
                  {{"name", K::Text, true}, {"weight", K::NotNegative}}},
+                {"look",
+                 "keys",
+                 {{"actor", K::Text, true}},
+                 {{"target", K::Text},
+                  {"position", K::Vec3},
+                  {"weight", K::NotNegative},
+                  {"in", K::NotNegative}}},
                 {"event", "cues", {}, {{"name", K::Text, true}, {"args", K::Arguments}}},
             };
             return kKinds;
@@ -231,6 +238,8 @@ namespace mge::narrative {
                     emotion(value, items, path);
                 else if (type == "gesture")
                     gesture(value, items);
+                else if (type == "look")
+                    look(value, items, path);
                 else if (type != "camera")
                     for (const json::Value* item : items) cue(type, *item);
             }
@@ -378,6 +387,31 @@ namespace mge::narrative {
                 m_section.gestures.push_back(std::move(track));
             }
 
+            void look(const json::Value& value, const std::vector<const json::Value*>& items,
+                      const std::string& path) {
+                CutsceneSection::LookTrack track;
+                track.actor = value.string("actor");
+                for (const CutsceneSection::LookTrack& other : m_section.looks)
+                    if (other.actor == track.actor)
+                        m_r.error(path, "\"" + track.actor + "\" already has a track of looks");
+                for (const json::Value* item : items) {
+                    CutsceneLook key;
+                    key.time = time(*item);
+                    key.target = item->string("target");
+                    if (item->contains("position")) {
+                        Reader silent;
+                        key.position = silent.vec3((*item)["position"], {}, glm::vec3(0.0f));
+                    }
+                    key.weight = std::min(number(*item, "weight", key.weight), 1.0f);
+                    key.fadeIn = number(*item, "in", key.fadeIn);
+                    if (key.target == track.actor && !track.actor.empty())
+                        m_r.error(path, "\"" + track.actor + "\" can't look at itself");
+                    until(key.time + key.fadeIn);
+                    track.keys.push_back(std::move(key));
+                }
+                m_section.looks.push_back(std::move(track));
+            }
+
             // Whoever says a line moves the mouth, unless the file says how
             void speakLines() {
                 const std::size_t written = m_section.visemes.size();
@@ -478,6 +512,12 @@ namespace mge::narrative {
             for (const auto& track : entry.second.morphs) names.insert(track.actor);
             for (const auto& track : entry.second.emotions) names.insert(track.actor);
             for (const auto& track : entry.second.gestures) names.insert(track.actor);
+            for (const auto& track : entry.second.looks) {
+                names.insert(track.actor);
+                for (const CutsceneLook& key : track.keys)
+                    if (!key.target.empty() && key.target != "none" && key.target != "camera")
+                        names.insert(key.target);
+            }
             for (const auto& track : entry.second.visemes)
                 if (!track.fromLines) names.insert(track.actor); // A narrator may have no body
         }

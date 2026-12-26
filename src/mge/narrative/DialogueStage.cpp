@@ -1,8 +1,9 @@
 #include <mge/narrative/DialogueStage.h>
 
 #include <mge/core/Log.h>
-#include <mge/core/anim/Face.h>
+#include <mge/core/anim/Attention.h>
 #include <mge/core/anim/BodyGesture.h>
+#include <mge/core/anim/Face.h>
 #include <mge/core/ecs/Registry.h>
 
 #include <cmath>
@@ -11,15 +12,18 @@
 namespace mge::narrative {
 
     namespace {
+        constexpr const char* kSpeakerLook = "speaker";
+        constexpr const char* kDirectedLook = "directed";
+
         bool isKind(std::string_view name) {
-            return name == "emotion" || name == "gesture";
+            return name == "emotion" || name == "gesture" || name == "look";
         }
 
         float weightOf(const std::string& text) {
             char* end = nullptr;
             const float value = std::strtof(text.c_str(), &end);
             if (end != text.c_str() && *end == '\0' && std::isfinite(value)) return value;
-            MGE_LOG_WARN("Narrative", "\"", text, "\" isn't how much of an emotion or a gesture");
+            MGE_LOG_WARN("Narrative", "\"", text, "\" isn't how much of an emotion, a gesture or a look");
             return 1.0f;
         }
     } // namespace
@@ -35,6 +39,17 @@ namespace mge::narrative {
         const bool there = registry.valid(entity);
         Face* face = there && kind == "emotion" ? registry.tryGet<Face>(entity) : nullptr;
         BodyGestures* gestures = there && kind == "gesture" ? registry.tryGet<BodyGestures>(entity) : nullptr;
+        if (kind == "look") {
+            Attention* attention = there ? registry.tryGet<Attention>(entity) : nullptr;
+            const Entity target = actor(what);
+            if (attention && what == "none")
+                attention->forget(kDirectedLook);
+            else if (attention && registry.valid(target))
+                attention->look(kDirectedLook, target, attention::kDirected, weight);
+            else
+                MGE_LOG_WARN("Narrative", "\"", name, "\" can't look at \"", what, "\"");
+            return;
+        }
         if (face)
             face->feel(what, weight);
         else if (gestures)
@@ -43,7 +58,45 @@ namespace mge::narrative {
             MGE_LOG_WARN("Narrative", "\"", name, "\" can't do the ", kind, " \"", what, "\"");
     }
 
+    void DialogueStage::lookAtSpeaker(Registry& registry, Entity speaker) {
+        if (!registry.valid(speaker)) return; // A narrator
+        if (speaker != m_speaker) {
+            m_before = m_speaker;
+            m_speaker = speaker;
+        }
+        const auto attentionOf = [&](Entity entity) {
+            return registry.valid(entity) ? registry.tryGet<Attention>(entity) : nullptr;
+        };
+        m_looking = true;
+        Entity other = m_before;
+        for (const auto& bound : m_actors) {
+            if (bound.second == speaker) continue;
+            Attention* attention = attentionOf(bound.second);
+            if (!attention) continue;
+            attention->look(kSpeakerLook, speaker, attention::kSpeaker);
+            if (!registry.valid(other)) other = bound.second; // Nobody has spoken before
+        }
+        if (Attention* attention = attentionOf(speaker)) {
+            if (registry.valid(other))
+                attention->look(kSpeakerLook, other, attention::kSpeaker);
+            else
+                attention->forget(kSpeakerLook);
+        }
+    }
+
+    void DialogueStage::lookAway(Registry& registry) {
+        for (const auto& bound : m_actors)
+            if (Attention* attention =
+                    registry.valid(bound.second) ? registry.tryGet<Attention>(bound.second) : nullptr) {
+                attention->forget(kSpeakerLook);
+                attention->forget(kDirectedLook);
+            }
+        m_speaker = m_before = kNullEntity;
+        m_looking = false;
+    }
+
     void DialogueStage::update(Registry& registry, const DialogueRunner& runner) {
+        if (!runner.running() && m_looking) lookAway(registry);
         if (!runner.running() || runner.step() != DialogueRunner::Step::Line) return;
         if (&runner == m_runner && runner.stepCount() == m_said) return;
         m_runner = &runner;
@@ -61,6 +114,7 @@ namespace mge::narrative {
         }
 
         const Entity speaker = actor(line.speaker);
+        lookAtSpeaker(registry, speaker);
         for (const auto& bound : m_actors) {
             LipSync* lips = registry.valid(bound.second) ? registry.tryGet<LipSync>(bound.second) : nullptr;
             if (!lips) continue;
