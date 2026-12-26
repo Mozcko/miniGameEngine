@@ -10,6 +10,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - Python bindings: `Localization` (CSV tables, plurals) and `Dialogue` (Yarn subset runner with options, commands,
   variables, localization, save/restore), with pytest tests; parity 96 → 131 of 367 (#383).
+- Cutscenes as data: `mge_narrative` `Cutscene` (`*.cutscene.json`, checked by `mge validate`) with tracks for cameras,
+  animation, transforms, morph targets, values, lines, sounds, dialogues and events, and `CutscenePlayer`, which waits at
+  dialogues, goes on with the section that a choice names (`<<section x>>`), and ends the same when it is skipped, moved in
+  time or played; core `AnimationOverlay`, clips and faces over the animator of a character. Example `examples/last_train`
+  (#541).
 - Python bindings: tweens (`Application.tween`, `cancel_tween`, …), `Ease` + `ease()`, `Sequence`, and the event bus
   (`subscribe`/`emit`/`publish`); callback exceptions stop the app and are raised by `run()`; parity 131 → 150 of 367 (#383).
 - Python bindings: `ThirdPersonCamera` + `ThirdPersonConfig` (with `apply(app, entity)`) and `Camera2D` (follow deadzone,

@@ -35,7 +35,7 @@ namespace mge {
         float time = 0.0f;
         bool loop = false; // Otherwise it stays on its last frame
         float weight = 1.0f;
-        std::string joint; // Only this joint and those below; empty: all that the clip moves
+        std::string joint{}; // Only this joint and those below; empty: all that the clip moves
         OverlaySource source = OverlaySource::Game;
     };
 

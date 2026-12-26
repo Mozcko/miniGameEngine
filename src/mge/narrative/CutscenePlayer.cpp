@@ -285,9 +285,11 @@ namespace mge::narrative {
             const CutsceneCue& next = section.cues[m_nextCue++];
             if (next.type == CutsceneCue::Type::Dialogue) {
                 if (how == Firing::Seek || (how == Firing::Skip && !next.hold)) continue;
-                m_time = next.time;
                 startDialogue(next);
-                if (m_waiting) return true;
+                if (m_waiting) {
+                    m_time = next.time;
+                    return true;
+                }
             } else if (how == Firing::Play || next.type == CutsceneCue::Type::Event) {
                 m_events.push_back(eventOf(next, how != Firing::Play));
             }

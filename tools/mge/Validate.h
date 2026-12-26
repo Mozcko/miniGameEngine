@@ -58,6 +58,7 @@ namespace mge::cli {
         Dialogue,
         Localization,
         Pack,
+        Cutscene,   // Cutscene for narrative::CutscenePlayer (*.cutscene.json / "mge-cutscene", #541)
         Shots,      // Shot manifest for narrative::ShotDirector (*.shots.json / "mge-shots", #413)
         Chapter,    // narrative::ChapterManifest (*.chapter.json / "mge-chapter", #415)
         VoManifest, // Voice-over lines (*.vo.json / "mge-vo": {"lines": {"line:id": "vo/file.ogg"}}, #415)
@@ -73,6 +74,8 @@ namespace mge::cli {
     std::vector<Diagnostic> validateLocalizationText(std::string_view text, const std::string& file);
     std::vector<Diagnostic> validatePackFile(const std::filesystem::path& file);
     std::vector<Diagnostic> validateShotsText(std::string_view text, const std::string& file);
+    // `file` is also where the shots are that it takes from another one
+    std::vector<Diagnostic> validateCutsceneText(std::string_view text, const std::string& file);
     std::vector<Diagnostic> validateChapterText(std::string_view text, const std::string& file);
     std::vector<Diagnostic> validateVoManifestText(std::string_view text, const std::string& file);
     // The data files of mge_gameplay: abilities, items, quests

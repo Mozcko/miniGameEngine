@@ -26,7 +26,8 @@ and a `README.md` inside every folder of `src/` and `assets/`.
   terrain with biomes and caves, trees/flowers, animated water/lava; procedural atlas, sky and day/night; walk/fly character,
   block break/place, thrown rigid bodies; synthesized SFX and music; HUD + F1 profiler overlay). Second demo:
   `examples/sdf_glide` (SDF raymarched game). Guide game: `examples/guide_game` (walkthrough of `docs/GUIDE.md`).
-  Narrative slice: `examples/noir_room` (#417: hotspots, ShotDirector, stealth, inspection, timed choices, StorySave).
+  Narrative slice: `examples/noir_room` (#417: hotspots, ShotDirector, stealth, inspection, timed choices, StorySave). Cinematic one: `examples/last_train`
+  (M20: two code-only characters `People.cpp`, cutscene and script embedded; `LAST_TRAIN_START=<section>:<seconds>`).
 - Code comments, log messages, test names and docs are in **English** (#236).
 
 ## Build & run
@@ -392,6 +393,8 @@ nodes; add an `AnimationPlayer` or an `Animator` (`state.clip` = clip index, cro
 Morph targets (#368): `GltfPrimitive::targets` → `GpuModelPrimitive::morph` (`uploadMorphTargets`); `MorphWeights` component
 (`setMorphWeight(registry, e, name, w)`, animated by `updateSkinnedModels` from `GpuModel::morphClips`); draws pick the 8 largest
 weights (`MorphDraw::select`) → `renderer.drawMorphed` / `drawSkinnedMorphed` (`mge/morph.glsl`); `DrawItem::morph` in queues.
+Overlay (#541): `AnimationOverlay` on the root of a character (`play(ClipPlay{clip, time, loop, weight, joint, source})`, `set(MorphPlay{target, value})`,
+`clear(source)`; applied in the order Game, Cutscene, Gesture, Face), after the animator and before root motion and IK.
 Animator (#202): `AnimatorController` (parameters + layers of states/transitions) shared by `Animator` components; `setFloat/
 setBool/setTrigger`, `update(dt)` (Fixed phase via `addAnimatorSystem`) → `events()` (markers, once per crossing), crossfade
 `layer().weight()`; `AnimatorState::clip` maps a state to the game's clip/sprite animation; `rootMotionDelta(clip, joint, t0, t1, loop)`.
@@ -533,6 +536,11 @@ Sandbox: **F6/F9** quick save/load (`game/SandboxSave`), `SANDBOX_SAVE_SMOKE=1` 
 `<<jump N>>`, `<<stop>>`, other `<<cmd args>>` → game, `{expr}`), `stringTable()`. `DialogueRunner r(program)`: `start(node)`, `advance()` →
 `Step::Line/Options/Command/End`, `line()/options()/command()`, `choose(i)`, `set/get` variables, `visited()`, `setLocalization(&loc)`
 (`#line:id` keys), `save()/load(json)`, `stepCount()`. UI: `ui::DialogueBox` (rich-text typewriter with `{p=s}` pauses, options, timed choices, portrait, transcript; #410). Built-in font has Latin-1 letters. Example `examples/dialogue`.
+
+## Cutscenes (#541, `mge_narrative`)
+`*.cutscene.json` (`"mge-cutscene"`) → `Cutscene` (`loadCutscene`, `registerCutsceneLoader`, `parseCutscene`); `CutscenePlayer`: `bind("Ana", root)`, `setCamera`,
+`setDialogue(&runner)`, `play([section])`, `update(registry, dt)` before `updateSkinnedModels`, `takeEvents()`, `seek/skip`, `handleCommand` (`<<section x>>`). All it writes is a
+function of section + time: a new track type goes in `trackKinds()` (Cutscene.cpp), in `evaluate`, and in the test that compares playing, seeking and skipping.
 
 ## Networking (#223, ADR 0011)
 `mge_net` (headless): `Transport` (`UdpTransport::open(port)`, or `NetSimulator::createEndpoint(port)` for deterministic tests with

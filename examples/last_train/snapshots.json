@@ -1,0 +1,8 @@
+[
+  {"name": "she_waits", "frame": 5, "tolerance": 3, "maxDifferentFraction": 0.002,
+   "env": {"LAST_TRAIN_DEMO": "1", "LAST_TRAIN_START": "arrival:5.9"}},
+  {"name": "platform_talk", "frame": 45, "tolerance": 3, "maxDifferentFraction": 0.002,
+   "env": {"LAST_TRAIN_DEMO": "1", "LAST_TRAIN_START": "talk:0.1"}},
+  {"name": "stay", "frame": 5, "tolerance": 3, "maxDifferentFraction": 0.002,
+   "env": {"LAST_TRAIN_DEMO": "2", "LAST_TRAIN_START": "stay:12.5"}}
+]

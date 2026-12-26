@@ -198,6 +198,8 @@
 #include <mge/narrative/CameraZone.h>
 #include <mge/narrative/ChapterManifest.h>
 #include <mge/narrative/ClueJournal.h>
+#include <mge/narrative/Cutscene.h>
+#include <mge/narrative/CutscenePlayer.h>
 #include <mge/narrative/DevShotDumper.h>
 #include <mge/narrative/Hotspot.h>
 #include <mge/narrative/MovementLatch.h>
