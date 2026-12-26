@@ -109,6 +109,10 @@ int main(int argc, char** argv) {
         if (test_c_decals() != 0) return 1;
     }
 
+    if (!filter || strcmp(filter, "water") == 0) {
+        printf("Running test: c:water: waves, probes and settings\n");
+        if (test_c_water() != 0) return 1;
+    }
     if (!filter || strcmp(filter, "terrain") == 0) {
         printf("Running test: c:terrain: heights, layers and standing on it\n");
         if (test_c_terrain() != 0) return 1;
@@ -129,6 +133,7 @@ int main(int argc, char** argv) {
     if (filter && strcmp(filter, "fx_gpu") == 0) return test_c_fx_gpu();
     if (filter && strcmp(filter, "motion_gpu") == 0) return test_c_motion_gpu();
     if (filter && strcmp(filter, "decals_gpu") == 0) return test_c_decals_gpu();
+    if (filter && strcmp(filter, "water_gpu") == 0) return test_c_water_gpu();
     if (filter && strcmp(filter, "terrain_gpu") == 0) return test_c_terrain_gpu();
     if (filter && strcmp(filter, "lights_gpu") == 0) return test_c_lights_gpu();
 

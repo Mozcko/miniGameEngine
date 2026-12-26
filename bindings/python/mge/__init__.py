@@ -190,4 +190,8 @@ __all__ = [
     "Terrain",
     "TerrainMove",
     "TerrainRule",
+    # Water and reflections (#526)
+    "ReflectionProbe",
+    "ScreenReflections",
+    "Water",
 ]

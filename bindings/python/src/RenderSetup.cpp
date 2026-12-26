@@ -52,6 +52,7 @@ namespace mge::python {
         m_sceneViews.reset();
         m_gpuScene.reset();
         m_decals.reset();
+        m_probes.reset();
         m_post.reset();
         m_skyRenderer.reset();
         m_meshRenderer.reset();
@@ -198,6 +199,7 @@ namespace mge::python {
 
     void addRenderSetupMethods(nb::class_<PyRenderer>& cls) {
         addViewMethods(cls);
+        addWaterMethods(cls);
         const auto scene = [](PyRenderer& r) -> PyScenePass& { return r.app().scene(); };
         cls.def(
                "set_post",

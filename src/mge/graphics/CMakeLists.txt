@@ -8,6 +8,7 @@ add_library(mge_graphics STATIC
     LightClusters.h LightClusters.cpp
     DecalSet.h DecalSet.cpp
     detail/MaterialLayers.h detail/MaterialLayers.cpp
+    detail/MeshFragment.h
     Terrain.h Terrain.cpp
     detail/EnvironmentFilter.h detail/EnvironmentFilter.cpp
     SceneCopy.h SceneCopy.cpp

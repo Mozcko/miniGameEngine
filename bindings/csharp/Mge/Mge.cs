@@ -532,6 +532,38 @@ public sealed unsafe class App
     /// it and the jump isn't blurred as motion. A camera that turns more than 30 degrees at once does it by itself.</summary>
     public void ResetHistory() => Check(Native.ResetHistory(Live));
 
+    /// <summary>In Game.Render, like DrawMesh, but after everything opaque. The mesh is flat, with vertices every metre or
+    /// so if the waves should be seen (Mesh.Grid). Time: in seconds, such as Elapsed. What is under it is bent and dimmed
+    /// only with SetPost, also with every effect off.</summary>
+    public void DrawWater(Mesh mesh, ReadOnlySpan<float> model, Water water, double time)
+    {
+        if (model.Length != 16) throw new ArgumentException("4×4 matrix expected");
+        NativeWater n = water.ToNative();
+        fixed (float* m = model)
+            Check(Native.DrawWater(Live, mesh.Handle, m, &n, time));
+    }
+    public void SetReflectionProbe(Entity e, ReflectionProbe probe)
+    {
+        NativeReflectionProbe n = probe.ToNative();
+        Check(Native.ReflectionProbeSet(Live, e.Value, &n));
+    }
+    public ReflectionProbe? GetReflectionProbe(Entity e)
+    {
+        NativeReflectionProbe n;
+        return Native.ReflectionProbeGet(Live, e.Value, &n) == 0 ? ReflectionProbe.FromNative(n) : null;
+    }
+    public bool HasReflectionProbe(Entity e) => Native.ReflectionProbeHas(Live, e.Value);
+    public void RemoveReflectionProbe(Entity e) => Native.ReflectionProbeRemove(Live, e.Value);
+    /// <summary>Takes the pictures of all probes again, after the light or the scene changed.</summary>
+    public void RefreshProbes() => Native.RefreshProbes(Live);
+    /// <summary>Reflections of what the camera sees, on smooth glTF models and terrain with pbr. null: off, as at
+    /// first. They need SetPost, also with every effect off.</summary>
+    public void SetScreenReflections(ScreenReflections? settings)
+    {
+        NativeScreenReflections n = settings?.ToNative() ?? default;
+        Check(Native.SetScreenReflections(Live, settings is null ? null : &n));
+    }
+
     /// <summary>Sun shadows for the recorded 3D draws.</summary>
     public void SetShadows(ShadowSettings settings)
     {
@@ -913,6 +945,9 @@ public sealed class Mesh : SafeHandle
     public static Mesh? Sphere(App app, float radius, int rings = 16, int sectors = 24) =>
         Wrap(Native.MeshCreateSphere(app.Raw, radius, rings, sectors));
     public static Mesh? Plane(App app, float width, float depth) => Wrap(Native.MeshCreatePlane(app.Raw, width, depth));
+    /// <summary>A plane with this many squares, such as for water with waves (App.DrawWater).</summary>
+    public static Mesh? Grid(App app, float width, float depth, int columns, int rows) =>
+        Wrap(Native.MeshCreateGrid(app.Raw, width, depth, columns, rows));
     public static Mesh? Cylinder(App app, float radius, float height, int sectors = 24) =>
         Wrap(Native.MeshCreateCylinder(app.Raw, radius, height, sectors));
     /// <summary>A mesh from positions (xyz per vertex) and triangle indices.</summary>

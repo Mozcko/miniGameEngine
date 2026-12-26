@@ -1,4 +1,5 @@
 #include <mge/graphics/MeshRenderer.h>
+#include <mge/graphics/detail/MeshFragment.h>
 #include <mge/graphics/MotionVectors.h>
 
 #include <mge/core/Log.h>
@@ -52,8 +53,6 @@ namespace mge {
     }
 
     namespace {
-        constexpr std::uint32_t kFragmentSamplers = 14;
-
         struct Transforms {
             glm::mat4 viewProjection;
             glm::mat4 model;
@@ -230,12 +229,7 @@ namespace mge {
           m_decalClusters(device), m_sceneCopy(device), m_lastFrame(device) {
         ShaderResources vertexResources;
         vertexResources.uniformBuffers = 1; // Transforms
-        ShaderResources fragmentResources;
-        // albedo, shadow map, metallic-roughness, normal, occlusion, emissive, irradiance, specular, BRDF
-        // LUT, two of the decals, probes, the image of the scene and its depth (#526)
-        fragmentResources.samplers = kFragmentSamplers;
-        fragmentResources.storageBuffers = 4; // Local lights and their clusters (#520), decals and theirs
-        fragmentResources.uniformBuffers = 4; // Lighting (+ environment), LocalLights, Shadows, Material
+        const ShaderResources fragmentResources = detail::meshFragmentResources();
         m_vertexShaders[std::size_t(MeshKind::Static)] =
             device.createShader(shaders::kMeshVert, vertexResources);
         m_fragment = device.createShader(shaders::kMeshFrag, fragmentResources);
@@ -639,7 +633,7 @@ namespace mge {
         const bool probes = m_probes && m_probes->valid();
         CopiedView view;
         const SceneCopy* const scene = shownScene(view);
-        const SDL_GPUTextureSamplerBinding bindings[kFragmentSamplers] = {
+        const SDL_GPUTextureSamplerBinding bindings[detail::kMeshFragmentSamplers] = {
             material[0],
             {shadows ? m_shadows->texture().get() : m_noShadows.get(),
              shadows ? m_shadows->compareSampler() : m_shadowSampler.get()},
@@ -658,7 +652,7 @@ namespace mge {
             {(scene ? scene->color() : m_white.gpu()).get(),
              scene ? scene->sampler() : m_materialSampler.get()},
             {(scene ? scene->depth() : m_white.gpu()).get(), m_sampler.get()}};
-        SDL_BindGPUFragmentSamplers(m_pass.get(), 0, bindings, kFragmentSamplers);
+        SDL_BindGPUFragmentSamplers(m_pass.get(), 0, bindings, detail::kMeshFragmentSamplers);
         SDL_GPUBuffer* const buffers[4] = {m_clusters.lights(), m_clusters.clusters().get(), decals.buffer(),
                                            m_decalClusters.clusters().get()};
         SDL_BindGPUFragmentStorageBuffers(m_pass.get(), 0, buffers, 4);
@@ -986,11 +980,8 @@ namespace mge {
             ShaderResources vertexResources;
             vertexResources.uniformBuffers = 1;
             const GpuShader vertex = m_device.createShader(shaders::kWaterVert, vertexResources);
-            ShaderResources fragmentResources;
-            fragmentResources.samplers = kFragmentSamplers;
-            fragmentResources.storageBuffers = 4;
-            fragmentResources.uniformBuffers = 4;
-            const GpuShader fragment = m_device.createShader(shaders::kWaterFrag, fragmentResources);
+            const GpuShader fragment =
+                m_device.createShader(shaders::kWaterFrag, detail::meshFragmentResources());
             GraphicsPipelineDesc desc;
             desc.vertexShader = &vertex;
             desc.fragmentShader = &fragment;

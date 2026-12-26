@@ -358,6 +358,18 @@ public class HeadlessTests
             Assert.Equal(spot, app.GetSpotLight(lamp));
             app.RemoveSpotLight(lamp);
             Assert.False(app.HasSpotLight(lamp));
+            ReflectionProbe probe = ReflectionProbe.Default with { Size = (4, 3, 5) };
+            app.SetReflectionProbe(lamp, probe);
+            Assert.Equal(probe, app.GetReflectionProbe(lamp));
+            app.RemoveReflectionProbe(lamp);
+            Assert.False(app.HasReflectionProbe(lamp));
+            app.RefreshProbes();
+            app.SetScreenReflections(ScreenReflections.Default);
+            app.SetScreenReflections(null);
+            Water water = Water.Default;
+            Assert.Contains(Enumerable.Range(0, 50), x => water.HeightAt(x, 0, 1) > 0.01f);
+            Assert.True(water.NormalAt(0, 0, 1).Y > 0.9f);
+            Assert.Equal(0, (water with { WaveHeight = 0 }).HeightAt(3, 0, 1));
             app.SetDecalMaterial("hole", DecalMaterial.Default);
             Decal hole = Decal.Default with { Material = "hole", Size = new(0.1f, 0.1f, 0.2f), Order = -3 };
             app.SetDecal(lamp, hole);

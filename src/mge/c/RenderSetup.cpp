@@ -158,10 +158,12 @@ namespace mge::c_impl {
         app.pendingTextures.clear();
         app.drawList.clear();
         app.terrains.clear();
+        app.waters.clear();
         app.views.clear();
         app.sceneViews.reset();
         app.gpuScene.reset();
         app.decals.reset();
+        app.probes.reset();
         app.post.reset();
     }
 
