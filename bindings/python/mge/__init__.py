@@ -206,4 +206,7 @@ __all__ = [
     "set_crash_note",
     "write_crash_report",
     "find_crash_reports",
+    # Replays (#537)
+    "Replay",
+    "ReplayMode",
 ]

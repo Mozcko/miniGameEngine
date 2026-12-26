@@ -174,6 +174,35 @@ MGE_C_API double mge_time_elapsed(mge_app* app);
 MGE_C_API uint64_t mge_time_frame_count(mge_app* app);
 MGE_C_API void mge_time_set_scale(mge_app* app, float scale);
 
+/* --- Replays (#537) ---
+ * The input and the time of each frame in a file; played back, the game does the same again. Any game,
+ * without code: MGE_RECORD=<file> ./game and then `mge replay <file>`. */
+
+typedef enum mge_replay_mode {
+    MGE_REPLAY_OFF = 0,
+    MGE_REPLAY_RECORDING = 1,
+    MGE_REPLAY_PLAYING = 2
+} mge_replay_mode;
+
+/* In on_init. The file has what was recorded up to a crash. */
+MGE_C_API mge_result mge_replay_record(mge_app* app, const char* path);
+/* In on_init. The application stops at its end, and mge_app_run returns 1 if the state was another in some
+ * frame. real_time: as fast as it was, to watch it; if not, as fast as it can. */
+MGE_C_API mge_result mge_replay_play(mge_app* app, const char* path, bool real_time);
+MGE_C_API mge_replay_mode mge_replay_get_mode(mge_app* app);
+/* Something that is different each time: a seed, the date. Recording or without a replay this returns `now`;
+ * playing, what it was then. Ask in the same order for the same name. */
+MGE_C_API uint64_t mge_replay_value(mge_app* app, const char* name, uint64_t now);
+/* In on_fixed_update or on_update: this is part of the state that is compared after each frame, for a game
+ * that keeps it outside of entities. As many times as needed; plain values, without pointers or padding.
+ * Without any call, what is compared is the mge_transform of every entity. */
+MGE_C_API void mge_replay_add_state(mge_app* app, const void* data, size_t size);
+/* Recorded or played so far, and those of the file that is played */
+MGE_C_API uint64_t mge_replay_frame(mge_app* app);
+MGE_C_API uint64_t mge_replay_frame_count(mge_app* app);
+/* The first frame that had another state (from 1), or 0 */
+MGE_C_API uint64_t mge_replay_diverged_at(mge_app* app);
+
 /* --- Loops on several threads ---
  * Calls fn(first, last, user_data) for blocks of `grain` items (fewer in the last one) from 0 to count, on
  * this thread and on worker threads, and returns when all are done. The blocks are the same however many

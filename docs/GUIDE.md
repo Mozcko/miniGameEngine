@@ -899,6 +899,12 @@ mge::setCrashNote("level", "The Cave");
 When the game dies, a text file in that folder has the reason, the stack, the last log messages and these notes (#539).
 `mge crash <file>` shows the functions and lines. More in `src/mge/core/README.md`.
 
+### Replays
+
+`MGE_RECORD=bug.replay ./my_game` records what the player does, up to the last second before a crash, and `mge replay bug.replay`
+does it again (#537). Seeds have to go through the replay, `replay().value("seed", now)`, and a game that keeps its state outside
+of entities says what to compare with `replay().setStateHash(…)`. More in `src/mge/core/README.md`.
+
 ---
 
 ## 12. Assets: Code vs Files

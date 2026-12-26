@@ -24,6 +24,20 @@ if(MGE_BUILD_TESTS)
         ENVIRONMENT "MGE_MAX_FRAMES=120;PLATFORMER_SOUNDS=wav;SDL_VIDEODRIVER=offscreen;SDL_AUDIODRIVER=dummy;ASAN_OPTIONS=detect_leaks=0:abort_on_error=1")
 endif()
 
+# A replay (#537): recorded in real time, and played again as fast as it goes with the same state in every frame
+if(MGE_BUILD_TESTS AND MGE_BUILD_CLI)
+    set(replay_file "${CMAKE_BINARY_DIR}/tests/platformer2d.replay")
+    add_test(NAME "replay: platformer2d recorded" COMMAND platformer2d WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/tests)
+    set_tests_properties("replay: platformer2d recorded" PROPERTIES TIMEOUT 120 LABELS gpu FIXTURES_SETUP platformer_replay
+        FAIL_REGULAR_EXPRESSION "Validation Error|ERROR"
+        ENVIRONMENT "MGE_MAX_FRAMES=90;MGE_RECORD=${replay_file};SDL_VIDEODRIVER=offscreen;SDL_AUDIODRIVER=dummy;ASAN_OPTIONS=detect_leaks=0:abort_on_error=1")
+    add_test(NAME "replay: platformer2d played" COMMAND mge replay "${replay_file}" --binary $<TARGET_FILE:platformer2d>
+             WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/tests)
+    set_tests_properties("replay: platformer2d played" PROPERTIES TIMEOUT 120 LABELS gpu FIXTURES_REQUIRED platformer_replay
+        PASS_REGULAR_EXPRESSION "The same in every frame" FAIL_REGULAR_EXPRESSION "Validation Error|ERROR"
+        ENVIRONMENT "SDL_VIDEODRIVER=offscreen;SDL_AUDIODRIVER=dummy;ASAN_OPTIONS=detect_leaks=0:abort_on_error=1")
+endif()
+
 # Same game with its assets in one pack (#219): `mge pack` builds it, MGE_ASSET_PACK mounts it and MGE_ASSET_DIR
 # points to an empty folder, so the levels and WAVs can only come from the pack ("ERROR" fails the test)
 if(MGE_BUILD_TESTS AND MGE_BUILD_CLI)

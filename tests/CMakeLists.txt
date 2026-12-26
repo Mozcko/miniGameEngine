@@ -546,6 +546,7 @@ if(MGE_BUILD_MODULES)
         c/test_c_terrain.c
         c/test_c_water.c
         c/test_c_crash.c
+        c/test_c_replay.c
         c/test_c_fog.c
         c/test_c_lights2d.c
         c/read_png.cpp
@@ -607,6 +608,9 @@ if(MGE_BUILD_MODULES)
         ENVIRONMENT "SDL_VIDEODRIVER=offscreen;SDL_AUDIODRIVER=dummy;ASAN_OPTIONS=detect_leaks=0:abort_on_error=1;MGE_CAPTURE=3:${CMAKE_CURRENT_BINARY_DIR}/capture-c-decals")
     add_test(NAME "c:crash: reports, notes and the folder of the player" COMMAND mge_c_tests crash)
     set_tests_properties("c:crash: reports, notes and the folder of the player" PROPERTIES
+        ENVIRONMENT "MGE_USER_DATA_DIR=${CMAKE_CURRENT_BINARY_DIR}/user-data-c;ASAN_OPTIONS=detect_leaks=0:abort_on_error=1")
+    add_test(NAME "c:replay: recorded, played and another state" COMMAND mge_c_tests replay)
+    set_tests_properties("c:replay: recorded, played and another state" PROPERTIES
         ENVIRONMENT "MGE_USER_DATA_DIR=${CMAKE_CURRENT_BINARY_DIR}/user-data-c;ASAN_OPTIONS=detect_leaks=0:abort_on_error=1")
     add_test(NAME "c:water: waves, probes and settings" COMMAND mge_c_tests water)
     add_test(NAME "c:water: a pool and a mirror on the GPU" COMMAND mge_c_tests water_gpu)

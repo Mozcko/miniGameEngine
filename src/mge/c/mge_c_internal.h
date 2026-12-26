@@ -9,6 +9,7 @@
 #include <mge/core/Decals.h>
 #include <mge/core/LocalLights.h>
 #include <mge/core/Log.h>
+#include <mge/core/Replay.h>
 #include <mge/core/Time.h>
 #include <mge/core/ecs/Camera.h>
 #include <mge/core/ecs/Registry.h>
@@ -279,6 +280,7 @@ struct mge_app {
     // Input state used when there is no platform module (headless games and tests)
     mge::InputState headlessInput;
     mge::InputState& input() { return platform ? platform->input() : headlessInput; }
+    std::optional<mge::StateHash> replayState; // What mge_replay_add_state got this frame
 
     // glTF models (#377): loaded models (detached, app = nullptr, at shutdown) and the skinning joints
     std::vector<mge_model*> models;
@@ -302,6 +304,7 @@ namespace mge::c_impl {
             m_cApp.platform = getModule<PlatformModule>();
             m_cApp.gpu = getModule<GpuModule>();
             m_cApp.audio = getModule<AudioModule>();
+            if (!m_cApp.platform) replay().setInput(&m_cApp.headlessInput);
 
             if (m_cApp.gpu) {
                 m_cApp.meshRenderer =
