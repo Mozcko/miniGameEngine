@@ -139,6 +139,49 @@
       },
       "type": "object"
     },
+    "component.Decal": {
+      "additionalProperties": false,
+      "properties": {
+        "age": {
+          "type": "number"
+        },
+        "color": {
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "fade": {
+          "type": "number"
+        },
+        "lifetime": {
+          "type": "number"
+        },
+        "material": {
+          "type": "string"
+        },
+        "maxAngle": {
+          "type": "number"
+        },
+        "order": {
+          "type": "number"
+        },
+        "size": {
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
     "component.FogViewer": {
       "additionalProperties": false,
       "properties": {
@@ -574,6 +617,9 @@
             },
             "CharacterController": {
               "$ref": "#/$defs/component.CharacterController"
+            },
+            "Decal": {
+              "$ref": "#/$defs/component.Decal"
             },
             "FogViewer": {
               "$ref": "#/$defs/component.FogViewer"

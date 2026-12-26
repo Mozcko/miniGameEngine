@@ -338,8 +338,8 @@ TEST_CASE("Render: decals on a street corner, golden (#524)") {
     const Texture2D normalTexture = pixels(device, kTexture, kTexture, normal);
     REQUIRE(decals.setMaterial("sign", {&colorTexture, &normalTexture, nullptr, 0.4f}));
     REQUIRE(decals.setMaterial("stripe", {nullptr, nullptr, nullptr, 0.9f}));
-    const GpuMesh floor = device.uploadMesh(
-        primitives::plane(20.0f, 20.0f, 1, 1, glm::vec4(0.35f, 0.36f, 0.4f, 1.0f)));
+    const GpuMesh floor =
+        device.uploadMesh(primitives::plane(20.0f, 20.0f, 1, 1, glm::vec4(0.35f, 0.36f, 0.4f, 1.0f)));
     const GpuMesh box =
         device.uploadMesh(primitives::box(glm::vec3(2.0f), glm::vec4(0.7f, 0.6f, 0.45f, 1.0f)));
 
