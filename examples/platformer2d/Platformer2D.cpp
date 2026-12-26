@@ -1,7 +1,8 @@
 // Minimal 2D platformer (#45): loads ASCII levels from assets/levels, renders them with Renderer2D
 // (colored rectangles, no textures), and plays sounds using the WAVs in assets/sounds. Serves to verify that
 // the 2D path (pixel UI, input, audio, assets) keeps working; not intended to be a full game.
-// A/D or arrows: move, Space/W/Up: jump, 1-4: level, S: synthesized/WAV sounds, F1: performance,
+// A/D or arrows: move, Space/W/Up: jump, 1-4: level, S: synthesized/WAV sounds, L: night with lights (#529;
+// PLATFORMER_NIGHT=1 starts with it), F1: performance,
 // Esc: quit. Gamepad: left stick moves, South (A/Cross) jumps.
 #include <examples/platformer2d/PlatformerView.h>
 #include <mge/mge.h>
@@ -56,6 +57,8 @@ namespace {
             actions.bind("Jump", mge::GamepadButton::South);
             actions.bind("Overlay", mge::Key::F1);
             actions.bind("ToggleSounds", mge::Key::S);
+            actions.bind("Lights", mge::Key::L);
+            actions.bind("Lights", mge::GamepadButton::North);
             actions.bind("Quit", mge::Key::Escape);
             const std::array<mge::Key, kLevelCount> levelKeys = {mge::Key::Num1, mge::Key::Num2,
                                                                  mge::Key::Num3, mge::Key::Num4};
@@ -63,18 +66,26 @@ namespace {
 
             m_ui = std::make_unique<mge::Renderer2D>(m_gpu->device(), m_gpu->swapchainFormat());
             if (!m_ui->valid()) return false;
+            m_nightLook = std::make_unique<platformer::NightLook>(m_gpu->device());
+            const char* night = std::getenv("PLATFORMER_NIGHT");
+            m_night = night && std::string(night) == "1";
             m_overlay.setVisible(false);
             if (!loadLevel(0)) return false;
-            MGE_LOG_INFO("Platformer",
-                         "A/D: move, Space: jump, 1-4: level, S: sounds, F1: performance, Esc: quit");
+            MGE_LOG_INFO(
+                "Platformer",
+                "A/D: move, Space: jump, 1-4: level, L: lights, S: sounds, F1: performance, Esc: quit");
             return true;
         }
 
-        void onShutdown() override { m_ui.reset(); }
+        void onShutdown() override {
+            m_nightLook.reset();
+            m_ui.reset();
+        }
 
         void onUpdate(float /*dt*/) override {
             if (m_platform->wasActionPressed("Quit")) requestStop();
             if (m_platform->wasActionPressed("Overlay")) m_overlay.toggle();
+            if (m_platform->wasActionPressed("Lights")) m_night = !m_night;
             if (m_platform->wasActionPressed("ToggleSounds")) {
                 m_useWav = !m_useWav;
                 if (m_useWav)
@@ -107,7 +118,9 @@ namespace {
             const mge::GpuFrame* frame = m_gpu->frame();
             if (!frame) return;
             m_ui->begin(frame->width, frame->height, platformer::viewScale(m_game->level(), frame->height));
-            platformer::drawScene(*m_ui, *m_game, m_levelIndex + 1); // Starts by filling the screen with sky
+            m_nightLook->time = static_cast<float>(time().elapsed());
+            // Starts by filling the screen with sky
+            platformer::drawScene(*m_ui, *m_game, m_levelIndex + 1, m_night ? m_nightLook.get() : nullptr);
             m_overlay.addFrame(time().unscaledDelta() * 1000.0f, frame->acquireMs);
             m_overlay.draw(*m_ui, {8.0f, 28.0f});
             m_ui->flush(*frame->cmd, frame->swapchain);
@@ -151,6 +164,8 @@ namespace {
         mge::SongId m_theme = mge::kInvalidSong;
         mge::GpuModule* m_gpu = nullptr;
         std::unique_ptr<mge::Renderer2D> m_ui;
+        std::unique_ptr<platformer::NightLook> m_nightLook;
+        bool m_night = false;
         mge::DebugOverlay m_overlay;
         std::unique_ptr<Platformer> m_game;
         int m_levelIndex = 0;

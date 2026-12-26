@@ -19,6 +19,7 @@ add_library(mge_core STATIC
     anim/RootMotion.h anim/RootMotion.cpp
     anim/Skeleton.h anim/Skeleton.cpp
     2d/Tilemap.h 2d/Tilemap.cpp
+    2d/Lighting2D.h 2d/Lighting2D.cpp
     Json.h Json.cpp
     serial/Reflection.h serial/Reflection.cpp
     serial/Scene.h serial/Scene.cpp
@@ -150,6 +151,7 @@ mge_install_headers(core
     Camera2D.h
     2d/SpriteSheet.h
     2d/Tilemap.h
+    2d/Lighting2D.h
     anim/AnimationClip.h
     anim/Animator.h
     anim/Ik.h

@@ -420,6 +420,22 @@ def on_init(self):
 The sun, through its shadows (`set_shadows`), and the local lights are seen in it as shafts and halos (#527).
 `set_volumetric_fog(None)` turns it off.
 
+### 2D lights
+```python
+self.lighting = mge.Lighting2D(ambient=mge.Vec3(0.1, 0.12, 0.2))
+
+def on_render(self):
+    self.lighting.clear()
+    self.lighting.add_light(mge.Light2D(range=250), self.torch)
+    self.lighting.add_tiles(self.solid_rows, tile_size=mge.Vec2(32, 32))  # These cast shadows
+    self.renderer.set_lighting_2d(self.lighting, self.camera)
+    self.renderer.draw_sprite(self.hero, position, mge.Vec2(32, 32), normal_map=self.hero_normals)
+    self.renderer.set_lit(False)  # The HUD
+```
+Point and spot lights, soft shadows and normal maps for what is drawn in 2D (#529). `Texture2D.create_normal_map` makes a normal
+map of a picture whose bright parts stand out. `lighting.light_at(point)` tells how much light there is, also in headless apps
+(after `build(min, max)`).
+
 ### UI Toolkit
 ```python
 def on_render(self):

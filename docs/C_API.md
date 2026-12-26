@@ -298,6 +298,11 @@ mge_add_c_game(my_c_game
 | `mge_texture_create_rgba(app, w, h, pixels)` | Uploads 2D RGBA8 pixel buffer to GPU. |
 | `mge_texture_destroy(texture)` | Frees texture GPU memory. |
 | `mge_ui_image(app, texture, x, y, w, h, color)` | Renders textured 2D sprite. |
+| `mge_ui_sprite(app, texture, &sprite)`, `mge_sprite_default` | The same with pivot, rotation, a part of the texture and a normal map (#529). |
+| `mge_lighting2d_{create,destroy,clear,add_light,add_occluder,add_tiles,set_ambient,set_depth}`, `mge_light2d_default` | Point and spot lights for `mge_ui_*`, and what stops them (#529). |
+| `mge_ui_set_lighting2d(app, lighting, camera)`, `mge_ui_set_lit(app, lit)` | Draws this frame's 2D with them; `false` for the HUD. |
+| `mge_lighting2d_build(lighting, min, max)`, `mge_lighting2d_light_at` | How much light there is somewhere, also headless. |
+| `mge_texture_create_normal_map(app, w, h, pixels, strength)` | Of a picture whose bright parts stand out. |
 
 ### UI toolkit, localization and dialogue (#378)
 The immediate-mode toolkit (ADR 0008) adds layout, focus and keyboard/gamepad navigation. Build it every frame in

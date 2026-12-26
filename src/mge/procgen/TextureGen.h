@@ -59,6 +59,12 @@ namespace mge::texgen {
     // Border of `width` pixels (glass, frames)
     void frame(Image& image, const Rect& rect, const glm::vec4& color, int width);
 
+    // The normal map of a picture whose bright parts stand out, `strength` pixels from black to white (#529).
+    // For lights in 2D and for materials: x to the right, y to the top, in 0..1. It goes on around the
+    // borders, for textures that repeat; of an atlas with tiles of tileSize pixels, around those of each
+    // tile.
+    Image normalMap(const Image& heights, float strength = 2.0f, int tileSize = 0);
+
     // Rect of tile `index` in an atlas with `columns` columns and `tileSize`-px tiles (tile 0 top-left)
     inline Rect tileRect(int index, int columns, int tileSize) {
         return {(index % columns) * tileSize, (index / columns) * tileSize, tileSize, tileSize};

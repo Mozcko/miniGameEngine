@@ -29,6 +29,8 @@ namespace mge {
         glm::vec2 uvMax{1.0f};
         glm::vec4 tint{1.0f};
         bool nearest = false;
+        // For lights (#529): the same layout as the texture; x to its right, y to its top. nullptr: flat
+        const Texture2D* normalMap = nullptr;
     };
 
     struct Rect2D {
@@ -45,8 +47,9 @@ namespace mge {
     // A span of vertices drawn with the same texture, filter, and clip rect (one draw call)
     struct Draw2DCommand {
         const Texture2D* texture = nullptr; // nullptr = white (color only)
-        bool nearest = true;                // Unfiltered sampling (pixel art, 8x8 font)
-        std::optional<Rect2D> clip;         // Empty = entire screen
+        const Texture2D* normalMap = nullptr;
+        bool nearest = true;        // Unfiltered sampling (pixel art, 8x8 font)
+        std::optional<Rect2D> clip; // Empty = entire screen
         std::uint32_t firstVertex = 0;
         std::uint32_t vertexCount = 0;
     };
@@ -98,6 +101,11 @@ namespace mge {
         int layer() const { return m_layer; }
         void sortLayers();
 
+        // With Renderer2D::setLighting (#529): whether what is added from here on is in that light (default)
+        // or as bright as it is, like a HUD
+        void setLit(bool lit) { m_lit = lit; }
+        bool lit() const { return m_lit; }
+
         const std::vector<GpuVertex>& vertices() const { return m_vertices; }
         const std::vector<Draw2DCommand>& commands() const { return m_commands; }
         std::size_t quadCount() const { return m_vertices.size() / 6; }
@@ -108,9 +116,10 @@ namespace mge {
         void quad(bool textured, const Texture2D* texture, bool nearest, const glm::vec2& p0,
                   const glm::vec2& p1, const glm::vec2& uv0, const glm::vec2& uv1, const glm::vec4& color);
         void quadCorners(bool textured, const Texture2D* texture, bool nearest, const glm::vec2 corners[4],
-                         const glm::vec2 uvs[4], const glm::vec4& color);
-        Draw2DCommand& commandFor(bool textured, const Texture2D* texture, bool nearest,
-                                  const std::optional<Rect2D>& clip);
+                         const glm::vec2 uvs[4], const glm::vec4& color,
+                         const Texture2D* normalMap = nullptr);
+        Draw2DCommand& commandFor(bool textured, const Texture2D* texture, const Texture2D* normalMap,
+                                  bool nearest, const std::optional<Rect2D>& clip);
 
         // Per quad: its layer, command and whether it samples the texture (rebuilds the batch when sorting)
         struct QuadInfo {
@@ -124,6 +133,7 @@ namespace mge {
         std::vector<Rect2D> m_clipStack;
         std::vector<QuadInfo> m_quads;
         int m_layer = 0;
+        bool m_lit = true;
         bool m_layersSorted = true; // Layers never decrease along m_quads
     };
 }

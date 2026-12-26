@@ -196,4 +196,7 @@ __all__ = [
     "Water",
     # Volumetric fog (#527)
     "VolumetricFog",
+    # 2D lights (#529)
+    "Light2D",
+    "Lighting2D",
 ]

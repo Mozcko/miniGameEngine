@@ -123,6 +123,30 @@ TEST_CASE("texgen: deterministic per seed and each generator only paints its rec
     CHECK(a.get(5, 5) == glm::vec4(1, 0, 1, 1)); // Tile 0 untouched
 }
 
+TEST_CASE("texgen: normal maps point down the slopes, and wrap around the image or each tile (#529)") {
+    Image heights(8, 4);
+    for (int y = 0; y < 4; y++)
+        for (int x = 0; x < 8; x++) {
+            const float v = float(x % 4) * 0.2f; // Rises to the right in each half
+            heights.set(x, y, {v, v, v, 1.0f});
+        }
+    const Image normals = texgen::normalMap(heights, 5.0f);
+    const auto normal = [](const Image& image, int x, int y) {
+        return glm::vec3(image.get(x, y)) * 2.0f - 1.0f;
+    };
+    CHECK(normal(normals, 1, 1).x ==
+          doctest::Approx(-0.707f).epsilon(0.02)); // 1 pixel up for each to the right
+    CHECK(normal(normals, 1, 1).z == doctest::Approx(0.707f).epsilon(0.02));
+    CHECK(normal(normals, 1, 1).y == doctest::Approx(0.0f).epsilon(0.02));
+    CHECK(normals.get(1, 1).a == doctest::Approx(1.0f));
+    CHECK(normal(normals, 0, 0).x > 0.0f); // Goes on at the other side, which is higher
+    CHECK(normal(texgen::normalMap(heights, 5.0f, 4), 4, 0).x > 0.0f);
+
+    Image top(4, 4);
+    for (int x = 0; x < 4; x++) top.set(x, 0, {1.0f, 1.0f, 1.0f, 1.0f}); // Row 0 is at the top
+    CHECK(normal(texgen::normalMap(top), 2, 1).y < -0.3f);               // Rises to the top
+}
+
 TEST_CASE("texgen: plants and leaves have transparent gaps (for the cutout pass)") {
     namespace tg = texgen;
     Image image(32, 64);

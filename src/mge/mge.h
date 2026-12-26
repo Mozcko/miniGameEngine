@@ -8,6 +8,7 @@
 // --- Core (always) ---
 #include <mge/Version.h>
 #include <mge/core/2d/SpriteSheet.h>
+#include <mge/core/2d/Lighting2D.h>
 #include <mge/core/2d/Tilemap.h>
 #include <mge/core/Application.h>
 #include <mge/core/System.h>

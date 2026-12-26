@@ -35,6 +35,7 @@ by the CI `core-only` job, which builds this target on a machine without SDL/GL 
 | `Json.h/.cpp` | `mge::json` | Minimal JSON reader/writer (`parse` → `Value` with typed fallbacks and line/column errors, `write` compact or indented) for data files (#216) |
 | `2d/SpriteSheet.h/.cpp` | `mge` | `SpriteSheet` (grid or named frames, pivots, durations, `uv()`), `SpriteAnimation` (loop / once / ping-pong), `SpriteAnimator`, `parseAsepriteJson` (frame tags → animations) (#216) |
 | `2d/Tilemap.h/.cpp` | `mge` | `Tilemap`: layers of Tiled-style tile ids (flip bits), runtime edits with dirty chunks, orthogonal / isometric / hexagonal projections, tilesets with animated tiles and properties, object layers, `autotileMask4`, `parseTiledJson` (.tmj) (#216) |
+| `2d/Lighting2D.h/.cpp` | `mge` | Lights for 2D games (#529): components `Light2D` and `Occluder2D`, and `Lighting2D`: which lights reach which part of the view, their shadows, and `lightAt(point)`. Drawn by `Renderer2D::setLighting` ([graphics](../graphics/README.md)) |
 | `ChaseCamera.h/.cpp` | `mge` | `ChaseCamera`: follows a vehicle from behind, with delay in the turns, a wider view at speed, look back and a collision probe (#511) |
 | `Particles.h/.cpp` | `mge` | Particle emitters (shapes, curves, fixed pools, deterministic), `addParticleSystem`, presets (#213) |
 | `Decals.h/.cpp` | `mge` | `Decal` component, `placeDecal`, `decalTransform`, `addDecalSystem` (lifetimes), `gatherDecals`: where decals are; `DecalSet` in mge_graphics draws them (#524) |
