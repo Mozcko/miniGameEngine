@@ -48,12 +48,19 @@ namespace mge {
     //  "emotions": {"angry": {"targets": {"browDown": 1, "frown": 0.6}, "turns": {"head": [8, 0, 0]}}},
     //  "visemes": {"jawOpen": {"aa": 0.8, "O": 0.5}},          // Or "arkit", or "oculus"
     //  "jaw": {"joint": "jaw", "degrees": 18, "axis": [1, 0, 0]},
-    //  "blink": ["blink_l", "blink_r"], "eyes": ["eye_l", "eye_r"]}
+    //  "blink": ["blink_l", "blink_r"], "eyes": ["eye_l", "eye_r"],
+    //  "look": {"left": ["look_l"], "right": ["look_r"], "up": ["look_u"], "down": ["look_d"], "degrees":
+    //  30}}
     struct FaceRig {
         std::map<std::string, Emotion, std::less<>> emotions;
         VisemeSet visemes;              // For LipSync::shapes
         std::vector<std::string> blink; // Targets that close the eyes
         std::vector<std::string> eyes;  // Joints that turn
+        struct Look {                   // Targets that move the eyes, of faces without joints for them
+            std::vector<std::string> left, right, up, down; // Of the character
+            float degrees = 30.0f;                          // What they turn at 1
+        };
+        Look look;
 
         static FaceRig arkit(); // happy, sad, angry, afraid, surprised, disgusted
         // That one if the model has its targets; otherwise only the visemes that it has

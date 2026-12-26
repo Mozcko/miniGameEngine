@@ -57,6 +57,15 @@ namespace mge {
         for (std::size_t j = 0; j < m_joints.size(); ++j) out.local[j] = m_joints[j].rest;
     }
 
+    glm::quat restRotation(const Skeleton& skeleton, int joint) {
+        glm::quat rotation(1.0f, 0.0f, 0.0f, 0.0f);
+        for (int steps = 0; joint >= 0 && steps < skeleton.jointCount(); ++steps) {
+            rotation = skeleton.joint(joint).rest.rotation * rotation;
+            joint = skeleton.joint(joint).parent;
+        }
+        return glm::normalize(glm::quat_cast(glm::mat3(skeleton.rootTransform)) * rotation);
+    }
+
     void computeGlobalMatrices(const Skeleton& skeleton, const Pose& pose, std::vector<glm::mat4>& out) {
         out.assign(skeleton.joints().size(), glm::mat4(1.0f));
         if (pose.local.size() != skeleton.joints().size()) {

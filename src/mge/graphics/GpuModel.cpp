@@ -4,6 +4,7 @@
 #include <mge/core/Log.h>
 #include <mge/core/ScratchVector.h>
 #include <mge/core/anim/AnimatorPose.h>
+#include <mge/core/anim/Attention.h>
 #include <mge/core/anim/Ik.h>
 #include <mge/core/anim/RootMotion.h>
 #include <mge/core/math/Lod.h>
@@ -555,6 +556,11 @@ namespace mge {
                     (world ? world->matrix : glm::mat4(1.0f)) * comp.inverseNodeMatrix;
                 applyIkConstraints(skin.skeleton, comp.pose, *ik, placement);
             }
+            if (const Attention* attention = findAttention(registry, e)) { // Where it looks (#545)
+                const WorldTransform* world = registry.tryGet<WorldTransform>(e);
+                applyAttention(*attention, skin.skeleton, comp.pose,
+                               (world ? world->matrix : glm::mat4(1.0f)) * comp.inverseNodeMatrix);
+            }
             computeSkinMatrices(skin.skeleton, comp.pose, comp.skin);
         }
 
@@ -694,6 +700,17 @@ namespace mge {
                 if (std::find(names.begin(), names.end(), name) == names.end()) names.push_back(name);
         });
         return names;
+    }
+
+    const Skeleton* skeletonBelow(Registry& registry, Entity root) {
+        const Skeleton* skeleton = nullptr;
+        registry.each<SkinnedModelComponent>([&](Entity entity, SkinnedModelComponent& skinned) {
+            if (skeleton || !skinned.model || !isBelow(registry, entity, root)) return;
+            const auto skin = static_cast<std::size_t>(skinned.skinIndex);
+            if (skinned.skinIndex >= 0 && skin < skinned.model->skins.size())
+                skeleton = &skinned.model->skins[skin].skeleton;
+        });
+        return skeleton;
     }
 
     const std::vector<AnimationClip>* clipsBelow(Registry& registry, Entity root) {

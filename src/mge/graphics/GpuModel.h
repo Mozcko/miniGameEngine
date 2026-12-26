@@ -187,9 +187,11 @@ namespace mge {
     // with pass.submit(queue) from enqueueModelEntities. Transparent primitives don't cast.
     void drawSkinnedModels(Registry& registry, ShadowPass& pass, const JointPalette& palette);
 
-    // Of a character whose skinned and morphed nodes are below `root` (or are it), for its FaceRig and its
-    // GestureLibrary (#544): the names of its morph targets, and its clips. Null: nothing below has a skin
+    // Of a character whose skinned and morphed nodes are below `root` (or are it), for its FaceRig, its
+    // GestureLibrary (#544) and its Attention (#545): the names of its morph targets, its clips and its
+    // skeleton. Null: nothing below has a skin
     std::vector<std::string> morphTargetsBelow(Registry& registry, Entity root);
     const std::vector<AnimationClip>* clipsBelow(Registry& registry, Entity root);
+    const Skeleton* skeletonBelow(Registry& registry, Entity root);
 
 } // namespace mge

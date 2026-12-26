@@ -49,6 +49,9 @@ namespace mge {
         std::vector<int> m_order;
     };
 
+    // From the axes of a joint to those of the model, in the rest pose. -1: of what is above the roots
+    glm::quat restRotation(const Skeleton& skeleton, int joint);
+
     // Model-space matrix of each joint for a pose (pose.local.size() must equal jointCount())
     void computeGlobalMatrices(const Skeleton& skeleton, const Pose& pose, std::vector<glm::mat4>& out);
     // Skinning matrices: global * inverseBind. A vertex skinned by joint j moves by out[j]
