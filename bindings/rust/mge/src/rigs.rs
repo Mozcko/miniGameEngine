@@ -273,7 +273,7 @@ impl RigPlayer {
             facing: g.facing,
             max_turn: g.max_turn,
         });
-        let raw = goal.as_ref().map_or(std::ptr::null(), std::ptr::from_ref);
+        let raw = goal.as_ref().map_or(std::ptr::null(), |r| r as *const _);
         check(unsafe { sys::mge_rig_player_set_goal(self.raw, joint.as_ptr(), raw) })
     }
     /// Markers that the clips passed in the last update.
@@ -291,7 +291,7 @@ impl RigPlayer {
     pub fn joint(&self, joint: &str, place: Option<&RigPlace>) -> Option<([f32; 2], [f32; 2])> {
         let joint = cstring(joint);
         let place = place.map(RigPlace::raw);
-        let raw = place.as_ref().map_or(std::ptr::null(), std::ptr::from_ref);
+        let raw = place.as_ref().map_or(std::ptr::null(), |r| r as *const _);
         let (mut at, mut tip) = ([0.0; 2], [0.0; 2]);
         let found = unsafe {
             sys::mge_rig_player_joint(
