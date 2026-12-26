@@ -73,6 +73,7 @@ nanobind_add_module(_mge NB_STATIC STABLE_ABI NB_SUPPRESS_WARNINGS
     src/Touch.cpp
     src/Accessibility.cpp
     src/Fonts.cpp
+    src/Videos.cpp
     src/Ui.cpp
     src/Voxel.cpp
     src/Worlds.cpp
@@ -99,6 +100,11 @@ if(TARGET mge_jolt)
     target_compile_definitions(_mge PRIVATE MGE_PYTHON_HAS_JOLT=1)
 else()
     target_compile_definitions(_mge PRIVATE MGE_PYTHON_HAS_JOLT=0)
+endif()
+
+# Also optional: with -DMGE_VIDEO=OFF, Video.open() raises
+if(TARGET mge_video)
+    target_link_libraries(_mge PRIVATE mge_video)
 endif()
 
 if(MGE_BUILD_MODULES)

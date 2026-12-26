@@ -159,6 +159,12 @@ namespace mge::python {
         return tex;
     }
 
+    void PyTexture2D::write(const uint8_t* pixels) {
+        if (m_alive && !m_rendered)
+            m_texture.updateRegion(m_app->gpu()->device(), 0, 0, static_cast<uint32_t>(m_width),
+                                   static_cast<uint32_t>(m_height), pixels);
+    }
+
     std::shared_ptr<PyTexture2D> PyTexture2D::load(const std::string& path, mge::Application* app) {
         auto* pyApp = app ? static_cast<PyApplication*>(app) : PyApplication::activeApp();
         if (!pyApp || !pyApp->gpu()) throw EngineError("Texture2D.load: no GPU (headless app)");

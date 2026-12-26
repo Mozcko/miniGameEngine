@@ -4271,6 +4271,81 @@ class Font:
     def scalable(self) -> bool:
         """Sharp at any size."""
 
+class Video:
+    """
+    A video file: MPEG-1 with MP2 sound (ffmpeg -i in.mp4 -c:v mpeg1video -q:v 4 -c:a mp2 -b:a 128k -f mpeg out.mpg). Its pictures follow its sound.
+    """
+
+    @staticmethod
+    def open(path: str, loop: bool = False, volume: float = 1.0, paused: bool = False, silent: bool = False, frames_ahead: int = 4, app: Application | None = None) -> Video:
+        """
+        Relative to the asset root, also in packs. paused: at the first picture, until play(). frames_ahead: decoded in advance. Raises EngineError.
+        """
+
+    def update(self, dt: float) -> bool:
+        """
+        Each frame, in on_update, with the time since the last one. True: there is a new picture.
+        """
+
+    @property
+    def texture(self) -> Texture2D | None:
+        """
+        The picture, always the same object. None until the first one is decoded, a few milliseconds after opening it, and in headless apps.
+        """
+
+    @property
+    def pixels(self) -> bytes:
+        """The same as RGBA8, the first row at the top; empty without one."""
+
+    def play(self) -> None:
+        """From the start if it had ended."""
+
+    def pause(self) -> None: ...
+
+    def seek(self, seconds: float) -> None: ...
+
+    def close(self) -> None: ...
+
+    @property
+    def loop(self) -> bool: ...
+
+    @loop.setter
+    def loop(self, arg: bool, /) -> None: ...
+
+    @property
+    def volume(self) -> float: ...
+
+    @volume.setter
+    def volume(self, arg: float, /) -> None: ...
+
+    @property
+    def playing(self) -> bool: ...
+
+    @property
+    def ended(self) -> bool:
+        """Also when it is closed."""
+
+    @property
+    def time(self) -> float:
+        """Seconds, for Subtitles.follow."""
+
+    @property
+    def seconds(self) -> float:
+        """How long it is."""
+
+    @property
+    def size(self) -> tuple[int, int]: ...
+
+    @property
+    def pixel_aspect(self) -> float:
+        """How wide its pixels are for their height; 1 in almost every file."""
+
+    @property
+    def frame_rate(self) -> float: ...
+
+    @property
+    def has_audio(self) -> bool: ...
+
 class Mesh:
     @staticmethod
     def create_cube(size: float = 1.0, app: Application | None = None) -> Mesh: ...

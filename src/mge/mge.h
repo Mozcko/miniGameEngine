@@ -228,6 +228,15 @@
 #include <mge/gameplay/InventoryUi.h>
 #endif
 
+// --- Video (optional, MGE_VIDEO): MPEG-1 files as textures, with sound ---
+#ifdef MGE_HAS_VIDEO
+#include <mge/video/VideoDecoder.h>
+#include <mge/video/VideoPlayer.h>
+#ifdef MGE_HAS_GRAPHICS
+#include <mge/video/VideoTexture.h>
+#endif
+#endif
+
 // --- Jolt (optional, MGE_WITH_JOLT): rigid-body dynamics and joints ---
 #ifdef MGE_HAS_JOLT
 #include <mge/jolt/JoltBody.h>

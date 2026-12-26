@@ -194,6 +194,16 @@ target_link_libraries(mge_physics_tests PRIVATE mge_physics doctest_header)
 mge_set_warnings(mge_physics_tests)
 doctest_discover_tests(mge_physics_tests TEST_PREFIX "physics: ")
 
+# Video (#532): on unless -DMGE_VIDEO=OFF
+if(MGE_VIDEO)
+    add_executable(mge_video_tests test_main.cpp video/test_video.cpp)
+    target_link_libraries(mge_video_tests PRIVATE mge_video doctest_header)
+    target_compile_definitions(mge_video_tests PRIVATE
+        MGE_VIDEO_CLIP="${CMAKE_CURRENT_SOURCE_DIR}/video/clips/sync.mpg")
+    mge_set_warnings(mge_video_tests)
+    doctest_discover_tests(mge_video_tests TEST_PREFIX "video: ")
+endif()
+
 # Optional Jolt module (#222): -DMGE_WITH_JOLT=ON
 if(MGE_WITH_JOLT)
     add_executable(mge_jolt_tests test_main.cpp jolt/test_jolt.cpp)
@@ -285,7 +295,7 @@ if(MGE_BUILD_MODULES)
     # Visual snapshots (#358): `mge snapshot` per example with a snapshots.json (goldens in examples/<x>/snapshots/;
     # diffs in <build>/snapshots/<x>/). MGE_UPDATE_GOLDEN=1 rewrites the goldens
     foreach(example sdf_scene action2d action3d catapult noir_room outpost spell_arena split_screen blizzard target_range highlands lagoon_hall misty_chapel ui_demo dialogue
-            postfx)
+            postfx drive_in)
         if(TARGET mge AND TARGET ${example} AND EXISTS ${PROJECT_SOURCE_DIR}/examples/${example}/snapshots.json)
             add_test(NAME "snapshot: ${example}"
                      COMMAND $<TARGET_FILE:mge> snapshot --binary $<TARGET_FILE:${example}>
@@ -339,6 +349,11 @@ if(MGE_BUILD_MODULES)
         render/test_dynamic_mesh.cpp
     )
     target_link_libraries(render_tests PRIVATE mge_graphics sandbox_world platformer2d_view doctest_header)
+    if(TARGET mge_video)
+        target_sources(render_tests PRIVATE render/test_video_texture.cpp)
+        target_link_libraries(render_tests PRIVATE mge_video)
+        target_compile_definitions(render_tests PRIVATE MGE_VIDEO_CLIP="${CMAKE_CURRENT_SOURCE_DIR}/video/clips/sync.mpg")
+    endif()
     if(MGE_BUILD_CLI) # KTX2 render tests encode with the CLI's mge texture compress (#385)
         target_link_libraries(render_tests PRIVATE mge_cli_core)
         target_compile_definitions(render_tests PRIVATE MGE_TEST_HAS_TEXTURE_TOOLS=1)
@@ -557,6 +572,7 @@ if(MGE_BUILD_MODULES)
         c/test_c_touch.c
         c/test_c_accessibility.c
         c/test_c_fonts.c
+        c/test_c_video.c
         c/test_c_fog.c
         c/test_c_lights2d.c
         c/read_png.cpp
@@ -625,6 +641,9 @@ if(MGE_BUILD_MODULES)
     add_test(NAME "c:touch: fingers, gestures and controls on the screen" COMMAND mge_c_tests touch)
     add_test(NAME "c:accessibility: colour vision, size of the text and subtitles" COMMAND mge_c_tests accessibility)
     add_test(NAME "c:fonts: loading, measuring, outlines and the font of the UI" COMMAND mge_c_tests fonts)
+    if(MGE_VIDEO)
+        add_test(NAME "c:video: opening, playing, jumping and the end" COMMAND mge_c_tests video)
+    endif()
     add_test(NAME "c:water: waves, probes and settings" COMMAND mge_c_tests water)
     add_test(NAME "c:water: a pool and a mirror on the GPU" COMMAND mge_c_tests water_gpu)
     set_tests_properties("c:water: a pool and a mirror on the GPU" PROPERTIES

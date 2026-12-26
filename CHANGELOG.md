@@ -259,6 +259,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Batch2D::text` takes `TextEffects` (also with the other fonts). For the whole UI, dialogues and subtitles:
   `Context::setFont` and `Style::textEffects`. `mge pack --compress-textures` leaves those atlases alone. In C with
   `mge_font_*`, `mge_ui_text_font` and `mge_ui_set_font`, also in Python, Rust and C# (#533).
+- Video files: the optional module `mge_video` (`-DMGE_VIDEO`, on by default; games that don't link it don't grow) plays
+  MPEG-1 with MP2 sound. `VideoPlayer` decodes on the job system and follows its sound, which goes through the mixer;
+  `VideoTexture` is its picture, for the UI, sprites or materials. New in `mge_synth`: `Mixer::attachStream` for streams
+  with their own volume, pause and clock. Example `examples/drive_in`. In C with `mge_video_*`, also in Python, Rust and
+  C# (#532).
 
 ### Changed
 - ADR 0015: rigid bodies that rotate and joints go in the engine's own `mge_physics`; Jolt stays optional (#506).

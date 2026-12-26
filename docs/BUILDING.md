@@ -63,6 +63,7 @@ A plain `cmake -S . -B build && cmake --build build` also works and defaults to 
   | `mge_gpu` | static lib | `src/mge/gpu/` | SDL3 GPU (Vulkan): `GpuModule`, RAII handles, mesh upload |
   | `mge_graphics` | static lib | `src/mge/graphics/` | Renderer on SDL GPU: `Texture2D`, `MeshRenderer` |
   | `mge_audio` | static lib | `src/mge/audio/` | `AudioModule` |
+  | `mge_video` | static lib | `src/mge/video/` | Video files (#532); not with `-DMGE_VIDEO=OFF` |
   | `mge_main` | OBJECT lib | `src/mge/app/` | `main()` → `createApplication()` → `run()` (core‑only) |
   | `sandbox_world` | static lib | `game/` | Sandbox blocks + terrain generator (headless, on `mge_voxel`) |
   | `sandbox` | executable | `game/` | The game; output in the build dir root |

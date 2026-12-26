@@ -104,6 +104,7 @@ miniGameEngine/
 │       ├── graphics/       mge_graphics: Texture2D, MeshRenderer (the renderer on SDL GPU)
 │       ├── synth/          mge_synth: headless audio (mixer, synthesis)
 │       ├── audio/          mge_audio: AudioModule, the mixer on SDL3 audio
+│       ├── video/          mge_video (optional): video files as textures, with sound
 │       └── app/            mge_main: main() (core-only)
 ├── game/                   The game (voxel sandbox)  → game/README.md
 ├── bench/                  Benchmarks (ecs_bench)
@@ -151,6 +152,7 @@ Every folder under `src/`, `game/` and `assets/` has its own `README.md` describ
 | [src/mge/gameplay/README.md](src/mge/gameplay/README.md) | `mge_gameplay`: attributes, modifiers, abilities, effects, items, inventories, quests, fog of war and unit orders (headless) |
 | [src/mge/synth/README.md](src/mge/synth/README.md) | `mge_synth`: mixer and procedural audio (headless) |
 | [src/mge/audio/README.md](src/mge/audio/README.md) | `mge_audio`: AudioModule (device, WAV loading) |
+| [src/mge/video/README.md](src/mge/video/README.md) | `mge_video`: video files (MPEG-1) as textures, in sync with their sound |
 | [src/mge/app/README.md](src/mge/app/README.md) | `mge_main`: main() |
 | [examples/README.md](examples/README.md) | Example programs (headless smoke test) |
 | [game/README.md](game/README.md) | SandboxApp, SandboxBlocks, SandboxTerrain (voxel world) |

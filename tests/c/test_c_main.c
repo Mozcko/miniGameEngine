@@ -137,6 +137,10 @@ int main(int argc, char** argv) {
         printf("Running test: c:fonts: loading, measuring, outlines and the font of the UI\n");
         if (test_c_fonts() != 0) return 1;
     }
+    if (filter && strcmp(filter, "video") == 0) { /* Not in builds with -DMGE_VIDEO=OFF */
+        printf("Running test: c:video: opening, playing, jumping and the end\n");
+        if (test_c_video() != 0) return 1;
+    }
     if (!filter || strcmp(filter, "water") == 0) {
         printf("Running test: c:water: waves, probes and settings\n");
         if (test_c_water() != 0) return 1;

@@ -14,6 +14,7 @@ miniGameEngine follows [ADR 0004: Procedural-first, assets optional](adr/0004-pr
 | **Meshes** | `Primitives::*` (cubes, spheres, cylinders, quads), `MeshOps::*`, `Sdf::*`, `buildChunkMesh(...)` | *N/A* (procedural-only; export to `.obj` via `writeObj` for Blender/tools) | `mge_procgen`, `mge_voxel` | Meshes are constructed directly in memory as `MeshData`. |
 | **Audio (Samples)** | `mge::sfx::*` (synthesizer presets + variations), `AudioModule::addSfx(...)` | `AudioModule::loadWav("sounds/...")`, `loadOgg("sounds/...ogg")`, `loadSound(path)` (by extension) | `mge_synth`, `mge_audio` | WAV via `SDL_LoadWAV`; Ogg Vorbis via the vendored stb_vorbis (`third_party/`, decoded whole: sound effects, #235). Both are converted to float32 at the mixer rate. Relative paths resolve via `mge::assetPath`. Returns `kInvalidSample` on failure. |
 | **Audio (Music)** | `mge::songs::*`, procedural synthesizer sequencer (`mge::Song`), `AudioModule::addSong(...)` | *N/A* (music is synthesized in code via instruments and note sequences) | `mge_synth`, `mge_audio` | Synthesized in real time on the audio callback; zero runtime audio files needed. |
+| **Video** | *N/A* (scenes of the engine itself) | `VideoPlayer::open("videos/x.mpg")` | `mge_video` | MPEG-1 with MP2 sound, [see below](#video-532) (#532). |
 | **Levels** | In-code procedural generation (`SandboxTerrain`), `platformer::parseLevel(text)` | `platformer::loadLevel("levels/...")` | Game layer (e.g. `examples/platformer2d`) | ASCII level maps parsed into tile grids and entity spawn lists. Relative paths resolve via `mge::assetPath`. Returns `nullopt` on failure. |
 | **Shaders** | `mge_add_shaders(...)` compiles GLSL to embedded SPIR-V headers at build time | *N/A* (always embedded as bytecode, never read from disk at runtime) | CMake / `mge_gpu` | Zero runtime shader files or compilation overhead. |
 
@@ -175,6 +176,24 @@ mge pack --compress-textures --texture-dir textures/   # PNGs under textures/ be
   samples exactly like the PNG did (UNORM).
 - The encoders (bc7enc, astcenc) live only in the `mge` CLI. The runtime loader adds about 20 KiB to a game that
   uses `Texture2D` (KTX2 parser ~8 KiB, BC7 decoder ~7.5 KiB at `-Os`).
+
+## Video (#532)
+
+`mge::VideoPlayer` (`mge_video`, optional) plays MPEG-1 video with MP2 sound in an MPEG program stream, and nothing else. Convert
+other files with ffmpeg:
+
+```bash
+ffmpeg -i in.mp4 -c:v mpeg1video -q:v 4 -c:a mp2 -b:a 128k -f mpeg assets/videos/intro.mpg
+```
+
+- `-q:v`: 2 is the best and largest, 8 the worst. 720p at `-q:v 4` takes about 1 MB per second.
+- `-r 30`: the frame rate must be 23.976, 24, 25, 29.97, 30, 50, 59.94 or 60.
+- `-vf scale=1280:-2`: a smaller size. Multiples of 16 waste nothing.
+- Subtitles aren't in the file: load a `.vtt` or `.srt` with `ui::SubtitleTrack` and follow `video.time()`.
+
+Packs hold videos as they are (`mge pack`). More in [`src/mge/video/README.md`](../src/mge/video/README.md).
+
+---
 
 ## Zero-Asset Verification in CI
 
