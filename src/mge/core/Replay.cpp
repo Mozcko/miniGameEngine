@@ -155,7 +155,7 @@ namespace mge {
                 parts |= InputPart::Device;
             if (!sameEdges(now, last)) parts |= InputPart::Edges;
 
-            out.raw(static_cast<std::uint8_t>(parts));
+            out.count(parts); // Room for more kinds of input
             if (parts & InputPart::Edges) { // Before the others: those are compared with what was down
                 writeChanges(out, now.m_previousKeys, last.m_keys);
                 writeChanges(out, now.m_previousButtons, last.m_buttons);
@@ -194,7 +194,7 @@ namespace mge {
 
         // state: as it was in the frame before
         static bool read(Reader& in, InputState& state) {
-            const unsigned parts = in.raw<std::uint8_t>();
+            const std::uint64_t parts = in.count();
             state.beginFrame();
             bool ok = true;
             if (parts & InputPart::Edges) {
