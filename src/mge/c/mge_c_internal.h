@@ -3,6 +3,7 @@
 #include <mge/c/mge_c.h>
 
 #include <mge/audio/AudioModule.h>
+#include <mge/core/Camera2D.h>
 #include <mge/core/Application.h>
 #include <mge/core/Clock.h>
 #include <mge/core/Decals.h>
@@ -164,6 +165,10 @@ struct mge_terrain { // #525
     mge::TerrainSettings settings;
     mge_app* app = nullptr;              // nullptr after its shutdown too
     std::shared_ptr<mge::Terrain> drawn; // With the first layer or drawing
+};
+
+struct mge_camera2d {
+    mge::Camera2D camera;
 };
 
 struct mge_app {

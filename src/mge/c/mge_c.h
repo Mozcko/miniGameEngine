@@ -2693,6 +2693,75 @@ MGE_C_API void mge_camera2d_world_to_screen(const mge_camera2d* camera, float x,
                                             float* out_y);
 MGE_C_API void mge_camera2d_screen_to_world(const mge_camera2d* camera, float x, float y, float* out_x,
                                             float* out_y);
+/* --- 2D lights (#529) ---
+ * For games drawn with mge_ui_*: point and spot lights, shadows and normal maps. Each frame: clear, add what
+ * is there, mge_ui_set_lighting2d, then draw. In world units with y down, as in mge_camera2d: usually pixels.
+ */
+typedef struct mge_sprite {
+    size_t struct_size;
+    float position[2]; /* Of the pivot, in logical pixels */
+    float size[2];     /* Below 0: mirrored */
+    float pivot[2];    /* In the sprite, 0..1: its middle (default) */
+    float rotation;    /* Radians, clockwise */
+    float uv_min[2];   /* The part of the texture; v goes up: 0, 0 is its bottom left */
+    float uv_max[2];
+    float tint[4];
+    bool flip_x, flip_y;
+    bool nearest;            /* Pixel art */
+    mge_texture* normal_map; /* For lights: x to the right of the texture, y to its top. NULL: flat */
+} mge_sprite;
+
+MGE_C_API void mge_sprite_default(mge_sprite* sprite); /* The whole texture, 32 x 32 */
+/* In on_render, like mge_ui_image */
+MGE_C_API mge_result mge_ui_sprite(mge_app* app, mge_texture* texture, const mge_sprite* sprite);
+/* The normal map of a picture (RGBA) whose bright parts stand out, strength pixels from black to white */
+MGE_C_API mge_texture* mge_texture_create_normal_map(mge_app* app, int width, int height,
+                                                     const uint8_t* pixels, float strength);
+
+typedef struct mge_light2d {
+    size_t struct_size;
+    float color[3];
+    float intensity;
+    float range;       /* There it ends (default 200) */
+    float height;      /* Over the picture (60). Lower: normal maps are seen more. 0: they don't count */
+    float inner_angle; /* Spots: degrees from the direction with all the light, and where it ends */
+    float outer_angle; /* 180: a point light (default) */
+    float softness;    /* Of the edges of its shadows (4) */
+    bool casts_shadow; /* Default true */
+} mge_light2d;
+
+typedef struct mge_lighting2d mge_lighting2d;
+
+MGE_C_API void mge_light2d_default(mge_light2d* light);
+MGE_C_API mge_lighting2d* mge_lighting2d_create(void);
+MGE_C_API void mge_lighting2d_destroy(mge_lighting2d* lighting);
+/* ambient: everywhere, also in shadows (default 0.15). depth: how deep light gets into what stops it (16) */
+MGE_C_API mge_result mge_lighting2d_set_ambient(mge_lighting2d* lighting, const float ambient[3]);
+MGE_C_API mge_result mge_lighting2d_set_depth(mge_lighting2d* lighting, float depth);
+/* Without lights and shapes, as at first */
+MGE_C_API void mge_lighting2d_clear(mge_lighting2d* lighting);
+/* direction: of spots, in radians; 0 is to the right, and more is clockwise */
+MGE_C_API mge_result mge_lighting2d_add_light(mge_lighting2d* lighting, const mge_light2d* light, float x,
+                                              float y, float direction);
+/* A shape that light doesn't go through: count corners x, y around it, or along a line if it isn't closed */
+MGE_C_API mge_result mge_lighting2d_add_occluder(mge_lighting2d* lighting, const float* points, int32_t count,
+                                                 bool closed);
+/* width x height tiles, by rows from the top; those that are not 0 stop light. The first one starts at origin
+ * (NULL: 0, 0). */
+MGE_C_API mge_result mge_lighting2d_add_tiles(mge_lighting2d* lighting, const uint8_t* solid, int32_t width,
+                                              int32_t height, const float tile_size[2],
+                                              const float origin[2]);
+/* For mge_lighting2d_light_at without drawing. mge_ui_set_lighting2d does it too, for what is on screen. */
+MGE_C_API mge_result mge_lighting2d_build(mge_lighting2d* lighting, const float min[2], const float max[2]);
+/* The light there, as built, for a surface that faces the camera: is the player in the dark? */
+MGE_C_API mge_result mge_lighting2d_light_at(const mge_lighting2d* lighting, float x, float y, float out[3]);
+/* In on_render, for what mge_ui_* draws in this frame. camera: the one it is drawn through; NULL: the world
+ * is the logical pixels of the window. What lighting holds is copied. */
+MGE_C_API mge_result mge_ui_set_lighting2d(mge_app* app, mge_lighting2d* lighting,
+                                           const mge_camera2d* camera);
+/* false: what is drawn from here on isn't lit, like a HUD. Each frame begins with true. */
+MGE_C_API void mge_ui_set_lit(mge_app* app, bool lit);
+
 /* --- Localization (#378, headless) ---
  * CSV tables "key,en,es,…". Strings returned are owned by the table and valid until the next call on it. */
 typedef struct mge_localization mge_localization;
