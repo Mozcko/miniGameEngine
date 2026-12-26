@@ -103,6 +103,9 @@ namespace mge::narrative {
         ShotGrade grade;
         std::string shot; // Name of the last shot asked for
     };
+    ShotState mixShots(const ShotState& a, const ShotState& b, float t);
+    // The framing of a shot by itself; its grade is only a name (manifest.grades)
+    ShotState shotState(const ShotDef& def, const std::string& name = {});
     // Height of each bar as a fraction of the screen for a letterbox aspect on a screen aspect (0 when wider)
     float letterboxBars(float letterboxAspect, float screenAspect);
 

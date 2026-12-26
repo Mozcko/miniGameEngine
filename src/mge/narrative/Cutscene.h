@@ -1,0 +1,142 @@
+#pragma once
+
+#include <mge/core/AssetManager.h>
+#include <mge/core/Json.h>
+#include <mge/core/math/Easing.h>
+#include <mge/narrative/ShotDirector.h>
+
+#include <glm/glm.hpp>
+#include <glm/gtc/quaternion.hpp>
+
+#include <cstdint>
+#include <functional>
+#include <map>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+// Cutscenes as data (#541): sections with tracks for the camera, what actors play and where they are, faces,
+// lines, sounds and events. `*.cutscene.json`, format "mge-cutscene", schema
+// docs/schemas/cutscene.schema.json.
+//
+//     {"format": "mge-cutscene", "shots": {"wide": {...}, "ana": {...}}, "sections": {
+//         "main": {"tracks": [
+//             {"type": "camera", "keys": [{"time": 0, "shot": "wide", "blend": 1}, {"time": 3, "shot":
+//             "ana"}]},
+//             {"type": "animation", "actor": "Ana", "clips": [{"time": 0, "clip": "sit", "in": 0.3}]},
+//             {"type": "line", "cues": [{"time": 1, "speaker": "Ana", "text": "You came.", "voice":
+//             "ana_1"}]},
+//             {"type": "dialogue", "cues": [{"time": 4, "node": "Answer"}]}],   // Waits for the choice
+//             "next": "goodbye"},
+//         "angry": {...}, "goodbye": {...}}}
+//
+// CutscenePlayer plays it. A file with a single section can have its "tracks" at the top: section "main".
+namespace mge::narrative {
+
+    // `ease` is that of the way from the key before
+    struct CutsceneCurveKey {
+        float time = 0.0f;
+        float value = 0.0f;
+        ease::Ease ease = ease::Ease::InOutSine;
+    };
+
+    struct CutsceneCameraKey {
+        float time = 0.0f;
+        std::string shot;   // The name; of one that is written here, a name of its own
+        float blend = 0.0f; // Seconds from what the camera had before; 0: a cut
+        ease::Ease ease = ease::Ease::InOutSine;
+    };
+
+    // What the key doesn't say is as in the one before; as when the section started, for the first one
+    struct CutsceneTransformKey {
+        float time = 0.0f;
+        std::optional<glm::vec3> position;
+        std::optional<glm::quat> rotation; // JSON: degrees [x, y, z], turned in the order z, x, y
+        std::optional<glm::vec3> scale;
+        ease::Ease ease = ease::Ease::Linear;
+    };
+
+    struct CutsceneClip {
+        float time = 0.0f;
+        std::string clip;
+        float duration = 0.0f; // 0: until the next one of the track has faded in, or the end of the section
+        float fadeIn = 0.25f;
+        float fadeOut = 0.0f;
+        float speed = 1.0f;
+        float offset = 0.0f; // Seconds of the clip that are skipped
+        float weight = 1.0f;
+        bool loop = false;
+        std::string joint; // Only this joint and those below
+    };
+
+    struct CutsceneCue {
+        enum class Type : std::uint8_t {
+            Sound,    // id
+            Line,     // speaker, text, id (localization), voice, duration
+            Dialogue, // id: the node. The cutscene waits for its end, unless `hold` is false
+            Event     // id, args
+        };
+        Type type = Type::Event;
+        float time = 0.0f;
+        std::string id;
+        std::string speaker;
+        std::string text;
+        std::string voice;
+        float duration = 0.0f;
+        std::vector<std::string> args;
+        bool hold = true;
+    };
+
+    struct CutsceneSection {
+        struct AnimationTrack {
+            std::string actor;
+            std::vector<CutsceneClip> clips;
+        };
+        struct TransformTrack {
+            std::string actor;
+            std::vector<CutsceneTransformKey> keys;
+        };
+        struct MorphTrack {
+            std::string actor;
+            std::string target;
+            std::vector<CutsceneCurveKey> keys;
+        };
+        float duration = 0.0f; // From its tracks, if the file doesn't say it
+        std::string next;      // Empty: the cutscene ends
+        // By time
+        std::vector<CutsceneCameraKey> camera;
+        std::vector<CutsceneCue> cues;
+        std::vector<AnimationTrack> animations;
+        std::vector<TransformTrack> transforms;
+        std::vector<MorphTrack> morphs;
+        std::map<std::string, std::vector<CutsceneCurveKey>, std::less<>> values;
+    };
+
+    struct Cutscene {
+        ShotManifest shots; // Without timelines
+        std::map<std::string, CutsceneSection, std::less<>> sections;
+        std::string start;     // "main", or what the file says
+        float blendOut = 0.0f; // Seconds at the end in which the camera goes back to the game
+
+        const CutsceneSection* find(std::string_view section) const;
+        std::vector<std::string> actors() const; // Those of its tracks, sorted
+    };
+
+    float sampleCurve(const std::vector<CutsceneCurveKey>& keys, float time);
+
+    // For "shots": "office.shots.json", a file for several cutscenes: its JSON. Without it, that is an error
+    using CutsceneFileReader = std::function<std::optional<json::Value>(const std::string& path)>;
+    // On error returns nothing and appends "path: message" lines to `errors` (if given)
+    std::optional<Cutscene> parseCutscene(const json::Value& value,
+                                          std::vector<std::string>* errors = nullptr,
+                                          const CutsceneFileReader& readFile = {});
+    json::Value cutsceneSchema(); // `mge validate --print-schema cutscene`
+
+    // From a file, also in packs, with the one of its shots, which is relative to it. Nothing, and a log, if
+    // it can't be read
+    std::optional<Cutscene> loadCutscene(const std::string& path);
+    // assets.load<Cutscene>("cutscenes/intro.cutscene.json"); players follow its hot reload
+    void registerCutsceneLoader(AssetManager& assets);
+
+} // namespace mge::narrative

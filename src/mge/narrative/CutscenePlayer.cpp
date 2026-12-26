@@ -1,0 +1,551 @@
+#include <mge/narrative/CutscenePlayer.h>
+
+#include <mge/core/Log.h>
+#include <mge/core/ScratchVector.h>
+#include <mge/core/ecs/Camera.h>
+#include <mge/core/ecs/Registry.h>
+#include <mge/core/ecs/World.h>
+
+#include <algorithm>
+#include <limits>
+#include <utility>
+
+namespace mge::narrative {
+
+    namespace {
+        constexpr float kTailSeconds = 0.3f; // For a clip that nothing follows in the next section
+        constexpr int kMaxSections = 256;    // In one step: they are going round in circles
+
+        float fade(float t) {
+            t = std::clamp(t, 0.0f, 1.0f);
+            return t * t * (3.0f - 2.0f * t);
+        }
+
+        bool same(const Transform& a, const Transform& b) {
+            return a.position == b.position && a.rotation == b.rotation;
+        }
+
+        CutsceneEvent eventOf(const CutsceneCue& cue, bool skipped) {
+            CutsceneEvent event;
+            switch (cue.type) {
+            case CutsceneCue::Type::Sound: event.type = CutsceneEvent::Type::Sound; break;
+            case CutsceneCue::Type::Line: event.type = CutsceneEvent::Type::Line; break;
+            case CutsceneCue::Type::Dialogue: event.type = CutsceneEvent::Type::Dialogue; break;
+            case CutsceneCue::Type::Event: event.type = CutsceneEvent::Type::Event; break;
+            }
+            event.id = cue.id;
+            event.speaker = cue.speaker;
+            event.text = cue.text;
+            event.voice = cue.voice;
+            event.duration = cue.duration;
+            event.args = cue.args;
+            event.skipped = skipped;
+            return event;
+        }
+
+        Transform transformAt(const std::vector<CutsceneTransformKey>& keys, const Transform& initial,
+                              float time) {
+            Transform from = initial;
+            float start = 0.0f;
+            for (const CutsceneTransformKey& key : keys) {
+                Transform to = from;
+                if (key.position) to.position = *key.position;
+                if (key.rotation) to.rotation = *key.rotation;
+                if (key.scale) to.scale = *key.scale;
+                if (time < key.time) {
+                    const float t = ease::apply(key.ease, (time - start) / (key.time - start));
+                    from.position = glm::mix(from.position, to.position, t);
+                    from.rotation = glm::normalize(glm::slerp(from.rotation, to.rotation, t));
+                    from.scale = glm::mix(from.scale, to.scale, t);
+                    return from;
+                }
+                from = to;
+                start = key.time;
+            }
+            return from;
+        }
+    } // namespace
+
+    CutscenePlayer::CutscenePlayer(std::shared_ptr<const Cutscene> cutscene)
+        : m_cutscene(std::move(cutscene)) {}
+
+    CutscenePlayer::CutscenePlayer(Handle<Cutscene> cutscene) : m_asset(std::move(cutscene)) {}
+
+    void CutscenePlayer::setCutscene(std::shared_ptr<const Cutscene> cutscene) {
+        m_cutscene = std::move(cutscene);
+        m_asset = {};
+        m_playing = m_waiting = m_wantsPlay = false;
+    }
+
+    const Cutscene* CutscenePlayer::cutscene() const {
+        return m_cutscene.get();
+    }
+
+    Entity CutscenePlayer::actor(std::string_view name) const {
+        const auto found = m_actors.find(name);
+        return found == m_actors.end() ? kNullEntity : found->second;
+    }
+
+    const CutsceneSection* CutscenePlayer::current() const {
+        return m_cutscene ? m_cutscene->find(m_section) : nullptr;
+    }
+
+    float CutscenePlayer::duration() const {
+        const CutsceneSection* section = current();
+        return section ? section->duration : 0.0f;
+    }
+
+    // ---- Control ----
+
+    bool CutscenePlayer::play(std::string_view section) {
+        m_section = section;
+        m_wantsPlay = false;
+        if (!m_cutscene && m_asset.ready()) {
+            m_cutscene = std::make_shared<Cutscene>(*m_asset);
+            m_version = m_asset.version();
+        }
+        if (!m_cutscene) {
+            m_wantsPlay = m_asset.valid() && !m_asset.failed();
+            return false;
+        }
+        if (m_section.empty()) m_section = m_cutscene->start;
+        if (!current()) {
+            MGE_LOG_WARN("Narrative", "unknown section \"", m_section, "\" of a cutscene");
+            m_playing = false;
+            return false;
+        }
+        m_playing = true;
+        m_paused = m_waiting = m_answered = m_entered = false;
+        m_time = 0.0f;
+        m_branch.clear();
+        m_tails.clear();
+        m_from.reset();
+        return true;
+    }
+
+    void CutscenePlayer::stop(Registry& registry) {
+        m_wantsPlay = false;
+        if (!m_playing) return;
+        leave(registry);
+        CutsceneEvent event;
+        event.type = CutsceneEvent::Type::Jumped;
+        m_events.push_back(std::move(event));
+    }
+
+    void CutscenePlayer::finish(Registry& registry) {
+        leave(registry);
+        CutsceneEvent event;
+        event.type = CutsceneEvent::Type::Finished;
+        m_events.push_back(std::move(event));
+    }
+
+    void CutscenePlayer::leave(Registry& registry) {
+        m_playing = m_waiting = m_entered = false;
+        m_tails.clear();
+        clearOverlays(registry);
+        if (m_wrote && registry.valid(m_camera)) {
+            Transform* place = registry.tryGet<Transform>(m_camera);
+            if (place && same(*place, m_written)) {
+                place->position = gameplay.position;
+                place->rotation = gameplay.rotation;
+            }
+            Camera* camera = registry.tryGet<Camera>(m_camera);
+            if (camera && camera->fovY == m_writtenFov) camera->fovY = gameplay.fovY;
+        }
+        m_wrote = false;
+    }
+
+    bool CutscenePlayer::branch(std::string_view section) {
+        if (!m_cutscene || !m_cutscene->find(section)) {
+            MGE_LOG_WARN("Narrative", "unknown section \"", section, "\" of a cutscene");
+            return false;
+        }
+        m_branch = section;
+        return true;
+    }
+
+    bool CutscenePlayer::handleCommand(const DialogueCommand& command) {
+        if (command.name != "section") return false;
+        branch(command.args.empty() ? std::string_view() : std::string_view(command.args[0]));
+        return true;
+    }
+
+    void CutscenePlayer::resume() {
+        if (!m_waiting) return;
+        m_waiting = false;
+        m_answered = !m_branch.empty();
+    }
+
+    std::vector<CutsceneEvent> CutscenePlayer::takeEvents() {
+        std::vector<CutsceneEvent> out;
+        out.swap(m_events);
+        return out;
+    }
+
+    // ---- Time ----
+
+    void CutscenePlayer::refresh(Registry& registry) {
+        if (!m_asset.ready() || (m_cutscene && m_asset.version() == m_version)) return;
+        m_version = m_asset.version();
+        m_cutscene = std::make_shared<Cutscene>(*m_asset);
+        if (m_wantsPlay) play(std::string(m_section));
+        if (!m_playing) return;
+        const CutsceneSection* section = current(); // Edited while it plays
+        if (!section) {
+            finish(registry);
+            return;
+        }
+        m_time = std::min(m_time, section->duration);
+        const auto after = [](float t, const auto& item) { return t < item.time; };
+        m_nextCue = std::size_t(std::upper_bound(section->cues.begin(), section->cues.end(), m_time, after) -
+                                section->cues.begin());
+        m_nextShot =
+            std::size_t(std::upper_bound(section->camera.begin(), section->camera.end(), m_time, after) -
+                        section->camera.begin());
+        if (m_entered)
+            for (const CutsceneSection::TransformTrack& track : section->transforms)
+                remember(registry, track);
+    }
+
+    void CutscenePlayer::remember(Registry& registry, const CutsceneSection::TransformTrack& track) {
+        const Entity entity = actor(track.actor);
+        if (!registry.valid(entity)) return;
+        const Transform* place = registry.tryGet<Transform>(entity);
+        const bool known = std::any_of(m_initial.begin(), m_initial.end(),
+                                       [&](const Initial& initial) { return initial.entity == entity; });
+        if (place && !known) m_initial.push_back({entity, *place});
+    }
+
+    void CutscenePlayer::enter(Registry& registry) {
+        const CutsceneSection* section = current();
+        m_entered = true;
+        m_held = 0.0;
+        m_nextCue = m_nextShot = 0;
+        m_initial.clear();
+        for (const CutsceneSection::TransformTrack& track : section->transforms) remember(registry, track);
+    }
+
+    void CutscenePlayer::goOn(Registry& registry) {
+        const CutsceneSection* section = current();
+        const std::string next = m_branch.empty() ? section->next : m_branch;
+        if (next.empty()) {
+            evaluate(registry);
+            finish(registry);
+            return;
+        }
+        m_branch = next; // So that the camera doesn't go back to the game
+        evaluate(registry);
+        m_from = m_view;
+        m_branch.clear();
+        m_answered = false;
+
+        // What was playing stays below until something else has taken its place
+        ScratchVector<std::pair<Entity, ClipPlay>> clips;
+        playedClips(*section, m_time, *clips);
+        m_tails.clear();
+        m_section = next;
+        const CutsceneSection* following = current();
+        for (auto& [entity, clip] : *clips) {
+            Tail tail{entity, std::move(clip), kTailSeconds, true};
+            for (const CutsceneSection::AnimationTrack& track : following->animations)
+                if (actor(track.actor) == tail.entity && !track.clips.empty() &&
+                    track.clips.front().time <= 0.0f) {
+                    tail.until = track.clips.front().fadeIn;
+                    tail.fades = false;
+                }
+            m_tails.push_back(std::move(tail));
+        }
+        m_time = 0.0f;
+        m_entered = false;
+    }
+
+    void CutscenePlayer::fireShot(const CutsceneCameraKey& key, bool skipped) {
+        const auto shot = m_cutscene->shots.shots.find(key.shot);
+        if (shot == m_cutscene->shots.shots.end()) return;
+        for (const LightCue& light : shot->second.lights) {
+            CutsceneEvent event;
+            event.type = CutsceneEvent::Type::Light;
+            event.id = light.name;
+            event.light = light;
+            event.skipped = skipped;
+            m_events.push_back(std::move(event));
+        }
+    }
+
+    bool CutscenePlayer::fireUntil(const CutsceneSection& section, float time, Firing how) {
+        const auto due = [&](float at) { return how == Firing::Seek ? at < time : at <= time; };
+        while (true) {
+            const bool shot = m_nextShot < section.camera.size() && due(section.camera[m_nextShot].time);
+            const bool cue = m_nextCue < section.cues.size() && due(section.cues[m_nextCue].time);
+            if (!shot && !cue) return false;
+            if (shot && (!cue || section.camera[m_nextShot].time <= section.cues[m_nextCue].time)) {
+                fireShot(section.camera[m_nextShot++], how != Firing::Play);
+                continue;
+            }
+            const CutsceneCue& next = section.cues[m_nextCue++];
+            if (next.type == CutsceneCue::Type::Dialogue) {
+                if (how == Firing::Seek || (how == Firing::Skip && !next.hold)) continue;
+                m_time = next.time;
+                startDialogue(next);
+                if (m_waiting) return true;
+            } else if (how == Firing::Play || next.type == CutsceneCue::Type::Event) {
+                m_events.push_back(eventOf(next, how != Firing::Play));
+            }
+        }
+    }
+
+    void CutscenePlayer::startDialogue(const CutsceneCue& cue) {
+        if (m_runner) {
+            if (!m_runner->start(cue.id)) {
+                MGE_LOG_WARN("Narrative", "a cutscene wants the dialogue \"", cue.id,
+                             "\", which isn't there");
+                return;
+            }
+            m_runner->advance();
+        }
+        m_events.push_back(eventOf(cue, false));
+        m_waiting = cue.hold;
+    }
+
+    // Up to a choice: false
+    bool CutscenePlayer::skipDialogue() {
+        if (!m_runner) return false;
+        while (m_runner->running()) {
+            if (m_runner->step() == DialogueRunner::Step::Options) return false;
+            if (m_runner->step() == DialogueRunner::Step::Command && !handleCommand(m_runner->command())) {
+                CutsceneEvent event;
+                event.id = m_runner->command().name;
+                event.args = m_runner->command().args;
+                event.skipped = true;
+                m_events.push_back(std::move(event));
+            }
+            m_runner->advance();
+        }
+        resume();
+        return true;
+    }
+
+    void CutscenePlayer::advance(Registry& registry, float dt) {
+        float left = std::max(dt, 0.0f);
+        for (int turn = 0; turn < kMaxSections; ++turn) {
+            const CutsceneSection* section = current();
+            if (!m_entered) enter(registry);
+            if (m_waiting) {
+                if (m_runner && !m_runner->running()) resume();
+                if (m_waiting) {
+                    m_held += double(left);
+                    return;
+                }
+            }
+            if (m_answered) { // By the dialogue that has just ended
+                goOn(registry);
+                if (!m_playing) return;
+                continue;
+            }
+            float stop = section->duration;
+            for (std::size_t i = m_nextCue; i < section->cues.size() && section->cues[i].time < stop; ++i)
+                if (section->cues[i].type == CutsceneCue::Type::Dialogue && section->cues[i].hold)
+                    stop = section->cues[i].time;
+            const float step = std::max(stop - m_time, 0.0f);
+            const bool arrives = left >= step;
+            m_time = arrives ? std::max(stop, m_time) : m_time + left;
+            left = arrives ? left - step : 0.0f;
+            if (fireUntil(*section, m_time, Firing::Play)) continue;
+            if (m_time < section->duration) {
+                if (left > 0.0f) continue; // A dialogue that isn't there
+                return;
+            }
+            goOn(registry);
+            if (!m_playing) return;
+        }
+        MGE_LOG_WARN("Narrative", "the sections of a cutscene go round in circles at \"", m_section, "\"");
+    }
+
+    void CutscenePlayer::update(Registry& registry, float dt) {
+        refresh(registry);
+        if (!m_playing) return;
+        if (!m_paused) advance(registry, dt * speed);
+        if (m_playing) evaluate(registry);
+    }
+
+    void CutscenePlayer::seek(Registry& registry, float time) {
+        refresh(registry);
+        if (!m_playing) return;
+        const CutsceneSection* section = current();
+        if (!m_entered) enter(registry);
+        CutsceneEvent event;
+        event.type = CutsceneEvent::Type::Jumped;
+        m_events.push_back(std::move(event));
+        m_waiting = m_answered = false;
+        m_branch.clear();
+        m_tails.clear();
+        m_held = 0.0;
+        time = std::clamp(time, 0.0f, section->duration);
+        if (time > m_time) fireUntil(*section, time, Firing::Seek);
+        const auto before = [](const auto& item, float t) { return item.time < t; };
+        m_nextCue = std::size_t(std::lower_bound(section->cues.begin(), section->cues.end(), time, before) -
+                                section->cues.begin());
+        m_nextShot =
+            std::size_t(std::lower_bound(section->camera.begin(), section->camera.end(), time, before) -
+                        section->camera.begin());
+        m_time = time;
+        evaluate(registry);
+    }
+
+    void CutscenePlayer::skip(Registry& registry) {
+        refresh(registry);
+        if (!m_playing) return;
+        CutsceneEvent event;
+        event.type = CutsceneEvent::Type::Jumped;
+        m_events.push_back(std::move(event));
+        for (int turn = 0; turn < kMaxSections; ++turn) {
+            const CutsceneSection* section = current();
+            if (!m_entered) enter(registry);
+            if (m_waiting && !skipDialogue()) {
+                evaluate(registry);
+                return;
+            }
+            if (!m_answered) {
+                if (fireUntil(*section, section->duration, Firing::Skip)) continue;
+                m_time = section->duration;
+            }
+            goOn(registry);
+            if (!m_playing) return;
+        }
+        MGE_LOG_WARN("Narrative", "a cutscene that never ends can't be skipped: \"", m_section, "\"");
+        evaluate(registry);
+    }
+
+    // ---- What there is at m_time ----
+
+    float CutscenePlayer::value(std::string_view name, float fallback) const {
+        const CutsceneSection* section = m_playing ? current() : nullptr;
+        if (!section) return fallback;
+        const auto curve = section->values.find(name);
+        return curve == section->values.end() || curve->second.empty() ? fallback
+                                                                       : sampleCurve(curve->second, m_time);
+    }
+
+    std::vector<const CutsceneCue*> CutscenePlayer::lines() const {
+        std::vector<const CutsceneCue*> out;
+        const CutsceneSection* section = m_playing ? current() : nullptr;
+        if (!section) return out;
+        for (const CutsceneCue& cue : section->cues)
+            if (cue.type == CutsceneCue::Type::Line && cue.time <= m_time && m_time < cue.time + cue.duration)
+                out.push_back(&cue);
+        return out;
+    }
+
+    void CutscenePlayer::evaluate(Registry& registry) {
+        evaluateView(registry);
+        poseActors(registry);
+    }
+
+    void CutscenePlayer::evaluateView(Registry& registry) {
+        const CutsceneSection& section = *current();
+        Transform* place = registry.valid(m_camera) ? registry.tryGet<Transform>(m_camera) : nullptr;
+        Camera* camera = registry.valid(m_camera) ? registry.tryGet<Camera>(m_camera) : nullptr;
+        if (place && (!m_wrote || !same(*place, m_written))) { // The game has moved it
+            gameplay.position = place->position;
+            gameplay.rotation = place->rotation;
+        }
+        if (camera && (!m_wrote || camera->fovY != m_writtenFov)) gameplay.fovY = camera->fovY;
+
+        ShotState view = m_from ? *m_from : gameplay;
+        for (const CutsceneCameraKey& key : section.camera) {
+            if (key.time > m_time) break;
+            const auto shot = m_cutscene->shots.shots.find(key.shot);
+            if (shot == m_cutscene->shots.shots.end()) continue;
+            ShotState to = shotState(shot->second, key.shot);
+            const auto grade = m_cutscene->shots.grades.find(shot->second.grade);
+            to.grade = grade == m_cutscene->shots.grades.end() ? view.grade : grade->second;
+            const float t = key.blend > 0.0f ? std::min((m_time - key.time) / key.blend, 1.0f) : 1.0f;
+            view = mixShots(view, to, t < 1.0f ? ease::apply(key.ease, t) : 1.0f);
+        }
+        const float back = m_cutscene->blendOut;
+        if (back > 0.0f && section.next.empty() && m_branch.empty())
+            view = mixShots(view, gameplay, fade((m_time - (section.duration - back)) / back));
+        m_view = view;
+
+        if (place) {
+            place->position = view.position;
+            place->rotation = view.rotation;
+            m_written = *place;
+        }
+        if (camera) camera->fovY = m_writtenFov = view.fovY;
+        m_wrote = true;
+    }
+
+    void CutscenePlayer::playedClips(const CutsceneSection& section, float time,
+                                     std::vector<std::pair<Entity, ClipPlay>>& out) const {
+        for (const CutsceneSection::AnimationTrack& track : section.animations) {
+            const Entity entity = actor(track.actor);
+            for (std::size_t i = 0; i < track.clips.size(); ++i) {
+                const CutsceneClip& clip = track.clips[i];
+                if (clip.time > time) break;
+                const CutsceneClip* next = i + 1 < track.clips.size() ? &track.clips[i + 1] : nullptr;
+                float end =
+                    clip.duration > 0.0f ? clip.time + clip.duration : std::numeric_limits<float>::infinity();
+                // Another one takes its place, once it's all there
+                const bool followed = next && (clip.duration <= 0.0f || next->time <= end);
+                if (followed) end = next->time + next->fadeIn;
+                if (time >= end) continue;
+                float weight = clip.weight;
+                if (clip.fadeIn > 0.0f) weight *= fade((time - clip.time) / clip.fadeIn);
+                if (!followed && clip.fadeOut > 0.0f)
+                    weight *= fade((std::min(end, section.duration) - time) / clip.fadeOut);
+                const float held = clip.loop ? static_cast<float>(m_held) : 0.0f;
+                out.emplace_back(entity,
+                                 ClipPlay{clip.clip, clip.offset + (time - clip.time + held) * clip.speed,
+                                          clip.loop, weight, clip.joint, OverlaySource::Cutscene});
+            }
+        }
+    }
+
+    void CutscenePlayer::clearOverlays(Registry& registry) {
+        for (const auto& bound : m_actors)
+            if (registry.valid(bound.second))
+                if (AnimationOverlay* overlay = registry.tryGet<AnimationOverlay>(bound.second))
+                    overlay->clear(OverlaySource::Cutscene);
+    }
+
+    void CutscenePlayer::poseActors(Registry& registry) {
+        const CutsceneSection& section = *current();
+        for (const CutsceneSection::TransformTrack& track : section.transforms) {
+            const Entity entity = actor(track.actor);
+            for (const Initial& initial : m_initial)
+                if (initial.entity == entity && registry.valid(entity))
+                    if (Transform* place = registry.tryGet<Transform>(entity))
+                        *place = transformAt(track.keys, initial.place, m_time);
+        }
+
+        clearOverlays(registry);
+        const auto overlayOf = [&](Entity entity) -> AnimationOverlay* {
+            if (!registry.valid(entity)) return nullptr;
+            AnimationOverlay* overlay = registry.tryGet<AnimationOverlay>(entity);
+            return overlay ? overlay : &registry.add<AnimationOverlay>(entity);
+        };
+        for (const Tail& tail : m_tails) {
+            if (m_time >= tail.until) continue;
+            ClipPlay clip = tail.clip;
+            clip.time += m_time;
+            if (tail.fades) clip.weight *= 1.0f - fade(m_time / tail.until);
+            if (AnimationOverlay* overlay = overlayOf(tail.entity)) overlay->play(std::move(clip));
+        }
+        ScratchVector<std::pair<Entity, ClipPlay>> clips;
+        playedClips(section, m_time, *clips);
+        for (auto& [entity, clip] : *clips)
+            if (AnimationOverlay* overlay = overlayOf(entity)) overlay->play(std::move(clip));
+        for (const CutsceneSection::MorphTrack& track : section.morphs)
+            if (AnimationOverlay* overlay = overlayOf(actor(track.actor)))
+                overlay->set({track.target, sampleCurve(track.keys, m_time), 1.0f, OverlaySource::Cutscene});
+    }
+
+    void addCutsceneSystem(World& world) {
+        world.addSystem(SystemPhase::Update, "cutscenes", [](World& w, float dt) {
+            w.registry().each<CutscenePlayer>(
+                [&](Entity, CutscenePlayer& player) { player.update(w.registry(), dt); });
+        });
+    }
+
+} // namespace mge::narrative
