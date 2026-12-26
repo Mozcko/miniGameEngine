@@ -235,6 +235,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   sprites and tilemaps, also made of a picture by code (`Lighting2D`, `renderer2D.setLighting`, `texgen::normalMap`; components
   `Light2D` and `Occluder2D`). `lightAt` tells the game if somebody is in the dark. In C with `mge_lighting2d_*` and
   `mge_ui_sprite`, also in Python, Rust and C#. In `examples/platformer2d`, L makes it night (#529).
+- Platform services: the new module `mge_services` has achievements (which can unlock by themselves when a statistic reaches a
+  goal), leaderboards, cloud files, presence and overlay behind one interface. `createPlatformServices` gives those of Steam if the
+  engine was built with `-DMGE_STEAMWORKS_SDK=<folder>` and Steam is running, and otherwise JSON files in a folder, with the same
+  behaviour. In C with `mge_services_*`, also in Python, Rust and C# (#538).
 - Crash reports: `installCrashReports({userDataPath("Studio", "Game") / "crashes", "Game 1.0"})`, or `MGE_CRASH_DIR=<folder>`
   for any game. When it dies (invalid memory, `abort()`, an exception that nobody caught, a stack overflow) or at the first
   `MGE_LOG_FATAL`, a text file has the reason, the stack, the last 64 log messages, the build, the graphics card and the notes

@@ -400,7 +400,7 @@ add_executable(mge_services_tests test_main.cpp
 target_link_libraries(mge_services_tests PRIVATE mge_services doctest_header)
 mge_set_warnings(mge_services_tests)
 doctest_discover_tests(mge_services_tests TEST_PREFIX "services: ")
-# The code for Steam, against a small imitation of its SDK, which can't be in the repository (#538)
+# The code for Steam, against a small imitation of its SDK, which isn't part of the engine (#538)
 add_executable(mge_steam_tests test_main.cpp
     services/fake_steam/FakeSteam.cpp
     services/fake_steam/steam/steam_api.h
@@ -409,7 +409,8 @@ add_executable(mge_steam_tests test_main.cpp
     ${miniGameEngine_SOURCE_DIR}/src/mge/services/PlatformServices.cpp
     ${miniGameEngine_SOURCE_DIR}/src/mge/services/SteamServices.cpp
 )
-target_include_directories(mge_steam_tests PRIVATE services/fake_steam)
+# SYSTEM, like the real one: its names are not ours
+target_include_directories(mge_steam_tests SYSTEM PRIVATE services/fake_steam)
 target_link_libraries(mge_steam_tests PRIVATE mge_core doctest_header)
 mge_set_warnings(mge_steam_tests)
 doctest_discover_tests(mge_steam_tests TEST_PREFIX "services: ")

@@ -652,6 +652,26 @@ When the program dies, a text file there has the reason, the stack, the last log
 traceback of a Python exception that nobody caught, or for a crash in native code. `mge.find_crash_reports(folder)` lists them,
 the newest first; `mge.write_crash_report(reason)` writes one for an error that the game catches.
 
+### Platform Services
+```python
+services = mge.PlatformServices(
+    directory=mge.user_data_path("Studio", "Game") + "/services",  # When Steam isn't there
+    achievements=[mge.Achievement("rich", title="Rich", stat="coins", goal=100)],
+    steam_app_id=480,  # Yours; 0 = Steam isn't tried
+)
+services.add_to_stat("coins")  # At 100 the achievement unlocks by itself
+request = services.request_scores("lap", mge.ScoreView.AROUND_PLAYER)
+
+services.update(dt)  # Each frame
+for event in services.events:
+    if event.kind == mge.ServiceEventKind.ACHIEVEMENT_UNLOCKED and not services.has_overlay:
+        show_toast(event.name)
+    elif event.request == request and event.ok:
+        table = [(s.rank, s.player, s.score) for s in event.scores]
+```
+Also `unlock`, `submit_score`, `write_file`/`read_file` (bytes that follow the player), `set_presence` and `open_overlay` (#538). The
+wheels are built without Steam: for it, build from source with [its SDK](BUILDING.md#steam).
+
 ### Touch and gestures
 ```python
 def on_update(self, dt):

@@ -64,6 +64,7 @@ A plain `cmake -S . -B build && cmake --build build` also works and defaults to 
   | `mge_graphics` | static lib | `src/mge/graphics/` | Renderer on SDL GPU: `Texture2D`, `MeshRenderer` |
   | `mge_audio` | static lib | `src/mge/audio/` | `AudioModule` |
   | `mge_video` | static lib | `src/mge/video/` | Video files (#532); not with `-DMGE_VIDEO=OFF` |
+  | `mge_services` | static lib | `src/mge/services/` | Achievements, leaderboards, cloud files (#538); with Steam: [below](#steam) |
   | `mge_main` | OBJECT lib | `src/mge/app/` | `main()` → `createApplication()` → `run()` (core‑only) |
   | `sandbox_world` | static lib | `game/` | Sandbox blocks + terrain generator (headless, on `mge_voxel`) |
   | `sandbox` | executable | `game/` | The game; output in the build dir root |
@@ -272,6 +273,22 @@ mge_add_game(<name>
 It links `mge_main` and the modules, applies the warnings, puts the executable in the build‑dir
 root, and adds a `run-<name>` target. `run` points at `MGE_MAIN_GAME` (default `sandbox`). See
 [`templates/README.md`](../templates/README.md).
+
+## Steam
+`mge_services` uses Steam only when it is built with the SDK of Steamworks (1.61 or later). The SDK isn't part of the engine:
+download it from [Steamworks](https://partner.steamgames.com/), keep it out of your repository and say where it is.
+
+```bash
+cmake --preset release -DMGE_STEAMWORKS_SDK=$HOME/steamworks/sdk   # The folder with public/ and redistributable_bin/
+```
+
+- `mge_add_game(… MODULES … services)` copies Steam's library (`libsteam_api.so`, `libsteam_api.dylib` or `steam_api64.dll`) next to the
+  game. It has to be shipped with it. On Linux and macOS, the program finds it there if it has `$ORIGIN` or `@executable_path` in its
+  rpath: `set_target_properties(game PROPERTIES INSTALL_RPATH "$ORIGIN")` before installing.
+- While developing, a file `steam_appid.txt` with the number of the app, next to where the game runs, lets it start without Steam's
+  launcher. Don't ship it.
+- At the start of `main`, `if (mge::restartThroughSteam(appId)) return 0;` makes sure that the game was started by Steam.
+- Without the option, or when Steam isn't running, `createPlatformServices` gives the [local ones](../src/mge/services/README.md).
 
 ## Tests
 

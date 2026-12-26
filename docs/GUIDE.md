@@ -929,6 +929,15 @@ mge::setCrashNote("level", "The Cave");
 When the game dies, a text file in that folder has the reason, the stack, the last log messages and these notes (#539).
 `mge crash <file>` shows the functions and lines. More in `src/mge/core/README.md`.
 
+### Achievements, Leaderboards & Cloud Files
+The module `services` has them behind one interface: on Steam if the engine was [built with its SDK](BUILDING.md#steam), and in a folder
+of the machine otherwise, so the game is the same with and without a store (#538).
+```cpp
+m_services->addToStat("coins", 1); // An achievement with this statistic and a goal unlocks by itself
+m_services->update(dt);            // Each frame; then m_services->events()
+```
+How to create it, scores and files: `src/mge/services/README.md`.
+
 ### Fonts
 
 The built-in font needs no file. For your own, `mge font Title.ttf -o assets/fonts/title.json` makes one that is sharp at any size,
