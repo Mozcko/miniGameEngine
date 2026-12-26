@@ -99,6 +99,7 @@ add_executable(mge_procgen_tests
     procgen/test_primitives.cpp
     procgen/test_mesh_ops.cpp
     procgen/test_noise.cpp
+    procgen/test_heightfield.cpp
     procgen/test_sdf.cpp
 )
 target_link_libraries(mge_procgen_tests PRIVATE mge_procgen doctest_header)
@@ -153,6 +154,7 @@ add_executable(mge_physics_tests
     physics/test_character.cpp
     physics/test_root_motion.cpp
     physics/test_mesh_collider.cpp
+    physics/test_terrain_collision.cpp
     physics/test_voxel_nav.cpp
     physics/test_collision_world.cpp
     physics/test_capsule_character.cpp

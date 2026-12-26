@@ -10,6 +10,8 @@ add_library(mge_procgen STATIC
     Primitives.h Primitives.cpp
     MeshOps.h MeshOps.cpp
     Brdf.h Brdf.cpp
+    Heightfield.h Heightfield.cpp
+    SplatMap.h SplatMap.cpp
     Noise.h Noise.cpp NoiseBatch.cpp
     Sdf.h Sdf.cpp
     detail/MeshBuilding.h detail/MeshBuilding.cpp
@@ -38,6 +40,8 @@ target_compile_definitions(mge_procgen INTERFACE MGE_HAS_PROCGEN=1)
 mge_install_headers(procgen
     Brdf.h
     Font.h
+    Heightfield.h
+    SplatMap.h
     Image.h
     Ktx2.h
     Deflate.h

@@ -1,6 +1,7 @@
 #include <mge/physics/MeshCollider.h>
 
 #include <mge/core/ScratchVector.h>
+#include <mge/procgen/Heightfield.h>
 
 #include <algorithm>
 #include <array>
@@ -319,6 +320,84 @@ namespace mge {
         m_triIndices.clear();
         m_nodes.clear();
         m_bounds = Aabb{};
+        m_field.reset();
+    }
+
+    MeshCollider MeshCollider::fromHeightfield(std::shared_ptr<const Heightfield> field) {
+        MeshCollider collider;
+        collider.setHeightfield(std::move(field));
+        return collider;
+    }
+
+    std::size_t MeshCollider::triangleCount() const {
+        return m_triangles.size() + (m_field ? m_field->triangleCount() : 0);
+    }
+
+    Aabb MeshCollider::bounds() const {
+        Aabb all = m_bounds;
+        if (m_field && !m_field->empty()) {
+            all.merge(m_field->bounds());
+        }
+        return all;
+    }
+
+    CollisionTriangle MeshCollider::triangle(std::size_t index) const {
+        if (index < m_triangles.size()) {
+            return m_triangles[index];
+        }
+        CollisionTriangle tri;
+        m_field->corners(static_cast<std::uint32_t>(index - m_triangles.size()), tri.a, tri.b, tri.c);
+        tri.normal = glm::normalize(glm::cross(tri.b - tri.a, tri.c - tri.a));
+        tri.a += m_field->origin();
+        tri.b += m_field->origin();
+        tri.c += m_field->origin();
+        tri.bounds = Aabb::fromPoints({tri.a, tri.b, tri.c});
+        return tri;
+    }
+
+    std::uint32_t MeshCollider::neighbor(std::size_t triangleIndex, int edge) const {
+        if (triangleIndex < m_triangles.size()) {
+            const std::size_t slot = triangleIndex * 3 + static_cast<std::size_t>(edge);
+            return m_neighbors.empty() ? kNoTriangle : m_neighbors[slot];
+        }
+        const glm::ivec2 cells = m_field->cells();
+        const auto base = static_cast<std::uint32_t>(m_triangles.size());
+        const std::uint32_t inField = static_cast<std::uint32_t>(triangleIndex) - base;
+        const std::uint32_t cell = inField / 2;
+        const glm::ivec2 at(static_cast<int>(cell % static_cast<std::uint32_t>(cells.x)),
+                            static_cast<int>(cell / static_cast<std::uint32_t>(cells.x)));
+        const bool second = inField % 2 == 1;
+        // The first has the sides toward -x and -z, the second those toward +z and +x (Heightfield::corners)
+        if (edge == (second ? 0 : 1)) {
+            return base + (inField ^ 1u);
+        }
+        const glm::ivec2 step = second ? (edge == 1 ? glm::ivec2(0, 1) : glm::ivec2(1, 0))
+                                       : (edge == 0 ? glm::ivec2(-1, 0) : glm::ivec2(0, -1));
+        const glm::ivec2 next = at + step;
+        if (next.x < 0 || next.y < 0 || next.x >= cells.x || next.y >= cells.y) {
+            return kNoTriangle;
+        }
+        return base + static_cast<std::uint32_t>(next.y * cells.x + next.x) * 2u + (second ? 0u : 1u);
+    }
+
+    bool MeshCollider::isSharpEdge(std::size_t triangleIndex, int edge, bool fromFront) const {
+        if (triangleIndex < m_triangles.size()) {
+            const std::size_t slot = triangleIndex * 6 + static_cast<std::size_t>(edge) * 2;
+            return m_smoothEdges.empty() || !m_smoothEdges[slot + (fromFront ? 0 : 1)];
+        }
+        const std::uint32_t next = neighbor(triangleIndex, edge);
+        if (next == kNoTriangle) {
+            return true;
+        }
+        const CollisionTriangle first = triangle(triangleIndex);
+        const CollisionTriangle second = triangle(next);
+        if (glm::dot(first.normal, second.normal) > kFlatEdgeCosine) {
+            return false;
+        }
+        // From the middle of the first to the middle of the second: over its plane?
+        const glm::vec3 across = second.a + second.b + second.c - first.a - first.b - first.c;
+        const bool goesUp = glm::dot(first.normal, across) > 0.0f;
+        return fromFront ? !goesUp : goesUp;
     }
 
     void MeshCollider::addTriangle(const glm::vec3& a, const glm::vec3& b, const glm::vec3& c) {
@@ -510,6 +589,9 @@ namespace mge {
 
     void MeshCollider::queryAabb(const Aabb& queryBox, std::vector<std::uint32_t>& outIndices) const {
         outIndices.clear();
+        if (m_field) {
+            queryField(queryBox, outIndices);
+        }
         if (m_triangles.empty() || queryBox.isEmpty() || !m_bounds.intersects(queryBox)) {
             return;
         }
@@ -547,17 +629,66 @@ namespace mge {
         }
     }
 
-    std::optional<MeshRaycastHit> MeshCollider::raycast(const Ray& ray, float maxDistance) const {
-        if (m_triangles.empty() || maxDistance < 0.0f) {
-            return std::nullopt;
+    void MeshCollider::queryField(const Aabb& queryBox, std::vector<std::uint32_t>& outIndices) const {
+        if (queryBox.isEmpty() || m_field->empty() || !m_field->bounds().intersects(queryBox)) {
+            return;
         }
-        const auto rootHit = intersectRayAabb(ray, m_bounds);
-        if (!rootHit || *rootHit > maxDistance) {
-            return std::nullopt;
+        const auto base = static_cast<std::uint32_t>(m_triangles.size());
+        constexpr int kBlock = 16; // Skipped together if all of it is higher or lower
+        const float spacing = m_field->spacing();
+        const glm::vec3 low = queryBox.min - m_field->origin();
+        const glm::vec3 high = queryBox.max - m_field->origin();
+        const glm::vec2 last(m_field->cells() - 1);
+        // One more around it: whether a triangle touches is up to its box
+        const glm::ivec2 first(
+            glm::clamp(glm::floor(glm::vec2(low.x, low.z) / spacing - 0.01f), glm::vec2(0.0f), last));
+        const glm::ivec2 end = glm::ivec2(glm::clamp(glm::floor(glm::vec2(high.x, high.z) / spacing + 0.01f),
+                                                     glm::vec2(0.0f), last)) +
+                               1;
+        for (int blockZ = first.y; blockZ < end.y; blockZ += kBlock) {
+            for (int blockX = first.x; blockX < end.x; blockX += kBlock) {
+                const GridRect block{{blockX, blockZ},
+                                     {std::min(blockX + kBlock, end.x), std::min(blockZ + kBlock, end.y)}};
+                const Heightfield::Range range = m_field->range(block);
+                if (range.min > high.y || range.max < low.y) {
+                    continue;
+                }
+                for (int z = block.min.y; z < block.max.y; ++z) {
+                    for (int x = block.min.x; x < block.max.x; ++x) {
+                        const auto index = static_cast<std::uint32_t>(z * m_field->cells().x + x) * 2;
+                        for (std::uint32_t i = index; i < index + 2; ++i) {
+                            glm::vec3 a, b, c;
+                            m_field->corners(i, a, b, c);
+                            a += m_field->origin(); // The same rounding as in triangle()
+                            b += m_field->origin();
+                            c += m_field->origin();
+                            if (Aabb::fromPoints({a, b, c}).intersects(queryBox)) {
+                                outIndices.push_back(base + i);
+                            }
+                        }
+                    }
+                }
+            }
         }
+    }
 
+    std::optional<MeshRaycastHit> MeshCollider::raycast(const Ray& ray, float maxDistance) const {
         std::optional<MeshRaycastHit> best;
         float closestT = maxDistance;
+        if (m_field) {
+            if (const auto hit = m_field->raycast(ray, maxDistance)) {
+                best = MeshRaycastHit{hit->distance, hit->point, hit->normal,
+                                      static_cast<std::uint32_t>(m_triangles.size()) + hit->triangle};
+                closestT = hit->distance;
+            }
+        }
+        if (m_triangles.empty() || maxDistance < 0.0f) {
+            return best;
+        }
+        const auto rootHit = intersectRayAabb(ray, m_bounds);
+        if (!rootHit || *rootHit > closestT) {
+            return best;
+        }
 
         auto testTriangle = [&](std::uint32_t triIdx) {
             const CollisionTriangle& tri = m_triangles[triIdx];
@@ -629,7 +760,7 @@ namespace mge {
 
     ShapeCastHit MeshCollider::sphereCast(const Sphere& sphere, const glm::vec3& delta, float skin,
                                           std::vector<std::uint32_t>& candidates) const {
-        if (m_triangles.empty() || sphere.radius <= 0.0f) {
+        if (empty() || sphere.radius <= 0.0f) {
             return ShapeCastHit{};
         }
         const float deltaLenSq = glm::dot(delta, delta);
@@ -651,8 +782,9 @@ namespace mge {
         return sweepShapeImpl(sphere.radius, delta, skin, [&](float t, float testRadius) -> ShapeContact {
             const glm::vec3 pos = sphere.center + delta * t;
             ShapeContact best;
+            CollisionTriangle storage;
             for (const std::uint32_t triIdx : candidates) {
-                const ShapeContact c = contactSphereTriangle(pos, testRadius, m_triangles[triIdx], triIdx);
+                const ShapeContact c = contactSphereTriangle(pos, testRadius, at(triIdx, storage), triIdx);
                 if (!c.hit || glm::dot(moveDir, c.normal) >= -1e-5f) {
                     continue;
                 }
@@ -674,7 +806,7 @@ namespace mge {
 
     ShapeCastHit MeshCollider::capsuleCast(const Capsule& capsule, const glm::vec3& delta, float skin,
                                            std::vector<std::uint32_t>& candidates) const {
-        if (m_triangles.empty() || capsule.radius <= 0.0f) {
+        if (empty() || capsule.radius <= 0.0f) {
             return ShapeCastHit{};
         }
         const float deltaLenSq = glm::dot(delta, delta);
@@ -699,9 +831,10 @@ namespace mge {
             Capsule testCap = capsule;
             testCap.feet += delta * t;
             ShapeContact best;
+            CollisionTriangle storage;
             for (const std::uint32_t triIdx : candidates) {
                 const ShapeContact c =
-                    contactCapsuleTriangle(testCap, testRadius, m_triangles[triIdx], triIdx);
+                    contactCapsuleTriangle(testCap, testRadius, at(triIdx, storage), triIdx);
                 if (!c.hit || glm::dot(moveDir, c.normal) >= -1e-5f) {
                     continue;
                 }
@@ -726,14 +859,15 @@ namespace mge {
                                      float extraRadius, std::vector<std::uint32_t>& candidates) const {
         outContacts.clear();
         const float testRadius = sphere.radius + extraRadius;
-        if (m_triangles.empty() || testRadius <= 0.0f) {
+        if (empty() || testRadius <= 0.0f) {
             return false;
         }
         const Aabb queryBox = Aabb::fromCenterExtents(sphere.center, glm::vec3(testRadius + 0.01f));
         queryAabb(queryBox, candidates);
+        CollisionTriangle storage;
         for (const std::uint32_t triIdx : candidates) {
             const ShapeContact c =
-                contactSphereTriangle(sphere.center, testRadius, m_triangles[triIdx], triIdx);
+                contactSphereTriangle(sphere.center, testRadius, at(triIdx, storage), triIdx);
             if (c.hit) {
                 outContacts.push_back(c);
             }
@@ -751,15 +885,16 @@ namespace mge {
                                       float extraRadius, std::vector<std::uint32_t>& candidates) const {
         outContacts.clear();
         const float testRadius = capsule.radius + extraRadius;
-        if (m_triangles.empty() || testRadius <= 0.0f) {
+        if (empty() || testRadius <= 0.0f) {
             return false;
         }
         Aabb queryBox = capsule.bounds();
         queryBox.min -= glm::vec3(extraRadius + 0.01f);
         queryBox.max += glm::vec3(extraRadius + 0.01f);
         queryAabb(queryBox, candidates);
+        CollisionTriangle storage;
         for (const std::uint32_t triIdx : candidates) {
-            const ShapeContact c = contactCapsuleTriangle(capsule, testRadius, m_triangles[triIdx], triIdx);
+            const ShapeContact c = contactCapsuleTriangle(capsule, testRadius, at(triIdx, storage), triIdx);
             if (c.hit) {
                 outContacts.push_back(c);
             }
