@@ -86,7 +86,10 @@ fn recorded_played_and_another_state() {
 
     let (code, again) = run(&path, true, None);
     assert_eq!((code, again.diverged_at), (0, None));
-    assert_eq!((again.frames, again.frame_count), (first.frames, first.frames));
+    assert_eq!(
+        (again.frames, again.frame_count),
+        (first.frames, first.frames)
+    );
     assert_eq!((again.state, again.steps), (first.state, first.steps));
 
     let (code, other) = run(&path, true, Some(2));

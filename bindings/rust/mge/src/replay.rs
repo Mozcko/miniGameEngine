@@ -26,8 +26,8 @@ pub fn play(app: &mut App, path: &Path, real_time: bool) -> Result<()> {
 
 pub fn mode(app: &App) -> ReplayMode {
     match unsafe { sys::mge_replay_get_mode(app.raw) } {
-        sys::mge_replay_mode_MGE_REPLAY_RECORDING => ReplayMode::Recording,
-        sys::mge_replay_mode_MGE_REPLAY_PLAYING => ReplayMode::Playing,
+        sys::MGE_REPLAY_RECORDING => ReplayMode::Recording,
+        sys::MGE_REPLAY_PLAYING => ReplayMode::Playing,
         _ => ReplayMode::Off,
     }
 }
