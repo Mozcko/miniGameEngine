@@ -512,6 +512,11 @@ atlas that fits (up to 2048 px). The result is a regular `mge::Font`: white plus
 proportional advances, glyph offsets from the top of the line, sampled with filtering. On failure
 it logs an error and returns an invalid font.
 
+It is made for one size. For titles, zooming, or outlines and shadows use a font of `mge font`, which is sharp at any size
+([`FontAtlas.h`](../procgen/README.md#sharp-at-any-size-533), #533): `Batch2D::text` draws both, and the shader part is
+`mge/text.glsl`. Each command of the batch carries `TextDistances`; the shadow goes first, then the outline, then the letters, all
+in one buffer. Text of other fonts takes `TextEffects`, too, as copies around it and without softness.
+
 ## SDF raymarching – `<mge/graphics/SdfRenderer.h>` (#36)
 
 Renders signed distance field procedural shapes inside `MeshRenderer`'s render pass after opaque geometry and before transparent geometry.

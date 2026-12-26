@@ -97,7 +97,18 @@ pub fn draw_text(
     let t = cstring(text);
     let raw = effects.raw();
     let font = font.map_or(std::ptr::null(), |f| f.raw as *const _);
-    unsafe { sys::mge_ui_text_font(app.raw, font, at[0], at[1], t.as_ptr(), pixels, color.as_ptr(), &raw) }
+    unsafe {
+        sys::mge_ui_text_font(
+            app.raw,
+            font,
+            at[0],
+            at[1],
+            t.as_ptr(),
+            pixels,
+            color.as_ptr(),
+            &raw,
+        )
+    }
 }
 
 /// The font of all widgets and subtitles; `None`: the built-in one. Not inside of the UI. Dropping the font brings

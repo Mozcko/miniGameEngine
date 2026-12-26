@@ -10,7 +10,8 @@ core‑only CI job. Programs that link it see `MGE_HAS_PROCGEN`, and `<mge/mge.h
 | `Image.h/.cpp` | `Image` (RGBA8 CPU image), `writePng`/`encodePng` (stored or compressed) and `readPng`/`decodePng` (dependency‑free PNG, #358) |
 | `Deflate.h/.cpp` | Dependency‑free deflate/zlib compress and decompress, used by the PNG code |
 | `ImageDiff.h/.cpp` | Headless RGBA8 comparisons, tolerance checks and visual diff maps |
-| `Font.h/.cpp`, `BitmapFont8x8.cpp` | `Font` (glyph atlas + metrics), `Font::builtin()` (embedded 8×8 font), `nextCodepoint` (UTF‑8) |
+| `Font.h/.cpp`, `BitmapFont8x8.cpp` | `Font` (glyph atlas + metrics + kerning), `Font::builtin()` (embedded 8×8 font), `TextEffects` (outline, shadow), `nextCodepoint` (UTF‑8) |
+| `FontAtlas.h/.cpp` | `loadFontAtlas`: fonts of `mge font`, sharp at any size (#533) |
 | `TextureGen.h/.cpp` | `mge::texgen::`: palettes and texture generators (noise, speckle, bricks, planks, ore, stripes, rings, plant, leaves, frame), `tileRect` |
 | `MeshOps.h/.cpp` | transform, append/merge, weld, flip, recompute normals, polygon triangulation, extrude, lathe, sweep |
 | `Brdf.h/.cpp` | CPU reference of the split-sum GGX BRDF integral for IBL: `integrateBrdf(nDotV, roughness)` → (scale, bias), `brdfLut(size)` image (R scale, G bias) |
@@ -241,6 +242,27 @@ renderer uploads the atlas to the GPU.
 | `measure(text, scale)` | Widest line × number of lines, in pixels; `\n` starts a new line |
 | `lineHeight()`, `atlas()`, `valid()` | |
 | `nextCodepoint(text, i)` | Reads one UTF‑8 character and advances `i`; invalid bytes give U+FFFD |
+
+### Sharp at any size (#533)
+A `Font` can have distances to the edges of its glyphs instead of how much they cover (`distanceRange()` > 0). The shader finds
+the edge again at any size, so one atlas is enough for 10 and for 200 pixels, and outlines and shadows cost nothing extra:
+
+```bash
+mge font Inter-Regular.otf -o assets/fonts/inter.json   # and inter.png; see docs/CLI.md
+```
+```cpp
+mge::GpuFont inter = mge::GpuFont::create(device, mge::loadFontAtlas("fonts/inter.json"));
+mge::TextEffects title;
+title.outline = 3.0f; // Pixels of the text
+title.shadow = {4.0f, 5.0f};
+title.shadowSoftness = 3.0f;
+ui2d.text(inter, {40, 40}, "The Bridge", color, 96.0f / inter.font.size(), title);
+```
+
+`parseFontAtlas(json, image)` is the same without files. The layout is that of
+[msdf-atlas-gen](https://github.com/Chlumsky/msdf-atlas-gen) (types `mtsdf`, `msdf` and `sdf`). An outline can be
+`(range / 2 - 1) × size of the text / size()` wide: for more, make the atlas with a larger `--range`. The atlas is no colour
+picture: don't compress or resize it.
 
 TTF fonts are optional and live in `mge_graphics` (`loadTtfFont`, stb_truetype), because the
 headless modules don't depend on stb. `procgen_gallery` writes the atlas, zoomed ×4, to

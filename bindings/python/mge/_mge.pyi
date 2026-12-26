@@ -4218,6 +4218,59 @@ def write_crash_report(reason: str) -> str:
 def find_crash_reports(directory: str) -> list[str]:
     """Those in a directory, the newest first, to tell the player about them."""
 
+class TextEffects:
+    """
+    Behind the letters, in pixels: an outline, and a shadow or, without offset, a glow. Fonts of `mge font` have round outlines and soft shadows.
+    """
+
+    def __init__(self, outline: float = 0.0, outline_color: Vec4 = ..., shadow: Vec2 = ..., shadow_softness: float = 0.0, shadow_color: Vec4 = ...) -> None: ...
+
+    @property
+    def outline(self) -> float: ...
+
+    @outline.setter
+    def outline(self, arg: float, /) -> None: ...
+
+    @property
+    def outline_color(self) -> Vec4: ...
+
+    @outline_color.setter
+    def outline_color(self, arg: Vec4, /) -> None: ...
+
+    @property
+    def shadow(self) -> Vec2: ...
+
+    @shadow.setter
+    def shadow(self, arg: Vec2, /) -> None: ...
+
+    @property
+    def shadow_softness(self) -> float: ...
+
+    @shadow_softness.setter
+    def shadow_softness(self, arg: float, /) -> None: ...
+
+    @property
+    def shadow_color(self) -> Vec4: ...
+
+    @shadow_color.setter
+    def shadow_color(self, arg: Vec4, /) -> None: ...
+
+class Font:
+    """For Renderer.draw_text and Ui.set_font."""
+
+    @staticmethod
+    def load(path: str, size: float = 32.0, app: Application | None = None) -> Font:
+        """
+        "fonts/title.json" is made by `mge font Title.ttf` and is sharp at any size. A .ttf or .otf works, too, for texts of about `size` pixels. Relative to the asset root. Raises EngineError.
+        """
+
+    def measure(self, text: str, size: float) -> tuple[float, float]:
+        """Width and height of a text of `size` pixels."""
+
+    @property
+    def scalable(self) -> bool:
+        """Sharp at any size."""
+
 class Mesh:
     @staticmethod
     def create_cube(size: float = 1.0, app: Application | None = None) -> Mesh: ...
@@ -4466,7 +4519,10 @@ class Renderer:
 
     def draw_line(self, x0: float, y0: float, x1: float, y1: float, color: Vec4, thickness: float = 1.0) -> None: ...
 
-    def draw_text(self, text: str, x: float, y: float, scale: float = 1.0, color: Vec4 = ...) -> None: ...
+    def draw_text(self, text: str, x: float, y: float, scale: float = 1.0, color: Vec4 = ..., font: Font | None = None, size: float = 0.0, effects: TextEffects | None = None) -> None:
+        """
+        size: in pixels, instead of scale. font: the built-in 8x8 one without it, which is even with multiples of 8.
+        """
 
     def draw_image(self, texture: Texture2D, x: float, y: float, w: float, h: float, color: Vec4 = ...) -> None: ...
 
@@ -6016,6 +6072,16 @@ class Ui:
 
     @text_scale.setter
     def text_scale(self, arg: float, /) -> None: ...
+
+    def set_font(self, font: Font | None, size: float = 16.0) -> None:
+        """Of all widgets and subtitles, size in pixels; None: the built-in one."""
+
+    @property
+    def text_effects(self) -> TextEffects:
+        """Outline and shadow of all its texts, times the scale."""
+
+    @text_effects.setter
+    def text_effects(self, arg: TextEffects, /) -> None: ...
 
     def set_high_contrast(self, on: bool) -> None:
         """White, black and yellow with outlines, or the normal colours again."""

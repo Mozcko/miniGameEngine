@@ -647,6 +647,20 @@ def on_render(self):
 ```
 `input.touches` has the fingers themselves. At the desk, `MGE_MOUSE_TOUCH=1` makes a finger of the mouse, and two with Ctrl (#536).
 
+### Fonts
+```python
+def on_init(self):
+    self.title = mge.Font.load("fonts/title.json")  # Made by `mge font Title.ttf`: sharp at any size
+    self.ui.set_font(self.title, 22)                # All widgets and subtitles
+    return True
+
+def on_render(self):
+    effects = mge.TextEffects(outline=3, shadow=(4, 5), shadow_softness=3)
+    width, height = self.title.measure("The Bridge", 96)
+    self.renderer.draw_text("The Bridge", x - width / 2, y, color=(1, 0.8, 0.2, 1), font=self.title, size=96, effects=effects)
+```
+A `.ttf` or `.otf` works, too, for texts of about the `size` it is loaded with (#533).
+
 ### Accessibility
 ```python
 def on_init(self):

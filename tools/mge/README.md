@@ -28,4 +28,5 @@ The `mge` CLI tool is a cargo-like developer utility for `miniGameEngine`. It pr
 - `wizard/TerminalView.h` / `TerminalView.cpp`: Thin ANSI terminal view layer handling raw termios mode, keyboard events, and live validation rendering.
 - `Doctor.h` / `Doctor.cpp`: Diagnostics checks for C++17 compiler, CMake, Ninja, SDL3, glslang, Vulkan loader + ICD, GLM.
 - `Commands.h` / `Commands.cpp`: Subcommand implementations.
+- `FontTools.h` / `FontTools.cpp`: `mge font`, fonts that are sharp at any size (#533), with msdfgen and stb_truetype.
 - `Main.cpp`: CLI entry point.
