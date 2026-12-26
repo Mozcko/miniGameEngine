@@ -127,6 +127,18 @@ namespace mge {
         float y = 0.0f;
     };
 
+    // A finger on the screen (#536). Taps, swipes and pinches: <mge/core/Touch.h>
+    struct Touch {
+        std::uint64_t id = 0; // The same until it is lifted
+        Vec2f position;       // Like the mouse: pixels of the window, y pointing down
+        Vec2f start;          // Where it began
+        Vec2f delta;          // Movement this frame
+        float pressure = 1.0f;
+        bool began = false;     // This frame. A quick tap begins and ends in the same one.
+        bool ended = false;     // This frame; it isn't there in the next one
+        bool cancelled = false; // Ended because the system took it (a call, another window): not a tap
+    };
+
     // IME pre-edit composition text (UTF-8) while the user is composing characters.
     struct TextComposition {
         std::string text;
@@ -150,7 +162,8 @@ namespace mge {
     // The device the player touched last (to show keyboard or gamepad button prompts)
     enum class InputDevice : std::uint8_t {
         KeyboardMouse,
-        Gamepad
+        Gamepad,
+        Touch // Show the controls on the screen
     };
 
     struct InputBinding;
@@ -160,6 +173,7 @@ namespace mge {
     class InputState {
     public:
         static constexpr std::size_t kMaxGamepads = 4;
+        static constexpr std::size_t kMaxTouches = 10; // More fingers don't count
 
         // Call at the start of each frame, BEFORE applying the frame's events
         void beginFrame();
@@ -175,6 +189,10 @@ namespace mge {
         void setGamepadConnected(std::size_t gamepad, bool connected, const std::string& name = {});
         void setGamepadButton(std::size_t gamepad, GamepadButton button, bool down);
         void setGamepadAxis(std::size_t gamepad, GamepadAxis axis, float value);
+
+        // A finger that is there from now on, or that moved
+        void setTouch(std::uint64_t id, float x, float y, float pressure = 1.0f);
+        void endTouch(std::uint64_t id, bool cancelled = false);
 
         // The key or button of a binding (injected input)
         void setDown(const InputBinding& binding, bool down);
@@ -200,6 +218,11 @@ namespace mge {
         Vec2f mouseDelta() const { return m_mouseDelta; }       // Accumulated movement this frame
         float wheel() const { return m_wheel; }                 // Accumulated wheel this frame (+ = up)
 
+        // Fingers on the screen, in the order in which they began, and those lifted this frame. The first one
+        // moves the mouse, too (SDL does that), so a UI made for the mouse works.
+        const std::vector<Touch>& touches() const { return m_touches; }
+        const Touch* touch(std::uint64_t id) const; // nullptr: not there
+
         // Gamepad queries
         bool isGamepadConnected(std::size_t gamepad = 0) const;
         std::size_t connectedGamepadCount() const;
@@ -218,8 +241,8 @@ namespace mge {
         void setGamepadDeadzones(const GamepadDeadzones& deadzones) { m_deadzones = deadzones; }
         const GamepadDeadzones& gamepadDeadzones() const { return m_deadzones; }
 
-        // Last device with a real input: key or mouse button press, mouse movement, gamepad button press,
-        // or a stick/trigger pushed past half way (so stick drift does not switch the prompts)
+        // Last device with a real input: key or mouse button press, mouse movement, touch, gamepad button
+        // press, or a stick/trigger pushed past half way (so stick drift does not switch the prompts)
         InputDevice lastUsedDevice() const { return m_lastDevice; }
         std::size_t lastUsedGamepad() const { return m_lastGamepad; }
 
@@ -250,6 +273,7 @@ namespace mge {
         Vec2f m_mouseDelta;
         float m_wheel = 0.0f;
 
+        std::vector<Touch> m_touches;
         std::array<GamepadState, kMaxGamepads> m_gamepads{};
         GamepadDeadzones m_deadzones;
         InputDevice m_lastDevice = InputDevice::KeyboardMouse;

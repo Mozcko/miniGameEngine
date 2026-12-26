@@ -22,7 +22,7 @@ namespace mge {
         constexpr std::string_view kMagic = "MGEREPLAY";
         constexpr std::uint8_t kFormat = 1;
 
-        enum InputPart : std::uint8_t { // Which parts of the input changed
+        enum InputPart : std::uint16_t { // Which parts of the input changed
             Keys = 1,
             Buttons = 2,
             MousePosition = 4,
@@ -30,7 +30,8 @@ namespace mge {
             Gamepads = 16,
             Text = 32,
             Device = 64,
-            Edges = 128 // What was down before isn't what was down in the frame before
+            Edges = 128, // What was down before isn't what was down in the frame before
+            Touches = 256
         };
 
         class Writer {
@@ -154,6 +155,10 @@ namespace mge {
             if (now.m_lastDevice != last.m_lastDevice || now.m_lastGamepad != last.m_lastGamepad)
                 parts |= InputPart::Device;
             if (!sameEdges(now, last)) parts |= InputPart::Edges;
+            const auto& before = last.m_touches;
+            if (!now.m_touches.empty() ||
+                std::any_of(before.begin(), before.end(), [](const Touch& touch) { return !touch.ended; }))
+                parts |= InputPart::Touches;
 
             out.count(parts);               // Room for more kinds of input
             if (parts & InputPart::Edges) { // Before the others: those are compared with what was down
@@ -189,6 +194,18 @@ namespace mge {
             if (parts & InputPart::Device) {
                 out.raw(static_cast<std::uint8_t>(now.m_lastDevice));
                 out.raw(static_cast<std::uint8_t>(now.m_lastGamepad));
+            }
+            if (parts & InputPart::Touches) {
+                out.count(now.m_touches.size());
+                for (const Touch& touch : now.m_touches) {
+                    out.count(touch.id);
+                    out.raw(touch.position);
+                    out.raw(touch.start);
+                    out.raw(touch.delta);
+                    out.raw(touch.pressure);
+                    out.raw(static_cast<std::uint8_t>((touch.began ? 1 : 0) | (touch.ended ? 2 : 0) |
+                                                      (touch.cancelled ? 4 : 0)));
+                }
             }
         }
 
@@ -226,10 +243,27 @@ namespace mge {
                 state.m_textComposition.selectionLength = in.raw<std::int32_t>();
             }
             if (parts & InputPart::Device) {
-                state.m_lastDevice =
-                    in.raw<std::uint8_t>() == 0 ? InputDevice::KeyboardMouse : InputDevice::Gamepad;
+                const auto device = in.raw<std::uint8_t>();
+                if (device > static_cast<std::uint8_t>(InputDevice::Touch)) return false;
+                state.m_lastDevice = static_cast<InputDevice>(device);
                 state.m_lastGamepad =
                     std::min<std::size_t>(in.raw<std::uint8_t>(), InputState::kMaxGamepads - 1);
+            }
+            if (parts & InputPart::Touches) {
+                const std::uint64_t count = in.count();
+                if (count > InputState::kMaxTouches) return false;
+                state.m_touches.resize(count);
+                for (Touch& touch : state.m_touches) {
+                    touch.id = in.count();
+                    touch.position = in.raw<Vec2f>();
+                    touch.start = in.raw<Vec2f>();
+                    touch.delta = in.raw<Vec2f>();
+                    touch.pressure = in.raw<float>();
+                    const auto flags = in.raw<std::uint8_t>();
+                    touch.began = (flags & 1U) != 0;
+                    touch.ended = (flags & 2U) != 0;
+                    touch.cancelled = (flags & 4U) != 0;
+                }
             }
             return ok && in.ok();
         }

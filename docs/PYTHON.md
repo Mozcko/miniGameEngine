@@ -629,6 +629,24 @@ When the program dies, a text file there has the reason, the stack, the last log
 traceback of a Python exception that nobody caught, or for a crash in native code. `mge.find_crash_reports(folder)` lists them,
 the newest first; `mge.write_crash_report(reason)` writes one for an error that the game catches.
 
+### Touch and gestures
+```python
+def on_update(self, dt):
+    for gesture in self.input.gestures:  # Of fingers that aren't on the UI
+        if gesture.type == mge.GestureType.SWIPE:
+            self.turn(gesture.direction)  # (1, 0) right, (0, -1) up...
+    self.zoom *= self.input.touch_transform.scale  # Pinch
+
+def on_render(self):
+    self.ui.begin(width, height)
+    if self.input.last_device == "touch":
+        self.move = self.ui.touch_stick("move", 0, height / 2, width / 2, height / 2)  # -1 to 1
+        if self.ui.touch_button("Jump", width - 120, height - 120, 96, 96):
+            self.jump()
+    self.ui.end()
+```
+`input.touches` has the fingers themselves. At the desk, `MGE_MOUSE_TOUCH=1` makes a finger of the mouse, and two with Ctrl (#536).
+
 ### Replays
 ```python
 def on_init(self):

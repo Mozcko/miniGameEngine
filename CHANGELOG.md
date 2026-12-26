@@ -245,6 +245,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   tells the first frame where something else happened. For bugs that are hard to repeat (the file has everything up to a crash),
   tests of whole games and ghosts. `app.replay()`: `record`, `play`, `value("seed", now)`, `setStateHash`. In C with
   `mge_replay_*`, also in Python, Rust and C# (#537).
+- Touch input: `input.touches()` with several fingers at once, `Gestures` (tap, double tap, long press, swipe, pinch and turn),
+  and a stick and buttons for the thumbs in the UI toolkit (`touchStick`, `touchButton`). At the desk, `MGE_MOUSE_TOUCH=1` makes
+  a finger of the mouse, and two with Ctrl. `lastUsedDevice()` can now be `InputDevice::Touch`. Replays record it. In C with
+  `mge_input_touch_*`, `mge_gesture_*` and `mge_ui_touch_*`, also in Python, Rust and C# (#536).
 
 ### Changed
 - ADR 0015: rigid bodies that rotate and joints go in the engine's own `mge_physics`; Jolt stays optional (#506).

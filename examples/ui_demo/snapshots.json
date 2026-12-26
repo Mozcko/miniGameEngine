@@ -1,0 +1,4 @@
+[
+  {"name": "touch", "frame": 10, "tolerance": 3, "maxDifferentFraction": 0.002, "env": {"UI_DEMO_SCREEN": "touch"}},
+  {"name": "inventory", "frame": 10, "tolerance": 3, "maxDifferentFraction": 0.002, "env": {"UI_DEMO_SCREEN": "inventory"}}
+]

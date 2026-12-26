@@ -18,6 +18,8 @@ namespace mge {
     // Normalizes an SDL Sint16 axis value to [-1, 1] (sticks) or [0, 1] (triggers)
     float normalizeSdlGamepadAxis(Sint16 value, bool isTrigger);
 
-    // Applies an SDL event to the input state (keys, mouse, gamepad, text input, focus)
-    void applySdlEvent(InputState& input, const SDL_Event& event, std::size_t gamepadSlot = 0);
+    // Applies an SDL event to the input state (keys, mouse, touch, gamepad, text input, focus). screen: the
+    // size of the window, because SDL tells where a finger is as a part of it.
+    void applySdlEvent(InputState& input, const SDL_Event& event, std::size_t gamepadSlot = 0,
+                       const Vec2f& screen = {1.0f, 1.0f});
 }

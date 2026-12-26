@@ -9,6 +9,7 @@ by the CI `core-only` job, which builds this target on a machine without SDL/GL 
 | `Application.h/.cpp` | `mge` | `ApplicationConfig` + the runner: owns the loop and the modules, runs headless when no platform module is added |
 | `Module.h` | `mge` | Interface for optional engine modules (`onInit`/`onFrameBegin`/`onFrameEnd`/`onShutdown`) |
 | `Input.h/.cpp` | `mge` | `Key`/`MouseButton` enums, `InputState` (per‑frame edges, mouse, wheel), `ActionMap` (named actions and axes). SDL‑free: the platform module feeds it, tests inject it |
+| `Touch.h/.cpp` | `mge` | `Gestures` of the fingers on the screen, `MouseTouch` to try them with the mouse (#536), [below](#touch-and-gestures--mgecoretouchh-536) |
 | `Random.h` | `mge` | Deterministic randomness: `Pcg32` (reference PCG32), `mix64`/`splitmix64`, coordinate hashes `hash2i`/`hash3i`, `toFloat01` |
 | `math/Geometry.h/.cpp` | `mge` | `Aabb`, `Sphere`, `Plane`, `Ray`, `Frustum` (from view‑projection), ray tests (`intersectRayAabb/Sphere/Plane/Triangle`) |
 | `math/Lod.h/.cpp` | `mge` | `LodGroup` component, `lodScreenSize`, `selectLod` (hysteresis), `updateLodGroups` (#367) |
@@ -129,7 +130,7 @@ mge::Vec2f look = platform.input().mouseDelta();
 | `InputState::beginFrame()` | Saves the previous key/mouse/gamepad button state and resets mouse delta, wheel, and committed text input. The platform module calls it before applying the frame's events |
 | `isDown` / `wasPressed` / `wasReleased` | Level / pressed this frame / released this frame, for `Key`, `MouseButton`, and `GamepadButton` (up to `kMaxGamepads = 4` slots). Press + release within one frame leaves no edge |
 | `gamepadAxis` / `gamepadStick` | Analog sticks (`[-1, 1]`) and triggers (`[0, 1]`) shaped by `GamepadDeadzones` (radial stick deadzone 0.15–0.95 + `ResponseCurve`, trigger deadzone 0.05; `setGamepadDeadzones`); ActionMap axes read these. `gamepadAxisRaw` = unshaped |
-| `lastUsedDevice` / `lastUsedGamepad` | `InputDevice::KeyboardMouse` or `Gamepad`, whichever had the last real input (press, mouse motion, stick/trigger past half way) – for button prompts |
+| `lastUsedDevice` / `lastUsedGamepad` | `InputDevice::KeyboardMouse`, `Gamepad` or `Touch`, whichever had the last real input (press, mouse motion, stick/trigger past half way) – for button prompts |
 | `textInput()` / `textComposition()` | Committed UTF-8 text received this frame and active IME pre-edit composition (`TextComposition`) |
 | `mousePosition()`, `mouseDelta()`, `wheel()` | Position persists; delta and wheel accumulate per frame |
 | `clear()` | Releases all keys/buttons/axes and clears text input (focus lost; preserves gamepad connections) |
@@ -138,6 +139,33 @@ mge::Vec2f look = platform.input().mouseDelta();
 Tests: `tests/core/test_input.cpp`.
 
 ---
+
+## Touch and gestures – `<mge/core/Touch.h>` (#536)
+
+`input.touches()` has the fingers on the screen, up to 10, in the order in which they began: `id`, `position` and `start` in
+pixels of the window like the mouse, `delta`, `pressure`, and `began`, `ended`, `cancelled` for this frame. The first finger moves
+the mouse, too (SDL does that), so menus made for the mouse work as they are.
+
+```cpp
+m_gestures.update(platform->input(), time().unscaledDelta(),
+                  [&](const mge::Touch& touch) { return m_ui.wantsTouch(touch); }); // Those on the buttons aren't for the game
+for (const mge::Gesture& gesture : m_gestures.events()) {
+    if (gesture.type == mge::GestureType::Tap) select(gesture.position);  // gesture.taps == 2: a double tap
+    if (gesture.type == mge::GestureType::Swipe) turn(gesture.direction()); // {1, 0} right, {0, -1} up…
+}
+const mge::TouchTransform& fingers = m_gestures.transform(); // This frame
+camera.position -= fingers.pan / camera.zoom;
+camera.zoom *= fingers.scale; // Pinch; and fingers.rotation
+```
+
+- `Tap`, `LongPress` (told while the finger is still down) and `Swipe` are for one finger; with a second one they become a pinch.
+- A double tap is told as a tap, and then as another one with `taps == 2`: the first one doesn't wait.
+- `GestureSettings` has the distances and times. They are in pixels of the window: `input` doesn't know how large those are, so on
+  a screen with many of them multiply `slop`, `doubleTapDistance` and `swipeDistance` by the display scale.
+- Sticks and buttons for the thumbs: `touchStick` and `touchButton` in [the UI toolkit](../ui/README.md).
+- At the desk, `MGE_MOUSE_TOUCH=1` or `platform->setMouseTouch(true)`: the left button is a finger and, with Ctrl held, there is a
+  second one on the other side of the middle of the window, to pinch and turn. Tests inject `input.setTouch(id, x, y)` and
+  `input.endTouch(id)`.
 
 ## Randomness – `<mge/core/Random.h>` (header‑only)
 

@@ -90,7 +90,8 @@ namespace mge {
         return std::clamp(normalized, -1.0f, 1.0f);
     }
 
-    void applySdlEvent(InputState& input, const SDL_Event& event, std::size_t gamepadSlot) {
+    void applySdlEvent(InputState& input, const SDL_Event& event, std::size_t gamepadSlot,
+                       const Vec2f& screen) {
         switch (event.type) {
         case SDL_EVENT_KEY_DOWN:
         case SDL_EVENT_KEY_UP:
@@ -106,6 +107,20 @@ namespace mge {
             input.addMouseDelta(event.motion.xrel, event.motion.yrel);
             break;
         case SDL_EVENT_MOUSE_WHEEL: input.addWheel(event.wheel.y); break;
+        case SDL_EVENT_FINGER_DOWN:
+        case SDL_EVENT_FINGER_MOTION:
+        case SDL_EVENT_FINGER_UP:
+        case SDL_EVENT_FINGER_CANCELED: {
+            const SDL_TouchFingerEvent& finger = event.tfinger;
+            const bool down = event.type == SDL_EVENT_FINGER_DOWN;
+            const Touch* known = input.touch(finger.fingerID);
+            // After losing the focus, those that are still on the screen don't count
+            if (!down && (!known || known->ended)) break;
+            input.setTouch(finger.fingerID, finger.x * screen.x, finger.y * screen.y, finger.pressure);
+            if (event.type == SDL_EVENT_FINGER_UP) input.endTouch(finger.fingerID);
+            if (event.type == SDL_EVENT_FINGER_CANCELED) input.endTouch(finger.fingerID, true);
+            break;
+        }
         case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
         case SDL_EVENT_GAMEPAD_BUTTON_UP:
             input.setGamepadButton(gamepadSlot, gamepadButtonFromSdl(event.gbutton.button),

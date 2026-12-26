@@ -54,7 +54,12 @@ public readonly record struct ComponentId<T>(uint Id) where T : unmanaged;
 public enum SfxPreset { Jump, Coin, Hurt, Explosion, PowerUp, Click }
 
 /// <summary>Which device had the last real input (for button prompts).</summary>
-public enum InputDevice { KeyboardMouse = 0, Gamepad = 1 }
+public enum InputDevice
+{
+    KeyboardMouse = 0, Gamepad = 1,
+    /// <summary>Show the controls on the screen.</summary>
+    Touch = 2
+}
 
 /// <summary>Sun, hemisphere ambient and fog for the mesh renderer (mge_lighting).</summary>
 public struct Lighting

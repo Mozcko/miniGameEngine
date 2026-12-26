@@ -10,4 +10,8 @@ Menus work with the mouse, the arrow keys + Enter, or the D-pad + A (B / Esc goe
   and rich-text descriptions for the hovered or focused item.
 - **HUD**: health bar above the player (`worldToScreen` + `healthBar`) and floating damage numbers (`DamageNumbers`).
 
-`UI_DEMO_SCREEN=pause|settings|inventory|capture|quit` starts on a screen (the smoke tests use it).
+- **Touch** (#536): on a screen with fingers, or with `MGE_MOUSE_TOUCH=1` and the mouse, a stick for the left thumb, a Dash
+  button and II for the menu. Tap (the number tells how many), swipe to dash, hold to pause, pinch and turn the player with two fingers
+  (with the mouse: Ctrl).
+
+`UI_DEMO_SCREEN=pause|settings|inventory|capture|quit|touch` starts on a screen (the smoke tests use it).

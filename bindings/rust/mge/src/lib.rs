@@ -44,6 +44,7 @@ pub mod replay;
 pub mod soft_body;
 pub mod strategy;
 pub mod terrain;
+pub mod touch;
 pub mod vehicle;
 pub mod views;
 pub mod water;
@@ -309,6 +310,8 @@ pub enum SfxPreset {
 pub enum InputDevice {
     KeyboardMouse,
     Gamepad,
+    /// Show the controls on the screen
+    Touch,
 }
 
 /// Sun, hemisphere ambient and fog for the mesh renderer (`mge_lighting`).
@@ -459,12 +462,10 @@ impl App {
         unsafe { sys::mge_input_gamepad_rumble(self.raw, gamepad, low, high, duration_ms) }
     }
     pub fn last_input_device(&self) -> InputDevice {
-        if unsafe { sys::mge_input_last_device(self.raw) } as i32
-            == sys::MGE_INPUT_DEVICE_GAMEPAD as i32
-        {
-            InputDevice::Gamepad
-        } else {
-            InputDevice::KeyboardMouse
+        match unsafe { sys::mge_input_last_device(self.raw) } {
+            sys::MGE_INPUT_DEVICE_GAMEPAD => InputDevice::Gamepad,
+            sys::MGE_INPUT_DEVICE_TOUCH => InputDevice::Touch,
+            _ => InputDevice::KeyboardMouse,
         }
     }
     /// Slot of the gamepad with the last input.

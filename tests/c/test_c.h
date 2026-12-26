@@ -52,6 +52,7 @@ int test_c_lights_gpu(void);
 int test_c_water(void);
 int test_c_crash_reports(void);
 int test_c_replays(void);
+int test_c_touch(void);
 int test_c_water_gpu(void);
 int test_c_fog(void);
 int test_c_fog_gpu(void);

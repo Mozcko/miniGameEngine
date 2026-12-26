@@ -209,4 +209,11 @@ __all__ = [
     # Replays (#537)
     "Replay",
     "ReplayMode",
+    # Touch
+    "Touch",
+    "TouchButton",
+    "TouchTransform",
+    "Gesture",
+    "GestureSettings",
+    "GestureType",
 ]
