@@ -243,6 +243,7 @@
 #include <mge/graphics/InspectRenderer.h>
 #include <mge/graphics/MeshRenderer.h>
 #include <mge/graphics/ParticleDraw.h>
+#include <mge/graphics/MotionVectors.h>
 #include <mge/graphics/PostProcess.h>
 #include <mge/graphics/Renderer2D.h>
 #include <mge/graphics/SceneViews.h>

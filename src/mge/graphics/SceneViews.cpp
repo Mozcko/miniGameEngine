@@ -1,5 +1,6 @@
 #include <mge/graphics/SceneViews.h>
 
+#include <mge/graphics/PostProcess.h>
 #include <mge/graphics/RenderTexture.h>
 #include <mge/graphics/Sky.h>
 
@@ -18,6 +19,13 @@ namespace mge {
             sum.localLightUploads += stats.localLightUploads;
             sum.instances += stats.instances;
             sum.gpuObjects += stats.gpuObjects;
+        }
+    } // namespace
+
+    namespace {
+        bool covers(const ViewRect& rect) {
+            return rect.x <= 0.0f && rect.y <= 0.0f && rect.x + rect.width >= 1.0f &&
+                   rect.y + rect.height >= 1.0f;
         }
     } // namespace
 
@@ -47,14 +55,25 @@ namespace mge {
         for (const SceneView& view : views) {
             if (!view.texture) pass.push_back(&view);
         }
-        const bool drawn = renderPass(renderer, frame, pass, draw, castShadows);
+        const bool whole = pass.size() == 1 && covers(pass.front()->rect);
+        CameraMatrices camera; // Moved a little by TAA. The shadows don't follow that
+        if (frame.post && whole) {
+            camera = frame.post->setCamera(pass.front()->camera);
+            renderer.setMotion(frame.post->motion());
+        }
+        const bool drawn =
+            renderPass(renderer, frame, pass, draw, castShadows, frame.post && whole ? &camera : nullptr);
+        renderer.setMotion(nullptr);
         renderer.setShadows(nullptr);
+        if (frame.post)
+            frame.post->setDepth(whole && drawn ? renderer.depthTexture() : nullptr, camera.projection);
         return drawn;
     }
 
     bool SceneViews::renderPass(MeshRenderer& renderer, const SceneFrame& frame, const Views& views,
                                 const std::function<void(MeshRenderer&, const SceneView&)>& draw,
-                                const std::function<void(ShadowPass&, const SceneView&)>& castShadows) {
+                                const std::function<void(ShadowPass&, const SceneView&)>& castShadows,
+                                const CameraMatrices* camera) {
         const bool anyShadows = shadows.enabled && castShadows;
         for (std::size_t i = 0; anyShadows && i < views.size(); i++) {
             const SceneView& view = *views[i];
@@ -80,7 +99,8 @@ namespace mge {
                     : renderer.begin(*frame.cmd, frame.target, frame.width, frame.height, frame.clearColor);
         if (!begun) return false;
         for (std::size_t i = 0; i < views.size(); i++) {
-            const SceneView& view = *views[i];
+            SceneView view = *views[i];
+            if (camera) view.camera = *camera;
             renderer.setViewport(pixelRect(view.rect, size));
             renderer.setCamera(view.camera.viewProjection, view.camera.position);
             const bool shadowed =

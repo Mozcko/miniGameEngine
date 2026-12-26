@@ -18,10 +18,11 @@ namespace mge {
         bool clear = true;
     };
 
-    // Depth target: cleared to clearDepth (1 = far)
+    // Depth target: cleared to clearDepth (1 = far), or with what it has
     struct DepthTarget {
         SDL_GPUTexture* texture = nullptr;
         float clearDepth = 1.0f;
+        bool clear = true;
         bool store = false; // Kept after the pass, for shaders that read it
     };
 

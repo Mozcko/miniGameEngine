@@ -163,7 +163,7 @@ namespace mge {
         if (depth) {
             depthInfo.texture = depth->texture;
             depthInfo.clear_depth = depth->clearDepth;
-            depthInfo.load_op = SDL_GPU_LOADOP_CLEAR;
+            depthInfo.load_op = depth->clear ? SDL_GPU_LOADOP_CLEAR : SDL_GPU_LOADOP_LOAD;
             depthInfo.store_op = depth->store ? SDL_GPU_STOREOP_STORE : SDL_GPU_STOREOP_DONT_CARE;
             depthInfo.stencil_load_op = SDL_GPU_LOADOP_DONT_CARE;
             depthInfo.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;

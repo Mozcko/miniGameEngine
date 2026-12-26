@@ -1,5 +1,6 @@
 #include <mge/graphics/PostProcess.h>
 
+#include <mge/core/Inspect.h>
 #include <mge/core/Log.h>
 #include <mge/gpu/GpuTimer.h>
 #include <mge/gpu/Pipeline.h>
@@ -9,11 +10,15 @@
 #include <shaders/post_composite_frag.h>
 #include <shaders/post_dof_frag.h>
 #include <shaders/post_fxaa_frag.h>
+#include <shaders/post_motion_blur_frag.h>
+#include <shaders/post_motion_spread_frag.h>
+#include <shaders/post_motion_tiles_frag.h>
 #include <shaders/post_smaa_blend_frag.h>
 #include <shaders/post_smaa_edges_frag.h>
 #include <shaders/post_smaa_weights_frag.h>
 #include <shaders/post_ssao_blur_frag.h>
 #include <shaders/post_ssao_frag.h>
+#include <shaders/post_taa_frag.h>
 #include <shaders/post_vert.h>
 
 #include <algorithm>
@@ -99,6 +104,30 @@ namespace mge {
             const float a = p[2][2], b = p[3][2];
             if (std::abs(a) < 1e-12f || std::abs(a + 1.0f) < 1e-12f) return glm::vec2(0.1f, 100.0f);
             return glm::vec2(b / a, b / (a + 1.0f));
+        }
+        struct TaaUniforms {
+            glm::vec4 size;
+            glm::vec4 params;
+        };
+        struct MotionTileUniforms {
+            glm::vec4 size;
+            glm::vec4 params;
+        };
+        struct MotionBlurUniforms {
+            glm::mat4 inverseProjection;
+            glm::vec4 size;
+            glm::vec4 params;
+        };
+        constexpr std::uint32_t kMotionTile = 16; // As in post_motion_tiles.frag
+
+        // Van der Corput: places that fill [0, 1) evenly from the first ones on
+        float halton(std::uint32_t index, std::uint32_t base) {
+            float result = 0.0f, fraction = 1.0f;
+            for (; index > 0; index /= base) {
+                fraction /= float(base);
+                result += fraction * float(index % base);
+            }
+            return result;
         }
         struct CustomUniforms {
             glm::vec4 resolution;
@@ -237,7 +266,7 @@ namespace mge {
     }
 
     PostProcess::PostProcess(GpuDevice& device, SDL_GPUTextureFormat outputFormat)
-        : m_device(device), m_outputFormat(outputFormat) {
+        : m_device(device), m_outputFormat(outputFormat), m_jittering(!envFlag("MGE_DETERMINISTIC")) {
         m_vertex = device.createShader(shaders::kPostVert, ShaderResources{});
         if (!m_vertex) return;
         m_bloomDown =
@@ -249,6 +278,13 @@ namespace mge {
         m_ssao = makePipeline(device, m_vertex, shaders::kPostSsaoFrag, 1, kAoFormat, BlendMode::None);
         m_ssaoBlur =
             makePipeline(device, m_vertex, shaders::kPostSsaoBlurFrag, 2, kAoFormat, BlendMode::None);
+        m_taa = makePipeline(device, m_vertex, shaders::kPostTaaFrag, 5, kSceneFormat, BlendMode::None);
+        m_motionTiles = makePipeline(device, m_vertex, shaders::kPostMotionTilesFrag, 1,
+                                     MotionVectors::kFormat, BlendMode::None);
+        m_motionSpread = makePipeline(device, m_vertex, shaders::kPostMotionSpreadFrag, 1,
+                                      MotionVectors::kFormat, BlendMode::None);
+        m_motionBlur =
+            makePipeline(device, m_vertex, shaders::kPostMotionBlurFrag, 4, kSceneFormat, BlendMode::None);
         m_dof = makePipeline(device, m_vertex, shaders::kPostDofFrag, 2, kSceneFormat, BlendMode::None);
         m_fxaa = makePipeline(device, m_vertex, shaders::kPostFxaaFrag, 1, outputFormat, BlendMode::None);
         m_smaaEdges =
@@ -288,7 +324,7 @@ namespace mge {
         }
         m_valid = m_bloomDown && m_bloomUp && m_composite && m_fxaa && m_ssao && m_ssaoBlur && m_dof &&
                   m_linear && m_nearest && m_black && m_smaaEdges && m_smaaWeights && m_smaaBlend &&
-                  m_smaaArea;
+                  m_smaaArea && m_taa && m_motionTiles && m_motionSpread && m_motionBlur;
         if (!m_valid) MGE_LOG_ERROR("Graphics", "Failed to create PostProcess");
     }
 
@@ -306,6 +342,57 @@ namespace mge {
         m_settings.ssaoRadius = std::max(m_settings.ssaoRadius, 1e-4f);
         m_settings.maxBlurRadius = std::clamp(m_settings.maxBlurRadius, 1.0f, 32.0f);
         m_settings.focalRegion = std::max(m_settings.focalRegion, 0.0f);
+        m_settings.taaBlend = std::clamp(m_settings.taaBlend, 0.01f, 1.0f);
+        m_settings.motionBlur = std::clamp(m_settings.motionBlur, 0.0f, 1.0f);
+        m_settings.motionBlurLongest = std::clamp(m_settings.motionBlurLongest, 0.0f, 0.5f);
+        m_settings.motionBlurSamples = std::clamp(m_settings.motionBlurSamples, 4, 32);
+        if (antialiasing() != Antialiasing::Taa) {
+            m_history = {};
+            m_historyFrames = 0;
+        }
+        if (!needsMotion()) m_motion.reset();
+    }
+
+    Antialiasing PostProcess::antialiasing() const {
+        if (m_settings.antialiasing != Antialiasing::None) return m_settings.antialiasing;
+        return m_settings.fxaa ? Antialiasing::Fxaa : Antialiasing::None;
+    }
+
+    bool PostProcess::needsMotion() const {
+        return antialiasing() == Antialiasing::Taa || m_settings.motionBlur > 0.0f;
+    }
+
+    MotionVectors* PostProcess::motion() {
+        if (!m_valid || !needsMotion()) return nullptr;
+        if (!m_motion) m_motion = std::make_unique<MotionVectors>(m_device);
+        return m_motion->valid() ? m_motion.get() : nullptr;
+    }
+
+    CameraMatrices PostProcess::setCamera(const CameraMatrices& camera) {
+        if (!needsMotion()) return camera;
+        if (m_motion) m_motion->discard(); // Not of this frame
+        const glm::vec3 forward = -glm::normalize(glm::vec3(glm::inverse(camera.view)[2]));
+        if (m_historyFrames > 0 && glm::dot(forward, m_previousForward) < 0.866f) resetHistory();
+        m_previousForward = forward;
+        m_camera = camera;
+        m_cameraSet = true;
+        m_jitter = glm::vec2(0.0f);
+        if (m_jittering && antialiasing() == Antialiasing::Taa && m_sceneWidth > 0) {
+            m_jitterIndex = m_jitterIndex % 8 + 1;
+            // In [-1, 1] of the image: a pixel is 2 / size
+            m_jitter = (glm::vec2(halton(m_jitterIndex, 2), halton(m_jitterIndex, 3)) - 0.5f) * 2.0f /
+                       glm::vec2(m_sceneWidth, m_sceneHeight);
+        }
+        CameraMatrices drawn = camera;
+        if (m_jitter != glm::vec2(0.0f)) {
+            glm::mat4 aside(1.0f);
+            aside[3] = glm::vec4(m_jitter, 0.0f, 1.0f);
+            drawn.projection = aside * camera.projection;
+            drawn.viewProjection = aside * camera.viewProjection;
+            drawn.frustum = Frustum::fromViewProjection(drawn.viewProjection);
+        }
+        m_drawn = drawn.viewProjection;
+        return drawn;
     }
 
     void PostProcess::setDepth(SDL_GPUTexture* depth, const glm::mat4& projection) {
@@ -359,6 +446,9 @@ namespace mge {
             hdr = {}; // Recreated at the new size when DoF or an HDR pass needs them
         for (GpuTexture& ping : m_ping)
             ping = m_device.createRenderTarget(outputWidth, outputHeight, m_outputFormat);
+        m_history = {};
+        m_historyFrames = 0;
+        m_tiles = {};
         m_smaaTargets[0] = m_device.createRenderTarget(outputWidth, outputHeight, kSmaaEdgesFormat);
         m_smaaTargets[1] = m_device.createRenderTarget(outputWidth, outputHeight, kSmaaWeightsFormat);
     }
@@ -409,6 +499,63 @@ namespace mge {
         ++m_lastPasses;
     }
 
+    SDL_GPUTexture* PostProcess::hdrTarget() {
+        for (GpuTexture& hdr : m_hdr)
+            if (!hdr) hdr = m_device.createRenderTarget(m_sceneWidth, m_sceneHeight, kSceneFormat);
+        m_hdrNext ^= 1;
+        return m_hdr[m_hdrNext].get();
+    }
+
+    SDL_GPUTexture* PostProcess::resolveHistory(CommandBuffer& cmd, bool occlusion) {
+        for (GpuTexture& history : m_history)
+            if (!history) history = m_device.createRenderTarget(m_sceneWidth, m_sceneHeight, kSceneFormat);
+        if (!m_history[0] || !m_history[1]) return nullptr;
+        const GpuScope scope(cmd, "post.antialiasing");
+        std::swap(m_history[0], m_history[1]);
+        const SDL_GPUTextureSamplerBinding bindings[5] = {
+            {m_scene.get(), m_nearest.get()},
+            {m_history[1].get(), m_linear.get()},
+            {m_motion->texture().get(), m_nearest.get()},
+            {m_depth, m_nearest.get()},
+            {occlusion ? m_ao[1].get() : m_black.get(), m_linear.get()}};
+        const glm::vec2 size(m_sceneWidth, m_sceneHeight);
+        // A plain average at first, until there are enough of them
+        const float share = std::max(m_settings.taaBlend, 1.0f / float(m_historyFrames + 1));
+        const TaaUniforms u{glm::vec4(size, 1.0f / size),
+                            glm::vec4(share, m_historyFrames > 0 ? 1.0f : 0.0f, occlusion ? 1.0f : 0.0f, 0)};
+        fullscreen(cmd, m_history[0].get(), true, m_taa, bindings, 5, &u, sizeof(u));
+        m_historyFrames = std::min(m_historyFrames + 1, 1000u);
+        return m_history[0].get();
+    }
+
+    SDL_GPUTexture* PostProcess::blurMotion(CommandBuffer& cmd, SDL_GPUTexture* scene) {
+        const glm::uvec2 scenePixels(m_sceneWidth, m_sceneHeight);
+        if (!m_tiles[0]) {
+            m_tileCount = (scenePixels + kMotionTile - 1u) / kMotionTile;
+            for (GpuTexture& tiles : m_tiles)
+                tiles = m_device.createRenderTarget(m_tileCount.x, m_tileCount.y, MotionVectors::kFormat);
+        }
+        SDL_GPUTexture* target = hdrTarget();
+        if (!m_tiles[0] || !m_tiles[1] || !target) return scene;
+        const GpuScope scope(cmd, "post.motion blur");
+        const glm::vec2 size(scenePixels);
+        const glm::vec4 params(m_settings.motionBlur, m_settings.motionBlurLongest * size.y,
+                               float(m_settings.motionBlurSamples), 0.0f);
+        const SDL_GPUTextureSamplerBinding motion{m_motion->texture().get(), m_nearest.get()};
+        const MotionTileUniforms tiles{glm::vec4(size, 0.0f, 0.0f), params};
+        fullscreen(cmd, m_tiles[0].get(), true, m_motionTiles, &motion, 1, &tiles, sizeof(tiles));
+        const SDL_GPUTextureSamplerBinding longest{m_tiles[0].get(), m_nearest.get()};
+        const glm::vec4 count(glm::vec2(m_tileCount), 0.0f, 0.0f);
+        fullscreen(cmd, m_tiles[1].get(), true, m_motionSpread, &longest, 1, &count, sizeof(count));
+        const SDL_GPUTextureSamplerBinding bindings[4] = {{scene, m_nearest.get()},
+                                                          motion,
+                                                          {m_tiles[1].get(), m_nearest.get()},
+                                                          {m_depth, m_nearest.get()}};
+        const MotionBlurUniforms u{glm::inverse(m_camera.projection), glm::vec4(size, 1.0f / size), params};
+        fullscreen(cmd, target, true, m_motionBlur, bindings, 4, &u, sizeof(u));
+        return target;
+    }
+
     void PostProcess::apply(CommandBuffer& cmd, SDL_GPUTexture* output, float time) {
         m_lastPasses = 0;
         if (!m_valid || !m_scene || !output) return;
@@ -416,11 +563,59 @@ namespace mge {
         const PostSettings& s = m_settings;
         const GpuScope whole(cmd, "post");
 
-        // 1. Bloom: downsample chain (prefiltered first level), then additive tent upsamples back to level 0
+        // 1. SSAO
+        // SSAO and depth of field only know perspective cameras
+        const bool perspective = m_projection[2][3] < -0.5f;
+        const bool ssao = s.ssao && perspective && m_depth && m_ao[0] && m_ao[1];
+        if (ssao) {
+            const GpuScope scope(cmd, "post.ssao");
+            const glm::mat4 inverse = glm::inverse(m_projection);
+            const SDL_GPUTextureSamplerBinding depth{m_depth, m_nearest.get()};
+            const SsaoUniforms u{m_projection, inverse,
+                                 glm::vec4(s.ssaoRadius, s.ssaoIntensity, s.ssaoBias, float(s.ssaoSamples)),
+                                 glm::vec4(1.0f / float(m_sceneWidth), 1.0f / float(m_sceneHeight),
+                                           float(m_aoSize.x), float(m_aoSize.y))};
+            fullscreen(cmd, m_ao[0].get(), true, m_ssao, &depth, 1, &u, sizeof(u));
+            const SDL_GPUTextureSamplerBinding blur[2] = {{m_ao[0].get(), m_nearest.get()}, depth};
+            const SsaoBlurUniforms b{inverse, glm::vec4(1.0f / glm::vec2(m_aoSize), s.ssaoSharpness, 0.0f)};
+            fullscreen(cmd, m_ao[1].get(), true, m_ssaoBlur, blur, 2, &b, sizeof(b));
+        }
+
+        // 2. TAA (#523), on the scene with its occlusion, so that this is averaged too
+        SDL_GPUTexture* hdrScene = m_scene.get();
+        Antialiasing aa = antialiasing();
+        bool occlusionLeft = ssao;
+        bool blur = false;
+        if (needsMotion()) {
+            // Without a history the camera counts as resting, as there is nothing to compare it with
+            const MotionVectors::Cameras cameras{
+                m_drawn, m_jitter, m_moved ? m_previousViewProjection : m_camera.viewProjection};
+            const bool ready =
+                m_cameraSet && m_depth && motion() &&
+                m_motion->render(cmd, m_depth, glm::uvec2(m_sceneWidth, m_sceneHeight), cameras);
+            if (!ready && m_motion) m_motion->discard();
+            if (ready && aa == Antialiasing::Taa) {
+                if (SDL_GPUTexture* average = resolveHistory(cmd, ssao)) {
+                    hdrScene = average;
+                    aa = Antialiasing::None;
+                    occlusionLeft = false;
+                }
+            }
+            if (aa == Antialiasing::Taa) {
+                aa = Antialiasing::Fxaa;
+                m_historyFrames = 0;
+            }
+            blur = ready && s.motionBlur > 0.0f && s.motionBlurLongest > 0.0f;
+            m_previousViewProjection = m_camera.viewProjection;
+            m_moved = ready;
+            m_cameraSet = false;
+        }
+
+        // 3. Bloom: downsample chain (prefiltered first level), then additive tent upsamples back to level 0
         const bool bloom = s.bloom && s.bloomIntensity > 0.0f && !m_bloom.empty();
         if (bloom) {
             const GpuScope scope(cmd, "post.bloom");
-            SDL_GPUTexture* source = m_scene.get();
+            SDL_GPUTexture* source = hdrScene;
             glm::uvec2 sourceSize(m_sceneWidth, m_sceneHeight);
             for (std::size_t i = 0; i < m_bloom.size(); ++i) {
                 const SDL_GPUTextureSamplerBinding binding{source, m_linear.get()};
@@ -438,40 +633,20 @@ namespace mge {
             }
         }
 
-        // Remaining passes: composite, FXAA, custom; the last one writes the output
-        const bool ssao = s.ssao && m_depth && m_ao[0] && m_ao[1];
-        if (ssao) {
-            const GpuScope scope(cmd, "post.ssao");
-            const glm::mat4 inverse = glm::inverse(m_projection);
-            const SDL_GPUTextureSamplerBinding depth{m_depth, m_nearest.get()};
-            const SsaoUniforms u{m_projection, inverse,
-                                 glm::vec4(s.ssaoRadius, s.ssaoIntensity, s.ssaoBias, float(s.ssaoSamples)),
-                                 glm::vec4(1.0f / float(m_sceneWidth), 1.0f / float(m_sceneHeight),
-                                           float(m_aoSize.x), float(m_aoSize.y))};
-            fullscreen(cmd, m_ao[0].get(), true, m_ssao, &depth, 1, &u, sizeof(u));
-            const SDL_GPUTextureSamplerBinding blur[2] = {{m_ao[0].get(), m_nearest.get()}, depth};
-            const SsaoBlurUniforms b{inverse, glm::vec4(1.0f / glm::vec2(m_aoSize), s.ssaoSharpness, 0.0f)};
-            fullscreen(cmd, m_ao[1].get(), true, m_ssaoBlur, blur, 2, &b, sizeof(b));
-        }
-
-        // HDR stage (#408): depth of field, then the game's HDR passes, ping-ponging scene-size targets
-        SDL_GPUTexture* hdrScene = m_scene.get();
+        // 4. HDR stage (#408): depth of field, motion blur, then the game's HDR passes, ping-ponging
+        // scene-size targets
         const glm::vec2 clipPlanes = nearFar(m_projection);
         {
-            const bool dof = s.dof && m_depth;
+            const bool dof = s.dof && perspective && m_depth;
             std::vector<int> hdrPasses;
             for (int i = 0; i < passCount(); ++i) {
                 const CustomPass& pass = m_custom[std::size_t(i)];
                 if (pass.enabled && pass.options.stage == PostStage::Hdr && (!pass.options.depth || m_depth))
                     hdrPasses.push_back(i);
             }
-            if ((dof || !hdrPasses.empty()) && !m_hdr[0]) {
-                for (GpuTexture& hdr : m_hdr)
-                    hdr = m_device.createRenderTarget(m_sceneWidth, m_sceneHeight, kSceneFormat);
-            }
-            int hdrPing = 0;
             const glm::vec2 sceneSize{float(m_sceneWidth), float(m_sceneHeight)};
-            if (dof && m_hdr[0]) {
+            SDL_GPUTexture* into = dof ? hdrTarget() : nullptr;
+            if (into) {
                 const GpuScope scope(cmd, "post.dof");
                 const SDL_GPUTextureSamplerBinding bindings[2] = {{hdrScene, m_nearest.get()},
                                                                   {m_depth, m_nearest.get()}};
@@ -479,22 +654,22 @@ namespace mge {
                     glm::vec4(1.0f / sceneSize, 0.0f, 0.0f),
                     glm::vec4(s.focalDistance, s.focalRegion, s.focalFalloff, s.maxBlurRadius),
                     glm::vec4(clipPlanes, 0.0f, 0.0f)};
-                fullscreen(cmd, m_hdr[std::size_t(hdrPing)].get(), true, m_dof, bindings, 2, &u, sizeof(u));
-                hdrScene = m_hdr[std::size_t(hdrPing)].get();
-                hdrPing ^= 1;
+                fullscreen(cmd, into, true, m_dof, bindings, 2, &u, sizeof(u));
+                hdrScene = into;
             }
+            if (blur) hdrScene = blurMotion(cmd, hdrScene);
             for (int i : hdrPasses) {
-                if (!m_hdr[0]) break;
+                into = hdrTarget();
+                if (!into) break;
                 const GpuScope scope(cmd, "post.game");
                 const CustomPass& pass = m_custom[std::size_t(i)];
                 const SDL_GPUTextureSamplerBinding bindings[2] = {{hdrScene, m_linear.get()},
                                                                   {m_depth, m_nearest.get()}};
                 const CustomUniforms u{glm::vec4(sceneSize, 1.0f / sceneSize),
                                        glm::vec4(time, clipPlanes.x, clipPlanes.y, 0.0f), pass.params};
-                fullscreen(cmd, m_hdr[std::size_t(hdrPing)].get(), true, pass.pipeline, bindings,
-                           pass.options.depth ? 2u : 1u, &u, sizeof(u));
-                hdrScene = m_hdr[std::size_t(hdrPing)].get();
-                hdrPing ^= 1;
+                fullscreen(cmd, into, true, pass.pipeline, bindings, pass.options.depth ? 2u : 1u, &u,
+                           sizeof(u));
+                hdrScene = into;
             }
         }
 
@@ -504,9 +679,6 @@ namespace mge {
             if (pass.enabled && pass.options.stage == PostStage::Ldr && (!pass.options.depth || m_depth))
                 customs.push_back(i);
         }
-        const Antialiasing aa = s.antialiasing != Antialiasing::None ? s.antialiasing
-                                : s.fxaa                             ? Antialiasing::Fxaa
-                                                                     : Antialiasing::None;
         const int total = 1 + (aa != Antialiasing::None ? 1 : 0) + static_cast<int>(customs.size());
         int index = 0;
         int ping = 0;
@@ -516,20 +688,20 @@ namespace mge {
         };
         auto advance = [&]() { ping ^= 1; };
 
-        // 2. Composite
+        // 5. Composite; the last of the remaining passes writes the output
         SDL_GPUTexture* lut = (s.colorGrading && m_lutSize > 0) ? m_lut.get() : m_black.get();
         const SDL_GPUTextureSamplerBinding composite[4] = {
             {hdrScene, (s.renderScale < 1.0f ? m_nearest : m_linear).get()},
             {bloom ? m_bloom[0].get() : m_black.get(), m_linear.get()},
             {lut, m_linear.get()},
-            {ssao ? m_ao[1].get() : m_black.get(), m_linear.get()}};
+            {occlusionLeft ? m_ao[1].get() : m_black.get(), m_linear.get()}};
         const CompositeUniforms cu{
             glm::vec4(s.exposure, static_cast<float>(s.tonemap), bloom ? s.bloomIntensity : 0.0f,
                       (s.colorGrading && m_lutSize > 0) ? static_cast<float>(m_lutSize) : 0.0f),
             glm::vec4(s.vignette, s.vignetteRadius, s.vignetteSoftness, 0.0f),
             glm::vec4(static_cast<float>(s.quantizeLevels), s.dither ? 1.0f : 0.0f, 0.0f, 0.0f),
             glm::vec4(float(m_sceneWidth), float(m_sceneHeight), 0.0f, 0.0f),
-            glm::vec4(ssao ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f)};
+            glm::vec4(occlusionLeft ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f)};
         SDL_GPUTexture* target = nextTarget();
         {
             const GpuScope scope(cmd, "post.composite");
@@ -539,7 +711,7 @@ namespace mge {
         advance();
 
         const glm::vec2 outputSize{static_cast<float>(m_outputWidth), static_cast<float>(m_outputHeight)};
-        // 3. Antialiasing: FXAA, or SMAA (edges and weights into their own targets, then the blend)
+        // 6. Antialiasing: FXAA, or SMAA (edges and weights into their own targets, then the blend)
         if (aa == Antialiasing::Smaa) {
             const GpuScope scope(cmd, "post.antialiasing");
             const SmaaUniforms u{glm::vec4(outputSize, 1.0f / outputSize),
@@ -564,7 +736,7 @@ namespace mge {
             previous = target;
             advance();
         }
-        // 4. Game passes
+        // 7. Game passes
         for (int i : customs) {
             const GpuScope scope(cmd, "post.game");
             const CustomPass& pass = m_custom[std::size_t(i)];

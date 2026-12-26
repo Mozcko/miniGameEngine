@@ -29,6 +29,7 @@ namespace mge {
 
         const GpuBuffer& buffer() const { return m_buffer; }
         std::uint32_t jointCount() const { return static_cast<std::uint32_t>(m_matrices.size()); }
+        const std::vector<glm::mat4>& matrices() const { return m_matrices; }
         std::uint32_t capacity() const { return m_capacity; }
 
     private:

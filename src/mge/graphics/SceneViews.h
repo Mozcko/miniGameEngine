@@ -11,6 +11,7 @@
 
 namespace mge {
 
+    class PostProcess;
     class RenderTexture;
     class SkyRenderer;
     struct SkySettings;
@@ -41,6 +42,10 @@ namespace mge {
         std::vector<LocalLight> localLights;
         SkyRenderer* skyRenderer = nullptr; // Without both of them, no sky
         const SkySettings* sky = nullptr;
+        // If the target is from its beginScene(): gets the depth and, for TAA and motion blur (#523), the
+        // camera and the motions of the view that covers the target. Without one (split screen), nothing that
+        // needs these is applied.
+        PostProcess* post = nullptr;
     };
 
     // Draws the same scene from several cameras (#528): split screen, minimaps, mirrors, security cameras.
@@ -72,10 +77,11 @@ namespace mge {
 
     private:
         using Views = std::vector<const SceneView*>;
-        // The views of one pass
+        // The views of one pass. camera: to draw with instead of their own
         bool renderPass(MeshRenderer& renderer, const SceneFrame& frame, const Views& views,
                         const std::function<void(MeshRenderer&, const SceneView&)>& draw,
-                        const std::function<void(ShadowPass&, const SceneView&)>& castShadows);
+                        const std::function<void(ShadowPass&, const SceneView&)>& castShadows,
+                        const CameraMatrices* camera = nullptr);
 
         GpuDevice& m_device;
         std::vector<std::unique_ptr<ShadowMap>> m_shadowMaps; // One for each view of a pass
