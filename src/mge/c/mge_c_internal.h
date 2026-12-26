@@ -48,6 +48,7 @@
 #include <mge/synth/Mixer.h>
 #include <mge/synth/Music.h>
 #include <mge/synth/Sfx.h>
+#include <mge/ui/Subtitles.h>
 #include <mge/ui/Ui.h>
 #include <mge/voxel/Block.h>
 #include <mge/voxel/Chunk.h>
@@ -282,6 +283,9 @@ struct mge_app {
     mge::InputState headlessInput;
     mge::InputState& input() { return platform ? platform->input() : headlessInput; }
     mge::Gestures gestures;
+    mge::ui::Subtitles subtitles;
+    // Shared with the handle, which the game may destroy first
+    std::shared_ptr<const mge::ui::SubtitleTrack> subtitleTrack;
     void updateGestures(float dt) {
         gestures.update(input(), dt, [this](const mge::Touch& touch) { return ui && ui->wantsTouch(touch); });
     }
@@ -340,6 +344,7 @@ namespace mge::c_impl {
 
         void onUpdate(float dt) override {
             updateRenderSetup(m_cApp, dt);
+            m_cApp.subtitles.update(dt);
             if (m_cApp.platform) m_cApp.updateGestures(time().unscaledDelta());
             if (m_callbacks.on_update) {
                 m_callbacks.on_update(&m_cApp, dt, m_callbacks.user_data);

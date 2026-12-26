@@ -85,6 +85,8 @@ namespace mge {
         bool stopVoiceStream();
         // The current line is still playing (false once it ended, was stopped or failed to load)
         bool voiceStreamPlaying() const;
+        // How long the last line that was played is, for its subtitles (#535); 0 before the first one
+        float voiceStreamSeconds() const { return m_voiceSeconds; }
         // Lip sync: RMS of the line's last audio block (0 when silent)
         float voiceLevel() const { return m_mixer.voiceStreamLevel(); }
         // Music ducking under voices (off by default), see Mixer::setDucking
@@ -115,6 +117,7 @@ namespace mge {
         };
         std::vector<VoiceStreamSlot> m_voiceStreams;
         std::uint64_t m_voiceCommandsSent = 0;
+        float m_voiceSeconds = 0.0f;
         bool m_voicePlaying = false; // Game thread: a line was started and not stopped since
         mutable std::mutex m_streamsMutex;
         std::condition_variable m_streamsWake;

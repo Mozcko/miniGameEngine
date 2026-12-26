@@ -2,8 +2,10 @@
 
 #include "Common.h"
 
+#include <mge/ui/Subtitles.h>
 #include <mge/ui/Ui.h>
 
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -48,6 +50,18 @@ namespace mge::python {
         mge::ui::Context m_context;
         std::vector<Scope> m_scopes; // Open containers; empty outside begin/end
         bool m_drawn = false;        // end() ran this frame
+    };
+
+    // An .srt or .vtt file; shared, as the subtitles that follow it need it longer than Python may
+    struct PySubtitleTrack {
+        std::shared_ptr<const mge::ui::SubtitleTrack> track;
+    };
+
+    // Application.subtitles (#535, Accessibility.cpp)
+    struct PySubtitles {
+        PyApplication* app;
+        mge::ui::Subtitles subtitles{};
+        std::shared_ptr<const mge::ui::SubtitleTrack> track{};
     };
 
 } // namespace mge::python

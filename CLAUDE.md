@@ -563,6 +563,10 @@ C: `mge_replay_*`. Test `replay: platformer2d`.
 Touch (#536): `input.touches()` (`setTouch/endTouch` in tests), core `Touch.h` `Gestures::update(input, dt, ignore)` → `events()`, `transform()`; UI
 `touchStick/touchButton/wantsTouch`; `MGE_MOUSE_TOUCH=1`. C: `mge_input_touch_*`, `mge_gesture_*`, `mge_ui_touch_*`. Example `examples/ui_demo`.
 
+Accessibility (#535): `ui::Subtitles` (`say`, `caption`, `follow(&SubtitleTrack, seconds)`, `update`, `draw(ui)`), `ui.setTextScale`, `Style::highContrast()`; core
+`ColorVision.h` (`applyColorVision`, `contrastRatio`) + `GpuModule::setColorVision` / `MGE_COLOR_VISION` (whole image, UI too): change `ColorVision.cpp` and
+`color_vision.frag` together. C: `mge_subtitle_*`, `mge_set_color_vision`. Example `examples/ui_demo` (`UI_DEMO_SCREEN=accessibility`).
+
 ## Gotchas you will trip on (details in docs/KNOWN_ISSUES.md)
 - Chunks stream through `ChunkStreamer` (#57): load/mesh on worker threads, unload with hysteresis, pooled storage. Frustum culling via `CameraMatrices::frustum` (`Frustum::fromViewProjection`, `DepthRange::ZeroToOne` by default), drawing only.
 - Headless runs: `SDL_VIDEODRIVER=offscreen SDL_AUDIODRIVER=dummy` (Vulkan through `VK_EXT_headless_surface`).

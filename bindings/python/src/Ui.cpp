@@ -243,6 +243,19 @@ namespace mge::python {
                     ui.context().setScale(scale);
                 },
                 "Size of text, padding and widgets (1 by default).")
+            .def_prop_rw(
+                "text_scale", [](const PyUi& ui) { return ui.context().textSizeScale(); },
+                [](PyUi& ui, float scale) {
+                    if (!(scale > 0.0f)) throw nb::value_error("The size of the text must be positive");
+                    ui.context().setTextScale(scale);
+                },
+                "Of the texts alone, on top of scale; widgets grow with them.")
+            .def(
+                "set_high_contrast",
+                [](PyUi& ui, bool on) {
+                    ui.context().style() = on ? mge::ui::Style::highContrast() : mge::ui::Style{};
+                },
+                nb::arg("on"), "White, black and yellow with outlines, or the normal colours again.")
             .def_prop_ro(
                 "back_pressed", [](const PyUi& ui) { return ui.context().backPressed(); },
                 "Escape or gamepad East: close the menu.")

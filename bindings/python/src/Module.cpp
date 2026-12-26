@@ -19,6 +19,7 @@ namespace mge::python {
         initQuests(m);
         initReplays(m);
         initTouch(m);
+        initAccessibility(m);
         initStrategy(m);
         initTerrain(m);
         initEcs(m);

@@ -50,6 +50,13 @@ namespace mge {
         if (m_timing)
             MGE_LOG_INFO("Gpu",
                          "MGE_GPU_TIMING: the profiler shows GPU times; the frame rate is lower than usual");
+        if (const char* env = std::getenv("MGE_COLOR_VISION"); env && *env) {
+            if (const std::optional<ColorVision> vision = parseColorVision(env))
+                m_colorVision = *vision;
+            else
+                MGE_LOG_WARN("Gpu", "Invalid MGE_COLOR_VISION ('", env,
+                             "'): use protan, deutan, tritan or achromat, or one with -correct; ignored");
+        }
         // Inspection files (MGE_INSPECT, #360): driver, swapchain and live GPU resources
         app.addInspectSection("gpu", [this] {
             json::Value::Object gpu;
@@ -118,11 +125,15 @@ namespace mge {
         if (swapchain) app.setViewport({width, height}); // Cameras (CameraSystem) follow the actual size
 
         // On some frames the game draws into an offscreen texture: swapchain images can't be read back for a
-        // capture, nor used by the several command buffers of a timed frame
+        // capture, sampled by a filter, nor used by the several command buffers of a timed frame
         m_capturing = false;
         const bool capture =
             std::binary_search(m_captureFrames.begin(), m_captureFrames.end(), app.getFrameCount() + 1);
-        if (swapchain && (capture || m_timer)) {
+        m_filtering = false;
+        if (swapchain && m_colorVision.active() && !m_filter)
+            m_filter = std::make_unique<ColorVisionFilter>(*m_device, swapchainFormat());
+        const bool filter = m_colorVision.active() && m_filter && m_filter->valid();
+        if (swapchain && (capture || filter || m_timer)) {
             if (!m_offscreen || m_offscreenWidth != width || m_offscreenHeight != height) {
                 m_offscreen = m_device->createRenderTarget(width, height, swapchainFormat());
                 m_offscreenWidth = width;
@@ -132,6 +143,7 @@ namespace mge {
                 m_realSwapchain = swapchain;
                 m_frame.swapchain = m_offscreen.get();
                 m_capturing = capture;
+                m_filtering = filter;
             }
         }
         m_device->setWindowTarget(m_frame.swapchain); // Also the offscreen one: a capture shows the same
@@ -157,8 +169,23 @@ namespace mge {
     }
 
     void GpuModule::showOffscreen() {
+        SDL_GPUTexture* image = m_offscreen.get();
+        if (m_filtering && !m_capturing) {
+            m_filter->apply(presentCmd(), image, m_realSwapchain, m_colorVision);
+            return;
+        }
+        if (m_filtering) {
+            if (!m_filtered || m_filteredWidth != m_offscreenWidth || m_filteredHeight != m_offscreenHeight) {
+                m_filtered =
+                    m_device->createRenderTarget(m_offscreenWidth, m_offscreenHeight, swapchainFormat());
+                m_filteredWidth = m_offscreenWidth;
+                m_filteredHeight = m_offscreenHeight;
+            }
+            m_filter->apply(presentCmd(), image, m_filtered.get(), m_colorVision);
+            if (m_filtered) image = m_filtered.get();
+        }
         SDL_GPUBlitInfo blit{};
-        blit.source.texture = m_offscreen.get();
+        blit.source.texture = image;
         blit.source.w = m_offscreenWidth;
         blit.source.h = m_offscreenHeight;
         blit.destination.texture = m_realSwapchain;
@@ -177,8 +204,8 @@ namespace mge {
         const std::string stem = "frame_" + std::to_string(frame);
         std::error_code error;
         std::filesystem::create_directories(m_captureDir, error);
-        const Image image =
-            downloadImage(*m_device, m_offscreen, m_offscreenWidth, m_offscreenHeight, swapchainFormat());
+        const Image image = downloadImage(*m_device, m_filtering ? m_filtered : m_offscreen, m_offscreenWidth,
+                                          m_offscreenHeight, swapchainFormat());
         if (image.empty() || !writePng(image, m_captureDir / (stem + ".png"), PngCompression::Deflate)) {
             MGE_LOG_ERROR("Gpu", "MGE_CAPTURE: could not write ", (m_captureDir / (stem + ".png")).string());
         } else {
@@ -211,6 +238,8 @@ namespace mge {
         if (m_device) {
             m_device->waitIdle();
             m_offscreen = {};
+            m_filtered = {};
+            m_filter.reset();
             m_device->tracker().releaseAll();
             SDL_ReleaseWindowFromGPUDevice(m_device->get(), m_platform->getWindow().getSDLWindow());
             m_device.reset();

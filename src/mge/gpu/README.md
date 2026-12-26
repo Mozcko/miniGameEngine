@@ -21,6 +21,7 @@ The high‑level renderer (textures, mesh drawing) is [`mge_graphics`](../graphi
 | `CommandBuffer.h/.cpp` | `CommandBuffer`, `RenderPass`, `CopyPass`, `ColorTarget`, `DepthTarget` |
 | `GpuMesh.h/.cpp` | `GpuVertex` (48 B), `interleave(MeshData)`, vertex layout for pipelines, `GpuMesh`; `GpuSkinVertex` (24 B, slot 1) + `GpuSkinnedMesh` and their layout (`GraphicsPipelineDesc::skinnedVertexInput`) (#201) |
 | `GpuModule.h/.cpp` | `GpuModule`, `GpuFrame` |
+| `ColorVisionFilter.h/.cpp` | The filter of `GpuModule::setColorVision` (#535), [below](#colour-blindness-535) |
 | `GpuTimer.h/.cpp` | `GpuScope` (names a pass), `GpuTimer` (how long the GPU takes for each) (#530) |
 | `Swapchain.h/.cpp` | `choosePresentMode`, `chooseDepthFormat`, `presentModeName` (pure selection logic, tested without a GPU) |
 
@@ -220,3 +221,20 @@ is then front‑facing, matching the pipeline default.
 - **`tests/render/` → `render_tests`:** golden‑image scenes (see `tests/README.md`).
 - **`examples/gpu_triangle`:** a rotating triangle (embedded shaders, a vertex uniform) on a
   pulsing background. Its smoke test runs 60 frames offscreen and fails if no frame was presented.
+
+## Colour blindness (#535)
+
+About one man in twelve doesn't see some colours apart. A filter over the whole image, the UI too, for any game:
+
+```cpp
+gpu->setColorVision({mge::ColorDeficiency::Deutan});       // An option for the player: moves what can't be told apart
+gpu->setColorVision({mge::ColorDeficiency::Deutan, true}); // To check the game: what somebody with it sees
+gpu->setColorVision({});                                   // Off, and free
+```
+
+`MGE_COLOR_VISION=protan|deutan|tritan|achromat` starts a game with it, or in a snapshot test; with `-correct` at the end it
+corrects instead of simulating. `strength` is for those who see a colour weakly, which is most of them. The game draws into a
+texture, and one pass from there writes the window. The simulation is that of Machado et al. (2009).
+
+The filter is a help, not the solution: don't tell anything by the colour alone. Give the enemy's bar another shape or place, too,
+and check a palette with `applyColorVision` and `contrastRatio` ([`ColorVision.h`](../core/ColorVision.h)).
