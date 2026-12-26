@@ -87,6 +87,10 @@ namespace mge::narrative {
                  "keys",
                  {{"actor", K::Text, true}},
                  {{"emotion", K::Text}, {"intensity", K::NotNegative}, {"in", K::NotNegative}}},
+                {"gesture",
+                 "cues",
+                 {{"actor", K::Text, true}},
+                 {{"name", K::Text, true}, {"weight", K::NotNegative}}},
                 {"event", "cues", {}, {{"name", K::Text, true}, {"args", K::Arguments}}},
             };
             return kKinds;
@@ -225,6 +229,8 @@ namespace mge::narrative {
                     visemes(value, items, path);
                 else if (type == "emotion")
                     emotion(value, items, path);
+                else if (type == "gesture")
+                    gesture(value, items);
                 else if (type != "camera")
                     for (const json::Value* item : items) cue(type, *item);
             }
@@ -364,6 +370,14 @@ namespace mge::narrative {
                 m_section.emotions.push_back(std::move(track));
             }
 
+            void gesture(const json::Value& value, const std::vector<const json::Value*>& items) {
+                CutsceneSection::GestureTrack track;
+                track.actor = value.string("actor");
+                for (const json::Value* item : items)
+                    track.cues.push_back({time(*item), item->string("name"), number(*item, "weight", 1.0f)});
+                m_section.gestures.push_back(std::move(track));
+            }
+
             // Whoever says a line moves the mouth, unless the file says how
             void speakLines() {
                 const std::size_t written = m_section.visemes.size();
@@ -463,6 +477,7 @@ namespace mge::narrative {
             for (const auto& track : entry.second.transforms) names.insert(track.actor);
             for (const auto& track : entry.second.morphs) names.insert(track.actor);
             for (const auto& track : entry.second.emotions) names.insert(track.actor);
+            for (const auto& track : entry.second.gestures) names.insert(track.actor);
             for (const auto& track : entry.second.visemes)
                 if (!track.fromLines) names.insert(track.actor); // A narrator may have no body
         }

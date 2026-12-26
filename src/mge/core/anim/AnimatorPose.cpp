@@ -14,6 +14,30 @@ namespace mge {
             if (index < 0 || static_cast<std::size_t>(index) >= clips.size()) return nullptr;
             return &clips[static_cast<std::size_t>(index)];
         }
+
+        // What a layer adds: each state from its own reference, and then the crossfade
+        void additiveLayer(const Animator& animator, int layer, const Skeleton& skeleton,
+                           const std::vector<AnimationClip>& clips, Pose& out) {
+            const AnimatorLayerState& now = animator.layer(layer);
+            const AnimatorLayer& desc = animator.controller().layers[static_cast<std::size_t>(layer)];
+            const auto difference = [&](int index, float time, Pose& pose) {
+                ScratchPose reference;
+                skeleton.restPose(pose);
+                skeleton.restPose(*reference);
+                if (index >= 0 && static_cast<std::size_t>(index) < desc.states.size()) {
+                    const AnimatorState& state = desc.states[static_cast<std::size_t>(index)];
+                    sampleAnimatorState(animator, state, time, skeleton, clips, pose);
+                    if (desc.blend == LayerBlend::Additive)
+                        sampleAnimatorState(animator, state, 0.0f, skeleton, clips, *reference);
+                }
+                subtractPose(pose, *reference, pose);
+            };
+            difference(now.state, now.time, out);
+            if (!now.inTransition()) return;
+            ScratchPose from;
+            difference(now.previousState, now.previousTime, *from);
+            blendPoses(*from, out, now.weight(), out);
+        }
     } // namespace
 
     void sampleAnimatorState(const Animator& animator, const AnimatorState& state, float time,
@@ -91,6 +115,11 @@ namespace mge {
         for (int layer = 1; layer < animator.layerCount(); ++layer) {
             const AnimatorLayer& desc = animator.controller().layers[static_cast<std::size_t>(layer)];
             if (desc.weight <= 0.0f) continue;
+            if (desc.blend != LayerBlend::Replace) {
+                additiveLayer(animator, layer, skeleton, clips, *layerPose);
+                addPose(pose, *layerPose, desc.weight, desc.jointWeights);
+                continue;
+            }
             evaluateAnimatorLayer(animator, layer, skeleton, clips, *layerPose);
             const std::size_t count = std::min(pose.local.size(), layerPose->local.size());
             for (std::size_t j = 0; j < count; ++j) {

@@ -82,6 +82,13 @@ namespace mge::narrative {
         float fadeIn = 0.35f;
     };
 
+    // A gesture that an actor with BodyGestures knows (#544)
+    struct CutsceneGesture {
+        float time = 0.0f;
+        std::string name;
+        float weight = 1.0f;
+    };
+
     struct CutsceneCue {
         enum class Type : std::uint8_t {
             Sound,    // id
@@ -129,6 +136,10 @@ namespace mge::narrative {
             std::string actor;
             std::vector<CutsceneEmotion> keys;
         };
+        struct GestureTrack {
+            std::string actor;
+            std::vector<CutsceneGesture> cues;
+        };
         float duration = 0.0f; // From its tracks, if the file doesn't say it
         std::string next;      // Empty: the cutscene ends
         // By time
@@ -139,6 +150,7 @@ namespace mge::narrative {
         std::vector<MorphTrack> morphs;
         std::vector<SpeechTrack> visemes;
         std::vector<EmotionTrack> emotions; // One for each actor
+        std::vector<GestureTrack> gestures;
         std::map<std::string, std::vector<CutsceneCurveKey>, std::less<>> values;
     };
 

@@ -2,6 +2,7 @@
 
 #include <mge/core/Log.h>
 #include <mge/core/ScratchVector.h>
+#include <mge/core/anim/BodyGesture.h>
 #include <mge/core/anim/LipSync.h>
 #include <mge/core/ecs/Camera.h>
 #include <mge/core/ecs/Registry.h>
@@ -227,6 +228,8 @@ namespace mge::narrative {
         const CutsceneSection* section = current();
         m_entered = true;
         m_held = 0.0;
+        m_waits.clear();
+        checkNames(registry);
         closeMouths(registry);
         m_nextCue = m_nextShot = 0;
         m_initial.clear();
@@ -241,6 +244,7 @@ namespace mge::narrative {
     void CutscenePlayer::goOn(Registry& registry) {
         const CutsceneSection* section = current();
         const std::string next = m_branch.empty() ? section->next : m_branch;
+        letGesturesGoOn(registry);
         if (next.empty()) {
             evaluate(registry);
             finish(registry);
@@ -349,6 +353,8 @@ namespace mge::narrative {
                 if (m_runner && !m_runner->running()) resume();
                 if (m_waiting) {
                     m_held += double(left);
+                    if (m_waits.empty() || m_waits.back().time != m_time) m_waits.push_back({m_time, 0.0f});
+                    m_waits.back().seconds += left;
                     return;
                 }
             }
@@ -395,6 +401,7 @@ namespace mge::narrative {
         m_branch.clear();
         m_tails.clear();
         m_held = 0.0;
+        m_waits.clear();
         time = std::clamp(time, 0.0f, section->duration);
         if (time > m_time) fireUntil(*section, time, Firing::Seek);
         const auto before = [](const auto& item, float t) { return item.time < t; };
@@ -556,18 +563,70 @@ namespace mge::narrative {
         for (const CutsceneSection::MorphTrack& track : section.morphs)
             if (AnimationOverlay* overlay = overlayOf(actor(track.actor)))
                 overlay->set({track.target, sampleCurve(track.keys, m_time), 1.0f, OverlaySource::Cutscene});
+        for (const CutsceneSection::GestureTrack& track : section.gestures) {
+            const Entity entity = actor(track.actor);
+            const BodyGestures* known =
+                registry.valid(entity) ? registry.tryGet<BodyGestures>(entity) : nullptr;
+            if (!known) continue;
+            for (const CutsceneGesture& cue : track.cues) {
+                const BodyGesture* gesture = cue.time <= m_time ? known->library.find(cue.name) : nullptr;
+                if (AnimationOverlay* overlay = gesture ? overlayOf(entity) : nullptr)
+                    applyGesture(*gesture, elapsed(cue.time), cue.weight, *overlay, OverlaySource::Cutscene);
+            }
+        }
+    }
+
+    float CutscenePlayer::elapsed(float since) const {
+        float out = m_time - since;
+        for (const Wait& wait : m_waits)
+            if (wait.time >= since) out += wait.seconds;
+        return out;
+    }
+
+    void CutscenePlayer::letGesturesGoOn(Registry& registry) {
+        for (const CutsceneSection::GestureTrack& track : current()->gestures) {
+            const Entity entity = actor(track.actor);
+            BodyGestures* known = registry.valid(entity) ? registry.tryGet<BodyGestures>(entity) : nullptr;
+            if (!known) continue;
+            for (const CutsceneGesture& cue : track.cues) {
+                const BodyGesture* gesture = cue.time <= m_time ? known->library.find(cue.name) : nullptr;
+                if (gesture && elapsed(cue.time) < gesture->duration())
+                    known->play(cue.name, cue.weight, elapsed(cue.time));
+            }
+        }
+    }
+
+    // Of what only the actor knows if it is there
+    void CutscenePlayer::checkNames(Registry& registry) const {
+        const auto unknown = [&](const char* what, const std::string& name, const std::string& who) {
+            MGE_LOG_WARN("Narrative", "in the section \"", m_section, "\" of a cutscene, ", who, " has no ",
+                         what, " \"", name, "\"");
+        };
+        for (const CutsceneSection::GestureTrack& track : current()->gestures) {
+            const Entity entity = actor(track.actor);
+            const BodyGestures* known =
+                registry.valid(entity) ? registry.tryGet<BodyGestures>(entity) : nullptr;
+            for (const CutsceneGesture& cue : track.cues)
+                if (known && !known->library.find(cue.name)) unknown("gesture", cue.name, track.actor);
+        }
+        for (const CutsceneSection::EmotionTrack& track : current()->emotions) {
+            const Entity entity = actor(track.actor);
+            const Face* face = registry.valid(entity) ? registry.tryGet<Face>(entity) : nullptr;
+            for (const CutsceneEmotion& key : track.keys)
+                if (face && !face->knows(key.emotion)) unknown("emotion", key.emotion, track.actor);
+        }
     }
 
     void CutscenePlayer::moveMouths(Registry& registry) {
-        const float now = m_time + (m_waiting ? static_cast<float>(m_held) : 0.0f); // Words end meanwhile
         for (const CutsceneSection::SpeechTrack& speech : current()->visemes) {
             const Entity entity = actor(speech.actor);
             LipSync* lips = registry.valid(entity) ? registry.tryGet<LipSync>(entity) : nullptr;
             if (!lips) continue;
             const CutsceneSection::VisemeCue* cue = nullptr;
             for (const CutsceneSection::VisemeCue& next : speech.cues)
-                if (next.time <= now) cue = &next;
-            if (cue && now > cue->time + cue->track->duration + lips->smoothing) cue = nullptr;
+                if (next.time <= m_time) cue = &next;
+            const float now = cue ? elapsed(cue->time) : 0.0f; // Words end while it waits
+            if (cue && now > cue->track->duration + lips->smoothing) cue = nullptr;
             const auto known = std::find_if(m_said.begin(), m_said.end(),
                                             [&](const auto& said) { return said.first == entity; });
             const std::shared_ptr<const VisemeTrack> before = known == m_said.end() ? nullptr : known->second;
@@ -584,7 +643,7 @@ namespace mge::narrative {
                 else
                     known->second = cue->track;
             }
-            if (lips->track() == cue->track) lips->follow(now - cue->time); // Or the game took it
+            if (lips->track() == cue->track) lips->follow(now); // Or the game took it
         }
     }
 

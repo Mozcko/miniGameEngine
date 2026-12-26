@@ -87,6 +87,19 @@ namespace mge {
         insertBySource(turns, {std::string(joint), by, weight, source, character});
     }
 
+    void AnimationOverlay::addTurn(std::string_view joint, const glm::quat& by, float weight,
+                                   OverlaySource source, bool character) {
+        const glm::quat still(1.0f, 0.0f, 0.0f, 0.0f);
+        for (JointTurn& other : turns)
+            if (other.source == source && other.joint == joint && other.character == character) {
+                other.turn = glm::slerp(still, by, std::min(weight, 1.0f)) *
+                             glm::slerp(still, other.turn, std::min(other.weight, 1.0f));
+                other.weight = 1.0f;
+                return;
+            }
+        insertBySource(turns, {std::string(joint), by, weight, source, character});
+    }
+
     void AnimationOverlay::clear(OverlaySource source) {
         removeSource(clips, source);
         removeSource(morphs, source);
@@ -116,6 +129,25 @@ namespace mge {
             anim_detail::ScratchPose over;
             over->local = pose.local; // What the clip doesn't move stays as it is
             samplePose(*clip, play.time, play.loop, *over);
+            if (play.blend != LayerBlend::Replace) {
+                anim_detail::ScratchPose reference;
+                if (play.blend == LayerBlend::Additive) {
+                    reference->local = pose.local;
+                    samplePose(*clip, 0.0f, false, *reference);
+                } else {
+                    // Joints that the clip doesn't move are as in `pose`, and there they have no difference
+                    skeleton.restPose(*reference);
+                    skeleton.restPose(*over);
+                    samplePose(*clip, play.time, play.loop, *over);
+                }
+                subtractPose(*over, *reference, *over);
+                ScratchVector<float> mask;
+                mask->assign(pose.local.size(), 1.0f);
+                for (std::size_t j = 0; j < pose.local.size() && top >= 0; ++j)
+                    if (!isBelow(skeleton, static_cast<int>(j), top)) (*mask)[j] = 0.0f;
+                addPose(pose, *over, play.weight, *mask);
+                continue;
+            }
             for (std::size_t j = 0; j < pose.local.size(); ++j)
                 if (top < 0 || isBelow(skeleton, static_cast<int>(j), top))
                     anim_detail::blendTransform(pose.local[j], over->local[j], play.weight);

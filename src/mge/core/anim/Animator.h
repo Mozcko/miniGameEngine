@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <cstdint>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -106,6 +107,13 @@ namespace mge {
         float duration = 0.1f; // Crossfade seconds (0 = cut)
     };
 
+    // How a layer or a clip goes over what is below (#544)
+    enum class LayerBlend : std::uint8_t {
+        Replace,         // Instead of it, as much as the weight says
+        Additive,        // On top: what the clip changes from its first frame
+        AdditiveFromRest // What it changes from the rest pose of the skeleton
+    };
+
     struct AnimatorLayer {
         std::string name;
         std::vector<AnimatorState> states;
@@ -116,6 +124,7 @@ namespace mge {
         // joint). Empty = every joint at 1; joints past the end count as 0. See maskFromJoint
         // (AnimatorPose.h).
         std::vector<float> jointWeights;
+        LayerBlend blend = LayerBlend::Replace; // Not for the first layer, which has nothing below
 
         int addState(AnimatorState state);
         AnimatorTransition& addTransition(int from, int to, float duration = 0.1f);

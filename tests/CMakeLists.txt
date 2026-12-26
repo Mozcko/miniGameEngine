@@ -58,6 +58,7 @@ add_executable(mge_core_tests
     core/test_lod_occlusion.cpp
     core/test_morph.cpp
     core/test_face.cpp
+    core/test_gestures.cpp
     core/test_lip_sync.cpp
     core/test_overlay.cpp
     core/test_localization.cpp

@@ -166,6 +166,10 @@
                       },
                       "voice": {
                         "type": "string"
+                      },
+                      "weight": {
+                        "minimum": 0,
+                        "type": "number"
                       }
                     },
                     "required": [
@@ -375,6 +379,7 @@
                     "dialogue",
                     "visemes",
                     "emotion",
+                    "gesture",
                     "event"
                   ],
                   "type": "string"
@@ -591,6 +596,10 @@
                 },
                 "voice": {
                   "type": "string"
+                },
+                "weight": {
+                  "minimum": 0,
+                  "type": "number"
                 }
               },
               "required": [
@@ -800,6 +809,7 @@
               "dialogue",
               "visemes",
               "emotion",
+              "gesture",
               "event"
             ],
             "type": "string"

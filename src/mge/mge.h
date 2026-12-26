@@ -56,10 +56,11 @@
 #include <mge/core/ai/StateMachine.h>
 #include <mge/core/anim/AnimationClip.h>
 #include <mge/core/anim/Animator.h>
+#include <mge/core/anim/BodyGesture.h>
 #include <mge/core/anim/Face.h>
 #include <mge/core/anim/Ik.h>
-#include <mge/core/anim/Morph.h>
 #include <mge/core/anim/LipSync.h>
+#include <mge/core/anim/Morph.h>
 #include <mge/core/anim/Overlay.h>
 #include <mge/core/anim/AnimatorPose.h>
 #include <mge/core/anim/RootMotion.h>

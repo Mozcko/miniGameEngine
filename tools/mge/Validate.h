@@ -60,6 +60,7 @@ namespace mge::cli {
         Pack,
         Visemes,    // VisemeTrack for LipSync (*.visemes.json / "mge-visemes", #542)
         Face,       // FaceRig for Face (*.face.json / "mge-face", #543)
+        Gestures,   // GestureLibrary for BodyGestures (*.gestures.json / "mge-gestures", #544)
         Cutscene,   // Cutscene for narrative::CutscenePlayer (*.cutscene.json / "mge-cutscene", #541)
         Shots,      // Shot manifest for narrative::ShotDirector (*.shots.json / "mge-shots", #413)
         Chapter,    // narrative::ChapterManifest (*.chapter.json / "mge-chapter", #415)
@@ -79,6 +80,7 @@ namespace mge::cli {
     // `file` is also where the shots are that it takes from another one
     std::vector<Diagnostic> validateVisemesText(std::string_view text, const std::string& file);
     std::vector<Diagnostic> validateFaceText(std::string_view text, const std::string& file);
+    std::vector<Diagnostic> validateGesturesText(std::string_view text, const std::string& file);
     std::vector<Diagnostic> validateCutsceneText(std::string_view text, const std::string& file);
     std::vector<Diagnostic> validateChapterText(std::string_view text, const std::string& file);
     std::vector<Diagnostic> validateVoManifestText(std::string_view text, const std::string& file);

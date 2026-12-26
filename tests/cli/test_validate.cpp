@@ -273,6 +273,18 @@ TEST_CASE("validate: faces (#543)") {
     CHECK(d[0].message == "/blinks: unknown member");
 }
 
+TEST_CASE("validate: gestures (#544)") {
+    CHECK(detectFileKind("ana.gestures.json", "{}") == FileKind::Gestures);
+    CHECK(detectFileKind("x.json", R"({"format": "mge-gestures"})") == FileKind::Gestures);
+    CHECK(validateGesturesText(R"({"format": "mge-gestures", "gestures": {"wave": {"clip": "wave"}}})", "a")
+              .empty());
+    const std::vector<Diagnostic> d =
+        validateGesturesText(R"({"format": "mge-gestures", "gestures": {"wave": {}}})", "a.gestures.json");
+    REQUIRE(d.size() == 1);
+    CHECK(d[0].code == "gestures.invalid");
+    CHECK(d[0].message == "/gestures/wave: it needs a \"clip\" or \"turns\"");
+}
+
 TEST_CASE("validate: cutscenes (#541)") {
     const fs::path schemaFile = fs::path(MGE_SOURCE_DIR) / "docs" / "schemas" / "cutscene.schema.json";
     const std::string generated = mge::json::write(mge::narrative::cutsceneSchema(), 2) + "\n";

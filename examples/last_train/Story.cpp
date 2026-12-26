@@ -3,6 +3,7 @@
 #include <mge/core/Json.h>
 #include <mge/core/Log.h>
 #include <mge/core/anim/Face.h>
+#include <mge/core/anim/BodyGesture.h>
 #include <mge/core/ecs/Camera.h>
 #include <mge/core/ecs/Transform.h>
 
@@ -69,6 +70,8 @@ namespace last_train {
             mge::Face& own = registry.add<mge::Face>(person);
             own.rig = face();
             own.seed = person == m_ana ? 1 : 2;
+            registry.add<mge::BodyGestures>(person).library =
+                mge::GestureLibrary::basic("head", "shoulder_l", "shoulder_r");
             registry.add<mge::LipSync>(person).shapes = own.rig.visemes;
         }
         m_stage.bind("Ana", m_ana);
@@ -123,6 +126,7 @@ namespace last_train {
         handleEvents();
         m_stage.update(m_registry, m_runner);
         mge::updateFaces(m_registry, dt);
+        mge::updateBodyGestures(m_registry, dt);
         mge::updateLipSync(m_registry, dt);
     }
 

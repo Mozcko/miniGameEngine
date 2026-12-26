@@ -1,6 +1,7 @@
 #pragma once
 
 #include <mge/core/anim/AnimationClip.h>
+#include <mge/core/anim/Animator.h>
 #include <mge/core/anim/Morph.h>
 #include <mge/core/anim/Skeleton.h>
 #include <mge/core/ecs/Entity.h>
@@ -43,6 +44,7 @@ namespace mge {
         float weight = 1.0f;
         std::string joint{}; // Only this joint and those below; empty: all that the clip moves
         OverlaySource source = OverlaySource::Game;
+        LayerBlend blend = LayerBlend::Replace;
     };
 
     struct MorphPlay {
@@ -77,6 +79,9 @@ namespace mge {
         void set(std::string_view target, float value, float weight, OverlaySource source);
         void turn(std::string_view joint, const glm::quat& by, float weight, OverlaySource source,
                   bool character = false);
+        // Together with what its source has set for that joint since clear()
+        void addTurn(std::string_view joint, const glm::quat& by, float weight, OverlaySource source,
+                     bool character = false);
         void clear(OverlaySource source = OverlaySource::Game);
         bool empty() const { return clips.empty() && morphs.empty() && turns.empty(); }
     };

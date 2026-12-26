@@ -5,6 +5,7 @@
 #include <mge/narrative/ShotDirector.h>
 #include <mge/core/AssetPack.h>
 #include <mge/core/anim/Face.h>
+#include <mge/core/anim/BodyGesture.h>
 #include <mge/core/anim/LipSync.h>
 #include <mge/core/dialogue/Dialogue.h>
 #include <mge/core/ecs/Registry.h>
@@ -594,6 +595,9 @@ namespace mge::cli {
         if (endsWith(name, ".face.json") ||
             (endsWith(name, ".json") && text.find("\"mge-face\"") != std::string_view::npos))
             return FileKind::Face;
+        if (endsWith(name, ".gestures.json") ||
+            (endsWith(name, ".json") && text.find("\"mge-gestures\"") != std::string_view::npos))
+            return FileKind::Gestures;
         if (endsWith(name, ".cutscene.json") ||
             (endsWith(name, ".json") && text.find("\"mge-cutscene\"") != std::string_view::npos))
             return FileKind::Cutscene;
@@ -901,6 +905,12 @@ namespace mge::cli {
         return {make(file, "face.invalid", error)};
     }
 
+    std::vector<Diagnostic> validateGesturesText(std::string_view text, const std::string& file) {
+        std::string error;
+        if (GestureLibrary::parse(text, &error)) return {};
+        return {make(file, "gestures.invalid", error)};
+    }
+
     std::vector<Diagnostic> validateCutsceneText(std::string_view text, const std::string& file) {
         std::vector<Diagnostic> out;
         const std::optional<json::Value> value = parseJsonFile(text, file, out);
@@ -1056,6 +1066,7 @@ namespace mge::cli {
         case FileKind::Shots: return validateShotsText(text, name);
         case FileKind::Visemes: return validateVisemesText(text, name);
         case FileKind::Face: return validateFaceText(text, name);
+        case FileKind::Gestures: return validateGesturesText(text, name);
         case FileKind::Cutscene: return validateCutsceneText(text, name);
         case FileKind::Chapter: return validateChapterText(text, name);
         case FileKind::VoManifest: return validateVoManifestText(text, name);
@@ -1087,7 +1098,8 @@ namespace mge::cli {
                        "items\n"
                     << "(.items.json), quests (.quests.json), shots (.shots.json), cutscenes "
                        "(.cutscene.json),\n"
-                    << "visemes (.visemes.json), faces (.face.json) and asset packs (.pak).\n"
+                    << "visemes (.visemes.json), faces (.face.json), gestures (.gestures.json) and asset "
+                       "packs (.pak).\n"
                     << "Prints one JSON object per problem: {file, line, column, path, code, message, "
                        "severity}.\n"
                     << "Exit code 1 when there is any error (warnings alone exit 0).\n\n"
