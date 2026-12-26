@@ -326,6 +326,51 @@ TEST_CASE(
     CHECK(mixer.duckingGain() == 1.0f);
 }
 
+TEST_CASE("Attached streams: play next to the rest until they are closed, with volume and pause (#532)") {
+    Mixer mixer(kRate);
+    const auto make = [](float amplitude) {
+        auto stream =
+            std::make_shared<AudioStream>(std::make_unique<LineDecoder>(kRate, amplitude), 8192, true);
+        stream->pump();
+        return stream;
+    };
+    const auto stream = make(0.4f);
+    CHECK(stream->playedFrames() == 0);
+    CHECK_FALSE(stream->wantsData());
+    REQUIRE(mixer.attachStream(stream, AudioBus::Voice));
+    CHECK_FALSE(mixer.attachStream(nullptr));
+    CHECK(mixer.attachedStreams() == 1);
+    renderFrames(mixer, 4800, {stream.get()});
+    CHECK(stream->playedFrames() == 4800);
+    const float full = mixer.busLevel(AudioBus::Voice);
+    CHECK(full == doctest::Approx(0.4f / std::sqrt(2.0f)).epsilon(0.05));
+
+    stream->setGain(0.5f);
+    renderFrames(mixer, 4800, {stream.get()});
+    CHECK(mixer.busLevel(AudioBus::Voice) == doctest::Approx(full * 0.5f).epsilon(0.05));
+
+    // Paused it stays in place, once the ramp is over
+    stream->setPaused(true);
+    renderFrames(mixer, 4800, {stream.get()});
+    const std::uint64_t place = stream->playedFrames();
+    renderFrames(mixer, 4800, {stream.get()});
+    CHECK(mixer.busLevel(AudioBus::Voice) == 0.0f);
+    CHECK(stream->playedFrames() == place);
+    stream->setPaused(false);
+    renderFrames(mixer, 480, {stream.get()});
+    CHECK(stream->playedFrames() == place + 480);
+
+    // It is the mixer that keeps the others alive; no more than there is room for
+    for (std::size_t i = 1; i < Mixer::kMaxAttachedStreams; ++i) CHECK(mixer.attachStream(make(0.01f)));
+    CHECK_FALSE(mixer.attachStream(make(0.01f)));
+    renderFrames(mixer, 480, {stream.get()});
+    stream->close();
+    renderFrames(mixer, 480, {});
+    CHECK(mixer.attachedStreams() == Mixer::kMaxAttachedStreams - 1);
+    CHECK(stream.use_count() == 1);
+    CHECK(mixer.attachStream(make(0.01f)));
+}
+
 TEST_CASE("analysis::amplitudeEnvelope: one RMS value per window for lip sync (#409)") {
     std::vector<float> stereo(kRate * 2, 0.0f); // 1 s: silent, then 0.5 s of a 0.5-amplitude square wave
     for (std::size_t f = kRate / 2; f < std::size_t(kRate); ++f)

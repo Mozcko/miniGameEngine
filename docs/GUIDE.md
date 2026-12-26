@@ -823,6 +823,20 @@ m_audio->playSong(songId, /*gain=*/0.6f);
 
 ---
 
+### Video
+
+Link the module `video` (`mge_add_game(... MODULES platform gpu graphics audio video)`) to play MPEG-1 files, in the window or on
+anything in the scene (#532). Their sound goes through the mixer, and the picture follows it:
+
+```cpp
+m_video.open("videos/intro.mpg", {&jobs(), &m_audio->mixer()}); // mge::VideoPlayer
+m_video.update(dt);                                              // onUpdate
+m_screen.update(m_gpu->device(), m_video);                       // mge::VideoTexture, onRender
+m_ui->image(&m_screen.texture(), {0, 0}, size);
+```
+
+How to convert files: [`docs/ASSETS.md`](ASSETS.md#video-532). Example: `examples/drive_in`.
+
 ## 11. Profiling & Debugging
 
 MGE provides built-in instrumentation to monitor CPU frame times and identify bottlenecks.

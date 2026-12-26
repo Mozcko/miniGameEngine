@@ -240,6 +240,15 @@ mge_add_c_game(my_c_game
 | `mge_ui_wants_touch(app, &touch)` | This finger landed on a control or a panel. |
 | `mge_input_set_mouse_touch(app, on)`, `mge_test_inject_touch(app, id, x, y, down)` | The mouse as a finger (also `MGE_MOUSE_TOUCH=1`), and fingers for tests. |
 
+### Video
+| Function | Description |
+|----------|-------------|
+| `mge_video_open(app, path, &params)`, `mge_video_destroy(video)` | An MPEG-1 file ([how to convert](ASSETS.md#video-532)) with its sound (`mge_video_params_default(&params)` first, or `NULL`). `NULL` on failure (#532). |
+| `mge_video_update(video, dt)` | Each frame, in `on_update`; true: there is a new picture. |
+| `mge_video_texture(video)`, `mge_video_pixels(video)` | The picture, for `mge_ui_image` or materials, and its RGBA8. |
+| `mge_video_play`, `mge_video_pause`, `mge_video_seek(video, seconds)`, `mge_video_set_loop`, `mge_video_set_volume` | |
+| `mge_video_is_playing`, `mge_video_ended`, `mge_video_time`, `mge_video_get_info(video, &info)` | `mge_video_time` is what subtitles follow. |
+
 ### Fonts
 | Function | Description |
 |----------|-------------|

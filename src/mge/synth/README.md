@@ -297,3 +297,15 @@ stealing, music (a song loop and a crossfade) and bus effects. It needs a build 
 `ci` presets) and is skipped elsewhere.
 
 `tests/core/test_spsc_queue.cpp` covers the queue, including a 200 000‑item two‑thread stress test.
+
+## Streams of their own (#532)
+Music and voice-over have their players. Anything else that streams, such as the sound of a video, attaches its `AudioStream`:
+
+```cpp
+auto stream = std::make_shared<mge::AudioStream>(std::move(decoder), 24000, false);
+stream->pump();                                       // And whenever stream->wantsData(), on any one thread
+mixer.attachStream(stream, mge::AudioBus::Voice);     // Up to kMaxAttachedStreams; the mixer keeps it alive
+stream->setGain(0.5f); stream->setPaused(true);       // Ramped
+stream->playedFrames();                               // Its clock: what has been heard
+stream->close();                                      // The mixer lets go of it
+```

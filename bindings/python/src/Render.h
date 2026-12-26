@@ -92,6 +92,8 @@ namespace mge::python {
         bool finishLoad(PyApplication& app, const mge::DecodedImage* image); // nullptr: failed
         void failLoad() { m_state = AssetState::Failed; }
 
+        // RGBA8 of its whole size, outside of render passes
+        void write(const uint8_t* pixels);
         static std::shared_ptr<PyTexture2D> createRgba(int width, int height, const uint8_t* pixels,
                                                        size_t byteCount, mge::Application* app = nullptr);
         // Views draw into it (#528). Throws EngineError when the GPU can't create it; headless: not alive
