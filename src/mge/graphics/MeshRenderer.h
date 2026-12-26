@@ -19,6 +19,7 @@
 #include <mge/graphics/RenderQueue.h>
 #include <mge/graphics/ShadowMap.h>
 #include <mge/graphics/Texture2D.h>
+#include <mge/graphics/VolumetricFog.h>
 
 #include <array>
 #include <cstdint>
@@ -111,6 +112,7 @@ namespace mge {
             m_lightingDirty = true;
             m_lightGridDirty = true;
             m_shadowsDirty = true; // The view depth uses the camera forward
+            m_fogDirty = true;
             keepDepthCamera();
             beginView();
         }
@@ -153,6 +155,17 @@ namespace mge {
             m_lightingDirty = true;
         }
         const ScreenReflectionSettings& screenReflections() const { return m_screenReflections; }
+        // Fog with shafts of light (#527), off by default; `time` in seconds moves its noise. Made for each
+        // camera at the first draw after setCamera, with the lighting, local lights and shadows of then
+        void setVolumetricFog(const VolumetricFogSettings& settings, double time = 0.0) {
+            m_fogSettings = settings;
+            m_fogTime = time;
+            m_fogDirty = true;
+        }
+        const VolumetricFogSettings& volumetricFog() const { return m_fogSettings; }
+        // For what others draw in this pass (SkyRenderer, SdfRenderer, particles; mge/fog.glsl): the fog of
+        // this camera. Makes it if nothing was drawn yet, which reopens the pass: ask for currentPass() after
+        const VolumetricFog& prepareVolumetricFog();
         // Sun shadows (#211): the shadow map rendered this frame (its last render()'s cascades), or nullptr.
         // The pointer is kept: set it before each frame's draws (and nullptr to turn shadows off)
         void setShadows(const ShadowMap* shadows) {
@@ -334,6 +347,13 @@ namespace mge {
         bool m_waterDrawn = false;
         void beginView();
         bool copyScene();
+        // Between the two, work outside of the pass; then it goes on with what was there
+        void pausePass();
+        bool resumePass();
+        VolumetricFogSettings m_fogSettings;
+        double m_fogTime = 0.0;
+        VolumetricFog m_fog;
+        bool m_fogDirty = true; // Not made for this camera yet
         // What the shaders see now: the copy, the part of it, or nullptr
         const SceneCopy* shownScene(CopiedView& view) const;
         GpuTexture m_noEnvironment; // 1×1 black cubemap bound when there is no EnvironmentMap (#364)
@@ -353,7 +373,8 @@ namespace mge {
         // rest
         void bindTextures(const std::array<SDL_GPUTextureSamplerBinding, 5>& material);
         void countDraw(MeshPass pass, std::uint32_t indexCount);
-        void pushLocalLights();
-        void pushShadows();
+        bool shadowed() const;
+        void buildClusters();
+        LightClusters::Uniform localLighting() const;
     };
 }

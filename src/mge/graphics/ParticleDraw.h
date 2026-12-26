@@ -4,6 +4,7 @@
 #include <mge/gpu/GpuDevice.h>
 #include <mge/graphics/Batch2D.h>
 #include <mge/graphics/Texture2D.h>
+#include <mge/graphics/VolumetricFog.h>
 
 #include <glm/glm.hpp>
 
@@ -37,6 +38,10 @@ namespace mge {
 
     // The soft round dot of particles without a texture: white, transparent towards the edge
     Texture2D makeParticleDot(GpuDevice& device);
+    // What particle.frag takes: the texture of the particles, and the fog between them and the camera (#527)
+    void bindParticleTextures(CommandBuffer& cmd, SDL_GPURenderPass* pass,
+                              const SDL_GPUTextureSamplerBinding& texture, const VolumetricFog& fog,
+                              ParticleBlend blend);
 
     // 3D particles: add() every emitter after the opaque geometry, then flush() inside the MeshRenderer pass
     // (one vertex upload per frame; one draw per run of emitters sharing blend mode and texture). Particles

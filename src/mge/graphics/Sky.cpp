@@ -19,6 +19,7 @@ namespace mge {
             glm::vec4 sunDirection;
             glm::vec4 sunColor;
             glm::vec4 sunParams; // x: sunSize, y: sunGlow, z: starsIntensity, w: starsSeed
+            VolumetricFog::Uniform fog;
         };
     } // namespace
 
@@ -26,6 +27,7 @@ namespace mge {
                              SDL_GPUTextureFormat depthFormat) {
         ShaderResources vsResources{};
         ShaderResources fsResources{};
+        fsResources.samplers = 1; // Volumetric fog (#527)
         fsResources.uniformBuffers = 1;
 
         const GpuShader vs = device.createShader(shaders::kSkyVert, vsResources);
@@ -53,7 +55,9 @@ namespace mge {
                            const glm::vec3& cameraPosition, const SkySettings& sky) {
         if (!valid() || !renderer.currentPass() || !renderer.currentCommandBuffer()) return;
 
+        const VolumetricFog& fog = renderer.prepareVolumetricFog();
         SDL_GPURenderPass* pass = renderer.currentPass();
+        if (!pass) return;
         CommandBuffer* cmd = renderer.currentCommandBuffer();
 
         SDL_BindGPUGraphicsPipeline(pass, m_pipeline.get());
@@ -67,8 +71,11 @@ namespace mge {
             glm::vec4(sky.groundColor, 0.0f),
             glm::vec4(sky.sunDirection, 0.0f),
             glm::vec4(sky.sunColor, 0.0f),
-            glm::vec4(sky.sunSize, sky.sunGlow, sky.starsIntensity, static_cast<float>(sky.starsSeed))};
+            glm::vec4(sky.sunSize, sky.sunGlow, sky.starsIntensity, static_cast<float>(sky.starsSeed)),
+            fog.uniform()};
         SDL_PushGPUFragmentUniformData(cmd->get(), 0, &uniforms, sizeof(uniforms));
+        const SDL_GPUTextureSamplerBinding volume = fog.texture();
+        SDL_BindGPUFragmentSamplers(pass, 0, &volume, 1);
         SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
     }
 

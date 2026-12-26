@@ -214,7 +214,8 @@ namespace mge {
         vertexResources.storageBuffers = 2;
         vertexResources.uniformBuffers = 1;
         ShaderResources fragmentResources;
-        fragmentResources.samplers = 1;
+        fragmentResources.samplers = 2;
+        fragmentResources.uniformBuffers = 1;
         const GpuShader vertex = device.createShader(shaders::kParticlesGpuVert, vertexResources);
         const GpuShader fragment = device.createShader(shaders::kParticleFrag, fragmentResources);
         GraphicsPipelineDesc desc;
@@ -361,6 +362,7 @@ namespace mge {
 
     void GpuParticleRenderer::draw(MeshRenderer& renderer, GpuParticleEmitter& emitter,
                                    const CameraMatrices& camera, const ParticleBillboardOptions& options) {
+        const VolumetricFog& fog = renderer.prepareVolumetricFog();
         SDL_GPURenderPass* const pass = renderer.currentPass();
         CommandBuffer* const cmd = renderer.currentCommandBuffer();
         if (!pass || !cmd || !valid() || !emitter.valid()) return;
@@ -394,8 +396,7 @@ namespace mge {
         SDL_GPUBuffer* const buffers[2] = {emitter.m_particles.get(), m_order.get()};
         SDL_BindGPUVertexStorageBuffers(pass, 0, buffers, 2);
         const Texture2D& texture = options.texture && *options.texture ? *options.texture : m_dot;
-        const SDL_GPUTextureSamplerBinding binding{texture.gpu().get(), m_linear.get()};
-        SDL_BindGPUFragmentSamplers(pass, 0, &binding, 1);
+        bindParticleTextures(*cmd, pass, {texture.gpu().get(), m_linear.get()}, fog, desc.blend);
         SDL_DrawGPUPrimitives(pass, count * 6, 1, 0, 0);
         renderer.resetBoundPipeline(); // The next mesh binds its own again
     }

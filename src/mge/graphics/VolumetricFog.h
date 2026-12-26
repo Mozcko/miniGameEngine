@@ -13,25 +13,25 @@ namespace mge {
     // and halos. For MeshRenderer::setVolumetricFog; Lighting's own fog is a colour that grows with distance.
     struct VolumetricFogSettings {
         bool enabled = false;
-        float density = 0.02f;          // Of the light that is lost in each metre (extinction)
-        glm::vec3 color = {1, 1, 1};    // Of the light that it sends on; darker = smoke
-        float anisotropy = 0.4f;        // Where to: 0 = everywhere, towards 1 = on ahead (a glow around the sun)
-        float sun = 1.0f;               // How much of each light is seen in it
+        float density = 0.02f;       // Of the light that is lost in each metre (extinction)
+        glm::vec3 color = {1, 1, 1}; // Of the light that it sends on; darker = smoke
+        float anisotropy = 0.4f;     // Where to: 0 = everywhere, towards 1 = on ahead (a glow around the sun)
+        float sun = 1.0f;            // How much of each light is seen in it
         float localLights = 1.0f;
         float ambient = 1.0f;
-        float baseHeight = 0.0f;        // Up to there it is this dense
-        float heightFalloff = 0.0f;     // Above, exp(-falloff × metres): 0 = the same everywhere
-        float distance = 80.0f;         // Metres; what is farther away gets the fog up to there
-        float noise = 0.0f;             // Banks of fog: 0 = even, 1 = with holes
-        float noiseSize = 8.0f;         // Metres
-        glm::vec3 wind = {0.5f, 0, 0};  // Metres per second
+        float baseHeight = 0.0f;         // Up to there it is this dense
+        float heightFalloff = 0.0f;      // Above, exp(-falloff × metres): 0 = the same everywhere
+        float distance = 80.0f;          // Metres; what is farther away gets the fog up to there
+        float noise = 0.0f;              // Banks of fog: 0 = even, 1 = with holes
+        float noiseSize = 8.0f;          // Metres
+        glm::vec3 wind = {0.5f, 0, 0};   // Metres per second
         glm::uvec3 size = {160, 90, 64}; // Cells across, up and into the picture (up to 512, 512 and 256)
-        std::uint32_t samples = 2;      // In each cell, up to 16: more for thin shafts
+        std::uint32_t samples = 2;       // In each cell, up to 16: more for thin shafts
     };
 
-    // The fog that one camera sees, on the GPU: cells that hold the light and the extinction between them and the
-    // camera (fog_scatter.comp, fog_integrate.comp), which the shaders of all materials read (mge/fog.glsl).
-    // MeshRenderer has one.
+    // The fog that one camera sees, on the GPU: cells that hold the light and the extinction between them and
+    // the camera (fog_scatter.comp, fog_integrate.comp), which the shaders of all materials read
+    // (mge/fog.glsl). MeshRenderer has one.
     class VolumetricFog {
     public:
         // Matches the members in lighting.glsl and sky.frag

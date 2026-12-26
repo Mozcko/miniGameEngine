@@ -139,6 +139,7 @@ namespace mge {
             glm::vec4 sceneTrace2{0.0f};
             glm::vec4 probeParams{0.0f};
             std::array<ProbeUniform, kMaxProbesInView> probes{};
+            VolumetricFog::Uniform fog; // MGE_FOG_VOLUME_BINDING
         };
         static_assert(sizeof(LightingUniform) <= 4096); // Of one push
 
@@ -180,6 +181,37 @@ namespace mge {
             out.fogColor = glm::vec4(l.fogColor, 0.0f);
             out.fogParams = glm::vec4(l.fogStart, l.fogEnd, l.fog ? 1.0f : 0.0f, 0.0f);
             out.cameraPosition = glm::vec4(cameraPosition, 1.0f);
+        }
+
+        // Of a shadow map that is on, or none
+        ShadowUniform shadowUniform(const ShadowMap* map, const glm::mat4& viewProjection) {
+            ShadowUniform data;
+            if (!map) return data;
+            const ShadowCascades& c = map->cascades();
+            const ShadowSettings& s = map->settings();
+            for (int i = 0; i < c.count && i < kMaxShadowCascades; ++i) {
+                data.viewProjection[std::size_t(i)] = c.cascades[std::size_t(i)].viewProjection;
+                data.splits[i] = c.cascades[std::size_t(i)].splitFar;
+                data.texel[i] = c.cascades[std::size_t(i)].texelSize;
+            }
+            // The cascades of a mirror end farther away, as they begin at the glass (#528)
+            const float end = c.count > 0 ? c.cascades[std::size_t(c.count - 1)].splitFar : 0.0f;
+            data.params =
+                glm::vec4(float(c.count), s.depthBias, s.normalOffset, std::max(s.maxDistance, end));
+            // Where the view depth grows: that is clip w in a perspective, and z in an orthographic camera
+            const glm::mat4 rows = glm::transpose(viewProjection);
+            const bool perspective = glm::length(glm::vec3(rows[3])) > 1e-6f;
+            const glm::vec3 forward = glm::normalize(glm::vec3(rows[perspective ? 3 : 2]));
+            data.camera = glm::vec4(forward, 1.0f / float(std::max<std::uint32_t>(s.resolution, 1)));
+            if (map->slotCount() > 0) {
+                for (int i = 0; i < map->slotCount() && i < kMaxShadowTiles; ++i) {
+                    data.slotViewProjection[std::size_t(i)] = map->slotViewProjection(i);
+                    data.slotRect[std::size_t(i)] = map->slotRect(i);
+                }
+                data.localParams =
+                    glm::vec4(float(kShadowAtlasLayer), s.spotDepthBias, s.spotNormalOffset, 0.0f);
+            }
+            return data;
         }
 
         void fillProbes(LightingUniform& out, const ReflectionProbes& probes, const glm::mat4& viewProjection,
@@ -226,7 +258,7 @@ namespace mge {
 
     MeshRenderer::MeshRenderer(GpuDevice& device, SDL_GPUTextureFormat colorFormat)
         : m_device(device), m_colorFormat(colorFormat), m_clusters(device), m_noDecals(device),
-          m_decalClusters(device), m_sceneCopy(device), m_lastFrame(device) {
+          m_decalClusters(device), m_sceneCopy(device), m_lastFrame(device), m_fog(device) {
         ShaderResources vertexResources;
         vertexResources.uniformBuffers = 1; // Transforms
         const ShaderResources fragmentResources = detail::meshFragmentResources();
@@ -429,6 +461,7 @@ namespace mge {
         m_target = target;
         m_passViews.clear();
         m_copied = false;
+        m_fogDirty = true;
         ColorTarget color;
         color.texture = target;
         color.clearColor = clearColor;
@@ -457,14 +490,21 @@ namespace mge {
     bool MeshRenderer::copyScene() {
         if (m_copied) return true;
         if (m_device.isWindowTarget(m_target) || !m_device.canSampleDepth()) return false;
-        m_pass.end();
-        m_scope.reset();
+        pausePass();
         {
             const GpuScope scope(*m_cmd, "scene copy");
             m_copied =
                 m_sceneCopy.update(*m_cmd, m_target, m_passDepth, m_targetSize.x, m_targetSize.y, m_viewport);
         }
-        // On with what was there
+        return resumePass() && m_copied;
+    }
+
+    void MeshRenderer::pausePass() {
+        m_pass.end();
+        m_scope.reset();
+    }
+
+    bool MeshRenderer::resumePass() {
         ColorTarget color;
         color.texture = m_target;
         color.clear = false;
@@ -476,7 +516,36 @@ namespace mge {
         m_pass = m_cmd->beginRenderPass(color, &depth);
         resetBoundPipeline();
         if (m_pass) setViewport(m_viewport);
-        return m_copied && m_pass;
+        return static_cast<bool>(m_pass);
+    }
+
+    const VolumetricFog& MeshRenderer::prepareVolumetricFog() {
+        if (!m_fogDirty || !m_pass) return m_fog;
+        m_fogDirty = false;
+        m_lightingDirty = true;
+        m_fog.clear();
+        if (!m_fogSettings.enabled) return m_fog;
+        buildClusters();
+        LightingUniform lighting;
+        fillLighting(lighting, m_lighting, m_cameraPosition);
+        const LightClusters::Uniform localLights = localLighting();
+        const ShadowUniform shadows = shadowUniform(shadowed() ? m_shadows : nullptr, m_viewProjection);
+        VolumetricFog::Light light;
+        light.shadowMap =
+            shadowed() ? SDL_GPUTextureSamplerBinding{m_shadows->texture().get(), m_shadows->compareSampler()}
+                       : SDL_GPUTextureSamplerBinding{m_noShadows.get(), m_shadowSampler.get()};
+        light.localLights = m_clusters.lights();
+        light.clusters = m_clusters.clusters().get();
+        light.lighting = {&lighting, offsetof(LightingUniform, environment)};
+        light.localLighting = {&localLights, sizeof(localLights)};
+        light.shadows = {&shadows, sizeof(shadows)};
+        pausePass();
+        {
+            const GpuScope scope(*m_cmd, "volumetric fog");
+            m_fog.update(*m_cmd, m_fogSettings, m_fogTime, m_viewProjection, light);
+        }
+        resumePass();
+        return m_fog;
     }
 
     const SceneCopy* MeshRenderer::shownScene(CopiedView& view) const {
@@ -526,7 +595,7 @@ namespace mge {
             if (!m_pipelines[i]) return false;
         return m_lines && m_sampler && m_materialSampler && m_white && m_noShadows && m_shadowSampler &&
                m_noEnvironment && m_noProbes && m_clusters.valid() && m_noDecals.valid() &&
-               m_decalClusters.valid();
+               m_decalClusters.valid() && m_fog.valid();
     }
 
     GpuGraphicsPipeline MeshRenderer::createPipeline(MeshKind kind, MeshPass pass, bool doubleSided) {
@@ -570,6 +639,8 @@ namespace mge {
     }
 
     void MeshRenderer::prepareLighting(SDL_GPUGraphicsPipeline* pipeline) {
+        prepareVolumetricFog(); // First: it may reopen the pass
+        if (!m_pass) return;
         if (pipeline != m_boundPipeline) {
             SDL_BindGPUGraphicsPipeline(m_pass.get(), pipeline);
             m_boundPipeline = pipeline;
@@ -588,11 +659,21 @@ namespace mge {
                 if (m_waterDrawn) settings.enabled = m_waterReflections;
                 fillScene(lighting, *scene, view.rect, view.viewProjection, settings);
             }
+            lighting.fog = m_fog.uniform();
             SDL_PushGPUFragmentUniformData(m_cmd->get(), 0, &lighting, sizeof(lighting));
             m_lightingDirty = false;
         }
-        if (m_shadowsDirty) pushShadows();
-        if (m_localLightsDirty || m_lightGridDirty) pushLocalLights();
+        if (m_shadowsDirty) {
+            const ShadowUniform shadows = shadowUniform(shadowed() ? m_shadows : nullptr, m_viewProjection);
+            SDL_PushGPUFragmentUniformData(m_cmd->get(), 2, &shadows, sizeof(shadows));
+            m_shadowsDirty = false;
+        }
+        buildClusters();
+        if (m_localLightsDirty) {
+            const LightClusters::Uniform lights = localLighting();
+            SDL_PushGPUFragmentUniformData(m_cmd->get(), 1, &lights, sizeof(lights));
+            m_localLightsDirty = false;
+        }
     }
 
     void MeshRenderer::prepareDraw(SDL_GPUGraphicsPipeline* pipeline, const Texture2D* texture,
@@ -623,7 +704,7 @@ namespace mge {
     }
 
     void MeshRenderer::bindTextures(const std::array<SDL_GPUTextureSamplerBinding, 5>& material) {
-        const bool shadows = m_shadows && m_shadows->valid() && m_shadows->settings().enabled;
+        const bool shadows = shadowed();
         const EnvironmentMap* env = environment();
         const auto cube = [&](const GpuTexture& t) {
             return env ? SDL_GPUTextureSamplerBinding{t.get(), env->sampler()}
@@ -651,7 +732,8 @@ namespace mge {
              probes ? m_probes->sampler() : m_materialSampler.get()},
             {(scene ? scene->color() : m_white.gpu()).get(),
              scene ? scene->sampler() : m_materialSampler.get()},
-            {(scene ? scene->depth() : m_white.gpu()).get(), m_sampler.get()}};
+            {(scene ? scene->depth() : m_white.gpu()).get(), m_sampler.get()},
+            m_fog.texture()};
         SDL_BindGPUFragmentSamplers(m_pass.get(), 0, bindings, detail::kMeshFragmentSamplers);
         SDL_GPUBuffer* const buffers[4] = {m_clusters.lights(), m_clusters.clusters().get(), decals.buffer(),
                                            m_decalClusters.clusters().get()};
@@ -698,19 +780,24 @@ namespace mge {
         return raw;
     }
 
-    void MeshRenderer::pushLocalLights() {
-        if (m_lightGridDirty) {
-            const bool shadows = m_shadows && m_shadows->valid() && m_shadows->settings().enabled;
-            m_clusters.build(*m_cmd, m_localLights, m_viewProjection, shadows ? m_shadows : nullptr);
-            m_lightGridDirty = false;
-            m_stats.localLights += m_clusters.lightCount();
-            m_stats.localLightUploads += m_clusters.lightCount() > 0 ? 1 : 0;
-            static const std::vector<LocalLight> kNone;
-            const bool decals = m_decals && m_decals->valid();
-            m_decalClusters.build(*m_cmd, decals ? m_decals->bounds() : kNone, m_viewProjection, nullptr,
-                                  true);
-            m_stats.decals += m_decalClusters.lightCount();
-        }
+    bool MeshRenderer::shadowed() const {
+        return m_shadows && m_shadows->valid() && m_shadows->settings().enabled;
+    }
+
+    void MeshRenderer::buildClusters() {
+        if (!m_lightGridDirty) return;
+        m_clusters.build(*m_cmd, m_localLights, m_viewProjection, shadowed() ? m_shadows : nullptr);
+        m_stats.localLights += m_clusters.lightCount();
+        m_stats.localLightUploads += m_clusters.lightCount() > 0 ? 1 : 0;
+        static const std::vector<LocalLight> kNone;
+        const bool decals = m_decals && m_decals->valid();
+        m_decalClusters.build(*m_cmd, decals ? m_decals->bounds() : kNone, m_viewProjection, nullptr, true);
+        m_stats.decals += m_decalClusters.lightCount();
+        m_lightGridDirty = false;
+        m_localLightsDirty = true;
+    }
+
+    LightClusters::Uniform MeshRenderer::localLighting() const {
         LightClusters::Uniform data = m_clusters.uniform();
         if (m_decalClusters.lightCount() > 0) {
             const LightClusters::Uniform decals = m_decalClusters.uniform();
@@ -719,40 +806,7 @@ namespace mge {
             data.options = decals.options;
             data.decalSlices = decals.slices;
         }
-        SDL_PushGPUFragmentUniformData(m_cmd->get(), 1, &data, sizeof(data));
-        m_localLightsDirty = false;
-    }
-
-    void MeshRenderer::pushShadows() {
-        ShadowUniform data;
-        if (m_shadows && m_shadows->valid() && m_shadows->settings().enabled) {
-            const ShadowCascades& c = m_shadows->cascades();
-            const ShadowSettings& s = m_shadows->settings();
-            for (int i = 0; i < c.count && i < kMaxShadowCascades; ++i) {
-                data.viewProjection[std::size_t(i)] = c.cascades[std::size_t(i)].viewProjection;
-                data.splits[i] = c.cascades[std::size_t(i)].splitFar;
-                data.texel[i] = c.cascades[std::size_t(i)].texelSize;
-            }
-            // The cascades of a mirror end farther away, as they begin at the glass (#528)
-            const float end = c.count > 0 ? c.cascades[std::size_t(c.count - 1)].splitFar : 0.0f;
-            data.params =
-                glm::vec4(float(c.count), s.depthBias, s.normalOffset, std::max(s.maxDistance, end));
-            // Where the view depth grows: that is clip w in a perspective, and z in an orthographic camera
-            const glm::mat4 rows = glm::transpose(m_viewProjection);
-            const bool perspective = glm::length(glm::vec3(rows[3])) > 1e-6f;
-            const glm::vec3 forward = glm::normalize(glm::vec3(rows[perspective ? 3 : 2]));
-            data.camera = glm::vec4(forward, 1.0f / float(std::max<std::uint32_t>(s.resolution, 1)));
-            if (m_shadows->slotCount() > 0) {
-                for (int i = 0; i < m_shadows->slotCount() && i < kMaxShadowTiles; ++i) {
-                    data.slotViewProjection[std::size_t(i)] = m_shadows->slotViewProjection(i);
-                    data.slotRect[std::size_t(i)] = m_shadows->slotRect(i);
-                }
-                data.localParams =
-                    glm::vec4(float(kShadowAtlasLayer), s.spotDepthBias, s.spotNormalOffset, 0.0f);
-            }
-        }
-        SDL_PushGPUFragmentUniformData(m_cmd->get(), 2, &data, sizeof(data));
-        m_shadowsDirty = false;
+        return data;
     }
 
     void MeshRenderer::countDraw(MeshPass pass, std::uint32_t indexCount) {

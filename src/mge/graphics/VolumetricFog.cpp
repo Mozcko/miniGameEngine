@@ -27,8 +27,8 @@ namespace mge {
             glm::vec4 options{0.0f};
         };
 
-        // From the camera: how the depth of a point is measured, and back from (NDC.xy × w, depth) to the world.
-        // As in LightGrid. False: the matrix can't be inverted
+        // From the camera: how the depth of a point is measured, and back from (NDC.xy × w, depth) to the
+        // world. As in LightGrid. False: the matrix can't be inverted
         bool describeCamera(const glm::mat4& viewProjection, glm::vec4& depthPlane, FogUniform& out) {
             const glm::dmat4 rows = glm::transpose(glm::dmat4(viewProjection));
             const double slope = glm::length(glm::dvec3(rows[3]));
@@ -41,8 +41,7 @@ namespace mge {
             const double depthScale = perspective ? 1.0 : glm::length(glm::dvec3(z));
             if (!(depthScale > 0.0)) return false;
             const glm::dvec4 depth = perspective ? rows[3] / scale : z / depthScale;
-            const glm::dmat3 m =
-                glm::transpose(glm::dmat3(glm::dvec3(x), glm::dvec3(y), glm::dvec3(depth)));
+            const glm::dmat3 m = glm::transpose(glm::dmat3(glm::dvec3(x), glm::dvec3(y), glm::dvec3(depth)));
             const double determinant = glm::determinant(m);
             if (!(std::abs(determinant) > 1e-30) || !std::isfinite(determinant)) return false;
             const glm::dmat3 inverse = glm::inverse(m);
@@ -54,7 +53,9 @@ namespace mge {
             return true;
         }
 
-        std::uint32_t groups(std::uint32_t cells, std::uint32_t group) { return (cells + group - 1) / group; }
+        std::uint32_t groups(std::uint32_t cells, std::uint32_t group) {
+            return (cells + group - 1) / group;
+        }
 
         GpuTexture createVolume(GpuDevice& device, const glm::uvec3& size, SDL_GPUTextureUsageFlags usage) {
             SDL_GPUTextureCreateInfo info{};
@@ -77,7 +78,7 @@ namespace mge {
         m_sampler = device.createSampler(sampler);
         m_none = createVolume(device, {1, 1, 1}, SDL_GPU_TEXTUREUSAGE_SAMPLER);
         const std::uint16_t clear[4] = {0, 0, 0, 0x3c00}; // Never read: its uniform says that there is none
-        if (m_none) device.uploadTexture(m_none, 1, 1, clear, sizeof(clear));
+        if (m_none) device.uploadTextureLayer(m_none, 1, 1, clear, 8);
     }
 
     bool VolumetricFog::prepare(const glm::uvec3& size) {

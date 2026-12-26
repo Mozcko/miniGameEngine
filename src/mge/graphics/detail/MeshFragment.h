@@ -9,8 +9,8 @@
 namespace mge::detail {
 
     // Albedo, shadow map, metallic-roughness, normal, occlusion, emissive, irradiance, specular, BRDF LUT,
-    // two of the decals, probes, the image of the scene and its depth (#526)
-    constexpr std::uint32_t kMeshFragmentSamplers = 14;
+    // two of the decals, probes, the image of the scene and its depth (#526), volumetric fog (#527)
+    constexpr std::uint32_t kMeshFragmentSamplers = 15;
 
     inline ShaderResources meshFragmentResources() {
         ShaderResources resources;
