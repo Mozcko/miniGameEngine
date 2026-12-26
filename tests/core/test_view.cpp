@@ -138,6 +138,7 @@ TEST_CASE("View: a window's image fits exactly into the window (#528)") {
     CHECK_FALSE(windowCamera(window.center - window.normal(), window)); // From behind
     CHECK_FALSE(windowCamera(window.center, window));                   // In it
     CHECK_FALSE(windowCamera(eye, {window.center, window.right, 2.0f * window.right}));
+    CHECK_FALSE(windowCamera(eye, {window.center, window.right, window.right + 1e-6f * window.up}));
 }
 
 TEST_CASE("View: a mirror shows a point where its reflection is (#528)") {

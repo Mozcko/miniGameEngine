@@ -72,7 +72,8 @@ namespace mge {
         const float halfWidth = glm::length(window.right);
         const float halfHeight = glm::length(window.up);
         const glm::vec3 cross = glm::cross(window.right, window.up);
-        if (!(glm::length(cross) > 0.0f)) return std::nullopt;
+        // Parallel sides rarely give exactly 0, above all with fused multiply-adds (ARM)
+        if (!(glm::length(cross) > 1e-4f * halfWidth * halfHeight)) return std::nullopt;
         const glm::vec3 back = glm::normalize(cross); // The camera looks to -back
         const glm::vec3 right = window.right / halfWidth;
         const glm::vec3 up = glm::cross(back, right);
