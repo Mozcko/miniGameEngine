@@ -266,7 +266,7 @@ if(MGE_BUILD_MODULES)
 
     # Visual snapshots (#358): `mge snapshot` per example with a snapshots.json (goldens in examples/<x>/snapshots/;
     # diffs in <build>/snapshots/<x>/). MGE_UPDATE_GOLDEN=1 rewrites the goldens
-    foreach(example sdf_scene action2d action3d catapult noir_room outpost spell_arena split_screen blizzard target_range highlands lagoon_hall
+    foreach(example sdf_scene action2d action3d catapult noir_room outpost spell_arena split_screen blizzard target_range highlands lagoon_hall misty_chapel
             postfx)
         if(TARGET mge AND TARGET ${example} AND EXISTS ${PROJECT_SOURCE_DIR}/examples/${example}/snapshots.json)
             add_test(NAME "snapshot: ${example}"
