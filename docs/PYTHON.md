@@ -660,7 +660,7 @@ def on_update(self, dt):
 
 def on_render(self):
     if self.intro.texture:
-        self.renderer.draw_image(self.intro.texture, 0, 0, self.viewport.x, self.viewport.y)
+        self.renderer.draw_image(self.intro.texture, 0, 0, *self.viewport)
 ```
 Also `play`, `pause`, `seek`, `loop`, `volume`, `time` (for subtitles), `size`, and `pixels` (#532).
 
