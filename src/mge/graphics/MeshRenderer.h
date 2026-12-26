@@ -34,8 +34,9 @@ namespace mge {
         std::uint32_t totalDrawCalls() const { return drawCalls[0] + drawCalls[1] + drawCalls[2]; }
         std::uint64_t totalTriangles() const { return triangles[0] + triangles[1] + triangles[2]; }
     };
-    // {"drawCalls", "triangles", "instances", "localLights", "localLightUploads", "passes": {name: {drawCalls, triangles}}},
-    // for inspection files: app.addInspectSection("render", [&] { return renderStatsJson(renderer.stats());
+    // {"drawCalls", "triangles", "instances", "localLights", "localLightUploads", "passes": {name:
+    // {drawCalls, triangles}}}, for inspection files: app.addInspectSection("render", [&] { return
+    // renderStatsJson(renderer.stats());
     // }) (#360)
     json::Value renderStatsJson(const RenderStats& stats);
 

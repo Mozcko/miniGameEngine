@@ -14,6 +14,7 @@ by the CI `core-only` job, which builds this target on a machine without SDL/GL 
 | `math/Lod.h/.cpp` | `mge` | `LodGroup` component, `lodScreenSize`, `selectLod` (hysteresis), `updateLodGroups` (#367) |
 | `math/OcclusionBuffer.h/.cpp` | `mge` | `OcclusionBuffer`: CPU occluder rasterizer + max-depth pyramid, `isVisible(box)` (#367) |
 | `View.h/.cpp` | `mge` | Several cameras in one frame (#528): `splitScreen(count, index, layout)` → `ViewRect`, `pixelRect`, `viewCamera(registry, entity, size)`, and `mirrorCamera(eye, ViewWindow)` / `windowCamera` for mirrors and portals. `SceneViews` (mge_graphics) draws them |
+| `LightGrid.h/.cpp` | `mge` | What a camera sees, cut into 16 × 9 × 24 clusters for local lights (#520): `LightGrid(viewProjection, lights)` reaches from the nearest to the farthest light; `clusterAt(point)`, `clusterBounds(cell)`, `visible(light)`, `lightReaches(light, box)`. `mge_graphics` fills the clusters on the GPU with the same math |
 | `ecs/` | `mge` | Lightweight ECS: `Entity`, `Registry` (sparse sets, views), `Transform`/`Parent`/`WorldTransform` + `TransformSystem`, `World` (systems per phase) |
 | `Log.h/.cpp` | `mge` | Logging (`MGE_LOG_*` macros, levels, categories, sinks) and assertions (`MGE_ASSERT`, `MGE_VERIFY`) |
 | `serial/Reflection.h/.cpp` | `mge` | `Reflection`, `MGE_REFLECT`, `FieldCodec<T>`, `SerialContext`, `registerCoreComponents`: opt-in component reflection (#208, ADR 0007); `reflectRuntime(name).field(name, RuntimeFieldType, offset)` for runtime (C API) components by raw layout |

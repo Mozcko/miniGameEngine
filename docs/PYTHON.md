@@ -258,6 +258,7 @@ Lightweight sparse-set ECS supporting built-in and pure Python components:
 
 ### Rendering Setup & Assets
 Lights are components: `PointLight` (at its entity's `Transform`) and `SpotLight` (along its -Z). Scenes save them.
+Hundreds of lights are fine; keep their ranges short.
 
 ```python
 def on_init(self):

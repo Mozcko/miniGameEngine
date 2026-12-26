@@ -74,7 +74,8 @@ namespace mge {
         }
         if (m_visible.empty()) return;
         const std::uint32_t count = lightCount();
-        void* mapped = reserve(count) ? SDL_MapGPUTransferBuffer(m_device.get(), m_staging.get(), true) : nullptr;
+        void* mapped =
+            reserve(count) ? SDL_MapGPUTransferBuffer(m_device.get(), m_staging.get(), true) : nullptr;
         CommandBuffer cmd = mapped ? m_device.acquireCommandBuffer() : CommandBuffer();
         if (mapped) {
             Light* out = static_cast<Light*>(mapped);
@@ -89,9 +90,8 @@ namespace mge {
                                    ? glm::vec4(float(shadowed->firstSlot), float(shadowed->tileCount), 0, 0)
                                    : glm::vec4(-1.0f, 0.0f, 0.0f, 0.0f);
                 light.viewPosition = glm::vec4(grid.toView(l.position), 0.0f);
-                light.viewDirection =
-                    glm::vec4(grid.directionToView(l.direction),
-                              std::sqrt(std::max(1.0f - l.cosOuter * l.cosOuter, 0.0f)));
+                light.viewDirection = glm::vec4(grid.directionToView(l.direction),
+                                                std::sqrt(std::max(1.0f - l.cosOuter * l.cosOuter, 0.0f)));
                 *out++ = light;
             }
             SDL_UnmapGPUTransferBuffer(m_device.get(), m_staging.get());

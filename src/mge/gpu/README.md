@@ -176,6 +176,8 @@ They are lines of the [profiler](../core/README.md), so the performance overlay 
   const mge::GpuScope scope(*frame->cmd, "fog");      // "gpu.fog"
   mge::RenderPass pass = frame->cmd->beginRenderPass(target);
   ```
+  Work that has to come first while a pass is open goes into a command buffer of its own:
+  `frame->cmd->submitBefore(other, "name")`, which is timed as well (#520).
   Scopes nest, and the outer one includes the others. `GpuScope::Kind::Whole` doesn't time the ones inside.
 - **SDL GPU has no timestamps,** so the work of each scope is submitted and waited for. The image is the same, but the
   frame rate drops and passes that would overlap don't: compare the passes with each other, and with themselves after a

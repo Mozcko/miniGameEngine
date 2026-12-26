@@ -196,6 +196,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   shadows for each; `RenderTexture` is a texture to draw into, for meshes and the UI; `splitScreen`, `mirrorCamera` and
   `viewCamera` (core). In C (`mge_view_*`, `mge_render_texture_create`), Python (`View`), Rust, C# and Odin, and in
   `examples/split_screen`, for up to four players (#528).
+- Any number of local lights: the view is cut into clusters and a compute shader lists the point and spot lights that reach
+  each one, so a pixel only adds up its neighbours. A mesh or an instanced batch is no longer limited to 32 lights, the CPU
+  doesn't pick lights per draw, and pictures with few lights stay the same. `LightGrid` (core), `LightClusters`,
+  `stats().localLights`, `CommandBuffer::submitBefore` (#520).
 
 ### Changed
 - ADR 0015: rigid bodies that rotate and joints go in the engine's own `mge_physics`; Jolt stays optional (#506).
@@ -227,6 +231,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `VoxelWorld::revision` and `eachDirty`; `ChunkSnapshot::capture` is four times as fast and can reuse memory (#503).
 
 ### Fixed
+- `Frustum::fromViewProjection` culled everything for a projection without a far plane (#520).
 - `mge_ui_image` (C, Rust, C#) and `draw_image` (Python) took the colour for a part of the image, so that a white one showed a
   single pixel all over (#528).
 - Meshes, debug lines and particles are cut off at the near and far planes of the camera. They were drawn at their depth instead,

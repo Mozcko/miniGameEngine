@@ -49,8 +49,8 @@ namespace {
             const glm::vec3 color = 0.5f + 0.5f * glm::cos(glm::vec3(hue, hue + 2.1f, hue + 4.2f));
             const float range = 1.5f + rng.nextFloat01() * 3.0f;
             if (i % 10 == 0)
-                lights.push_back(LocalLight::spot(position + glm::vec3(0, 2, 0), {0.3f, -1.0f, 0.2f}, color, 1.0f,
-                                                  range + 3.0f, 15.0f, 35.0f));
+                lights.push_back(LocalLight::spot(position + glm::vec3(0, 2, 0), {0.3f, -1.0f, 0.2f}, color,
+                                                  1.0f, range + 3.0f, 15.0f, 35.0f));
             else
                 lights.push_back(LocalLight::point(position, color, 0.7f, range));
         }
@@ -72,7 +72,8 @@ namespace {
             const float distance = glm::length(to);
             const glm::vec3 l = to / distance;
             float cone = 1.0f;
-            if (light.isSpot()) cone = glm::smoothstep(light.cosOuter, light.cosInner, glm::dot(-l, light.direction));
+            if (light.isSpot())
+                cone = glm::smoothstep(light.cosOuter, light.cosInner, glm::dot(-l, light.direction));
             sum += light.color * (localLightAttenuation(distance, light.range) * cone * std::max(l.y, 0.0f));
         }
         return glm::min(sum * kAlbedo, glm::vec3(1.0f));
@@ -178,7 +179,8 @@ TEST_CASE("Render: a cluster has room for 126 lights, and the first ones win (#5
     LightClusters clusters(device);
     for (const std::uint32_t count : {1u, 125u, 126u, 127u, 300u}) {
         CAPTURE(count);
-        const std::vector<LocalLight> lights(count, LocalLight::point({0, 0, 0}, glm::vec3(1.0f), 1.0f, 200.0f));
+        const std::vector<LocalLight> lights(count,
+                                             LocalLight::point({0, 0, 0}, glm::vec3(1.0f), 1.0f, 200.0f));
         CommandBuffer cmd = device.acquireCommandBuffer();
         clusters.build(cmd, lights, camera(), nullptr);
         cmd.submitAndWait();
@@ -203,8 +205,8 @@ TEST_CASE("Render: 1000 lights over a floor, in every way to draw it (#520)") {
     REQUIRE(renderer.valid());
     const std::vector<LocalLight> lights = lamps(1000);
 
-    const MeshData plane =
-        primitives::plane(kFloor, kFloor, 1, 1, {kAlbedo, kAlbedo, kAlbedo, 1.0f}); // One mesh for all of them
+    const MeshData plane = primitives::plane(kFloor, kFloor, 1, 1,
+                                             {kAlbedo, kAlbedo, kAlbedo, 1.0f}); // One mesh for all of them
     const GpuMesh floor = device.uploadMesh(plane);
     const mge_test::Image image =
         render(device, renderer, lights, [&] { renderer.draw(floor, glm::mat4(1.0f)); });
@@ -283,8 +285,9 @@ TEST_CASE("Render: 1000 lights over a floor, in every way to draw it (#520)") {
     CHECK(differing(image, pbr, 1) > 1000);
 
     // No light in view: nothing is sent, and the last lists are not read
-    const mge_test::Image dark = render(device, renderer, {LocalLight::point({0, 0, 90}, glm::vec3(9.0f), 1.0f, 9.0f)},
-                                        [&] { renderer.draw(floor, glm::mat4(1.0f)); });
+    const mge_test::Image dark =
+        render(device, renderer, {LocalLight::point({0, 0, 90}, glm::vec3(9.0f), 1.0f, 9.0f)},
+               [&] { renderer.draw(floor, glm::mat4(1.0f)); });
     CHECK(renderer.stats().localLightUploads == 0);
     CHECK(*std::max_element(dark.rgba.begin(), dark.rgba.end() - 1) == 255); // Alpha
     int lit = 0;
@@ -302,8 +305,9 @@ TEST_CASE("Render: two cameras in a pass, each with its own light clusters (#520
     const std::vector<LocalLight> lights = lamps(1000);
     const glm::vec3 above(0.0f, 60.0f, 0.0f);
     const float aspect = float(kWidth / 2) / float(kHeight);
-    const glm::mat4 cameras[2] = {camera(aspect), glm::perspectiveRH_ZO(1.0f, aspect, 0.1f, 300.0f) *
-                                                      glm::lookAt(above, glm::vec3(0.0f), glm::vec3(0, 0, -1))};
+    const glm::mat4 cameras[2] = {camera(aspect),
+                                  glm::perspectiveRH_ZO(1.0f, aspect, 0.1f, 300.0f) *
+                                      glm::lookAt(above, glm::vec3(0.0f), glm::vec3(0, 0, -1))};
     const auto draw = [&](std::initializer_list<int> which) {
         GpuTexture target = device.createRenderTarget(kWidth, kHeight);
         CommandBuffer cmd = device.acquireCommandBuffer();

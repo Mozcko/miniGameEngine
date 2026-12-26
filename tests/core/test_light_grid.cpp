@@ -158,7 +158,8 @@ TEST_CASE("Light grid: nothing to see (#520)") {
 }
 
 TEST_CASE("Light grid: cones and boxes (#520)") {
-    const LocalLight lamp = LocalLight::spot({0, 5, 0}, {0, -1, 0}, glm::vec3(1.0f), 1.0f, 10.0f, 10.0f, 20.0f);
+    const LocalLight lamp =
+        LocalLight::spot({0, 5, 0}, {0, -1, 0}, glm::vec3(1.0f), 1.0f, 10.0f, 10.0f, 20.0f);
     const auto box = [](const glm::vec3& center) { return Aabb::fromCenterExtents(center, glm::vec3(0.5f)); };
     CHECK(lightReaches(lamp, box({0, 0, 0})));
     CHECK(lightReaches(lamp, box({0, 5, 0})));       // Around the lamp
@@ -166,7 +167,8 @@ TEST_CASE("Light grid: cones and boxes (#520)") {
     CHECK_FALSE(lightReaches(lamp, box({0, 8, 0}))); // Behind the lamp
     CHECK_FALSE(lightReaches(lamp, box({0, -7, 0})));
     // Wider than a half space: only what is behind it stays dark
-    const LocalLight wide = LocalLight::spot({0, 5, 0}, {0, -1, 0}, glm::vec3(1.0f), 1.0f, 10.0f, 10.0f, 150.0f);
+    const LocalLight wide =
+        LocalLight::spot({0, 5, 0}, {0, -1, 0}, glm::vec3(1.0f), 1.0f, 10.0f, 10.0f, 150.0f);
     CHECK(lightReaches(wide, box({4, 7, 0})));
     CHECK_FALSE(lightReaches(wide, box({0, 9, 0})));
 }

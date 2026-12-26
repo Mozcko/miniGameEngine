@@ -2,6 +2,7 @@
 #include "FrameScenes.h"
 
 #include <mge/core/Particles.h>
+#include <mge/core/LightGrid.h>
 #include <mge/core/LocalLights.h>
 #include <mge/core/Random.h>
 #include <mge/core/Jobs.h>
@@ -1097,7 +1098,8 @@ namespace {
 namespace {
     // 2D toolkit (#216): a 2,000 × 500 map edited and drawn every frame (acceptance: scrolls at 60 fps)
     // Skeletal animation (#201): 100 characters × 30 joints, sample a clip and compute skin matrices
-    // 100 lights in view (#212): per-draw selection of the 8 that reach each object, for 1000 draws
+    // Local lights: what the CPU does per camera for 1000 of them (#520), and selectLocalLights (#212), the
+    // strongest that reach each of 1000 objects
     void registerLightBenchmarks(BenchRunner& runner) {
         constexpr int kDraws = 1000;
         auto lights = std::make_shared<std::vector<mge::LocalLight>>();
@@ -1106,7 +1108,16 @@ namespace {
             lights->push_back(
                 mge::LocalLight::point({rng.nextFloat01() * 60.0f, 2.0f, rng.nextFloat01() * 60.0f},
                                        {1.0f, 0.7f, 0.4f}, 1.0f, 4.0f + rng.nextFloat01() * 4.0f));
+        auto many = std::make_shared<std::vector<mge::LocalLight>>();
+        for (int i = 0; i < 10; i++) many->insert(many->end(), lights->begin(), lights->end());
+        const glm::mat4 camera =
+            glm::perspectiveRH_ZO(1.0f, 1.8f, 0.1f, 200.0f) *
+            glm::lookAt(glm::vec3(30.0f, 5.0f, 70.0f), glm::vec3(30.0f, 0.0f, 30.0f), glm::vec3(0, 1, 0));
         auto sink = std::make_shared<std::uint64_t>(0);
+        runner.add("lights: grid of a camera, 1000 lights", "ns/light", many->size(), [many, camera, sink] {
+            const mge::LightGrid grid(camera, *many);
+            for (const mge::LocalLight& light : *many) *sink += grid.visible(light) ? 1 : 0;
+        });
         runner.add("lights: select 8 of 100 lights per draw", "ns/draw", kDraws, [lights, sink] {
             std::uint32_t chosen[mge::kMaxLightsPerDraw];
             for (int d = 0; d < kDraws; d++) {

@@ -38,8 +38,8 @@ namespace mge {
         const glm::vec3& origin() const { return m_origin; }
 
         // For the shaders
-        const glm::mat4& clip() const { return m_clip; }         // World to clip space
-        const glm::vec4& depthPlane() const { return m_depth; }  // dot(it, (world, 1)) = depth
+        const glm::mat4& clip() const { return m_clip; }           // World to clip space
+        const glm::vec4& depthPlane() const { return m_depth; }    // dot(it, (world, 1)) = depth
         const glm::mat3& unproject() const { return m_unproject; } // (NDC.xy × w, depth) to view space
         bool perspective() const { return m_perspective; }         // w is the depth; else 1
         float startDepth() const { return m_start; }
