@@ -1,3 +1,5 @@
+#include "../InfinitePerspective.h"
+
 #include <doctest/doctest.h>
 #include <mge/core/math/Geometry.h>
 
@@ -69,7 +71,7 @@ TEST_CASE("Frustum: points inside, behind, beyond far, and outside FOV") {
 }
 
 TEST_CASE("Frustum: a projection without a far plane sees everything in front (#520)") {
-    const Frustum frustum = Frustum::fromViewProjection(glm::infinitePerspectiveRH_ZO(1.0f, 1.0f, 0.1f));
+    const Frustum frustum = Frustum::fromViewProjection(mge_test::infinitePerspective(1.0f, 1.0f, 0.1f));
     CHECK(frustum.contains({0.0f, 0.0f, -1.0f}));
     CHECK(frustum.contains({0.0f, 0.0f, -1e6f}));
     CHECK(frustum.intersects(Sphere{{0.0f, 0.0f, -1e6f}, 1.0f}));

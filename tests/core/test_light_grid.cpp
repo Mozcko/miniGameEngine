@@ -1,3 +1,5 @@
+#include "../InfinitePerspective.h"
+
 #include <doctest/doctest.h>
 
 #include <mge/core/LightGrid.h>
@@ -68,7 +70,7 @@ namespace {
         glm::mat4 flipped = glm::perspectiveRH_ZO(1.0f, 1.5f, 0.1f, 200.0f);
         flipped[0] = -flipped[0];
         return {glm::perspectiveRH_ZO(glm::radians(60.0f), 16.0f / 9.0f, 0.05f, 500.0f) * view,
-                glm::infinitePerspectiveRH_ZO(1.2f, 1.0f, 0.1f) * view,
+                mge_test::infinitePerspective(1.2f, 1.0f, 0.1f) * view,
                 glm::perspectiveRH_ZO(1.0f, 1.0f, 0.1f, 100.0f) * 3.0f * view, // Scaled: the same picture
                 glm::orthoRH_ZO(-12.0f, 12.0f, -8.0f, 8.0f, -5.0f, 60.0f) * view,
                 offAxis->viewProjection,
