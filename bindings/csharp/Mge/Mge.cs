@@ -517,6 +517,20 @@ public sealed unsafe class App
         Native.UiImage(Live, texture.Handle, x, y, w, h, c);
     }
 
+    /// <summary>In Render, like Image.</summary>
+    public void Sprite(Texture texture, Sprite sprite)
+    {
+        NativeSprite n = sprite.ToNative();
+        Check(Native.UiSprite(Live, texture.Handle, &n));
+        GC.KeepAlive(sprite.NormalMap);
+    }
+    /// <summary>In Render, for what is drawn in 2D in this frame. camera: the one it is drawn through; null: the world is
+    /// the logical pixels of the window.</summary>
+    public void SetLighting2D(Lighting2D lighting, Camera2D? camera = null) =>
+        Check(Native.UiSetLighting2D(Live, lighting.Raw, camera?.Raw ?? 0));
+    /// <summary>false: what is drawn in 2D from here on isn't lit, like a HUD. Each frame begins with true.</summary>
+    public void SetLit(bool lit) => Native.UiSetLit(Live, lit);
+
     /// <summary>Turns post-processing on with these settings, or every effect off with null.</summary>
     public void SetPost(PostSettings? settings)
     {
@@ -1169,6 +1183,13 @@ public sealed class Texture : SafeHandle
         fixed (byte* p = pixels) return Wrap(Native.TextureCreateRgba(app.Raw, width, height, p));
     }
 
+    /// <summary>The normal map of a picture (RGBA) whose bright parts stand out, strength pixels from black to white.</summary>
+    public static unsafe Texture? NormalMap(App app, int width, int height, ReadOnlySpan<byte> pixels, float strength = 2)
+    {
+        if (width <= 0 || height <= 0 || pixels.Length != (long)width * height * 4) return null;
+        fixed (byte* p = pixels) return Wrap(Native.TextureCreateNormalMap(app.Raw, width, height, p, strength));
+    }
+
     /// <summary>One that views draw into (View.Target), for meshes and App.Image. It is black until the first frame that
     /// draws it, and what is drawn into it shows its image of the frame before. mipmaps: for one that is seen from far
     /// away.</summary>
@@ -1767,6 +1788,7 @@ public sealed unsafe class Camera2D : SafeHandle
         Native.Camera2DDestroy(handle);
         return true;
     }
+    internal nint Raw => handle;
     public void SetViewport(float width, float height) => Native.Camera2DSetViewport(handle, width, height);
     public (float X, float Y) Position
     {

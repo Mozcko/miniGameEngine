@@ -40,10 +40,6 @@ struct mge_chase_camera {
     mge::ChaseCamera camera;
 };
 
-struct mge_camera2d {
-    mge::Camera2D camera;
-};
-
 namespace {
 
     // The payload of an integer-typed C event

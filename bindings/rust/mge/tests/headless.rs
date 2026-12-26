@@ -408,6 +408,35 @@ fn rendering_setup_lights_textures_and_assets_work_headless() {
             assert_eq!(fog.cells, [160, 90, 64]);
             app.set_volumetric_fog(Some(&fog)).unwrap();
             app.set_volumetric_fog(None).unwrap();
+
+            let mut lights_2d = mge::lighting2d::Lighting2D::new();
+            lights_2d.set_ambient([0.0, 0.1, 0.0]);
+            lights_2d.set_depth(0.0).unwrap();
+            assert!(lights_2d.set_depth(-1.0).is_err());
+            let light_2d = mge::lighting2d::Light2D {
+                color: [1.0; 3],
+                range: 100.0,
+                height: 0.0,
+                softness: 0.0,
+                ..Default::default()
+            };
+            lights_2d.add_light(&light_2d, 40.0, 40.0, 0.0);
+            lights_2d
+                .add_occluder(&[[60.0, 0.0], [60.0, 45.0]], false)
+                .unwrap();
+            lights_2d
+                .add_tiles(&[true, false, true], 3, [10.0, 10.0], [30.0, 70.0])
+                .unwrap();
+            assert!(lights_2d
+                .add_tiles(&[], 0, [10.0, 10.0], [0.0, 0.0])
+                .is_err());
+            lights_2d.build([0.0, 0.0], [200.0, 100.0]);
+            assert!((lights_2d.light_at(44.0, 90.0)[0] - 0.558).abs() < 0.01);
+            assert_eq!(lights_2d.light_at(34.0, 90.0)[0], 0.0);
+            assert_eq!(lights_2d.light_at(90.0, 40.0)[0], 0.0);
+            app.set_lighting_2d(&mut lights_2d, None);
+            app.set_lit(false);
+            assert_eq!(mge::lighting2d::Sprite::default().pivot, [0.5, 0.5]);
             let mut water = mge::water::Water::default();
             assert!((0..50).any(|x| water.height_at(x as f32, 0.0, 1.0) > 0.01));
             assert!(water.normal_at(0.0, 0.0, 1.0)[1] > 0.9);

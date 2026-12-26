@@ -627,6 +627,17 @@ m_ui->text({25.0f, 26.0f}, "Score: 1200", glm::vec4(1.0f, 1.0f, 0.2f, 1.0f), /*s
 m_ui->flush(*frame->cmd, frame->swapchain);
 ```
 
+2D games can have lights, with shadows of shapes and tiles and normal maps for sprites (#529):
+```cpp
+m_lighting.clear();                                // mge::Lighting2D
+m_lighting.add(mge::Light2D{}, torchPosition);     // Or gather(registry): entities with Light2D and Occluder2D
+m_ui->setLighting(m_lighting, m_camera, &jobs());  // After begin(): for what is drawn through this Camera2D
+// … the level and its sprites …
+m_ui->setLit(false);                               // The HUD
+```
+`m_lighting.lightAt(player)` tells how much light there is, for example for guards that only see who isn't in the dark. More in
+`src/mge/graphics/README.md`; `examples/platformer2d` has a night (L).
+
 ---
 
 ## 9. Physics & Collisions

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <examples/platformer2d/Platformer.h>
+#include <mge/core/2d/Lighting2D.h>
 #include <mge/core/Camera2D.h>
 #include <mge/graphics/Renderer2D.h>
 
@@ -32,7 +33,19 @@ namespace platformer {
     // the level is centred vertically. view = logical size of the screen
     mge::Camera2D sceneCamera(const Platformer& game, const glm::vec2& view);
 
+    // What the lights need: a wall with a normal map, made in code
+    class NightLook {
+    public:
+        explicit NightLook(mge::GpuDevice& device);
+
+        float time = 0.0f; // Seconds, for the flames
+        mge::Texture2D wall;
+        mge::Texture2D wallNormals;
+        mge::Lighting2D lighting;
+    };
+
     // Draws the level, items, enemies, player, and HUD into ui (between begin and flush), using colored
     // rects and the embedded font: no textures. Only the tiles inside the camera are drawn
-    void drawScene(mge::Renderer2D& ui, const Platformer& game, int levelNumber);
+    // night: in front of a wall, with only the lights of the level (#529)
+    void drawScene(mge::Renderer2D& ui, const Platformer& game, int levelNumber, NightLook* night = nullptr);
 }

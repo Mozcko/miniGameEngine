@@ -17,18 +17,21 @@ namespace mge {
         m_clipStack.clear();
         m_quads.clear();
         m_layer = 0;
+        m_lit = true;
         m_layersSorted = true;
     }
 
-    Draw2DCommand& Batch2D::commandFor(bool textured, const Texture2D* texture, bool nearest,
-                                       const std::optional<Rect2D>& clip) {
+    Draw2DCommand& Batch2D::commandFor(bool textured, const Texture2D* texture, const Texture2D* normalMap,
+                                       bool nearest, const std::optional<Rect2D>& clip) {
         if (!m_commands.empty()) {
             Draw2DCommand& last = m_commands.back();
             if (last.clip == clip) {
                 if (!textured) return last; // White via UV: fits in any batch
-                if (last.texture == texture && last.nearest == nearest) return last;
+                if (last.texture == texture && last.normalMap == normalMap && last.nearest == nearest)
+                    return last;
                 if (!last.texture) { // Only untextured quads so far: the batch adopts this texture
                     last.texture = texture;
+                    last.normalMap = normalMap;
                     last.nearest = nearest;
                     return last;
                 }
@@ -36,6 +39,7 @@ namespace mge {
         }
         Draw2DCommand command;
         command.texture = textured ? texture : nullptr;
+        command.normalMap = textured ? normalMap : nullptr;
         command.nearest = nearest;
         command.clip = clip;
         command.firstVertex = static_cast<std::uint32_t>(m_vertices.size());
@@ -44,18 +48,33 @@ namespace mge {
     }
 
     void Batch2D::quadCorners(bool textured, const Texture2D* texture, bool nearest,
-                              const glm::vec2 corners[4], const glm::vec2 uvs[4], const glm::vec4& color) {
+                              const glm::vec2 corners[4], const glm::vec2 uvs[4], const glm::vec4& color,
+                              const Texture2D* normalMap) {
         // Fully clipped: do not emit vertices
         if (!m_clipStack.empty() && m_clipStack.back().empty()) return;
         const std::optional<Rect2D> clip =
             m_clipStack.empty() ? std::nullopt : std::optional<Rect2D>(m_clipStack.back());
-        Draw2DCommand& command = commandFor(textured, texture, nearest, clip);
+        Draw2DCommand& command = commandFor(textured, texture, normalMap, nearest, clip);
         if (!m_quads.empty() && m_layer < m_quads.back().layer) m_layersSorted = false;
         m_quads.push_back({m_layer, static_cast<std::uint32_t>(m_commands.size() - 1), textured});
+        // For the lit shader: which way the texture's u goes on screen, and in z 0 = not lit, ±1 = lit, ±2
+        // with a normal map; below 0 when the texture is mirrored
+        glm::vec3 frame(1.0f, 0.0f, 0.0f);
+        if (m_lit) {
+            frame.z = 1.0f;
+            if (textured && normalMap) {
+                const glm::vec2 right = (corners[1] - corners[0]) * (uvs[1].x < uvs[0].x ? -1.0f : 1.0f);
+                const glm::vec2 up = (corners[0] - corners[3]) * (uvs[0].y < uvs[3].y ? -1.0f : 1.0f);
+                const float length = glm::length(right);
+                if (length > 0.0f) frame = glm::vec3(right / length, 1.0f);
+                frame.z = right.y * up.x - right.x * up.y < 0.0f ? -2.0f : 2.0f;
+            }
+        }
         constexpr int kOrder[6] = {0, 1, 2, 0, 2, 3};
         for (int i : kOrder) {
             GpuVertex v{};
             v.position = glm::vec3(corners[i], 0.0f);
+            v.normal = frame;
             v.color = color;
             v.uv = textured ? uvs[i] : glm::vec2(kNoTexture);
             m_vertices.push_back(v);
@@ -148,7 +167,7 @@ namespace mge {
         const float vTop = draw.flipY ? draw.uvMin.y : draw.uvMax.y;
         const float vBottom = draw.flipY ? draw.uvMax.y : draw.uvMin.y;
         const glm::vec2 uvs[4] = {{uLeft, vTop}, {uRight, vTop}, {uRight, vBottom}, {uLeft, vBottom}};
-        quadCorners(true, texture, draw.nearest, corners, uvs, draw.tint);
+        quadCorners(true, texture, draw.nearest, corners, uvs, draw.tint, draw.normalMap);
     }
 
     glm::vec2 Batch2D::text(const Font& font, const Texture2D* atlasTexture, const glm::vec2& pos,
@@ -204,7 +223,8 @@ namespace mge {
             const QuadInfo& info = m_quads[index];
             const Draw2DCommand& source = oldCommands[info.command];
             // The same merge rules as when the quads were added, now in layer order
-            Draw2DCommand& command = commandFor(info.textured, source.texture, source.nearest, source.clip);
+            Draw2DCommand& command =
+                commandFor(info.textured, source.texture, source.normalMap, source.nearest, source.clip);
             if (command.vertexCount == 0) command.firstVertex = static_cast<std::uint32_t>(vertices.size());
             const auto first = m_vertices.begin() + std::ptrdiff_t(index) * 6;
             vertices.insert(vertices.end(), first, first + 6);

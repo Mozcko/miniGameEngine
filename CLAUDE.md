@@ -214,6 +214,9 @@ Overlay (#43): `DebugOverlay` (`addFrame(ms, frame->acquireMs)`, `setCounter(nam
 `tileOrigin/worldToTile` for ortho/iso/hex, `animatedTile`, object layers, `parseTiledJson`), `Json.h` (`mge::json::parse/write`).
 Graphics: `drawTilemap(batch, map, textures, camera, {time})`, `drawSpriteFrame`. `Batch2D::setLayer(n)` = sort layer (lower
 first, stable; sorted in `Renderer2D::flush`). `examples/platformer2d` uses `Tilemap` (terrain), `Camera2D` and layers.
+Lights (#529): core `2d/Lighting2D.h` (`Light2D`/`Occluder2D` components; `Lighting2D`: `clear`, `gather(registry)`/`add`/`addOccluder`/`addTiles`, `lightAt`);
+`Renderer2D::setLighting(lighting, camera2D, &jobs)` after `begin`, `setLit(false)` for the HUD, `SpriteDraw::normalMap`, `TilemapDrawOptions::normalMaps`,
+`texgen::normalMap`. Cells and shadow rows are made on the CPU: change `Lighting2D.cpp` and `mge/lighting2d.glsl` together. C: `mge_lighting2d_*`, `mge_ui_sprite`.
 
 ## Audio (M5)
 `mge_synth` (headless, always built): `Mixer` — game thread enqueues POD commands in a lock‑free `SpscQueue` (`playTone`,

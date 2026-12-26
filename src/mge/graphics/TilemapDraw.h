@@ -17,6 +17,8 @@ namespace mge {
         float time = 0.0f;    // Seconds, for animated tiles
         glm::vec4 tint{1.0f}; // Multiplied with each layer's opacity
         bool nearest = true;  // Pixel art
+        // For lights (#529): normalMaps[i] goes with textures[i]; nullptr or missing = flat
+        const std::vector<const Texture2D*>* normalMaps = nullptr;
     };
 
     // textures[i] is the image of map.tilesets[i] (tilesets without one are skipped). Returns the number of

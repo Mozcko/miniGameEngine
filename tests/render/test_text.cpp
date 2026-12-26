@@ -656,4 +656,12 @@ TEST_CASE("Render: 2D platformer, level 4 (ice, snow, water, bridge) (#45)") {
     const mge_test::GoldenResult result = mge_test::compareWithGolden("platformer_level4", image);
     if (!result.message.empty()) MESSAGE(result.message);
     CHECK(result.passed);
+
+    // At night, with lights (#529)
+    platformer::NightLook night(gpu.device());
+    const mge_test::Image dark = drawUi(gpu.device(), 960, 384, 1.0f,
+                                        [&](Renderer2D& ui) { platformer::drawScene(ui, game, 4, &night); });
+    const mge_test::GoldenResult darkResult = mge_test::compareWithGolden("platformer_level4_night", dark);
+    if (!darkResult.message.empty()) MESSAGE(darkResult.message);
+    CHECK(darkResult.passed);
 }
