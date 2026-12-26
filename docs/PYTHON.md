@@ -655,9 +655,10 @@ def on_init(self):
     return True
 
 def on_render(self):
-    effects = mge.TextEffects(outline=3, shadow=(4, 5), shadow_softness=3)
+    effects = mge.TextEffects(outline=3, shadow=mge.Vec2(4, 5), shadow_softness=3)
     width, height = self.title.measure("The Bridge", 96)
-    self.renderer.draw_text("The Bridge", x - width / 2, y, color=(1, 0.8, 0.2, 1), font=self.title, size=96, effects=effects)
+    self.renderer.draw_text("The Bridge", x - width / 2, y, color=mge.Vec4(1, 0.8, 0.2, 1),
+                            font=self.title, size=96, effects=effects)
 ```
 A `.ttf` or `.otf` works, too, for texts of about the `size` it is loaded with (#533).
 

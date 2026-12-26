@@ -17,7 +17,7 @@ def test_measure() -> None:
 
 
 def test_effects() -> None:
-    effects = mge.TextEffects(outline=2, shadow=(3, 4))
+    effects = mge.TextEffects(outline=2, shadow=mge.Vec2(3, 4))
     assert effects.outline == 2 and effects.shadow.y == 4
     assert effects.outline_color.w == 1 and effects.shadow_softness == 0
 
