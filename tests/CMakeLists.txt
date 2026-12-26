@@ -262,7 +262,8 @@ if(MGE_BUILD_MODULES)
 
     # Visual snapshots (#358): `mge snapshot` per example with a snapshots.json (goldens in examples/<x>/snapshots/;
     # diffs in <build>/snapshots/<x>/). MGE_UPDATE_GOLDEN=1 rewrites the goldens
-    foreach(example sdf_scene action2d action3d catapult noir_room outpost spell_arena split_screen blizzard)
+    foreach(example sdf_scene action2d action3d catapult noir_room outpost spell_arena split_screen blizzard
+            postfx)
         if(TARGET mge AND TARGET ${example} AND EXISTS ${PROJECT_SOURCE_DIR}/examples/${example}/snapshots.json)
             add_test(NAME "snapshot: ${example}"
                      COMMAND $<TARGET_FILE:mge> snapshot --binary $<TARGET_FILE:${example}>
@@ -560,9 +561,13 @@ if(MGE_BUILD_MODULES)
     set_tests_properties("c:fx: particles on the GPU that collide with the scene" PROPERTIES
         LABELS gpu SKIP_RETURN_CODE 77 FAIL_REGULAR_EXPRESSION "Validation Error"
         ENVIRONMENT "SDL_VIDEODRIVER=offscreen;SDL_AUDIODRIVER=dummy;ASAN_OPTIONS=detect_leaks=0:abort_on_error=1;MGE_DETERMINISTIC=1;MGE_CAPTURE=80:${CMAKE_CURRENT_BINARY_DIR}/capture-c-fx")
+    add_test(NAME "c:render: TAA and motion blur on the GPU" COMMAND mge_c_tests motion_gpu)
+    set_tests_properties("c:render: TAA and motion blur on the GPU" PROPERTIES
+        LABELS gpu SKIP_RETURN_CODE 77 FAIL_REGULAR_EXPRESSION "Validation Error"
+        ENVIRONMENT "SDL_VIDEODRIVER=offscreen;SDL_AUDIODRIVER=dummy;ASAN_OPTIONS=detect_leaks=0:abort_on_error=1;MGE_DETERMINISTIC=1;MGE_CAPTURE=6,7:${CMAKE_CURRENT_BINARY_DIR}/capture-c-motion")
     add_test(NAME "c:lights: 196 point lights on the GPU" COMMAND mge_c_tests lights_gpu)
     file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/capture-c ${CMAKE_CURRENT_BINARY_DIR}/capture-c-views
-        ${CMAKE_CURRENT_BINARY_DIR}/capture-c-fx)
+        ${CMAKE_CURRENT_BINARY_DIR}/capture-c-fx ${CMAKE_CURRENT_BINARY_DIR}/capture-c-motion)
     set_tests_properties("c:lights: 196 point lights on the GPU" PROPERTIES
         LABELS gpu SKIP_RETURN_CODE 77 FAIL_REGULAR_EXPRESSION "Validation Error"
         ENVIRONMENT "SDL_VIDEODRIVER=offscreen;SDL_AUDIODRIVER=dummy;ASAN_OPTIONS=detect_leaks=0:abort_on_error=1;MGE_CAPTURE=2:${CMAKE_CURRENT_BINARY_DIR}/capture-c")

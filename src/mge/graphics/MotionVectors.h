@@ -43,6 +43,7 @@ namespace mge {
                         std::uint32_t firstJoint, std::uint32_t jointCount, const MorphDraw& morph,
                         const DrawItem& item);
         void discard(); // What was noted since the last render()
+        void forget();  // Also the last frame: everything is new in the next one, and so rests
 
         // --- After the scene's pass: by PostProcess ---
 
@@ -115,6 +116,7 @@ namespace mge {
         Table m_draws;  // How often a mesh was drawn in this frame
         Table m_places; // Where an object is in m_before
         std::uint32_t m_queues = 0;
+        bool m_forgotten = false; // Until the next render()
         GpuBuffer m_joints; // The joints of m_now, and then those of m_before
         std::uint32_t m_jointCapacity = 0;
         std::vector<glm::mat4> m_jointUpload;

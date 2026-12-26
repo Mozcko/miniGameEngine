@@ -46,10 +46,13 @@ static int check_render_setup(mge_app* app, const char* pack_path) {
     TEST_ASSERT_EQ(post.struct_size, sizeof(mge_post_settings));
     TEST_ASSERT(!post.bloom);
     TEST_ASSERT(post.exposure == 1.0f && post.saturation == 1.0f && post.render_scale == 1.0f);
+    TEST_ASSERT(post.motion_blur == 0.0f);
     mge_post_settings_modern(&post);
     TEST_ASSERT(post.bloom && post.tonemap == MGE_TONEMAP_ACES && post.antialiasing == MGE_AA_FXAA);
     TEST_ASSERT_EQ(mge_renderer_set_post(app, &post), MGE_OK);
     TEST_ASSERT_EQ(mge_renderer_set_post(app, NULL), MGE_OK);
+    TEST_ASSERT_EQ(mge_renderer_reset_history(app), MGE_OK);
+    TEST_ASSERT_EQ(mge_renderer_reset_history(NULL), MGE_ERROR_INVALID_ARGUMENT);
     post.struct_size = 0;
     TEST_ASSERT_EQ(mge_renderer_set_post(app, &post), MGE_ERROR_INVALID_ARGUMENT);
     TEST_ASSERT(mge_renderer_set_post(NULL, NULL) == MGE_ERROR_INVALID_ARGUMENT);
@@ -179,5 +182,109 @@ int test_c_render(void) {
     TEST_ASSERT_EQ(mge_app_run(&config, &callbacks), 0);
     remove(pack_path);
     TEST_ASSERT_EQ(state.result, 0);
+    return 0;
+}
+
+/* --- TAA and motion blur (#523) --- */
+
+#define MOTION_SIZE 128
+
+typedef struct MotionState {
+    mge_mesh* box;
+    int frame;
+    int result; /* -1: no GPU */
+} MotionState;
+
+static bool motion_init(mge_app* app, void* user_data) {
+    MotionState* s = (MotionState*)user_data;
+    mge_post_settings post;
+    mge_lighting white;
+    int i;
+    s->box = mge_mesh_create_cube(app, 1.0f);
+    s->result = s->box ? 0 : 1;
+    mge_post_settings_default(&post);
+    post.antialiasing = MGE_AA_TAA;
+    post.motion_blur = 1.0f;
+    if (mge_renderer_set_post(app, &post) != MGE_OK) s->result = 2;
+    memset(&white, 0, sizeof(white));
+    white.sun_dir[1] = -1.0f;
+    for (i = 0; i < 3; i++) white.sky_ambient[i] = white.ground_ambient[i] = 1.0f;
+    mge_renderer_set_lighting(app, &white);
+    mge_sky_set_enabled(app, false);
+    return true;
+}
+
+/* 0.25 to the right in each frame: 4 pixels */
+static void motion_render(mge_app* app, void* user_data) {
+    MotionState* s = (MotionState*)user_data;
+    const float view[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, -10, 1};
+    const float proj[16] = {0.25f, 0, 0, 0, 0, 0.25f, 0, 0, 0, 0, -0.05f, 0, 0, 0, 0, 1};
+    float model[16] = {2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 1};
+    model[12] = -1.5f + 0.25f * (float)s->frame;
+    if (++s->frame == 7) mge_renderer_reset_history(app);
+    mge_renderer_set_camera(app, view, proj);
+    mge_renderer_draw_mesh(app, s->box, model, NULL);
+}
+
+/* Pixels of the middle row that are neither the box nor the background */
+static int between(const char* directory, int frame, int* inside) {
+    char path[1024];
+    int x, width = 0, height = 0, count = 0;
+    uint8_t* pixels;
+    snprintf(path, sizeof(path), "%s/frame_%d.png", directory, frame);
+    pixels = testReadPng(path, &width, &height);
+    if (!pixels || width != MOTION_SIZE || height != MOTION_SIZE) {
+        free(pixels);
+        return -1;
+    }
+    {
+        const uint8_t* row = pixels + (MOTION_SIZE / 2) * MOTION_SIZE * 4;
+        int low = 255, high = 0;
+        for (x = 0; x < MOTION_SIZE; x++) {
+            if (row[x * 4] < low) low = row[x * 4];
+            if (row[x * 4] > high) high = row[x * 4];
+        }
+        *inside = 0;
+        for (x = 0; x < MOTION_SIZE; x++) {
+            if (row[x * 4] > low + 8 && row[x * 4] < high - 8) count++;
+            if (row[x * 4] >= high - 8) (*inside)++;
+        }
+    }
+    free(pixels);
+    return count;
+}
+
+int test_c_motion_gpu(void) {
+    const char* capture = getenv("MGE_CAPTURE");
+    mge_app_config config;
+    mge_app_callbacks callbacks;
+    MotionState state;
+    int code, moving, cut, inside[2];
+    TEST_ASSERT(capture != NULL && strncmp(capture, "6,7:", 4) == 0);
+    memset(&config, 0, sizeof(config));
+    config.struct_size = sizeof(config);
+    config.width = MOTION_SIZE;
+    config.height = MOTION_SIZE;
+    config.max_frames = 9;
+    config.modules = MGE_MODULE_PLATFORM | MGE_MODULE_GPU | MGE_MODULE_GRAPHICS;
+    memset(&state, 0, sizeof(state));
+    state.result = -1;
+    memset(&callbacks, 0, sizeof(callbacks));
+    callbacks.struct_size = sizeof(callbacks);
+    callbacks.on_init = motion_init;
+    callbacks.on_render = motion_render;
+    callbacks.user_data = &state;
+    code = mge_app_run(&config, &callbacks);
+    if (state.result == -1) return 77; /* No GPU */
+    TEST_ASSERT_EQ(code, 0);
+    mge_mesh_destroy(state.box);
+
+    capture = strchr(capture, ':') + 1;
+    moving = between(capture, 6, &inside[0]);
+    cut = between(capture, 7, &inside[1]);
+    printf("moving %d (%d) cut %d (%d)\n", moving, inside[0], cut, inside[1]);
+    TEST_ASSERT(moving >= 3); /* Its left and right edges */
+    TEST_ASSERT_EQ(cut, 0);   /* History forgotten: as if it didn't move */
+    TEST_ASSERT(inside[1] > 10);
     return 0;
 }

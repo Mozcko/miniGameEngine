@@ -1,7 +1,7 @@
 // Post-processing demo (#215): the scene renders into PostProcess's HDR target, then the chain runs into the
 // swapchain and the HUD is drawn on top. 1: off, 2: modern (SSAO, bloom, ACES, grading, vignette, FXAA), 3:
-// PS1 (low-res, 15-bit colour, dithering), 4: PS1 + a custom CRT pass. POSTFX_PRESET=off|modern|ps1|crt picks
-// the starting one. Zero assets.
+// PS1 (low-res, 15-bit colour, dithering), 4: PS1 + a custom CRT pass, 5: film (modern with TAA instead of
+// FXAA, and motion blur). POSTFX_PRESET=off|modern|ps1|crt|film picks the starting one. Zero assets.
 #include <mge/core/Particles.h>
 #include <mge/graphics/ParticleDraw.h>
 #include <mge/mge.h>
@@ -23,7 +23,8 @@ namespace {
         Off,
         Modern,
         Ps1,
-        Crt
+        Crt,
+        Film
     };
 
     const char* presetName(Preset preset) {
@@ -32,6 +33,7 @@ namespace {
         case Preset::Modern: return "MODERN (BLOOM, ACES, GRADE, VIGNETTE, FXAA)";
         case Preset::Ps1: return "PS1 (LOW-RES, 15-BIT, DITHER)";
         case Preset::Crt: return "PS1 + CUSTOM CRT PASS";
+        case Preset::Film: return "FILM (MODERN WITH TAA AND MOTION BLUR)";
         }
         return "";
     }
@@ -54,6 +56,7 @@ namespace {
             actions.bind("Modern", mge::Key::Num2);
             actions.bind("Ps1", mge::Key::Num3);
             actions.bind("Crt", mge::Key::Num4);
+            actions.bind("Film", mge::Key::Num5);
 
             mge::GpuDevice& device = m_gpu->device();
             // Everything drawn into the scene uses the HDR scene format; the HUD draws to the swapchain
@@ -73,6 +76,7 @@ namespace {
             m_pillar = device.uploadMesh(prim::box({0.6f, 3.0f, 0.6f}, {0.45f, 0.45f, 0.5f, 1.0f}));
             // Crystals: vertex colours above 1 make them over-bright in the HDR target (bloom picks them up)
             m_crystal = device.uploadMesh(prim::icosphere(0.35f, 2, {0.6f, 2.4f, 3.0f, 1.0f}));
+            m_comet = device.uploadMesh(prim::icosphere(0.22f, 2, {3.0f, 1.3f, 0.5f, 1.0f}));
             m_logs = device.uploadMesh(prim::box({1.2f, 0.25f, 1.2f}, {0.35f, 0.2f, 0.1f, 1.0f}));
             m_fire = mge::ParticleEmitter(mge::particles::fire());
             m_smoke = mge::ParticleEmitter(mge::particles::smoke());
@@ -92,6 +96,7 @@ namespace {
                 if (name == "off") preset = Preset::Off;
                 if (name == "ps1") preset = Preset::Ps1;
                 if (name == "crt") preset = Preset::Crt;
+                if (name == "film") preset = Preset::Film;
             }
             setPreset(preset);
             return true;
@@ -109,6 +114,7 @@ namespace {
             if (m_platform->wasActionPressed("Modern")) setPreset(Preset::Modern);
             if (m_platform->wasActionPressed("Ps1")) setPreset(Preset::Ps1);
             if (m_platform->wasActionPressed("Crt")) setPreset(Preset::Crt);
+            if (m_platform->wasActionPressed("Film")) setPreset(Preset::Film);
         }
 
         void onRender() override {
@@ -123,12 +129,18 @@ namespace {
             const glm::vec3 eye(std::sin(orbit) * 9.0f, 3.5f, std::cos(orbit) * 9.0f);
             const glm::mat4 view = glm::lookAt(eye, glm::vec3(0.0f, 1.0f, 0.0f), glm::vec3(0, 1, 0));
             const glm::mat4 proj = glm::perspectiveRH_ZO(glm::radians(55.0f), aspect, 0.1f, 100.0f);
+            // TAA (#523) draws each frame a fraction of a pixel aside, and it and motion blur need to know
+            // what moves: both calls do nothing without them
+            const mge::CameraMatrices camera = m_post->setCamera(mge::viewCamera(view, proj));
+            m_renderer->setMotion(m_post->motion());
 
             if (m_renderer->begin(*frame->cmd, scene, width, height, glm::vec4(m_lighting.fogColor, 1.0f))) {
-                m_renderer->setCamera(proj * view, eye);
+                m_renderer->setCamera(camera.viewProjection, eye);
                 m_renderer->setLighting(m_lighting);
                 m_renderer->draw(m_ground, glm::mat4(1.0f));
                 m_renderer->draw(m_logs, glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, 0.12f, 0.0f)));
+                const glm::vec3 comet(std::cos(m_time * 5.0f) * 3.9f, 2.0f, std::sin(m_time * 5.0f) * 3.9f);
+                m_renderer->draw(m_comet, glm::translate(glm::mat4(1.0f), comet));
                 for (int i = 0; i < 6; ++i) {
                     const float angle = float(i) * 1.0472f;
                     const glm::vec3 ring(std::cos(angle) * 5.0f, 0.0f, std::sin(angle) * 5.0f);
@@ -153,7 +165,7 @@ namespace {
 
             m_ui->begin(frame->width, frame->height, 1);
             const std::string line = std::string("POST-PROCESSING: ") + presetName(m_preset) +
-                                     "   1 OFF  2 MODERN  3 PS1  4 CRT   ESC QUIT";
+                                     "   1 OFF  2 MODERN  3 PS1  4 CRT  5 FILM   ESC QUIT";
             m_ui->text({16.0f, 16.0f}, line, glm::vec4(0.95f), 1.0f);
             m_ui->flush(*frame->cmd, frame->swapchain);
         }
@@ -163,6 +175,7 @@ namespace {
             m_crate = {};
             m_pillar = {};
             m_crystal = {};
+            m_comet = {};
             m_logs = {};
             m_particles.reset();
             m_renderer.reset();
@@ -175,6 +188,11 @@ namespace {
             m_preset = preset;
             mge::PostSettings settings;
             if (preset == Preset::Modern) settings = mge::PostSettings::modern();
+            if (preset == Preset::Film) {
+                settings = mge::PostSettings::modern();
+                settings.antialiasing = mge::Antialiasing::Taa;
+                settings.motionBlur = 0.5f; // The shutter is open half of the frame, as in films
+            }
             if (preset == Preset::Ps1 || preset == Preset::Crt) settings = mge::PostSettings::ps1();
             m_post->setSettings(settings);
             m_post->setPassEnabled(m_crtPass, preset == Preset::Crt);
@@ -198,6 +216,7 @@ namespace {
         mge::GpuMesh m_crate;
         mge::GpuMesh m_pillar;
         mge::GpuMesh m_crystal;
+        mge::GpuMesh m_comet;
         mge::GpuMesh m_logs;
         mge::ParticleEmitter m_fire;
         mge::ParticleEmitter m_smoke;

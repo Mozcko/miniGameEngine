@@ -124,6 +124,10 @@ def test_sky_and_lighting():
     r.set_gpu_driven(True)
     r.set_gpu_driven(False)
     r.set_post(mge.PostSettings.modern())
+    film = mge.PostSettings(antialiasing=mge.Antialiasing.TAA, motion_blur=0.5)
+    assert film.motion_blur == 0.5 and mge.PostSettings().motion_blur == 0.0
+    r.set_post(film)
+    r.reset_history()
     r.set_post(None)
     assert app.run() == 0
     assert r.time_of_day == pytest.approx(1.5, abs=0.05)

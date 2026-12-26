@@ -169,6 +169,7 @@ namespace mge {
         void resetHistory() {
             m_historyFrames = 0;
             m_moved = false;
+            if (m_motion) m_motion->forget();
         }
         // Whether TAA moves the camera. Off under MGE_DETERMINISTIC=1, where a frame should not depend on
         // its number: a still image is then the same as without TAA

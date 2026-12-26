@@ -400,6 +400,13 @@ fn rendering_setup_lights_textures_and_assets_work_headless() {
             assert!(modern.bloom);
             assert_eq!(modern.tonemap, mge::Tonemap::Aces);
             let _ = app.set_post(Some(&modern));
+            let film = PostSettings {
+                antialiasing: mge::Antialiasing::Taa,
+                motion_blur: 0.5,
+                ..modern
+            };
+            let _ = app.set_post(Some(&film));
+            app.reset_history().unwrap();
             let _ = app.set_post(None);
             let shadows = ShadowSettings::default();
             assert!(shadows.enabled && (1..=4).contains(&shadows.cascade_count));

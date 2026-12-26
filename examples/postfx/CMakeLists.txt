@@ -7,9 +7,9 @@ mge_add_game(postfx
     SMOKE_FRAMES 120)
 mge_add_shaders(postfx SHADERS shaders/crt.frag)
 
-# One more smoke test per preset (POSTFX_PRESET=off|modern|ps1|crt)
+# One more smoke test per preset (POSTFX_PRESET=off|modern|ps1|crt|film)
 if(MGE_BUILD_TESTS)
-    foreach(preset ps1 crt)
+    foreach(preset ps1 crt film)
         add_test(NAME "smoke: postfx offscreen 60 frames (${preset})" COMMAND postfx
                  WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/tests)
         set_tests_properties("smoke: postfx offscreen 60 frames (${preset})" PROPERTIES

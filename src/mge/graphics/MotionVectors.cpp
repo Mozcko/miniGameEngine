@@ -128,6 +128,12 @@ namespace mge {
         m_queues = 0;
     }
 
+    void MotionVectors::forget() {
+        discard();
+        m_before.clear();
+        m_forgotten = true;
+    }
+
     std::uint64_t MotionVectors::keyOf(const GpuMesh& mesh, const DrawItem& item, bool queued) {
         std::uint64_t key = mixed(1, reinterpret_cast<std::uintptr_t>(mesh.vertexBuffer()));
         key = mixed(key, (std::uint64_t(mesh.firstIndex) << 32) | std::uint32_t(mesh.vertexOffset));
@@ -189,7 +195,9 @@ namespace mge {
     }
 
     void MotionVectors::add(GpuScene& scene) {
-        for (const GpuScene::Moved& moved : scene.takeMoved()) {
+        const std::vector<GpuScene::Moved>& all = scene.takeMoved();
+        if (m_forgotten) return;
+        for (const GpuScene::Moved& moved : all) {
             Object object;
             object.model = moved.now;
             object.before = moved.before;
@@ -311,6 +319,7 @@ namespace mge {
         if (!m_movedObjects.empty()) drawMoved(cmd, depth, cameras);
 
         std::swap(m_now, m_before);
+        m_forgotten = false;
         discard();
         return true;
     }

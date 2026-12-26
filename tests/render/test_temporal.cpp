@@ -244,6 +244,10 @@ TEST_CASE("Render: motion vectors of the camera and of all kinds of meshes (#523
         draw(1, useGpuScene);
         CHECK(stage.post.motion()->moved() == 0);
         for (const glm::vec2& m : stage.motions()) REQUIRE(glm::length(m) < 0.01f);
+        // Neither after a cut
+        stage.post.resetHistory();
+        draw(2, useGpuScene);
+        CHECK(stage.post.motion()->moved() == 0);
     }
 }
 
@@ -461,7 +465,16 @@ TEST_CASE("Render: motion blur of what moves, and only of that (#523)") {
     const auto golden = mge_test::compareWithGolden("motion_blur", blurred);
     CHECK_MESSAGE(golden.passed, golden.message);
 
-    // A cut is no motion
+    // A cut is no motion, whatever moves
+    x = 0.3f;
+    stage.post.resetHistory();
+    stage.frame(draw);
+    const Image jumped = stage.image();
+    stage.post.setSettings({});
+    stage.frame(draw);
+    CHECK(differentPixels(jumped, stage.image(), 0) == 0);
+    stage.post.setSettings(with(Antialiasing::None, 1.0f));
+    for (int i = 0; i < 2; i++) stage.frame(draw);
     stage.camera = lookFrom({0.0f, 2.0f, -6.0f}, {0.0f, 0.5f, 0.0f});
     stage.frame(draw);
     const Image cut = stage.image();
