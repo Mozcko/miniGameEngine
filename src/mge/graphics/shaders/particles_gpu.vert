@@ -28,6 +28,7 @@ layout(set = 1, binding = 0) uniform Draw {
 
 layout(location = 0) out vec4 outColor;
 layout(location = 1) out vec2 outUv;
+layout(location = 2) out vec3 outWorldPosition;
 
 // Which key follows t, and how far it is on the way to it (ParticleCurve::evaluate)
 int keyAfter(vec4 times, uint count, float t, out float along) {
@@ -61,6 +62,7 @@ void main() {
 
     outColor = color;
     outUv = vec2(0.0);
+    outWorldPosition = vec3(0.0);
     if (!(t < 1.0) || halfSize <= 0.0 || color.a <= 0.0) { // Dead or invisible: a quad without a size
         gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
         return;
@@ -71,7 +73,8 @@ void main() {
     float s = sin(p.look.y);
     vec3 side = (right.xyz * c + up.xyz * s) * halfSize;
     vec3 above = (up.xyz * c - right.xyz * s) * halfSize;
-    gl_Position = viewProjection * vec4(center + side * corner.x + above * corner.y, 1.0);
+    outWorldPosition = center + side * corner.x + above * corner.y;
+    gl_Position = viewProjection * vec4(outWorldPosition, 1.0);
 
     uint frame = min(uint(t * float(sheet.z)), sheet.z - 1u) % (sheet.x * sheet.y);
     vec2 cell = 1.0 / vec2(sheet.xy);

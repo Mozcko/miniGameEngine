@@ -14,6 +14,7 @@ layout(set = 2, binding = 4) uniform sampler2D normals;           // x and z of 
 #define MGE_SHADOWS
 #define MGE_ENVIRONMENT
 #define MGE_REFLECTIONS
+#define MGE_FOG_VOLUME_BINDING 14
 #include "mge/lighting.glsl"
 #include "mge/decals.glsl"
 #include "mge/value_noise.glsl"

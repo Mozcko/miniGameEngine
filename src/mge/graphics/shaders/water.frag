@@ -8,6 +8,7 @@
 #define MGE_SHADOWS
 #define MGE_ENVIRONMENT
 #define MGE_REFLECTIONS
+#define MGE_FOG_VOLUME_BINDING 14
 #include "mge/lighting.glsl"
 
 #define MGE_WATER_SET 3
@@ -174,7 +175,9 @@ void main() {
     vec3 own = deep * (1.0 - through) * (1.0 - fresnel) + mirror * fresnel + shine * edge;
     own = mix(own, waterFoam.rgb * daylit, foam);
     float fog = calculateFogFactor(position);
-    vec3 color = seen * kept + own * (1.0 - fog) + fogColor.rgb * fog * (1.0 - kept);
+    vec4 volume = volumetricFog(position);
+    vec3 color = seen * kept + (own * (1.0 - fog) + fogColor.rgb * fog * (1.0 - kept)) * volume.a +
+                 volume.rgb * (1.0 - kept);
     float alpha = 1.0;
     if (!image) alpha = clamp(0.75 + 0.25 * fresnel, 0.0, 1.0);
     outColor = vec4(color, alpha);

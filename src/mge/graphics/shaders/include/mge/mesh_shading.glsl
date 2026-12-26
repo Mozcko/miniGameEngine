@@ -3,8 +3,8 @@
 // double-sided), lighting and fog, flash.
 // Samplers (set 2): 0 albedo, 1 shadow map, 2 metallic-roughness, 3 normal, 4 occlusion, 5 emissive
 // (MeshRenderer binds a 1×1 white texture for any that is missing), 6-8 environment (#364), 9-10 decals,
-// 11 reflection probes, 12-13 image of the scene and its depth (#526).
-// Storage buffers (set 2): 14 local lights, 15 their clusters (#520), 16 decals, 17 their clusters (#524).
+// 11 reflection probes, 12-13 image of the scene and its depth (#526), 14 volumetric fog (#527).
+// Storage buffers (set 2): 15 local lights, 16 their clusters (#520), 17 decals, 18 their clusters (#524).
 // Uniforms (set 3): 0 Lighting, 1 LocalLights, 2 Shadows, 3 Material.
 #ifndef MGE_MESH_SHADING_GLSL
 #define MGE_MESH_SHADING_GLSL
@@ -19,6 +19,7 @@ layout(set = 2, binding = 5) uniform sampler2D emissiveMap;
 #define MGE_SHADOWS
 #define MGE_ENVIRONMENT
 #define MGE_REFLECTIONS
+#define MGE_FOG_VOLUME_BINDING 14
 #include "mge/lighting.glsl"
 #include "mge/decals.glsl"
 #include "mge/value_noise.glsl"

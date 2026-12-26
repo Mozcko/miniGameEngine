@@ -19,7 +19,12 @@ layout(set = 3, binding = 0) uniform SkyUniforms {
     vec4 sunDirection; // Direction the light travels toward
     vec4 sunColor;
     vec4 sunParams;    // x: sunSize (cos radius), y: sunGlow, z: starsIntensity, w: starsSeed
+    mat4 fogVolumeClip; // Volumetric fog (#527)
+    vec4 fogVolumeDepth;
+    vec4 fogVolumeSlices;
 };
+#define MGE_FOG_VOLUME_BINDING 0
+#include "mge/fog.glsl"
 
 void main() {
     // Reconstruct world-space view ray (SDL GPU NDC: Y up, Z in [0, 1])
@@ -29,5 +34,6 @@ void main() {
 
     vec3 sky = proceduralSky(ray, zenithColor.rgb, horizonColor.rgb, groundColor.rgb, sunDirection.xyz,
                              sunColor.rgb, sunParams, 1.0, 1.0);
-    outColor = vec4(sky, 1.0);
+    vec4 fog = volumetricFogAt(inNdc, 1e30); // Behind all of it
+    outColor = vec4(sky * fog.a + fog.rgb, 1.0);
 }
