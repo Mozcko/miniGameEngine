@@ -262,6 +262,16 @@ mge crash report.txt --binary build-release/my_game       # the build before it 
 It needs `addr2line` (binutils, Linux) and the program that crashed with debug information (`-g`; the `dev` preset has it).
 Without them the stack stays as addresses.
 
+### `mge replay`
+Plays a recorded run of the game again (#537, [what a game needs for it](../src/mge/core/README.md#replays--mgecorereplayh-537)):
+```bash
+mge replay bug.replay --record    # Play the game now, and record it. The same as MGE_RECORD=bug.replay
+mge replay bug.replay             # Offscreen, as fast as it goes. Exit code 1: a frame had another state
+mge replay bug.replay --show      # In a window and in real time
+mge replay bug.replay --info      # What the file says: game, frames, seconds, seeds
+```
+`--preset <p>` and `--binary <exe>` choose the game, as in `mge capture`; arguments after `--` go to it.
+
 ### `mge inspect`
 Runs the game and reports its state as an agent or a script can read it (#360): the ECS (entities and their
 components), the profiler, and the sections the game and modules add. Nothing needs a window to be looked at.

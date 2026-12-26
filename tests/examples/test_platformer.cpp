@@ -1,6 +1,8 @@
 #include <doctest/doctest.h>
 #include <examples/platformer2d/Platformer.h>
+#include <mge/core/Application.h>
 #include <mge/core/Assets.h>
+#include <mge/core/Clock.h>
 
 #include <string>
 
@@ -144,4 +146,67 @@ TEST_CASE("Reaching the right edge finishes the level") {
     REQUIRE(level);
     Platformer game(std::move(*level));
     CHECK(run(game, {1.0f, false}, 120).finished);
+}
+
+namespace {
+    // The game without a window: a player who isn't good at it, or the one of a replay
+    class PlatformerRun : public mge::Application {
+    public:
+        explicit PlatformerRun(float gravity = 1.0f) : m_game(smallGame()), m_timeScale(gravity) {
+            setClock(std::make_unique<mge::ManualClock>(1.0 / 75.0)); // Not the 60 of the simulation
+            replay().setInput(&m_input);
+            replay().setStateHash([this] {
+                return mge::StateHash()
+                    .add(m_game.playerPosition())
+                    .add(m_game.playerVelocity())
+                    .add(m_game.coins())
+                    .add(m_game.deaths())
+                    .value();
+            });
+        }
+        const Platformer& game() const { return m_game; }
+
+    protected:
+        void onFixedUpdate(float dt) override {
+            const PlayerInput input{m_input.isDown(mge::Key::D) ? 1.0f : 0.0f,
+                                    m_input.isDown(mge::Key::Space)};
+            m_game.step(input, dt * m_timeScale);
+        }
+        void onUpdate(float) override { // For the next frame
+            if (replay().playing()) return;
+            const std::uint64_t frame = getFrameCount();
+            m_input.beginFrame();
+            m_input.setKey(mge::Key::D, frame % 50 < 40);
+            m_input.setKey(mge::Key::Space, frame % 37 < 9);
+            if (frame == 400) requestStop();
+        }
+
+    private:
+        Platformer m_game;
+        float m_timeScale;
+        mge::InputState m_input;
+    };
+} // namespace
+
+TEST_CASE("A recorded game does the same when it is played back, and a changed one doesn't (#537)") {
+    const auto file = std::filesystem::temp_directory_path() / "mge-platformer.replay";
+    PlatformerRun recorded;
+    REQUIRE(recorded.replay().record(file));
+    CHECK(recorded.run() == 0);
+    CHECK(recorded.game().deaths() > 0); // Something happened
+    CHECK(recorded.game().coins() > 0);
+
+    PlatformerRun played;
+    REQUIRE(played.replay().play(file));
+    CHECK(played.run() == 0);
+    CHECK(played.replay().frame() == 401);
+    CHECK(played.game().playerPosition() == recorded.game().playerPosition());
+    CHECK(played.game().deaths() == recorded.game().deaths());
+
+    PlatformerRun changed(1.001f);
+    REQUIRE(changed.replay().play(file));
+    CHECK(changed.run() == 1);
+    CHECK(changed.replay().divergedAt() > 0);
+    CHECK(changed.replay().divergedAt() < 10);
+    std::filesystem::remove(file);
 }

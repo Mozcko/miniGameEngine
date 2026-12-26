@@ -314,6 +314,7 @@ namespace mge::python {
         m_platform = getModule<mge::PlatformModule>();
         m_gpu = getModule<mge::GpuModule>();
         m_audioModule = getModule<mge::AudioModule>();
+        if (!m_platform) replay().setInput(&m_input.state());
 
         if (m_gpu) {
             m_scene.init();
@@ -585,6 +586,7 @@ namespace mge::python {
         addAbilityMethods(application);
         addItemMethods(application);
         addQuestMethods(application);
+        addReplayMethods(application);
         addStrategyMethods(application);
         addAttributeMethods(application);
         addAssetMethods(application);

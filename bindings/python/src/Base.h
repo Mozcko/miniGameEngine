@@ -50,6 +50,7 @@ namespace mge::python {
     void initVolumetricFog(nanobind::module_& m);
     void initLighting2D(nanobind::module_& m);
     void initCrashReports(nanobind::module_& m);
+    void initReplays(nanobind::module_& m);
     void initModels(nanobind::module_& m);
     void initParticles(nanobind::module_& m);
     void initUi(nanobind::module_& m);

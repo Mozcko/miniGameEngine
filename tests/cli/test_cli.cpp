@@ -7,6 +7,7 @@
 #include "Inspect.h"
 #include "Process.h"
 #include "Project.h"
+#include "Replay.h"
 
 #include <filesystem>
 #include <mge/core/AssetPack.h>
@@ -380,6 +381,26 @@ TEST_CASE("cli: frames of a crash report, and what addr2line says of them (#539)
     const std::string report =
         "Reason: signal 11\n\nStack:\n  0 /nowhere/game +0x12 main\n\nLast messages:\n[0.1] hi\n";
     CHECK(symbolizeCrashReport(report) == report); // As it is without the program
+}
+
+TEST_CASE("cli: arguments of mge replay (#537)") {
+    const auto parse = [](std::vector<std::string> list, ReplayArgs& args, std::string& error) {
+        std::vector<char*> argv;
+        for (std::string& text : list) argv.push_back(text.data());
+        return parseReplayArgs(int(argv.size()), argv.data(), args, error);
+    };
+    ReplayArgs args;
+    std::string error;
+    CHECK(parse({"bug.replay", "--show", "--binary", "build/game", "--", "--level", "3"}, args, error));
+    CHECK(args.file == "bug.replay");
+    CHECK(args.show);
+    CHECK(!args.record);
+    CHECK(args.binary == "build/game");
+    CHECK(args.gameArgs == std::vector<std::string>{"--level", "3"});
+    ReplayArgs other;
+    CHECK(!parse({"--record"}, other, error));
+    CHECK(!parse({"a.replay", "b.replay"}, other, error));
+    CHECK(!parse({"a.replay", "--preset"}, other, error));
 }
 
 TEST_CASE("cli: inspect summary of an inspection file (#360)") {

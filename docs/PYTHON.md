@@ -629,6 +629,18 @@ When the program dies, a text file there has the reason, the stack, the last log
 traceback of a Python exception that nobody caught, or for a crash in native code. `mge.find_crash_reports(folder)` lists them,
 the newest first; `mge.write_crash_report(reason)` writes one for an error that the game catches.
 
+### Replays
+```python
+def on_init(self):
+    self.random = random.Random(self.replay.value("seed", time.time_ns()))  # The recorded one when it plays
+
+def on_update(self, dt):
+    self.replay.add_state(self.score, self.snake)  # Compared after each frame, for state outside of entities
+```
+`MGE_RECORD=bug.replay python game.py` records what the player does, and `MGE_REPLAY=bug.replay python game.py` does it again and
+tells the first frame where something else happened (#537). From the game: `app.replay.record(path)` and
+`app.replay.play(path, real_time=True)` in `on_init`.
+
 ### Localization & Dialogue (headless)
 - **`mge.Localization()`**: CSV tables (`key,en,es,…`).
   - `loc.load_csv(text)`, `loc.load_csv_file("text/strings.csv")` (asset root, packs first; `EngineError` when malformed)

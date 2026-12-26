@@ -228,6 +228,16 @@ mge_add_c_game(my_c_game
 | `mge_crash_reports_newest(directory)`, `mge_crash_reports_remove()` | To tell the player about it; not any more. |
 | `mge_user_data_path(organization, application)` | The folder of the player for saves, settings and these reports. |
 
+### Replays
+
+| Function | Description |
+|----------|-------------|
+| `mge_replay_record(app, path)`, `mge_replay_play(app, path, real_time)` | In `on_init`: records the input and the time of each frame, or plays them again ([details](../src/mge/core/README.md#replays--mgecorereplayh-537), #537). Without code: `MGE_RECORD=<file>` and `mge replay <file>`. |
+| `mge_replay_value(app, name, now)` | A seed, the date: `now`, or what it was when it was recorded. |
+| `mge_replay_add_state(app, data, size)` | In the update: what is compared after each frame, for state outside of entities. |
+| `mge_replay_get_mode(app)`, `mge_replay_frame(app)`, `mge_replay_frame_count(app)` | What it does, and how far it is. |
+| `mge_replay_diverged_at(app)` | The first frame that had another state, or 0. `mge_app_run` returns 1 then. |
+
 ### Input
 | Function | Description |
 | :--- | :--- |

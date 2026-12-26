@@ -38,6 +38,7 @@
 #include <mge/core/Inspect.h>
 #include <mge/core/Profiler.h>
 #include <mge/core/Random.h>
+#include <mge/core/Replay.h>
 #include <mge/core/Sequence.h>
 #include <mge/core/SpscQueue.h>
 #include <mge/core/TaskGraph.h>

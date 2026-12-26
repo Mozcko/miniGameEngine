@@ -18,6 +18,7 @@ by the CI `core-only` job, which builds this target on a machine without SDL/GL 
 | `ecs/` | `mge` | Lightweight ECS: `Entity`, `Registry` (sparse sets, views), `Transform`/`Parent`/`WorldTransform` + `TransformSystem`, `World` (systems per phase) |
 | `Log.h/.cpp` | `mge` | Logging (`MGE_LOG_*` macros, levels, categories, sinks) and assertions (`MGE_ASSERT`, `MGE_VERIFY`) |
 | `CrashReport.h/.cpp` | `mge` | Reports of programs that die (#539): reason, stack, last log messages and notes, [below](#crash-reports--mgecorecrashreporth-539) |
+| `Replay.h/.cpp` | `mge` | Records the input and the time of each frame, and plays them again (#537), [below](#replays--mgecorereplayh-537) |
 | `serial/Reflection.h/.cpp` | `mge` | `Reflection`, `MGE_REFLECT`, `FieldCodec<T>`, `SerialContext`, `registerCoreComponents`: opt-in component reflection (#208, ADR 0007); `reflectRuntime(name).field(name, RuntimeFieldType, offset)` for runtime (C API) components by raw layout |
 | `serial/Scene.h/.cpp` | `mge` | `saveScene` / `loadScene` / `instantiatePrefab`: JSON scenes and prefabs with entity remapping (#208); `dumpWorld` read-only inspection dump with component counts (#343) |
 | `serial/SaveFile.h/.cpp` | `mge` | `writeSaveFile` / `readSaveFile` (versioned, CRC-32, atomic, migrations), `encodeBinary` / `decodeBinary`, `crc32` (#208) |
@@ -414,6 +415,46 @@ often its consequences). `writeCrashReport(reason)` writes one whenever the game
 | Linux (glibc), macOS | yes | yes |
 | Windows | yes | yes |
 | Android, other C libraries | yes | no |
+
+## Replays – `<mge/core/Replay.h>` (#537)
+
+```bash
+MGE_RECORD=bug.replay ./my_game     # Play until it happens. Works with any game, without code.
+mge replay bug.replay               # Again, offscreen and as fast as it goes. Exit code 1: something else happened
+mge replay bug.replay --show        # Again, to watch it
+```
+
+The file has the input (keys, mouse, text, gamepads) and the length of each frame, about 14 bytes when nothing is pressed. It is
+written every second, so after a crash it has nearly everything that led to it. With the input the game does the same again,
+**if nothing else decides what happens**:
+
+```cpp
+bool onInit() override {
+    // What is different each time goes through the replay: this is the recorded one when it plays
+    m_rng = mge::Pcg32(replay().value("seed", std::random_device{}()));
+    // What is compared after each frame, for state outside of entities. By default: the Transform of every entity
+    replay().setStateHash([this] { return mge::StateHash().add(m_score).add(m_ball.position).value(); });
+    return true;
+}
+```
+
+- `replay().divergedAt()` is the first frame that had another state; the log says it at the end, and `run()` returns 1.
+- `record(file)` and `play(file, realTime)` do it from the game, in its constructor or in `onInit`: a "save the last game"
+  option, a demo behind the title, or a ghost to race against (play it in a second, headless `Application`).
+- **What the engine does for it:** the time of the frames is the recorded one, the window has the recorded size, and assets are
+  finished in the frame that asked for them, in both runs.
+- **What breaks it:** the date or `rand()` without `value()`, results of background jobs that the simulation uses in the frame
+  where they arrive (like terrain that is streamed in under a body), what comes from the network, and values that the game asks
+  of the window. Resizing the window isn't recorded.
+- The recording needs the same build: other compilers and processors can round differently. As a test in CI, record with the
+  same preset, or compare something coarser than floats.
+- A game without `PlatformModule` that fills an `InputState` of its own gives it with `replay().setInput(&input)`.
+
+| Variable | |
+|----------|-|
+| `MGE_RECORD=<file>` | Records |
+| `MGE_REPLAY=<file>` | Plays, in real time |
+| `MGE_REPLAY_FAST=1` | With `MGE_REPLAY`: as fast as it goes, without vsync |
 
 ## Time – fixed timestep (`mge::Time`, `mge::Clock`)
 

@@ -15,6 +15,7 @@ The `mge` CLI tool is a cargo-like developer utility for `miniGameEngine`. It pr
 - `mge snapshot`: Compares captured frames with golden images listed in `snapshots.json` (#358).
 - `mge inspect`: Runs the game with `MGE_INSPECT` and summarizes its world, profiler and render stats (#360).
 - `mge crash`: Prints a crash report with the functions and lines of its stack, from `addr2line` (#539).
+- `mge replay`: Records a run of the game, or plays one again and tells if it did the same (#537).
 - `mge validate`: Checks scenes, prefabs, Yarn dialogue, localization CSVs and asset packs; JSON-lines errors (#359).
 - `mge doctor`: Verifies development environment prerequisites and tools.
 

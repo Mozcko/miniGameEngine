@@ -556,6 +556,10 @@ Crash reports (#539, core `CrashReport.h`): `installCrashReports({directory, "Ga
 first `MGE_LOG_FATAL` (through `Log::setObserver`); `setCrashNote(key, value)`; read with `mge crash <file>`. What a signal handler calls can't allocate, lock or log.
 C: `mge_crash_reports_*`, `mge_user_data_path`. Tests: `mge_crash_tests` (a child that dies; also in the CI's Windows job).
 
+Replays (#537, core `Replay.h`): `MGE_RECORD=<file>`, `MGE_REPLAY=<file>` (`MGE_REPLAY_FAST=1`), `mge replay <file> [--record|--show|--info]`; `app.replay()`: `record/play`,
+`value("seed", now)`, `setStateHash(fn)` (default: every Transform), `divergedAt()`. New state in `InputState` goes in `InputCodec` (Replay.cpp) and raises `kFormat`.
+C: `mge_replay_*`. Test `replay: platformer2d`.
+
 ## Gotchas you will trip on (details in docs/KNOWN_ISSUES.md)
 - Chunks stream through `ChunkStreamer` (#57): load/mesh on worker threads, unload with hysteresis, pooled storage. Frustum culling via `CameraMatrices::frustum` (`Frustum::fromViewProjection`, `DepthRange::ZeroToOne` by default), drawing only.
 - Headless runs: `SDL_VIDEODRIVER=offscreen SDL_AUDIODRIVER=dummy` (Vulkan through `VK_EXT_headless_surface`).

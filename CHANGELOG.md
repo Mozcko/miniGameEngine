@@ -240,6 +240,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `MGE_LOG_FATAL`, a text file has the reason, the stack, the last 64 log messages, the build, the graphics card and the notes
   of the game (`setCrashNote`). `mge crash <file>` adds functions and lines to the stack. Linux, macOS and Windows; in C with
   `mge_crash_reports_*`, also in Python, Rust and C# with their own exceptions (#539).
+- Replays: `MGE_RECORD=<file>` records the input, the time of each frame and the seeds of any game, and `mge replay <file>`
+  (or `MGE_REPLAY=<file>`) plays it again, offscreen and as fast as it goes, or with `--show` to watch it. A hash of the state
+  tells the first frame where something else happened. For bugs that are hard to repeat (the file has everything up to a crash),
+  tests of whole games and ghosts. `app.replay()`: `record`, `play`, `value("seed", now)`, `setStateHash`. In C with
+  `mge_replay_*`, also in Python, Rust and C# (#537).
 
 ### Changed
 - ADR 0015: rigid bodies that rotate and joints go in the engine's own `mge_physics`; Jolt stays optional (#506).

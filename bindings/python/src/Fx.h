@@ -71,6 +71,7 @@ namespace mge::python {
     void addItemMethods(nanobind::class_<mge::Application, PyApplication>& cls);
     // Quests.cpp (#516): quests, on_quest_event
     void addQuestMethods(nanobind::class_<mge::Application, PyApplication>& cls);
+    void addReplayMethods(nanobind::class_<mge::Application, PyApplication>& cls);
     // Strategy.cpp (#517): screen_view
     void addStrategyMethods(nanobind::class_<mge::Application, PyApplication>& cls);
     // Of a Dialogue (Dialogue.cpp); a TypeError if it's something else
