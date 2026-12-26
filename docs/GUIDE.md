@@ -546,6 +546,9 @@ void onRender() override {
 With thousands of meshes, let the GPU cull and draw the queue: `m_scene = std::make_unique<mge::GpuScene>(device);` and
 `m_renderer->setGpuScene(m_scene.get());`. The image stays the same (`src/mge/graphics/README.md`, GPU-driven drawing).
 
+Particles by the hundred thousand (snow, rain, embers) go on the GPU, where they can also land on what the camera sees:
+`GpuParticleEmitter` takes the same settings as `ParticleEmitter` (`src/mge/graphics/README.md`; `examples/blizzard`).
+
 ### Lighting & Atmospheric Fog
 
 Set scene lighting through `mge::Lighting`:

@@ -349,6 +349,7 @@ headless and need no app; strings they return stay valid until the next call on 
 | :--- | :--- |
 | `mge_particles_create_preset(app, preset)` | Emitter from a preset (`SPARKS`, `FIRE`, `SMOKE`, `EXPLOSION`, `RAIN`); stepped every frame and drawn as billboards in the scene pass. |
 | `mge_particle_params_preset(&params, preset)` + `mge_particles_create(app, &params)` | Tweak a preset's capacity, rate, bursts, shape, ranges, gravity, colour/size over life and blending. |
+| `params.gpu`, `params.collide…` | Simulated on the GPU, for tens or hundreds of thousands (#522); there they can collide with what the camera sees (`collide_bounce`, `collide_friction`, `collide_thickness`, `collide_dies`), and `mge_particles_alive` is an upper bound. Without a GPU: on the CPU as usual. |
 | `mge_particles_set_position` / `mge_particles_attach(e, entity)` | Emit from a point, or follow an entity's Transform. |
 | `mge_particles_burst/play/stop/alive/finished` | Control and query an emitter; `mge_particles_destroy` frees it (also safe after the app ended). |
 | `mge_tween_play(app, &desc)` | Eased float tween on the app clock (delay, plays, yoyo, unscaled); `on_update(value)` every frame, `on_complete` once. `mge_tween_cancel/is_active/count`, `mge_ease_apply`. |
