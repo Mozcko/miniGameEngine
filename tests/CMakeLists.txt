@@ -33,6 +33,8 @@ add_executable(mge_core_tests
     core/test_sprite_sheet.cpp
     core/test_tilemap.cpp
     core/test_lighting2d.cpp
+    core/test_rig2d.cpp
+    core/test_dragon_bones.cpp
     core/test_animation.cpp
     core/test_animator.cpp
     core/test_ik.cpp
@@ -314,6 +316,7 @@ if(MGE_BUILD_MODULES)
         render/test_text.cpp
         render/test_tilemap_draw.cpp
         render/test_lighting2d_draw.cpp
+        render/test_rig_draw.cpp
         render/test_daynight.cpp
         render/test_skinning.cpp
         render/test_parallel_models.cpp

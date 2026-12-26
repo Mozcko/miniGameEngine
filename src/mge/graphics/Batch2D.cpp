@@ -55,16 +55,22 @@ namespace mge {
         return m_commands.back();
     }
 
-    void Batch2D::quadCorners(const Source* source, const glm::vec2 corners[4], const glm::vec2 uvs[4],
-                              const glm::vec4& color) {
-        const bool textured = source != nullptr;
+    Draw2DCommand* Batch2D::beginPrimitive(const Source* source) {
         // Fully clipped: do not emit vertices
-        if (!m_clipStack.empty() && m_clipStack.back().empty()) return;
+        if (!m_clipStack.empty() && m_clipStack.back().empty()) return nullptr;
         const std::optional<Rect2D> clip =
             m_clipStack.empty() ? std::nullopt : std::optional<Rect2D>(m_clipStack.back());
         Draw2DCommand& command = commandFor(source, clip);
         if (!m_quads.empty() && m_layer < m_quads.back().layer) m_layersSorted = false;
-        m_quads.push_back({m_layer, static_cast<std::uint32_t>(m_commands.size() - 1), textured});
+        m_quads.push_back({m_layer, static_cast<std::uint32_t>(m_commands.size() - 1), source != nullptr});
+        return &command;
+    }
+
+    void Batch2D::quadCorners(const Source* source, const glm::vec2 corners[4], const glm::vec2 uvs[4],
+                              const glm::vec4& color) {
+        const bool textured = source != nullptr;
+        Draw2DCommand* command = beginPrimitive(source);
+        if (!command) return;
         // For the lit shader: which way the texture's u goes on screen, and in z 0 = not lit, ±1 = lit, ±2
         // with a normal map; below 0 when the texture is mirrored
         glm::vec3 frame(1.0f, 0.0f, 0.0f);
@@ -87,7 +93,49 @@ namespace mge {
             v.uv = textured ? uvs[i] : glm::vec2(kNoTexture);
             m_vertices.push_back(v);
         }
-        command.vertexCount += 6;
+        command->vertexCount += 6;
+    }
+
+    void Batch2D::triangles(const Texture2D* texture, const TrianglesDraw& draw) {
+        const Source source{texture, draw.normalMap, draw.nearest};
+        // Two at a time: every primitive of the batch has six vertices. The last one may be alone
+        for (std::size_t first = 0; first + 2 < draw.indexCount; first += 6) {
+            Draw2DCommand* command = beginPrimitive(&source);
+            if (!command) return;
+            for (std::size_t triangle = first; triangle < first + 6; triangle += 3) {
+                const bool there = triangle + 2 < draw.indexCount;
+                glm::vec2 points[3];
+                glm::vec2 uvs[3];
+                for (std::size_t i = 0; i < 3; ++i) {
+                    const std::uint16_t index = draw.indices[there ? triangle + i : first];
+                    points[i] = draw.points[index];
+                    uvs[i] = draw.uvs[index];
+                }
+                // As in quadCorners, for each triangle: a mesh bends
+                glm::vec3 frame(1.0f, 0.0f, m_lit ? 1.0f : 0.0f);
+                if (m_lit && draw.normalMap) {
+                    const glm::vec2 a = uvs[1] - uvs[0];
+                    const glm::vec2 b = uvs[2] - uvs[0];
+                    const float turned = a.x * b.y - b.x * a.y < 0.0f ? -1.0f : 1.0f;
+                    const glm::vec2 right =
+                        ((points[1] - points[0]) * b.y - (points[2] - points[0]) * a.y) * turned;
+                    const glm::vec2 up =
+                        ((points[2] - points[0]) * a.x - (points[1] - points[0]) * b.x) * turned;
+                    const float length = glm::length(right);
+                    if (length > 0.0f) frame = glm::vec3(right / length, 1.0f);
+                    frame.z = right.y * up.x - right.x * up.y < 0.0f ? -2.0f : 2.0f;
+                }
+                for (int i = 0; i < 3; ++i) {
+                    GpuVertex v{};
+                    v.position = glm::vec3(points[i], 0.0f);
+                    v.normal = frame;
+                    v.color = draw.tint;
+                    v.uv = uvs[i];
+                    m_vertices.push_back(v);
+                }
+            }
+            command->vertexCount += 6;
+        }
     }
 
     void Batch2D::quad(const Source* source, const glm::vec2& p0, const glm::vec2& p1, const glm::vec2& uv0,
