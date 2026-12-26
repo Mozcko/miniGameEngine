@@ -46,6 +46,7 @@ namespace mge::python {
             if (const auto texture = pending.texture.lock()) texture->failLoad();
         m_pending.clear();
         m_draws.clear();
+        m_terrains.clear();
         m_tints.clear();
         m_views.clear();
         m_sceneViews.reset();
@@ -146,6 +147,11 @@ namespace mge::python {
         m_draws.push_back({std::move(mesh), model, std::move(texture), tinted, drawLayers});
     }
 
+    void PyScenePass::drawTerrain(PyTerrain& terrain) {
+        if (m_app->gpu() && m_app->gpu()->frame() && terrain.drawn())
+            m_terrains.push_back({terrain.shared(), drawLayers});
+    }
+
     // --- Asynchronous textures ---
 
     std::shared_ptr<PyTexture2D> PyScenePass::loadAsync(const std::string& path) {
@@ -213,6 +219,9 @@ namespace mge::python {
                 },
                 nb::arg("name"), nb::arg("material"),
                 "Adds a material for the Decal components that name it, or changes it.")
+            .def(
+                "draw_terrain", [scene](PyRenderer& r, PyTerrain& terrain) { scene(r).drawTerrain(terrain); },
+                nb::arg("terrain"), "In on_render, like draw_mesh.")
             .def(
                 "set_shadows",
                 [scene](PyRenderer& r, const std::optional<mge::ShadowSettings>& settings) {

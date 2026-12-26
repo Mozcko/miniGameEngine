@@ -157,6 +157,7 @@ namespace mge::c_impl {
         }
         app.pendingTextures.clear();
         app.drawList.clear();
+        app.terrains.clear();
         app.views.clear();
         app.sceneViews.reset();
         app.gpuScene.reset();

@@ -50,6 +50,17 @@ namespace mge {
         std::uint32_t triangle = 0;         // As in Heightfield::corners
     };
 
+    // Heightfield::addNoise
+    struct HeightNoise {
+        std::uint32_t seed = 0;
+        float height = 20.0f;   // From -height to height; ridged from 0 to height
+        float size = 200.0f;    // Of the largest hills
+        int octaves = 5;        // Each one adds hills of half the size and half the height
+        float bend = 0.0f;      // How far, in metres, everything is pushed around, for less regular shapes
+        bool ridged = false;    // Sharp ranges of mountains
+        float sharpness = 2.0f; // Ridged: 1 = a tent, more = steeper towards the top
+    };
+
     // Terrain as a grid of heights (#525), headless: the samples are `spacing` apart in x and z, and `origin`
     // is where the first one is. Terrain (mge_graphics) draws it, and MeshCollider::fromHeightfield makes it
     // solid for characters, rigid bodies and vehicles. Both follow the edits.
@@ -92,6 +103,9 @@ namespace mge {
         void
         generateRows(const std::function<void(const float* x, float z, float* out, std::size_t count)>& row,
                      JobSystem* jobs = nullptr);
+
+        // Adds hills to the heights that there are, so several can be combined
+        void addNoise(const HeightNoise& noise, JobSystem* jobs = nullptr);
 
         // --- Editing: a round brush in the world, strongest in the middle ---
         void raise(const glm::vec2& center, float radius, float amount); // Negative: digs

@@ -2,6 +2,7 @@
 
 #include "Common.h"
 #include "Render.h"
+#include "Terrain.h"
 
 #include <mge/core/LocalLights.h>
 #include <mge/graphics/DecalSet.h>
@@ -64,6 +65,7 @@ namespace mge::python {
 
         void draw(std::shared_ptr<PyMesh> mesh, const glm::mat4& model, std::shared_ptr<PyTexture2D> texture,
                   const glm::vec4& tint);
+        void drawTerrain(PyTerrain& terrain);
         void addView(const PyView& view); // For this frame
         std::uint32_t drawLayers = 1;     // Of the next draws of this frame
 
@@ -102,6 +104,10 @@ namespace mge::python {
             const mge::Texture2D* tint = nullptr;
             std::uint32_t layers = 1;
         };
+        struct TerrainItem {
+            std::shared_ptr<mge::Terrain> terrain;
+            std::uint32_t layers = 1;
+        };
         struct PendingTexture {
             std::weak_ptr<PyTexture2D> texture; // Expired: dropped while loading
             std::future<std::optional<mge::DecodedImage>> image;
@@ -124,6 +130,7 @@ namespace mge::python {
         std::unique_ptr<mge::DecalSet> m_decals;   // Created by the first setDecalMaterial
         mge::ShadowSettings m_shadowSettings;
         std::vector<DrawItem> m_draws;
+        std::vector<TerrainItem> m_terrains;
         std::vector<PyView> m_views;                               // Of this frame
         std::unordered_map<std::uint32_t, mge::Texture2D> m_tints; // 1×1 textures by RGB
 

@@ -1,5 +1,7 @@
 #include <mge/procgen/Heightfield.h>
 
+#include <mge/procgen/Noise.h>
+
 #include <mge/core/Jobs.h>
 #include <mge/core/Log.h>
 #include <mge/core/ScratchVector.h>
@@ -176,6 +178,41 @@ namespace mge {
                 height = change(x, z, height);
             }
         changed(inside);
+    }
+
+    void Heightfield::addNoise(const HeightNoise& noise, JobSystem* jobs) {
+        if (empty() || !(noise.size > 0.0f)) return;
+        const Noise source(noise.seed);
+        FractalSettings hills;
+        hills.octaves = glm::clamp(noise.octaves, 1, 16);
+        hills.frequency = 1.0f / noise.size;
+        FractalSettings bends;
+        bends.octaves = 3;
+        bends.frequency = 1.6f / noise.size;
+        const auto simplex = NoiseType::Simplex;
+        const std::vector<float> before = m_heights;
+        const auto row = [&](const float* x, float z, float* out, std::size_t count) {
+            std::vector<float> xs(x, x + count), zs(count, z);
+            if (noise.bend != 0.0f) {
+                std::vector<float> bendX(count), bendZ(count);
+                source.fbmBatch(simplex, xs.data(), zs.data(), bendX.data(), count, bends);
+                source.fbmBatch(simplex, zs.data(), xs.data(), bendZ.data(), count, bends);
+                for (std::size_t i = 0; i < count; ++i) {
+                    xs[i] += noise.bend * bendX[i];
+                    zs[i] += noise.bend * bendZ[i];
+                }
+            }
+            if (noise.ridged)
+                source.ridgedBatch(simplex, xs.data(), zs.data(), out, count, hills);
+            else
+                source.fbmBatch(simplex, xs.data(), zs.data(), out, count, hills);
+            const float* old = &before[std::size_t(std::lround((z - m_origin.z) / m_spacing)) * count];
+            for (std::size_t i = 0; i < count; ++i) {
+                if (noise.ridged) out[i] = std::pow(std::max(out[i], 0.0f), noise.sharpness);
+                out[i] = old[i] + out[i] * noise.height;
+            }
+        };
+        generateRows(row, jobs);
     }
 
     void Heightfield::raise(const glm::vec2& center, float radius, float amount) {

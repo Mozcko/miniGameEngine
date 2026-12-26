@@ -1087,6 +1087,136 @@ MGE_C_API void mge_soft_mesh_options_default(mge_soft_mesh_options* options);
 MGE_C_API mge_result mge_soft_body_update_mesh(mge_app* app, mge_entity entity, mge_mesh* mesh, float alpha,
                                                const mge_soft_mesh_options* options);
 
+/* --- Terrain (#525) ---
+ * Ground as a grid of heights, x to the right and z towards the camera, drawn with less detail in the
+ * distance. Characters, rigid bodies and vehicles stand on it, and all of them follow the edits. Everything
+ * but the drawing works in headless apps too. */
+typedef struct mge_terrain mge_terrain;
+#define MGE_TERRAIN_LAYERS 8
+
+/* samples_x x samples_z heights, 2 or more in each direction (2049 x 2049 with a spacing of 1 are 4 km2),
+ * all 0. origin: where the first sample is; NULL = 0, 0, 0. app may be NULL: then it can't be drawn. NULL if
+ * something is invalid. */
+MGE_C_API mge_terrain* mge_terrain_create(mge_app* app, int32_t samples_x, int32_t samples_z, float spacing,
+                                          const float origin[3]);
+/* From the brightness of a PNG, its top row at the lowest z: black is min_height, white max_height. */
+MGE_C_API mge_terrain* mge_terrain_create_from_png(mge_app* app, const char* path, float min_height,
+                                                   float max_height, float spacing, const float origin[3]);
+/* Bodies made of it stay as they are. */
+MGE_C_API void mge_terrain_destroy(mge_terrain* terrain);
+MGE_C_API void mge_terrain_get_size(const mge_terrain* terrain, int32_t* out_samples_x,
+                                    int32_t* out_samples_z);
+/* With everything on it: for worlds that move back to the origin. Not the bodies made of it: move their
+ * Transform. */
+MGE_C_API void mge_terrain_set_origin(mge_terrain* terrain, const float origin[3]);
+
+/* Row after row, over the origin. count: of floats, and it has to be the one of the terrain. */
+MGE_C_API mge_result mge_terrain_set_heights(mge_terrain* terrain, const float* heights, size_t count);
+MGE_C_API mge_result mge_terrain_get_heights(const mge_terrain* terrain, float* out_heights, size_t count);
+
+typedef struct mge_terrain_noise {
+    size_t struct_size;
+    uint32_t seed;
+    float height;    /* The largest hills go from -height to height; ridged ones from 0 to height */
+    float size;      /* Of the largest hills (default 200) */
+    int32_t octaves; /* Each one adds hills of half the size and half the height (default 5) */
+    float bend;  /* How far, in metres, everything is pushed around, for less regular shapes (default 0) */
+    bool ridged; /* Sharp ranges of mountains */
+    float sharpness; /* Ridged: 1 = a tent, more = steeper towards the top (default 2) */
+} mge_terrain_noise;
+MGE_C_API void mge_terrain_noise_default(mge_terrain_noise* noise);
+/* Adds hills to the heights that there are, so several can be combined. */
+MGE_C_API mge_result mge_terrain_add_noise(mge_terrain* terrain, const mge_terrain_noise* noise);
+
+/* Round brushes in the world, strongest in the middle. After an edit, wake the bodies that lie there
+ * (mge_rigid_body_wake). amount < 0 digs. */
+MGE_C_API void mge_terrain_raise(mge_terrain* terrain, float x, float z, float radius, float amount);
+/* Towards a height in the world; strength 1: all the way */
+MGE_C_API void mge_terrain_flatten(mge_terrain* terrain, float x, float z, float radius, float height,
+                                   float strength);
+/* radius 0: all of the terrain; strength: how many times */
+MGE_C_API void mge_terrain_smooth(mge_terrain* terrain, float x, float z, float radius, float strength);
+
+/* In the world; beyond the border as at the border. */
+MGE_C_API float mge_terrain_height_at(const mge_terrain* terrain, float x, float z);
+MGE_C_API void mge_terrain_normal_at(const mge_terrain* terrain, float x, float z, float out_normal[3]);
+MGE_C_API bool mge_terrain_raycast(const mge_terrain* terrain, const float origin[3],
+                                   const float direction[3], float max_distance, float out_point[3],
+                                   float out_normal[3]);
+
+/* Which of the 8 layers is where: at first, layer 0 is everywhere. */
+MGE_C_API void mge_terrain_paint(mge_terrain* terrain, float x, float z, float radius, int32_t layer,
+                                 float strength);
+/* Where a layer grows by itself; heights in the world, slopes in degrees (0 is flat) */
+typedef struct mge_terrain_rule {
+    size_t struct_size;
+    int32_t layer;
+    float min_height;
+    float max_height;
+    float height_blend; /* It fades in over this height (default 4) */
+    float min_slope;
+    float max_slope;
+    float slope_blend;
+    float strength;
+    float noise; /* 0 to 1: patches where it doesn't grow, or less */
+    float noise_size;
+    uint32_t seed;
+} mge_terrain_rule;
+MGE_C_API void mge_terrain_rule_default(mge_terrain_rule* rule); /* Everywhere */
+/* Each rule covers what is there with its layer, one after the other. */
+MGE_C_API mge_result mge_terrain_apply_rules(mge_terrain* terrain, const mge_terrain_rule* rules,
+                                             int32_t count);
+/* The layer with the most weight, e.g. for the sound of steps */
+MGE_C_API int32_t mge_terrain_layer_at(const mge_terrain* terrain, float x, float z);
+
+typedef struct mge_terrain_layer {
+    size_t struct_size;
+    /* Copied, so they may be destroyed afterwards. NULL: none */
+    const mge_texture* albedo;
+    const mge_texture* normal;             /* Tangent space, +Y up */
+    const mge_texture* metallic_roughness; /* g: roughness, b: metallic; times those below */
+    float color[3];
+    float tile_size; /* In the world, for one copy of the picture (default 4) */
+    float roughness; /* With mge_terrain_settings.pbr */
+    float metallic;
+    float normal_scale;
+    bool triplanar; /* Also seen from the sides, for cliffs */
+} mge_terrain_layer;
+typedef struct mge_terrain_settings {
+    size_t struct_size;
+    float detail; /* Up to how many samples from the camera all are drawn (default 128, 96 or more) */
+    uint32_t texture_size; /* Of a layer (default 512). Only before the first layer and the first drawing */
+    bool pbr;
+    bool receives_decals;
+    float variation; /* 0 to 1: brighter and darker patches, so that one doesn't see it repeat */
+    float variation_size;
+} mge_terrain_settings;
+MGE_C_API void mge_terrain_settings_default(mge_terrain_settings* settings);
+MGE_C_API mge_result mge_terrain_set_settings(mge_terrain* terrain, const mge_terrain_settings* settings);
+MGE_C_API void mge_terrain_layer_default(mge_terrain_layer* layer);
+MGE_C_API mge_result mge_terrain_set_layer(mge_terrain* terrain, int32_t index,
+                                           const mge_terrain_layer* layer);
+/* In on_render, like mge_renderer_draw_mesh. */
+MGE_C_API void mge_renderer_draw_terrain(mge_app* app, mge_terrain* terrain);
+
+/* The entity's rigid body becomes the ground, for mge_physics_world_step. It needs a Transform, at 0, 0, 0
+ * unless the ground should lie elsewhere. */
+MGE_C_API mge_result mge_rigid_body_set_terrain(mge_app* app, mge_entity entity, const mge_terrain* terrain);
+
+typedef struct mge_terrain_move {
+    float feet[3];
+    float ground_normal[3];
+    bool grounded;
+    bool on_steep_slope; /* Steeper than it can climb */
+    bool hit_wall;
+} mge_terrain_move;
+/* Moves an upright capsule, such as a character, by delta: along the ground, up to slopes of max_slope
+ * degrees. was_grounded: after the last step, so that it stays on the ground downhill. Gravity is part of
+ * delta. */
+MGE_C_API mge_result mge_terrain_move_capsule(const mge_terrain* terrain, const float feet[3], float radius,
+                                              float height, const float delta[3], float max_slope,
+                                              bool was_grounded, mge_terrain_move* out_move);
+
 /* --- Joints (#509) ---
  * They hold two bodies together where they are when the joint is made, or one to the world. Angles, positions
  * and motors say how body a moves as seen from b. A joint goes away with its bodies. */
