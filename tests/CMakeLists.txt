@@ -92,6 +92,9 @@ mge_set_warnings(mge_core_tests)
 add_executable(mge_crash_child core/crash_child.cpp) # Dies on purpose (#539)
 target_link_libraries(mge_crash_child PRIVATE mge_core)
 mge_set_warnings(mge_crash_child)
+if(MGE_SANITIZERS AND NOT MSVC)
+    target_compile_options(mge_crash_child PRIVATE -fno-sanitize=undefined) # Would end it before the signal
+endif()
 # A program of their own, that the CI's Windows job builds too
 add_executable(mge_crash_tests test_main.cpp core/test_crash_report.cpp)
 target_link_libraries(mge_crash_tests PRIVATE mge_core doctest_header)
