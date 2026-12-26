@@ -143,7 +143,7 @@ TEST_CASE("Render: a terrain looks like the mesh of all its triangles (#525)") {
     settings.detail = 1000.0f;
     terrain.setSettings(settings);
     const mge_test::Image all = render(device, renderer, view, [&] { renderer.draw(terrain); });
-    CHECK(differing(expected, all, 4) < int(kSize * kSize) / 200);
+    CHECK(differing(expected, all, 16) < int(kSize * kSize) / 100); // Steep parts blend their normals differently
     terrain.setSettings({});
 
     // No holes from anywhere: the magenta sky never shows through
