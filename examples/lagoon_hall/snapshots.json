@@ -1,0 +1,4 @@
+[
+  {"name": "pool", "frame": 20, "tolerance": 6, "maxDifferentFraction": 0.02},
+  {"name": "shore", "frame": 20, "tolerance": 6, "maxDifferentFraction": 0.02, "env": {"LAGOON_VIEW": "shore"}}
+]

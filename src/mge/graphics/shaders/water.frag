@@ -151,7 +151,8 @@ void main() {
         // The rays that would go down meet another wave: as if they had gone up
         vec3 r = reflect(-v, n);
         vec3 lifted = r.y < 0.02 ? normalize(v + normalize(vec3(r.x, 0.02, r.z))) : n;
-        mirror = specularAmbient(lifted, v, position, waterColor.w);
+        // There the waves hide what is behind them, too
+        mirror = specularAmbient(lifted, v, position, waterColor.w, smoothstep(-0.04, 0.08, r.y));
     }
     float edge = image && !below ? smoothstep(0.0, 0.06, path) : 1.0; // Not a hard line at the shore
     PbrSurface surface = PbrSurface(vec3(0.0), n, 0.0, waterColor.w, 1.0);

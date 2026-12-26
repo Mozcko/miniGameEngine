@@ -50,6 +50,7 @@ add_executable(mge_core_tests
     core/test_local_lights.cpp
     core/test_light_grid.cpp
     core/test_decals.cpp
+    core/test_water.cpp
     core/test_lod_occlusion.cpp
     core/test_morph.cpp
     core/test_localization.cpp
@@ -265,7 +266,7 @@ if(MGE_BUILD_MODULES)
 
     # Visual snapshots (#358): `mge snapshot` per example with a snapshots.json (goldens in examples/<x>/snapshots/;
     # diffs in <build>/snapshots/<x>/). MGE_UPDATE_GOLDEN=1 rewrites the goldens
-    foreach(example sdf_scene action2d action3d catapult noir_room outpost spell_arena split_screen blizzard target_range highlands
+    foreach(example sdf_scene action2d action3d catapult noir_room outpost spell_arena split_screen blizzard target_range highlands lagoon_hall
             postfx)
         if(TARGET mge AND TARGET ${example} AND EXISTS ${PROJECT_SOURCE_DIR}/examples/${example}/snapshots.json)
             add_test(NAME "snapshot: ${example}"
@@ -294,6 +295,7 @@ if(MGE_BUILD_MODULES)
         render/test_local_lights.cpp
         render/test_light_clusters.cpp
         render/test_decals.cpp
+        render/test_reflections.cpp
         render/test_terrain.cpp
         render/test_gpu_scene.cpp
         render/test_gpu_particles.cpp

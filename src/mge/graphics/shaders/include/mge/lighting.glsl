@@ -228,8 +228,9 @@ vec3 diffuseAmbient(vec3 n, vec3 worldPosition) {
     return light;
 }
 
-// Light arriving along r at a surface of that roughness, seen from v: what it reflects, before Fresnel
-vec3 specularAmbient(vec3 n, vec3 v, vec3 worldPosition, float roughness) {
+// Light arriving along r at a surface of that roughness, seen from v: what it reflects, before Fresnel.
+// inView: how much of the reflections of what is in view to use, 0 to 1
+vec3 specularAmbient(vec3 n, vec3 v, vec3 worldPosition, float roughness, float inView) {
     vec3 r = reflect(-v, n);
     vec3 light;
 #ifdef MGE_ENVIRONMENT
@@ -241,7 +242,7 @@ vec3 specularAmbient(vec3 n, vec3 v, vec3 worldPosition, float roughness) {
 #ifdef MGE_REFLECTIONS
     if (probeParams.x > 0.0) light = addProbes(light, worldPosition, r, roughness * probeParams.y, false);
     vec4 seen = traceScene(worldPosition, r, v, roughness);
-    light = mix(light, seen.rgb, seen.a);
+    light = mix(light, seen.rgb, seen.a * inView);
 #endif
     return light;
 }
@@ -346,7 +347,7 @@ vec3 pbrAmbient(PbrSurface s, vec3 v, vec3 worldPosition) {
 #endif
         specularWeight = environmentBrdf(f0, s.roughness, nv);
     vec3 diffuse = (1.0 - specularWeight) * (1.0 - s.metallic) * s.albedo * diffuseAmbient(s.normal, worldPosition);
-    return (diffuse + specularWeight * specularAmbient(s.normal, v, worldPosition, s.roughness)) * s.occlusion;
+    return (diffuse + specularWeight * specularAmbient(s.normal, v, worldPosition, s.roughness, 1.0)) * s.occlusion;
 }
 
 // Sun (shadowed) + hemisphere ambient [+ local lights] for a PBR surface seen from the camera
