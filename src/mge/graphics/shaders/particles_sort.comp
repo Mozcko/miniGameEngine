@@ -1,0 +1,113 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+
+// Particles on the GPU (#522): their order from far to near, for blending. A bitonic sort whose comparisons
+// all move the smaller entry to the front, so that it works for any number of them: what would be compared
+// with an entry beyond the end stays where it is.
+layout(local_size_x = 128) in;
+
+#include "mge/particles.glsl"
+
+const uint kBlock = 1024u; // Sorted at once by a workgroup; GpuParticles.cpp has it too
+const uint kPairs = kBlock / 2u;
+
+layout(std430, set = 0, binding = 0) readonly buffer Particles {
+    GpuParticle particles[];
+};
+layout(std430, set = 1, binding = 0) buffer Order {
+    uvec2 order[]; // x: sorted by this, y: which particle, counted from the oldest
+};
+layout(set = 2, binding = 0) uniform Params {
+    uvec4 range; // x: first slot, y: capacity, z: count
+    uvec4 mode;  // x: see main, y: distance of the pairs
+    vec4 eye;    // xyz, in the space of the particles
+};
+
+shared uvec2 entries[kBlock];
+
+bool isAfter(uvec2 a, uvec2 b) {
+    return a.x > b.x || (a.x == b.x && a.y > b.y);
+}
+
+void makeKey(uint index) {
+    if (index >= range.z) return;
+    GpuParticle p = particles[particleSlot(range.x, index, range.y)];
+    vec3 to = p.positionAge.xyz - eye.xyz;
+    // Bits of positive floats are in the order of the numbers. The dead ones come last
+    uint key = p.positionAge.w >= p.velocityLife.w ? 0xffffffffu : 0xfffffffeu - floatBitsToUint(dot(to, to));
+    order[index] = uvec2(key, index);
+}
+
+void compareGlobal(uint a, uint b) {
+    if (b >= range.z) return;
+    uvec2 first = order[a];
+    uvec2 second = order[b];
+    if (isAfter(first, second)) {
+        order[a] = second;
+        order[b] = first;
+    }
+}
+
+void compareShared(uint a, uint b) {
+    uvec2 first = entries[a];
+    uvec2 second = entries[b];
+    if (isAfter(first, second)) {
+        entries[a] = second;
+        entries[b] = first;
+    }
+}
+
+// Pair number i of those that are `apart` from each other
+uvec2 pairOf(uint i, uint apart) {
+    uint a = (i / apart) * 2u * apart + i % apart;
+    return uvec2(a, a + apart);
+}
+
+// Pair number i that joins two sorted runs of `run` entries: the first with the last, and so on
+uvec2 mirroredPair(uint i, uint run) {
+    uint start = (i / run) * 2u * run;
+    uint offset = i % run;
+    return uvec2(start + offset, start + 2u * run - 1u - offset);
+}
+
+void sharedSteps(uint apart) {
+    for (; apart > 0u; apart /= 2u) {
+        barrier();
+        for (uint i = gl_LocalInvocationID.x; i < kPairs; i += gl_WorkGroupSize.x) {
+            uvec2 pair = pairOf(i, apart);
+            compareShared(pair.x, pair.y);
+        }
+    }
+}
+
+void main() {
+    uint index = gl_GlobalInvocationID.x;
+    if (mode.x == 0u) { // The entries
+        makeKey(index);
+    } else if (mode.x == 1u) { // Pairs of the whole buffer
+        uvec2 pair = pairOf(index, mode.y);
+        compareGlobal(pair.x, pair.y);
+    } else if (mode.x == 2u) {
+        uvec2 pair = mirroredPair(index, mode.y);
+        compareGlobal(pair.x, pair.y);
+    } else { // Blocks: 3 sorts them, 4 does the last steps after pairs of the whole buffer
+        uint start = gl_WorkGroupID.x * kBlock;
+        for (uint i = gl_LocalInvocationID.x; i < kBlock; i += gl_WorkGroupSize.x)
+            entries[i] = start + i < range.z ? order[start + i] : uvec2(0xffffffffu);
+        if (mode.x == 3u) {
+            for (uint run = 1u; run < kBlock; run *= 2u) {
+                barrier();
+                for (uint i = gl_LocalInvocationID.x; i < kPairs; i += gl_WorkGroupSize.x) {
+                    uvec2 pair = mirroredPair(i, run);
+                    compareShared(pair.x, pair.y);
+                }
+                sharedSteps(run / 2u);
+            }
+        } else {
+            sharedSteps(kPairs);
+        }
+        barrier();
+        for (uint i = gl_LocalInvocationID.x; i < kBlock; i += gl_WorkGroupSize.x)
+            if (start + i < range.z) order[start + i] = entries[i];
+    }
+}

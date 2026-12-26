@@ -99,6 +99,24 @@ namespace mge {
         float t() const { return life > 0.0f ? age / life : 1.0f; } // 0..1 through its life
     };
 
+    // When an emitter emits: rate, bursts and duration of a desc over time. For emitters on the CPU and on
+    // the GPU (GpuParticleEmitter in mge_graphics)
+    class ParticleEmission {
+    public:
+        void play(); // From the start
+        void stop() { m_emitting = false; }
+        bool emitting() const { return m_emitting; }
+        // How many particles this step emits
+        std::uint32_t advance(const ParticleEmitterDesc& desc, float dt);
+
+    private:
+        float m_time = 0.0f;
+        float m_accumulator = 0.0f;
+        float m_burstTimer = 0.0f;
+        bool m_emitting = true;
+        bool m_firstBurstDone = false;
+    };
+
     // ECS component (with a Transform), or used on its own: update() every fixed step
     class ParticleEmitter {
     public:
@@ -109,15 +127,15 @@ namespace mge {
                     const glm::quat& rotation = glm::quat(1.0f, 0.0f, 0.0f, 0.0f));
         void burst(int count, const glm::vec3& origin = glm::vec3(0.0f),
                    const glm::quat& rotation = glm::quat(1.0f, 0.0f, 0.0f, 0.0f));
-        void play();  // Starts (or restarts) emitting
-        void stop();  // Stops emitting; living particles finish their life
-        void clear(); // Removes every particle
+        void play() { m_emission.play(); } // Starts (or restarts) emitting
+        void stop() { m_emission.stop(); } // Stops emitting; living particles finish their life
+        void clear();                      // Removes every particle
         // Floating origin (#224): moves world-space particles by −shift (FloatingOrigin listener)
         void shiftOrigin(const glm::vec3& shift);
 
-        bool emitting() const { return m_emitting; }
+        bool emitting() const { return m_emission.emitting(); }
         // Emission over and every particle dead (one-shots can then be removed)
-        bool finished() const { return !m_emitting && m_count == 0; }
+        bool finished() const { return !emitting() && m_count == 0; }
         std::size_t aliveCount() const { return m_count; }
         // Living particles: [0, aliveCount())
         const Particle* particles() const { return m_particles.data(); }
@@ -143,11 +161,7 @@ namespace mge {
         std::vector<Particle> m_particles; // Size = capacity (allocated once)
         std::size_t m_count = 0;
         Pcg32 m_rng;
-        float m_time = 0.0f;
-        float m_emitAccumulator = 0.0f;
-        float m_burstTimer = 0.0f;
-        bool m_emitting = true;
-        bool m_firstBurstDone = false;
+        ParticleEmission m_emission;
         std::uint64_t m_dropped = 0;
         glm::vec3 m_origin{0.0f};
         glm::quat m_rotation{1.0f, 0.0f, 0.0f, 0.0f};

@@ -35,6 +35,9 @@ namespace mge {
         bool sortBackToFront = true; // Alpha emitters only (additive order doesn't matter)
     };
 
+    // The soft round dot of particles without a texture: white, transparent towards the edge
+    Texture2D makeParticleDot(GpuDevice& device);
+
     // 3D particles: add() every emitter after the opaque geometry, then flush() inside the MeshRenderer pass
     // (one vertex upload per frame; one draw per run of emitters sharing blend mode and texture). Particles
     // are depth-tested against the scene but don't write depth.

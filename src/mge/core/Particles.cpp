@@ -49,16 +49,47 @@ namespace mge {
     ParticleEmitter::ParticleEmitter(const ParticleEmitterDesc& desc)
         : m_desc(desc), m_particles(std::max<std::uint32_t>(desc.capacity, 1)), m_rng(desc.seed, 0x5eedu) {}
 
-    void ParticleEmitter::play() {
-        m_emitting = true;
-        m_time = 0.0f;
-        m_emitAccumulator = 0.0f;
-        m_burstTimer = 0.0f;
-        m_firstBurstDone = false;
+    void ParticleEmission::play() {
+        *this = ParticleEmission();
     }
 
-    void ParticleEmitter::stop() {
-        m_emitting = false;
+    std::uint32_t ParticleEmission::advance(const ParticleEmitterDesc& desc, float dt) {
+        if (!m_emitting) return 0;
+        std::uint32_t count = 0;
+        // Bursts (the first one right away)
+        if (desc.burstCount > 0) {
+            if (!m_firstBurstDone) {
+                count += std::uint32_t(desc.burstCount);
+                m_firstBurstDone = true;
+                m_burstTimer = 0.0f;
+            } else if (desc.burstInterval > 0.0f) {
+                m_burstTimer += dt;
+                while (m_burstTimer >= desc.burstInterval) {
+                    m_burstTimer -= desc.burstInterval;
+                    count += std::uint32_t(desc.burstCount);
+                }
+            }
+        }
+        // Continuous rate
+        if (desc.rate > 0.0f) {
+            m_accumulator += desc.rate * dt;
+            const float whole = std::floor(m_accumulator);
+            m_accumulator -= whole;
+            count += std::uint32_t(whole);
+        }
+        m_time += dt;
+        const bool oneBurstOnly = desc.rate <= 0.0f && desc.burstCount > 0 && desc.burstInterval <= 0.0f;
+        if (oneBurstOnly && desc.duration <= 0.0f) {
+            m_emitting = false; // A single burst: done emitting
+        } else if (desc.duration > 0.0f && m_time >= desc.duration) {
+            if (desc.loop) {
+                m_time -= desc.duration;
+                m_firstBurstDone = false;
+            } else {
+                m_emitting = false;
+            }
+        }
+        return count;
     }
 
     void ParticleEmitter::shiftOrigin(const glm::vec3& shift) {
@@ -162,42 +193,8 @@ namespace mge {
             ++i;
         }
 
-        if (!m_emitting) return;
-        // Bursts (the first one right away)
-        if (m_desc.burstCount > 0) {
-            if (!m_firstBurstDone) {
-                burst(m_desc.burstCount, origin, rotation);
-                m_firstBurstDone = true;
-                m_burstTimer = 0.0f;
-            } else if (m_desc.burstInterval > 0.0f) {
-                m_burstTimer += dt;
-                while (m_burstTimer >= m_desc.burstInterval) {
-                    m_burstTimer -= m_desc.burstInterval;
-                    burst(m_desc.burstCount, origin, rotation);
-                }
-            }
-        }
-        // Continuous rate
-        if (m_desc.rate > 0.0f) {
-            m_emitAccumulator += m_desc.rate * dt;
-            while (m_emitAccumulator >= 1.0f) {
-                m_emitAccumulator -= 1.0f;
-                spawn(origin, rotation);
-            }
-        }
-        m_time += dt;
-        const bool oneBurstOnly =
-            m_desc.rate <= 0.0f && m_desc.burstCount > 0 && m_desc.burstInterval <= 0.0f;
-        if (oneBurstOnly && m_desc.duration <= 0.0f) {
-            m_emitting = false; // A single burst: done emitting
-        } else if (m_desc.duration > 0.0f && m_time >= m_desc.duration) {
-            if (m_desc.loop) {
-                m_time -= m_desc.duration;
-                m_firstBurstDone = false;
-            } else {
-                m_emitting = false;
-            }
-        }
+        const std::uint32_t count = m_emission.advance(m_desc, dt);
+        for (std::uint32_t i = 0; i < count; ++i) spawn(origin, rotation);
     }
 
     void stepParticleEmitters(World& world, float dt) {

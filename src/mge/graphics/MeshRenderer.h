@@ -44,6 +44,15 @@ namespace mge {
     // }) (#360)
     json::Value renderStatsJson(const RenderStats& stats);
 
+    // A depth buffer with the camera that it belongs to
+    struct SceneDepth {
+        SDL_GPUTexture* texture = nullptr; // nullptr: none yet
+        PixelRect rect;                    // The part that the camera fills
+        glm::mat4 viewProjection{1.0f};
+        glm::vec3 cameraPosition{0.0f};
+        explicit operator bool() const { return texture != nullptr; }
+    };
+
     class RenderTexture;
 
     // Draws meshes (GpuMesh) with texture × vertex color, camera, and depth. Back-face culling
@@ -82,6 +91,7 @@ namespace mge {
             m_lightingDirty = true;
             m_lightGridDirty = true;
             m_shadowsDirty = true; // The view depth uses the camera forward
+            keepDepthCamera();
         }
         // Lighting and fog (#33). Defaults to Lighting::unlit(): texture × vertex color as-is
         void setLighting(const Lighting& lighting) {
@@ -92,6 +102,9 @@ namespace mge {
         // The depth buffer of the last begin() (sampleable where the format allows): for
         // PostProcess::setDepth (SSAO, #366). Valid after end(), until the next begin() with another size
         SDL_GPUTexture* depthTexture() const { return m_passDepth; }
+        // What the last frame of a window left in its depth buffer, and the (first) camera that saw it:
+        // before the next begin(), for what collides with the scene in shaders (GpuParticleRenderer, #522)
+        const SceneDepth& sceneDepth() const { return m_sceneDepth; }
         // Point/spot lights for this frame (#212; e.g. gatherLocalLights(world.registry(), lights)), as many
         // as you like: each pixel adds up those of its part of the view (#520: LightClusters, up to 126
         // there). Kept until changed; empty = none.
@@ -217,6 +230,9 @@ namespace mge {
         std::uint32_t m_depthWidth = 0;
         std::uint32_t m_depthHeight = 0;
         SDL_GPUTexture* m_passDepth = nullptr; // m_depth, or the one of a RenderTexture
+        SceneDepth m_sceneDepth;
+        PixelRect m_viewport;
+        void keepDepthCamera();
         glm::uvec2 m_viewportSize{0};
         GpuScene* m_gpuScene = nullptr;
 
