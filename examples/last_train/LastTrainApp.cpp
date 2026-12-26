@@ -93,6 +93,11 @@ namespace {
             if (!m_story->valid()) return false;
             place(m_ana, m_story->ana());
             place(m_ben, m_story->ben());
+            for (const mge::Entity person : {m_story->ana(), m_story->ben()}) {
+                mge::Registry& registry = world().registry();
+                registry.get<mge::Attention>(person) =
+                    mge::Attention::forSkeleton(*mge::skeletonBelow(registry, person));
+            }
             m_box.width = 760.0f;
             m_box.keepLineWithOptions = true;
             if (m_demo > 0) m_box.charactersPerSecond = 0.0f;
