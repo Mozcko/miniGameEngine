@@ -296,6 +296,7 @@ if(MGE_BUILD_MODULES)
         render/test_light_clusters.cpp
         render/test_decals.cpp
         render/test_reflections.cpp
+        render/test_volumetric_fog.cpp
         render/test_terrain.cpp
         render/test_gpu_scene.cpp
         render/test_gpu_particles.cpp
