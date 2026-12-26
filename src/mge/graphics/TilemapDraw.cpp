@@ -72,6 +72,8 @@ namespace mge {
                 }
                 draw.tint = tint;
                 draw.nearest = options.nearest;
+                if (options.normalMaps && tsIndex < options.normalMaps->size())
+                    draw.normalMap = (*options.normalMaps)[tsIndex];
                 batch.sprite(textures[tsIndex], draw);
                 ++drawn;
             }
