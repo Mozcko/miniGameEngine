@@ -18,6 +18,7 @@ namespace mge::python {
         initItems(m);
         initQuests(m);
         initStrategy(m);
+        initTerrain(m);
         initEcs(m);
         initRenderSetup(m);
         initViews(m);

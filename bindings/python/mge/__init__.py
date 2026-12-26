@@ -186,4 +186,8 @@ __all__ = [
     "Decal",
     "DecalMaterial",
     "decal_transform",
+    # Terrain (#525)
+    "Terrain",
+    "TerrainMove",
+    "TerrainRule",
 ]

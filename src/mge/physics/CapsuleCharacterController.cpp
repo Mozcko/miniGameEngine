@@ -62,6 +62,37 @@ namespace mge {
             return tangent * (origLen / tanLen);
         }
 
+        // Between several planes of which some are walkable: the direction only turns at walls, and it goes
+        // up as far as the steepest of the walkable ones asks for. So a character walks on through a hollow
+        // between slopes, where following the crease of two planes would hold it back.
+        glm::vec3 climbBetweenPlanes(const glm::vec3& remaining,
+                                     const std::array<glm::vec3, kMaxSlidePlanes>& planes,
+                                     const std::array<bool, kMaxSlidePlanes>& walkable, int planeCount) {
+            glm::vec3 along(remaining.x, 0.0f, remaining.z);
+            int walls = 0;
+            for (std::size_t p = 0; p < static_cast<std::size_t>(planeCount); ++p) {
+                if (!walkable[p]) {
+                    ++walls;
+                    along -= glm::dot(along, planes[p]) * planes[p];
+                    along.y = 0.0f;
+                }
+            }
+            if (walls > 1) {
+                return glm::vec3(0.0f); // In a corner
+            }
+            float rise = -std::numeric_limits<float>::max();
+            for (std::size_t p = 0; p < static_cast<std::size_t>(planeCount); ++p) {
+                if (walkable[p]) {
+                    rise = std::max(rise, -(planes[p].x * along.x + planes[p].z * along.z) / planes[p].y);
+                }
+            }
+            const glm::vec3 tangent(along.x, rise, along.z);
+            const float length = glm::length(tangent);
+            // At a wall, only what is left along it
+            const float most = walls == 0 ? glm::length(remaining) : std::min(glm::length(remaining), length);
+            return length > kEpsilon ? tangent * (most / length) : glm::vec3(0.0f);
+        }
+
         // Runs horizontal collide-and-slide with walkable slope climbing and steep-slope wall blocking.
         struct HorizontalSlideResult {
             glm::vec3 feet{0.0f};
@@ -88,6 +119,7 @@ namespace mge {
             Capsule cap = startCap;
             glm::vec3 remaining = horizDelta;
             std::array<glm::vec3, kMaxSlidePlanes> planes{};
+            std::array<bool, kMaxSlidePlanes> walkable{};
             int planeCount = 0;
 
             for (int iter = 0; iter < kMaxSlideIters; ++iter) {
@@ -135,10 +167,13 @@ namespace mge {
                     }
                 }
                 if (!duplicate && planeCount < kMaxSlidePlanes) {
+                    walkable[static_cast<std::size_t>(planeCount)] = isWalkable;
                     planes[static_cast<std::size_t>(planeCount++)] = slideNormal;
                 }
 
-                if (planeCount == 1) {
+                if (planeCount > 1 && std::find(walkable.begin(), walkable.end(), true) != walkable.end()) {
+                    remaining = climbBetweenPlanes(remaining, planes, walkable, planeCount);
+                } else if (planeCount == 1) {
                     if (isWalkable) {
                         remaining = projectAlongWalkableSlope(remaining, slideNormal);
                     } else {

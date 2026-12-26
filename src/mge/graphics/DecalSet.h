@@ -5,6 +5,7 @@
 #include <mge/gpu/CommandBuffer.h>
 #include <mge/gpu/GpuDevice.h>
 #include <mge/graphics/Texture2D.h>
+#include <mge/graphics/detail/MaterialLayers.h>
 
 #include <glm/glm.hpp>
 
@@ -50,7 +51,7 @@ namespace mge {
     class DecalSet {
     public:
         explicit DecalSet(GpuDevice& device, const DecalSettings& settings = {});
-        bool valid() const { return m_color && m_surface && m_sampler && m_buffer; }
+        bool valid() const { return m_layers.valid() && m_buffer; }
 
         // Adds a material, or changes the one with that name. False if the GPU can't (logged)
         bool setMaterial(const std::string& name, const DecalMaterial& material);
@@ -65,9 +66,9 @@ namespace mge {
 
         // For MeshRenderer
         const std::vector<LocalLight>& bounds() const { return m_bounds; } // As lights that reach the box
-        SDL_GPUTexture* colorTexture() const { return m_color.get(); }
-        SDL_GPUTexture* surfaceTexture() const { return m_surface.get(); }
-        SDL_GPUSampler* sampler() const { return m_sampler.get(); }
+        SDL_GPUTexture* colorTexture() const { return m_layers.color(); }
+        SDL_GPUTexture* surfaceTexture() const { return m_layers.surface(); }
+        SDL_GPUSampler* sampler() const { return m_layers.sampler(); }
         SDL_GPUBuffer* buffer() const { return m_buffer.get(); }
 
     private:
@@ -78,19 +79,10 @@ namespace mge {
         };
         struct Data; // DecalData in decals.glsl
 
-        bool reserveLayers(std::uint32_t count);
         bool reserve(std::size_t count);
-        GpuTexture createArray(std::uint32_t size, std::uint32_t layers) const;
-        bool createPipeline();
 
         GpuDevice& m_device;
-        DecalSettings m_settings;
-        GpuGraphicsPipeline m_pack; // Created with the first material
-        GpuTexture m_color;         // Premultiplied by its alpha
-        GpuTexture m_surface;       // Normal xy, roughness, metallic
-        std::uint32_t m_layers = 0; // That fit
-        Texture2D m_white;
-        GpuSampler m_sampler;
+        detail::MaterialLayers m_layers;
         GpuBuffer m_buffer;
         GpuTransferBuffer m_staging;
         std::size_t m_capacity = 0;

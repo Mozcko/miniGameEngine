@@ -552,6 +552,10 @@ Particles by the hundred thousand (snow, rain, embers) go on the GPU, where they
 Bullet holes, stains and signs are decals: `placeDecal(world(), decal, hit.point, hit.normal)` puts one on whatever is there, and
 a `DecalSet` has their pictures (`src/mge/graphics/README.md`; `examples/target_range`).
 
+Large landscapes without blocks are a `Heightfield`: `addNoise` makes hills, `Terrain` draws them with up to 8 materials, and
+`MeshCollider::fromHeightfield` lets bodies and `CapsuleCharacterController`s stand on them (`src/mge/procgen/README.md`,
+`src/mge/graphics/README.md`; `examples/highlands`).
+
 Smooth edges and film-like motion come from `PostProcess`: `Antialiasing::Taa` and `motionBlur` (`src/mge/graphics/README.md`,
 Temporal antialiasing; key 5 in `examples/postfx`).
 

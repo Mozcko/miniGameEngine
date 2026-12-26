@@ -83,6 +83,7 @@ namespace mge::python {
         m_meshRenderer->setGpuScene(m_gpuScene.get());
         if (m_decals) m_decals->update(m_app->world().registry());
         m_meshRenderer->setDecals(m_decals.get());
+        for (const TerrainItem& item : m_terrains) item.terrain->update(&m_app->jobs());
         // All draws that a view shows, for the GPU to choose: one queue for views with the same layers
         std::map<std::uint32_t, mge::RenderQueue> queues;
         const auto queueOf = [&](std::uint32_t layers) -> mge::RenderQueue& {
@@ -104,6 +105,8 @@ namespace mge::python {
         const bool drawn = m_sceneViews->render(
             *m_meshRenderer, scene, views,
             [&](mge::MeshRenderer& renderer, const mge::SceneView& view) {
+                for (const TerrainItem& item : m_terrains)
+                    if (item.layers & view.layers) renderer.draw(*item.terrain);
                 if (m_gpuScene) {
                     mge::RenderQueue& queue = queueOf(view.layers);
                     queue.sort(view.camera.position, -glm::vec3(glm::inverse(view.camera.view)[2]));
@@ -131,6 +134,8 @@ namespace mge::python {
                 if (m_app->particles().any()) m_app->particles().draw(renderer, view.camera, sceneFormat());
             },
             [&](mge::ShadowPass& pass, const mge::SceneView& view) {
+                for (const TerrainItem& item : m_terrains)
+                    if (item.layers & view.layers) pass.draw(*item.terrain, view.camera.position);
                 if (m_gpuScene) {
                     pass.submit(queueOf(view.layers));
                 } else {
@@ -149,10 +154,11 @@ namespace mge::python {
     void PyScenePass::endFrame() {
         // Nothing drawn: the pass only opens when post-processing or a view needs a scene
         if (m_app->gpu() && m_app->gpu()->frame() && m_meshRenderer &&
-            (!m_draws.empty() || !m_views.empty() || m_post || m_app->models().any() ||
+            (!m_draws.empty() || !m_terrains.empty() || !m_views.empty() || m_post || m_app->models().any() ||
              m_app->particles().any()))
             drawViews();
         m_draws.clear();
+        m_terrains.clear();
         m_views.clear();
         drawLayers = 1;
     }

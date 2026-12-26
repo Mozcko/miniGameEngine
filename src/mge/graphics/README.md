@@ -14,6 +14,7 @@ by default (`MODULES platform gpu graphics audio`).
 | `MeshRenderer.h/.cpp` | `MeshRenderer`, `RenderStats`: draws `GpuMesh`es with texture × vertex colour, camera, depth, in three passes; `drawSkinned` for `GpuSkinnedMesh` (#201); `setLocalLights` (any number of point/spot lights, #212) |
 | `LightClusters.h/.cpp` | `LightClusters` (#520): the local lights of a camera sorted into the clusters of a `LightGrid` by a compute shader (`light_clusters.comp`); used by `MeshRenderer` |
 | `DecalSet.h/.cpp` | `DecalSet`, `DecalMaterial` (#524): pictures on the surfaces inside a box, such as bullet holes (below) |
+| `Terrain.h/.cpp`, `detail/MaterialLayers.h/.cpp` | `Terrain`, `TerrainLayer`, `TerrainSettings` (#525): draws a `Heightfield` (below) |
 | `InspectRenderer.h/.cpp` | `InspectRenderer`, `InspectLightRig`: draws an inspected prop over the frame (`MeshRenderer::beginOverlay`: colour kept, depth cleared) with key/fill/rim lighting; `screenAnchor` for overlay labels (#414) |
 | `DynamicMesh.h/.cpp` | `DynamicMesh`: a mesh that changes every frame (ropes, cloths, trails); keeps its buffers, `update(device, meshData)` before `begin`, `mesh()` to draw (#512) |
 | `GpuScene.h/.cpp` | `GpuScene` (#521): meshes that stay on the GPU, which culls them for each camera and writes the draw commands (below) |
@@ -204,6 +205,37 @@ renderer.setDecals(&decals);
   65536 in total. Without decals nothing of this runs.
 
 The example is `examples/target_range`.
+
+## Terrain – `<mge/graphics/Terrain.h>` (#525)
+
+```cpp
+Terrain terrain(device);
+terrain.setHeightfield(field);               // std::shared_ptr<Heightfield>, mge_procgen
+terrain.setSplatMap(splat);                  // std::shared_ptr<SplatMap>: where each of the 8 layers is
+terrain.setLayer(0, {&grass, &grassNormal}); // The textures are copied
+TerrainLayer cliff{&rock, &rockNormal};
+cliff.triplanar = true;                      // Not stretched on what is steep
+terrain.setLayer(1, cliff);
+
+// Each frame
+terrain.update(&jobs());                     // Before renderer.begin(): uploads what was edited since the last time
+pass.draw(terrain, cameraPosition);          // In ShadowMap::render
+renderer.setCamera(viewProjection, cameraPosition); // The position decides about the detail
+renderer.draw(terrain);
+```
+
+- **Detail:** the ground is cut into patches of 16 × 16 squares, each twice as large as the next finer one, and the vertex shader
+  moves the vertices of a patch onto the coarser grid before it changes, so there are neither cracks nor jumps
+  (`TerrainLod`, CDLOD). `TerrainSettings::detail` samples around the camera are all drawn. Patches outside the view are skipped.
+- **Edits:** only the rectangle that changed is uploaded, for heights and layers.
+- **Layers:** colour, normal, roughness and metallic of each are packed into texture arrays of `textureSize`. A pixel reads only those
+  that are there. Plain colours work without any texture; `variation` hides that a picture repeats.
+- **Lighting:** the same as meshes: `Shading::Lambert` or `Pbr`, shadows, local lights, decals, fog, SSAO, TAA. With several
+  views each one chooses its own detail.
+- **Size:** 2049 × 2049 samples take 16 MB for the heights and normals each, and 32 MB for the layers with a texel per
+  sample: `SplatMap::over(field, 2)` needs a quarter.
+
+The example is `examples/highlands`.
 
 ## Several cameras – `<mge/graphics/SceneViews.h>` (#528)
 

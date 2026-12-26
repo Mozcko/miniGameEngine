@@ -513,34 +513,7 @@ namespace mge {
 
     bool GpuDevice::uploadToTexture(const GpuTexture& texture, std::uint32_t x, std::uint32_t y,
                                     std::uint32_t width, std::uint32_t height, const void* rgba) {
-        if (!texture || width == 0 || height == 0) return false;
-        const std::uint32_t size = width * height * 4;
-        GpuTransferBuffer staging = createTransferBuffer(SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD, size);
-        if (!staging) return false;
-        void* mapped = SDL_MapGPUTransferBuffer(m_device, staging.get(), false);
-        if (!mapped) {
-            MGE_LOG_ERROR("Gpu", "Failed to map transfer buffer: ", SDL_GetError());
-            return false;
-        }
-        std::memcpy(mapped, rgba, size);
-        SDL_UnmapGPUTransferBuffer(m_device, staging.get());
-
-        CommandBuffer cmd = acquireCommandBuffer();
-        if (!cmd) return false;
-        {
-            CopyPass copy = cmd.beginCopyPass();
-            SDL_GPUTextureTransferInfo source{};
-            source.transfer_buffer = staging.get();
-            SDL_GPUTextureRegion destination{};
-            destination.texture = texture.get();
-            destination.x = x;
-            destination.y = y;
-            destination.w = width;
-            destination.h = height;
-            destination.d = 1;
-            SDL_UploadToGPUTexture(copy.get(), &source, &destination, false);
-        }
-        return cmd.submit();
+        return uploadTextureRegion(texture, {x, y}, {width, height}, rgba, std::size_t(width) * height * 4);
     }
 
     bool GpuDevice::uploadTextureLayer(const GpuTexture& texture, std::uint32_t width, std::uint32_t height,
@@ -554,7 +527,13 @@ namespace mge {
     bool GpuDevice::uploadTextureLevel(const GpuTexture& texture, std::uint32_t mipLevel, std::uint32_t width,
                                        std::uint32_t height, const void* data, std::size_t size,
                                        std::uint32_t layer) {
-        if (!texture || !data || width == 0 || height == 0 || size == 0 ||
+        return uploadTextureRegion(texture, {0, 0}, {width, height}, data, size, layer, mipLevel);
+    }
+
+    bool GpuDevice::uploadTextureRegion(const GpuTexture& texture, const glm::uvec2& position,
+                                        const glm::uvec2& extent, const void* data, std::size_t size,
+                                        std::uint32_t layer, std::uint32_t mipLevel) {
+        if (!texture || !data || extent.x == 0 || extent.y == 0 || size == 0 ||
             size > std::numeric_limits<std::uint32_t>::max())
             return false;
         GpuTransferBuffer staging =
@@ -578,8 +557,10 @@ namespace mge {
             destination.texture = texture.get();
             destination.layer = layer;
             destination.mip_level = mipLevel;
-            destination.w = width;
-            destination.h = height;
+            destination.x = position.x;
+            destination.y = position.y;
+            destination.w = extent.x;
+            destination.h = extent.y;
             destination.d = 1;
             SDL_UploadToGPUTexture(copy.get(), &source, &destination, false);
         }

@@ -1,4 +1,5 @@
 #include <mge/graphics/ShadowMap.h>
+#include <mge/graphics/Terrain.h>
 
 #include <mge/graphics/GpuScene.h>
 #include <mge/core/Log.h>
@@ -195,6 +196,24 @@ namespace mge {
         return true;
     }
 
+    bool ShadowPass::draw(const Terrain& terrain, const glm::vec3& cameraPosition) {
+        if (!m_pass || !terrain.ready()) return false;
+        GpuGraphicsPipeline& pipeline = m_owner->m_terrain;
+        if (!pipeline) {
+            const GpuShader depthOnly =
+                m_owner->m_device.createShader(shaders::kShadowFrag, ShaderResources{});
+            if (!depthOnly) return false;
+            GraphicsPipelineDesc desc = m_owner->pipelineDesc();
+            desc.fragmentShader = &depthOnly;
+            pipeline = Terrain::createPipeline(m_owner->m_device, desc);
+            if (!pipeline) return false;
+        }
+        SDL_BindGPUGraphicsPipeline(m_pass, pipeline.get());
+        m_bound = pipeline.get();
+        terrain.draw(*m_cmd, m_pass, m_viewProjection, m_frustum, cameraPosition, m_drawCalls);
+        return true;
+    }
+
     // --- ShadowMap ---
 
     ShadowMap::ShadowMap(GpuDevice& device, const ShadowSettings& settings)
@@ -241,12 +260,7 @@ namespace mge {
         const GpuShader depthOnly = device.createShader(shaders::kShadowFrag, ShaderResources{});
         const GpuShader cutoutFragment = device.createShader(shaders::kShadowCutoutFrag, cutoutResources);
 
-        GraphicsPipelineDesc desc;
-        desc.colorFormat = SDL_GPU_TEXTUREFORMAT_INVALID;
-        desc.depthFormat = m_format;
-        desc.cullMode = SDL_GPU_CULLMODE_NONE; // Thin and open meshes cast too
-        desc.depthBiasConstant = 1.0f;
-        desc.depthBiasSlope = 1.5f;
+        GraphicsPipelineDesc desc = pipelineDesc();
         desc.vertexShader = &meshVertex;
         desc.fragmentShader = &depthOnly;
         m_opaque = device.createGraphicsPipeline(desc);
@@ -268,6 +282,16 @@ namespace mge {
         desc.fragmentShader = &cutoutFragment;
         m_sceneCutout = device.createGraphicsPipeline(desc);
         if (!valid()) MGE_LOG_ERROR("Graphics", "Failed to create the shadow map");
+    }
+
+    GraphicsPipelineDesc ShadowMap::pipelineDesc() const {
+        GraphicsPipelineDesc desc;
+        desc.colorFormat = SDL_GPU_TEXTUREFORMAT_INVALID;
+        desc.depthFormat = m_format;
+        desc.cullMode = SDL_GPU_CULLMODE_NONE; // Thin and open meshes cast too
+        desc.depthBiasConstant = 1.0f;
+        desc.depthBiasSlope = 1.5f;
+        return desc;
     }
 
     bool ShadowMap::valid() const {
