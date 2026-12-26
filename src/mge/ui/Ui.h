@@ -96,10 +96,16 @@ namespace mge::ui {
         float spacing = 6.0f;                        // Between widgets
         float framePadding = 6.0f;
         float border = 1.0f;
+        glm::vec4 frameBorder{0.0f}; // Outline of buttons, tracks and boxes, `border` wide; alpha 0: none
         float focusWidth = 2.0f;
         float sliderWidth = 160.0f; // Default slider / progress track width
         NineSlice panelImage;
         NineSlice buttonImage;
+
+        // White, black and yellow, with outlines and without images or transparency (#535), for players who
+        // need it. The sizes of `from` stay
+        static Style highContrast(const Style& from);
+        static Style highContrast() { return highContrast(Style{}); }
     };
 
     // How a widget or layout is sized along one axis
@@ -211,6 +217,11 @@ namespace mge::ui {
         const Style& style() const { return m_style; }
         void setScale(float scale) { m_scale = scale; }
         float scale() const { return m_scale; }
+        // Only the text (#535), on top of setScale: an option for the player. Panels and buttons with sizes
+        // of their own keep them, so leave room or let texts wrap. The built-in font is even only when
+        // Style::fontScale × both scales is a whole number.
+        void setTextScale(float scale) { m_textScale = scale > 0.0f ? scale : 1.0f; }
+        float textSizeScale() const { return m_textScale; }
         const Font& font() const { return *m_font; }
 
         void begin(const glm::vec2& screenSize, const UiInput& input, const Insets& safeArea = {});
@@ -323,6 +334,7 @@ namespace mge::ui {
 
         // --- Drawing helpers (also for custom widgets) ---
         void drawRect(const Rect& rect, const glm::vec4& color);
+        void drawFrame(const Rect& rect, const glm::vec4& color); // With the outline of Style::frameBorder
         void drawOutline(const Rect& rect, const glm::vec4& color, float thickness);
         void drawCircle(const glm::vec2& center, float radius, const glm::vec4& color);
         void drawText(const glm::vec2& pos, std::string_view text, const glm::vec4& color,
@@ -330,7 +342,7 @@ namespace mge::ui {
         void drawImage(const Rect& rect, const void* texture, const glm::vec2& uvMin, const glm::vec2& uvMax,
                        const glm::vec4& tint = glm::vec4(1.0f));
         void drawNineSlice(const Rect& rect, const NineSlice& slice, const glm::vec4& tint);
-        float textScale() const { return m_style.fontScale * m_scale; }
+        float textScale() const { return m_style.fontScale * m_scale * m_textScale; }
         float lineHeight() const { return m_font->lineHeight() * textScale(); }
 
     private:
@@ -399,6 +411,7 @@ namespace mge::ui {
         const Font* m_font = nullptr;
         Style m_style;
         float m_scale = 1.0f;
+        float m_textScale = 1.0f;
         UiInput m_input;
         Rect m_screen;
         Rect m_safe;

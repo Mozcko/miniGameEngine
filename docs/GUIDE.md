@@ -899,6 +899,12 @@ mge::setCrashNote("level", "The Cave");
 When the game dies, a text file in that folder has the reason, the stack, the last log messages and these notes (#539).
 `mge crash <file>` shows the functions and lines. More in `src/mge/core/README.md`.
 
+### Accessibility
+
+Subtitles, `ui::Subtitles` with `say`, `caption` and `.srt` files; `ui.setTextScale(1.5f)`; `ui.style() = Style::highContrast()`; and
+`gpu->setColorVision({mge::ColorDeficiency::Deutan})`, a filter for the colour-blind over the whole image (#535). See your game
+as they do with `MGE_COLOR_VISION=deutan`. More in `src/mge/ui/README.md`; example: `examples/ui_demo`, Settings → Accessibility.
+
 ### Fingers
 
 `input.touches()` has the fingers on the screen, `Gestures` turns them into taps, swipes, long presses and pinches, and the UI

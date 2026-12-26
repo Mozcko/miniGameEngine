@@ -349,6 +349,7 @@ TEST_CASE("VorbisStreamDecoder: decodes block by block, resampled, and rewinds (
     const auto whole = decodeOgg(kTone440Ogg, sizeof(kTone440Ogg), 48000);
     REQUIRE(whole);
     CHECK(double(first.size()) == doctest::Approx(double(whole->frameCount())).epsilon(0.01));
+    CHECK(decoder->seconds() == doctest::Approx(float(whole->frameCount()) / 48000.0f).epsilon(0.01));
     CHECK(analysis::zeroCrossingHz(first, 48000, 500, first.size() - 500) ==
           doctest::Approx(440.0f).epsilon(0.02));
     REQUIRE(decoder->rewind());
@@ -394,9 +395,11 @@ TEST_CASE("AudioModule: voice-over lines stream on the Voice bus and replace eac
         out.write(reinterpret_cast<const char*>(kTone440Ogg), sizeof(kTone440Ogg));
     }
     const std::size_t samples = audio.mixer().sampleCount();
+    CHECK(audio.voiceStreamSeconds() == 0.0f);
     for (int line = 0; line < 50; ++line) // Many lines: no sample or stream slots are used up
         REQUIRE(audio.playVoiceStream(path, 0.8f));
     CHECK(audio.voiceStreamPlaying());
+    CHECK(audio.voiceStreamSeconds() > 0.0f); // For its subtitles (#535)
     CHECK(audio.mixer().sampleCount() == samples);
     CHECK(audio.loadMusicStream(path) != kInvalidStream); // Music streams still have every slot
     CHECK(audio.stopVoiceStream());
