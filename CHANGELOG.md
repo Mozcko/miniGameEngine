@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-27
+
+All of M16 (#492), with what M14 (#341) had ready and all of M15 (#405):
+- **Performance (M16):** benchmarks of whole frames, a counter of heap allocations, a job system with a queue for each thread, systems and engine loops in parallel, ECS groups, noise four times as fast, block meshes ten times as fast, grid paths five times as fast, and builds with LTO and profile-guided optimization.
+- **C API and bindings (M14):** models, animation, UI, dialogue, navigation, cameras, particles, physics, networking and large worlds in C, Python, Rust and C#.
+- **Asset pipeline (M14):** KTX2 textures and `mge mesh optimize` / `mge mesh lod`.
+- **Narrative games (M15):** the module `mge_narrative`, depth of field, texture samplers and mipmaps, streamed voice-over, and the example `noir_room`.
+
 ### Added
 - Python bindings: `Localization` (CSV tables, plurals) and `Dialogue` (Yarn subset runner with options, commands,
   variables, localization, save/restore), with pytest tests; parity 96 → 131 of 367 (#383).
