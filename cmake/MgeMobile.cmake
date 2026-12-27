@@ -23,6 +23,32 @@ include("${CMAKE_CURRENT_LIST_DIR}/MgeGlm.cmake")
 
 set(MGE_IOS_PLIST "${CMAKE_CURRENT_LIST_DIR}/ios/Info.plist.in" CACHE INTERNAL "")
 
+# Downloads a file unless it is there already. The server sometimes refuses for a moment, to a CI machine above all:
+# tries again, each time after a longer pause
+function(mge_download url file sha256)
+    foreach(pause 0 2 5 15 30)
+        if(EXISTS "${file}")
+            file(SHA256 "${file}" found)
+            if(found STREQUAL sha256)
+                return()
+            endif()
+        endif()
+        execute_process(COMMAND "${CMAKE_COMMAND}" -E sleep ${pause})
+        file(DOWNLOAD "${url}" "${file}" STATUS status)
+        list(GET status 0 code)
+        if(code EQUAL 0)
+            file(SHA256 "${file}" found)
+            if(found STREQUAL sha256)
+                return()
+            endif()
+            set(status "its SHA-256 is ${found}, not ${sha256}")
+        endif()
+        file(REMOVE "${file}")
+        message(STATUS "Download of ${url} failed: ${status}")
+    endforeach()
+    message(FATAL_ERROR "Can't download ${url}: ${status}")
+endfunction()
+
 # <stb/stb_image.h> and <stb/stb_truetype.h>, for the same reason as GLM
 if(NOT MGE_STB_INCLUDE_DIR)
     set(stb_folder "${CMAKE_BINARY_DIR}/_deps/stb")
@@ -33,8 +59,8 @@ if(NOT MGE_STB_INCLUDE_DIR)
         string(REPLACE "=" ";" header "${header}")
         list(GET header 0 name)
         list(GET header 1 hash)
-        file(DOWNLOAD "https://raw.githubusercontent.com/nothings/stb/${stb_commit}/${name}"
-            "${stb_folder}/stb/${name}" EXPECTED_HASH SHA256=${hash})
+        mge_download("https://raw.githubusercontent.com/nothings/stb/${stb_commit}/${name}"
+            "${stb_folder}/stb/${name}" ${hash})
     endforeach()
     set(MGE_STB_INCLUDE_DIR "${stb_folder}" CACHE PATH "Folder with stb/stb_image.h" FORCE)
 endif()

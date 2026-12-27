@@ -2,10 +2,11 @@
 
 Goal: a **heavily optimizable C++ engine** whose **core runs headless** (no window/GPU), with rendering, input and audio as optional modules. Games can be built from **pure math and code** (procedural meshes and shaders, SDF raymarching, synthesized audio, embedded font; even a single executable with no files) **or** use regular assets. Both paths are supported and can be mixed.
 
-**Current release: 2.0.0.** M0–M11, M13 and M15–M20 are done, with M12 languages (Rust, C#, Lua) and Python wheels. The engine
+**Current release: 2.1.0.** M0–M11 and M13–M20 are done, with M12 languages (Rust, C#, Lua) and Python wheels. The engine
 is made for 2D and 3D games of most genres, with assets or only code, written in C++, C, Python, Rust or C#: large scenes drawn
 by the GPU, its own physics, gameplay as data, and cutscenes with characters that act. It also has an AI-first workflow
-(capture, visual regression, validation and inspection from the CLI). **Next:** WebAssembly and phones (M14).
+(capture, visual regression, validation and inspection from the CLI). Games run on Android,
+and the headless part, in WebAssembly.
 
 ## Key decisions
 
@@ -48,11 +49,12 @@ Recorded as ADRs in [docs/adr/](adr/README.md). Contribution rules are in [CONTR
 | 1.8.0 | M18 ([#519](https://github.com/Mozcko/miniGameEngine/issues/519)): clustered local lights, GPU-driven drawing, GPU particles, TAA and motion blur, decals, terrain, water and reflections, volumetric fog, several cameras, 2D lights, GPU times | ✅ |
 | 1.9.0 | M19 ([#531](https://github.com/Mozcko/miniGameEngine/issues/531)): video files, sharp fonts at any size, 2D skeletons, subtitles and accessibility, touch input, replays, achievements and cloud files, crash reports | ✅ |
 | 2.0.0 | M20 ([#540](https://github.com/Mozcko/miniGameEngine/issues/540)): cutscenes as data, lip sync, faces, gestures, attention, staging, cinematic cameras, quick time events, choices that matter, hair and clothes on springs | ✅ |
-| Next | M14 leftovers (WebAssembly and mobile); M12 leftovers (first PyPI upload) | planned |
+| 2.1.0 | The end of M14 ([#341](https://github.com/Mozcko/miniGameEngine/issues/341)): games on Android and builds for iOS, WebAssembly for the headless part | ✅ |
+| Next | M12 leftovers (first PyPI upload) | planned |
 
 **Version numbers** (`MAJOR.MINOR.PATCH`): MAJOR for large changes in the engine as a whole and in how usable it is, MINOR for
 smaller changes that are a noticeable improvement, PATCH for bug fixes and other small changes. Each finished milestone gets a
-release: 1.6.0 to 1.9.0 for M16 to M19, and 2.0.0 for M20. Every release needs a CHANGELOG entry and a pushed `vX.Y.Z` tag on
+release: 1.6.0 to 1.9.0 for M16 to M19, 2.0.0 for M20, and 2.1.0 for the end of M14. Every release needs a CHANGELOG entry and a pushed `vX.Y.Z` tag on
 the release PR's merge commit (1.6.0 to 1.9.0 were tagged later, each on a commit of its own after its milestone).
 
 ## Milestones

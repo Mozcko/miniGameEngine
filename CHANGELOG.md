@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-27
+
+The end of M14 (#341), whose C API, bindings and asset tools were in 1.6.0:
+- **Phones:** `mge android` makes an app of a game, with a gamepad on the screen; there are builds for iOS, too.
+- **WebAssembly:** the headless part of the engine, for simulation and tests.
+
 ### Added
 - WebAssembly for the headless part of the engine: presets `wasm` and `wasm-threads`, tests in Node.js (a CI job that only warns), and
   `run.html` to try a program in a browser. `JobSystem` works without workers, which any platform can ask for with
@@ -16,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   anisotropic filtering or indirect instances work, too. `ui::TouchGamepad` draws a gamepad on the screen that the actions
   of a game take for a real one (the sandbox and the 3D template have it); `PlatformModule::safeArea`, `setBackgroundCallback` and
   `setTouchMovesMouse`; `setAssetSource`. [docs/MOBILE.md](docs/MOBILE.md) (#387).
+  Its downloads are tried again when the server refuses for a moment.
 
 ## [2.0.0] - 2026-12-27
 
