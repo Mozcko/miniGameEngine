@@ -230,6 +230,11 @@
 #include <mge/gameplay/InventoryUi.h>
 #endif
 
+// --- Services (headless): achievements, statistics, scores and cloud files, local or of Steam ---
+#ifdef MGE_HAS_SERVICES
+#include <mge/services/PlatformServices.h>
+#endif
+
 // --- Video (optional, MGE_VIDEO): MPEG-1 files as textures, with sound ---
 #ifdef MGE_HAS_VIDEO
 #include <mge/video/VideoDecoder.h>

@@ -31,6 +31,7 @@ For the complete API reference, architecture rules, and guides, see [docs/C_API.
 | `Lighting2D.cpp` | Sprites, 2D lights and their shadows, normal maps (#529). |
 | `Rigs.cpp` | 2D characters on skeletons (#534). |
 | `CrashReports.cpp` | Crash reports, the folder of the player (#539). |
+| `Services.cpp` | Platform services (#538). |
 | `Replays.cpp` | Records and plays the input (#537). |
 | `Touch.cpp` | Fingers, gestures and controls on the screen (#536). |
 | `Accessibility.cpp` | Colour vision, contrast and subtitles (#535). |

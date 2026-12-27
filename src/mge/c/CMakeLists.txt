@@ -29,6 +29,7 @@ add_library(mge_c STATIC
     Lighting2D.cpp
     Rigs.cpp
     CrashReports.cpp
+    Services.cpp
     Replays.cpp
     Touch.cpp
     Accessibility.cpp
@@ -54,6 +55,7 @@ target_link_libraries(mge_c PUBLIC
     mge_synth
     mge_physics
     mge_gameplay
+    mge_services
     mge_ui
     mge_net
 )
@@ -122,6 +124,7 @@ if(MGE_BUILD_C_SHARED)
         Lighting2D.cpp
         Rigs.cpp
     CrashReports.cpp
+    Services.cpp
     Replays.cpp
     Touch.cpp
     Accessibility.cpp
@@ -148,6 +151,7 @@ if(MGE_BUILD_C_SHARED)
         mge_synth
         mge_physics
         mge_gameplay
+        mge_services
         mge_ui
         mge_net
     )

@@ -32,6 +32,7 @@ namespace mge::python {
         initFonts(m);
         initVideos(m);
         initRigs(m);
+        initServices(m);
         initRender(m);
         initAudio(m);
         initVoxel(m);
