@@ -407,6 +407,9 @@ Gestures (#544): `AnimatorLayer::blend`/`ClipPlay::blend` = `LayerBlend` (`Addit
 Attention (#545): core `anim/Attention.h`, component `Attention` on the root (`forSkeleton`, `look(name, entity | point, priority)`, `forget`, `hold/release`) + `updateAttention` (before
 `updateFaces`); `updateSkinnedModels` applies it after IK. Cutscenes: track `look` (a dialogue takes it over until the next key); `DialogueStage`: they look at the speaker, `#look:door`,
 `<<look Ana door>>`. Eyes without joints: `FaceRig::look` targets. C: `mge_attention_*`.
+Staging (#546): core `anim/Staging.h`: `StageSet` (marks, `NavMesh` floor), `StageMoves` (gaits, poses; `useClips`), component `Staging` (`walk/turn/stand/place`, functions of the time since
+the order) + `updateStaging` (first of all the acting); writes the root's `Transform` and `OverlaySource::Staging`. glTF `MARK_<name>`. Cutscenes: track `stage` + `setStage`; `DialogueStage::place`:
+`<<walk Ana door>>`, `<<turn Ana Ben>>`, `<<stand Ana>>`, `<<place Ben bench>>`, `<<wait>>`, `#walk:door`. C: `mge_stage_*`, `mge_staging_*`.
 Animator (#202): `AnimatorController` (parameters + layers of states/transitions) shared by `Animator` components; `setFloat/
 setBool/setTrigger`, `update(dt)` (Fixed phase via `addAnimatorSystem`) → `events()` (markers, once per crossing), crossfade
 `layer().weight()`; `AnimatorState::clip` maps a state to the game's clip/sprite animation; `rootMotionDelta(clip, joint, t0, t1, loop)`.

@@ -7,6 +7,7 @@
 #include <mge/core/anim/BodyGesture.h>
 #include <mge/core/anim/Face.h>
 #include <mge/core/anim/LipSync.h>
+#include <mge/core/anim/Staging.h>
 #include <mge/graphics/GpuModel.h>
 
 #include <algorithm>
@@ -100,6 +101,7 @@ namespace mge::c_impl {
 
     void updateActing(mge_app& app, float dt) {
         Registry& registry = app.world->registry();
+        updateStaging(registry, dt);
         updateBodyGestures(registry, dt);
         updateAttention(registry, dt);
         updateFaces(registry, dt);

@@ -68,7 +68,13 @@
 #include <unordered_map>
 #include <vector>
 
+struct mge_navmesh;
+namespace mge {
+    class NavMesh;
+}
+
 namespace mge::c_impl {
+    const NavMesh& navMeshOf(const mge_navmesh& mesh); // Nav.cpp
 
     void setLastError(std::string message);
     // Ecs.cpp: the app's reflection (core + physics + runtime components), created on first use

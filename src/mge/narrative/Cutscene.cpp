@@ -98,6 +98,16 @@ namespace mge::narrative {
                   {"position", K::Vec3},
                   {"weight", K::NotNegative},
                   {"in", K::NotNegative}}},
+                {"stage",
+                 "keys",
+                 {{"actor", K::Text, true}},
+                 {{"do", K::Text, true},
+                  {"to", K::Text},
+                  {"position", K::Vec3},
+                  {"facing", K::Number},
+                  {"gait", K::Text},
+                  {"seconds", K::NotNegative},
+                  {"distance", K::NotNegative}}},
                 {"event", "cues", {}, {{"name", K::Text, true}, {"args", K::Arguments}}},
             };
             return kKinds;
@@ -180,6 +190,12 @@ namespace mge::narrative {
                 const auto byTime = [](const auto& a, const auto& b) { return a.time < b.time; };
                 std::stable_sort(m_section.camera.begin(), m_section.camera.end(), byTime);
                 std::stable_sort(m_section.cues.begin(), m_section.cues.end(), byTime);
+                for (std::size_t i = 0; i < tracks.size(); ++i)
+                    for (const CutsceneSection::StagingTrack& track : m_section.stagings)
+                        if (tracks[i].string("type") == "transform" &&
+                            tracks[i].string("actor") == track.actor)
+                            m_r.error(path + "/tracks/" + std::to_string(i),
+                                      "\"" + track.actor + "\" is already moved by a \"stage\" track");
                 speakLines();
                 m_section.duration =
                     value["duration"].isNumber() ? float(value["duration"].asNumber()) : m_end;
@@ -240,6 +256,8 @@ namespace mge::narrative {
                     gesture(value, items);
                 else if (type == "look")
                     look(value, items, path);
+                else if (type == "stage")
+                    staging(value, items, path);
                 else if (type != "camera")
                     for (const json::Value* item : items) cue(type, *item);
             }
@@ -412,6 +430,46 @@ namespace mge::narrative {
                 m_section.looks.push_back(std::move(track));
             }
 
+            void staging(const json::Value& value, const std::vector<const json::Value*>& items,
+                         const std::string& path) {
+                using Act = CutsceneStaging::Act;
+                static const std::map<std::string, Act, std::less<>> kActs = {
+                    {"walk", Act::Walk}, {"turn", Act::Turn}, {"stand", Act::Stand}, {"place", Act::Place}};
+                CutsceneSection::StagingTrack track;
+                track.actor = value.string("actor");
+                for (const CutsceneSection::StagingTrack& other : m_section.stagings)
+                    if (other.actor == track.actor)
+                        m_r.error(path, "\"" + track.actor + "\" already has a \"stage\" track");
+                for (const json::Value* item : items) {
+                    const std::string at =
+                        path + "/keys/" + std::to_string(item - &value["keys"].asArray().front());
+                    CutsceneStaging key;
+                    key.time = time(*item);
+                    const auto act = kActs.find(item->string("do"));
+                    if (act != kActs.end())
+                        key.act = act->second;
+                    else if ((*item)["do"].isString())
+                        m_r.error(at + "/do", "expected \"walk\", \"turn\", \"stand\" or \"place\"");
+                    key.to = item->string("to");
+                    if (item->contains("position")) {
+                        Reader silent;
+                        key.position = silent.vec3((*item)["position"], {}, glm::vec3(0.0f));
+                    }
+                    if (item->contains("facing")) key.facing = number(*item, "facing", 0.0f);
+                    if (item->contains("gait")) key.gait = item->string("gait");
+                    key.seconds = number(*item, "seconds", key.seconds);
+                    key.distance = number(*item, "distance", key.distance);
+                    const bool turns = key.act == Act::Turn && key.facing;
+                    if (key.act != Act::Stand && key.to.empty() == !key.position && !turns)
+                        m_r.error(at, "it needs a \"to\" or a \"position\"");
+                    if (key.to == track.actor && !track.actor.empty())
+                        m_r.error(at + "/to", "\"" + track.actor + "\" can't go to itself");
+                    until(key.time + key.seconds);
+                    track.keys.push_back(std::move(key));
+                }
+                m_section.stagings.push_back(std::move(track));
+            }
+
             // Whoever says a line moves the mouth, unless the file says how
             void speakLines() {
                 const std::size_t written = m_section.visemes.size();
@@ -512,6 +570,7 @@ namespace mge::narrative {
             for (const auto& track : entry.second.morphs) names.insert(track.actor);
             for (const auto& track : entry.second.emotions) names.insert(track.actor);
             for (const auto& track : entry.second.gestures) names.insert(track.actor);
+            for (const auto& track : entry.second.stagings) names.insert(track.actor);
             for (const auto& track : entry.second.looks) {
                 names.insert(track.actor);
                 for (const CutsceneLook& key : track.keys)

@@ -1570,6 +1570,36 @@ speaks without a word from you; `Ben: Did you hear that? #look:door` and `<<look
   {"time": 5, "target": "none"}]}
 ```
 
+They also have to get there. The component `Staging` (#546) walks a character to a mark and sits it down on the bench, not beside
+it, with the clips that you have:
+```cpp
+auto stage = std::make_shared<mge::StageSet>();
+stage->marks["door"] = {{4, 0, 1}, mge::facing(90)};
+stage->marks["bench"] = {{0, 0, -2}, mge::facing(0), "sit"};      // What one does there
+stage->floor = navMesh;                                           // Without one they go straight ahead
+
+auto moves = std::make_shared<mge::StageMoves>();                 // What she knows
+moves->gaits["walk"].clip = "Walk";
+moves->poses["sit"] = {"SitDown", "Sitting", "StandUp"};
+moves->useClips(clips, skeleton);                                 // How far each one goes: her feet won't slide
+registry.add<mge::Staging>(ana).moves = moves;
+
+mge::stageWalk(registry, ana, *stage, "bench");                   // Goes there, turns and sits down
+
+// Each frame, before updateAttention, updateFaces and updateSkinnedModels
+mge::updateStaging(registry, dt);
+```
+Marks can come from Blender: a node `MARK_bench__posesit` in a glTF file, with `narrative::addConventionMarks`. In a dialogue,
+`<<walk Ana bench>>`, `<<turn Ben Ana>>` and `<<wait>>`, with the marks in `DialogueStage::place`. In a cutscene, with
+`CutscenePlayer::setStage`, it is a track; going to any moment of it leaves them where they would be:
+```json
+{"type": "stage", "actor": "Ana", "keys": [
+  {"time": 0, "do": "place", "to": "bench"},
+  {"time": 3, "do": "walk", "to": "Ben", "distance": 1.2},
+  {"time": 8, "do": "turn", "to": "door"}]}
+```
+They look along +Z, don't avoid each other, and move their `Transform`: disable a `CharacterController` meanwhile.
+
 `examples/last_train` is a scene with two characters and two endings. To see one moment of it without a window:
 ```bash
 LAST_TRAIN_START=leave:7 mge capture --binary build/last_train --frames 5 --out shots/

@@ -100,6 +100,25 @@ namespace mge::narrative {
         bool none() const { return (target.empty() || target == "none") && !position; }
     };
 
+    // What an actor with a Staging does from here on (#546), also in the sections that follow: it goes to a
+    // mark of the Stage, or to somebody, turns, stands up from where it sits, or is already somewhere
+    struct CutsceneStaging {
+        enum class Act : std::uint8_t {
+            Walk,
+            Turn,
+            Stand,
+            Place // At once
+        };
+        float time = 0.0f;
+        Act act = Act::Walk;
+        std::string to; // A mark or an actor
+        std::optional<glm::vec3> position{};
+        std::optional<float> facing{}; // Degrees: 0 looks along +Z, 90 along +X
+        std::string gait = "walk";
+        float seconds = 0.0f;  // To be there after this time. 0: as long as it takes
+        float distance = 1.0f; // To an actor: how far from it one stops
+    };
+
     struct CutsceneCue {
         enum class Type : std::uint8_t {
             Sound,    // id
@@ -155,6 +174,10 @@ namespace mge::narrative {
             std::string actor;
             std::vector<CutsceneLook> keys;
         };
+        struct StagingTrack {
+            std::string actor;
+            std::vector<CutsceneStaging> keys;
+        };
         float duration = 0.0f; // From its tracks, if the file doesn't say it
         std::string next;      // Empty: the cutscene ends
         // By time
@@ -166,7 +189,8 @@ namespace mge::narrative {
         std::vector<SpeechTrack> visemes;
         std::vector<EmotionTrack> emotions; // One for each actor
         std::vector<GestureTrack> gestures;
-        std::vector<LookTrack> looks; // One for each actor
+        std::vector<LookTrack> looks;       // One for each actor
+        std::vector<StagingTrack> stagings; // One for each actor, and it can't have a transform, too
         std::map<std::string, std::vector<CutsceneCurveKey>, std::less<>> values;
     };
 

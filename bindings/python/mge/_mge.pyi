@@ -6156,6 +6156,56 @@ class ModelInstance:
     def viseme(self, name: str) -> float:
         """How much of it ('PP', 'aa'...), now."""
 
+    def set_staging(self, idle: str = '', root: str = '') -> None:
+        """
+        It can go to marks. idle: a clip for when it stands; without it, its animation goes on. root: the joint that takes the body with it in the clips; without it, the first one. Raises KeyError.
+        """
+
+    def set_gait(self, name: str, clip: str = '', speed: float = 0.0) -> None:
+        """
+        A way to walk; 'walk' is the usual one. clip: of both steps. speed: metres per second; 0: that of the clip, if its root moves, or 1.4.
+        """
+
+    def set_staging_pose(self, name: str, enter: str = '', loop: str = '', exit: str = '', approach: float = -1.0) -> None:
+        """
+        Something it does at a mark, such as 'sit'. Clips: to get there, meanwhile, and to leave; without enter or exit, the other one backwards. approach: metres in front of the mark, from where it enters; < 0: as far as the clip goes, or 0.45.
+        """
+
+    def walk_to_mark(self, stage: StageSet, mark: str, gait: str = 'walk', seconds: float = 0.0) -> None:
+        """
+        Goes there, instead of what it was doing: it leaves its pose, turns, walks, and takes the pose of the mark. seconds: to be there after them; 0: as long as it takes. Raises KeyError, or EngineError when there is no way.
+        """
+
+    def walk_to(self, point: Vec3, stage: StageSet | None = None, yaw: float | None = None, short_of: float = 0.0, gait: str = 'walk', seconds: float = 0.0) -> None:
+        """
+        The same to a point. yaw: how it stands there; None: as it arrives. short_of: metres before the point, to go to somebody and not into them.
+        """
+
+    def turn_to(self, point: Vec3, seconds: float = 0.0) -> None:
+        """On the spot. seconds 0: as long as it takes."""
+
+    def stand(self) -> None:
+        """Leaves its pose."""
+
+    def place_at_mark(self, stage: StageSet, mark: str) -> None:
+        """It is there at once. Raises KeyError."""
+
+    def finish_staging(self) -> None:
+        """As if the time had passed."""
+
+    def stop_staging(self) -> None:
+        """Where it is; it leaves its pose, too."""
+
+    @property
+    def staging_seconds_left(self) -> float:
+        """
+        Until it is there and has turned or sat down. 0: it isn't going anywhere.
+        """
+
+    @property
+    def staging_pose(self) -> str | None:
+        """The pose that it has or is taking, or None."""
+
 class LayerBlend(enum.Enum):
     """How a clip goes over what is below."""
 
@@ -6238,6 +6288,21 @@ class AttentionSettings:
 
     @strength.setter
     def strength(self, arg: float, /) -> None: ...
+
+class StageSet:
+    """The marks of a scene, and its floor; see ModelInstance.walk_to_mark."""
+
+    def __init__(self) -> None: ...
+
+    def set_mark(self, name: str, position: Vec3, yaw: float = 0.0, pose: str = '') -> None:
+        """
+        Adds it, or changes the one with that name. yaw: to where one looks from there, in degrees: 0 along +Z, 90 along +X. pose: what one does there, of set_staging_pose.
+        """
+
+    def set_floor(self, floor: NavMesh | None) -> None:
+        """
+        Where one can walk, which it copies. None: everywhere, in straight lines.
+        """
 
 class Model:
     """

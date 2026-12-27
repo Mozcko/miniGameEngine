@@ -68,7 +68,7 @@ public sealed class VisemeTrack : SafeHandle
 
 /// <summary>A character: the root of a model instance, or any entity above its skinned and morphed nodes. It holds nothing, so
 /// make it whenever it is needed. What fails throws MgeException.</summary>
-public readonly record struct Actor(App App, Entity Entity)
+public readonly partial record struct Actor(App App, Entity Entity)
 {
     private nint Raw => App.Raw;
     private ulong Id => Entity.Value;

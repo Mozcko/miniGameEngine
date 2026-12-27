@@ -9,7 +9,7 @@
 
 #include <nanobind/stl/variant.h>
 
-// mge.ModelInstance, for Models.cpp and Acting.cpp
+// mge.ModelInstance, for Models.cpp, Acting.cpp and Staging.cpp
 namespace mge::python {
 
     inline int findClip(const ModelData& data, const std::string& name) {
@@ -170,5 +170,6 @@ namespace mge::python {
 
     // Overlays, gestures, faces and mouths (#541-#544)
     void bindActing(nanobind::module_& m, nanobind::class_<PyModelInstance>& instance);
+    void bindStaging(nanobind::module_& m, nanobind::class_<PyModelInstance>& instance);
 
 } // namespace mge::python

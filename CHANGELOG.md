@@ -26,6 +26,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   over any animation. `Attention::forSkeleton` finds the joints; faces without joints for the eyes use morph targets
   (`FaceRig::look`). Characters of a dialogue look at whoever speaks (`narrative::DialogueStage`), with the tag `#look:door` and the
   command `<<look Ana door>>`; cutscenes have a track `look`. In C `mge_attention_*`, and in Python, Rust and C# (#545).
+- Characters that go to their marks: the core component `Staging` makes them walk to a named mark of a `StageSet` (over its
+  `NavMesh`, without sliding their feet), turn, and take a pose there, such as sitting down exactly on the bench, and leave it
+  again. Marks come from code or from `MARK_<name>` nodes of a glTF file (`narrative::addConventionMarks`). Cutscenes have a track
+  `stage`; dialogues, the commands `<<walk Ana door>>`, `<<turn Ana Ben>>`, `<<stand Ana>>`, `<<place Ben bench>>` and `<<wait>>`,
+  and the tags `#walk:door`, `#turn:Ben` and `#stand`. In C `mge_stage_*` and `mge_staging_*`, and in Python, Rust and C# (#546).
 - Python bindings: tweens (`Application.tween`, `cancel_tween`, …), `Ease` + `ease()`, `Sequence`, and the event bus
   (`subscribe`/`emit`/`publish`); callback exceptions stop the app and are raised by `run()`; parity 131 → 150 of 367 (#383).
 - Python bindings: `ThirdPersonCamera` + `ThirdPersonConfig` (with `apply(app, entity)`) and `Camera2D` (follow deadzone,

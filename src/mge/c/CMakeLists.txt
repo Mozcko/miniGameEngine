@@ -16,6 +16,7 @@ add_library(mge_c STATIC
     Physics2D.cpp
     Abilities.cpp
     Acting.cpp
+    Staging.cpp
     Attributes.cpp
     SoftBodies.cpp
     Terrain.cpp
@@ -112,6 +113,7 @@ if(MGE_BUILD_C_SHARED)
         Physics2D.cpp
         Abilities.cpp
     Acting.cpp
+    Staging.cpp
         Attributes.cpp
         SoftBodies.cpp
         Terrain.cpp

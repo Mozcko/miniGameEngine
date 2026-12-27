@@ -187,6 +187,13 @@
                         "minimum": 0,
                         "type": "number"
                       },
+                      "distance": {
+                        "minimum": 0,
+                        "type": "number"
+                      },
+                      "do": {
+                        "type": "string"
+                      },
                       "ease": {
                         "enum": [
                           "linear",
@@ -214,6 +221,12 @@
                         "type": "string"
                       },
                       "emotion": {
+                        "type": "string"
+                      },
+                      "facing": {
+                        "type": "number"
+                      },
+                      "gait": {
                         "type": "string"
                       },
                       "in": {
@@ -247,6 +260,10 @@
                         "maxItems": 3,
                         "minItems": 3,
                         "type": "array"
+                      },
+                      "seconds": {
+                        "minimum": 0,
+                        "type": "number"
                       },
                       "shot": {
                         "anyOf": [
@@ -353,6 +370,9 @@
                         "minimum": 0,
                         "type": "number"
                       },
+                      "to": {
+                        "type": "string"
+                      },
                       "value": {
                         "type": "number"
                       },
@@ -388,6 +408,7 @@
                     "emotion",
                     "gesture",
                     "look",
+                    "stage",
                     "event"
                   ],
                   "type": "string"
@@ -625,6 +646,13 @@
                   "minimum": 0,
                   "type": "number"
                 },
+                "distance": {
+                  "minimum": 0,
+                  "type": "number"
+                },
+                "do": {
+                  "type": "string"
+                },
                 "ease": {
                   "enum": [
                     "linear",
@@ -652,6 +680,12 @@
                   "type": "string"
                 },
                 "emotion": {
+                  "type": "string"
+                },
+                "facing": {
+                  "type": "number"
+                },
+                "gait": {
                   "type": "string"
                 },
                 "in": {
@@ -685,6 +719,10 @@
                   "maxItems": 3,
                   "minItems": 3,
                   "type": "array"
+                },
+                "seconds": {
+                  "minimum": 0,
+                  "type": "number"
                 },
                 "shot": {
                   "anyOf": [
@@ -791,6 +829,9 @@
                   "minimum": 0,
                   "type": "number"
                 },
+                "to": {
+                  "type": "string"
+                },
                 "value": {
                   "type": "number"
                 },
@@ -826,6 +867,7 @@
               "emotion",
               "gesture",
               "look",
+              "stage",
               "event"
             ],
             "type": "string"

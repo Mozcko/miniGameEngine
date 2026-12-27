@@ -30,6 +30,7 @@ namespace mge {
     // speaks over an emotion, a blink over both (#543)
     enum class OverlaySource : std::uint8_t {
         Game,
+        Staging, // Walking to a mark, sitting (#546)
         Cutscene,
         Gesture,
         Emotion,
@@ -45,6 +46,9 @@ namespace mge {
         std::string joint{}; // Only this joint and those below; empty: all that the clip moves
         OverlaySource source = OverlaySource::Game;
         LayerBlend blend = LayerBlend::Replace;
+        // This joint doesn't go along the ground with the clip, because the Transform does. Not for the
+        // additive ones
+        std::string root{};
     };
 
     struct MorphPlay {
