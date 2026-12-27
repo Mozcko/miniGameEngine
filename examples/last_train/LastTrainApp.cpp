@@ -10,6 +10,7 @@
 
 #include <mge/graphics/SceneViews.h>
 #include <mge/mge.h>
+#include <mge/narrative/ShotLook.h>
 
 #include <glm/gtc/matrix_transform.hpp>
 
@@ -131,8 +132,7 @@ namespace {
             if (!frame) return;
             mge::Registry& registry = world().registry();
             const mge::narrative::ShotState& view = m_story->player().view();
-            const mge::narrative::ShotGrade& g = view.grade;
-            m_look.grade = {g.contrast, g.saturation, g.temperature, g.tint, g.lift, g.gamma, g.gain};
+            mge::narrative::applyShot(view, m_look);
             m_post->setSettings(m_look);
 
             const mge::SkySettings sky = night();
@@ -327,10 +327,7 @@ namespace {
             m_ui.end();
 
             m_ui2d->begin(frame.width, frame.height, std::max(1, int(std::lround(frame.displayScale))));
-            const float bars = mge::narrative::letterboxBars(view.letterbox, screen.x / screen.y) * screen.y;
-            if (bars > 0.0f)
-                for (const float y : {0.0f, screen.y - bars})
-                    m_ui2d->rect({0.0f, y}, {screen.x, bars}, {0.0f, 0.0f, 0.0f, 1.0f});
+            mge::narrative::drawLetterbox(*m_ui2d, view, screen);
             mge::drawUi(*m_ui2d, m_ui.drawList());
             m_ui2d->flush(*frame.cmd, frame.swapchain);
         }

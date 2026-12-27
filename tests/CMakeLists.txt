@@ -84,6 +84,7 @@ add_executable(mge_core_tests
     core/test_spsc_queue.cpp
     core/test_log_stripped.cpp
     core/test_profiler.cpp
+    core/test_camera_motion.cpp
     core/test_chase_camera.cpp
     core/test_third_person_camera.cpp
     core/test_time.cpp
@@ -439,6 +440,7 @@ add_executable(mge_narrative_tests test_main.cpp
     narrative/test_shot_director.cpp
     narrative/test_dialogue_stage.cpp
     narrative/test_staging.cpp
+    narrative/test_cameras.cpp
     narrative/test_cutscenes.cpp
     narrative/test_camera_zones.cpp
     narrative/test_chapter_continuity.cpp
@@ -602,6 +604,7 @@ if(MGE_BUILD_MODULES)
         c/test_c_model.c
         c/test_c_acting.c
         c/test_c_staging.c
+        c/test_c_camera_motion.c
         c/test_c_render.c
         c/test_c_views.c
         c/test_c_lights.c
@@ -649,6 +652,7 @@ if(MGE_BUILD_MODULES)
     add_test(NAME "c:model: gltf models, animation and the animator" COMMAND mge_c_tests model)
     add_test(NAME "c:acting: overlays, gestures, faces and mouths" COMMAND mge_c_tests acting)
     add_test(NAME "c:staging: characters that go to their marks" COMMAND mge_c_tests staging)
+    add_test(NAME "c:camera_motion: ways through points and cameras in the hand" COMMAND mge_c_tests camera_motion)
     add_test(NAME "c:render: post-processing, lights, shadows, sky and assets" COMMAND mge_c_tests render)
     add_test(NAME "c:views: split screen, mirrors and their arguments" COMMAND mge_c_tests views)
     # Named without "gpu:": it needs the offscreen driver, which the macOS job doesn't use

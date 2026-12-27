@@ -22,6 +22,7 @@ For the complete API reference, architecture rules, and guides, see [docs/C_API.
 | `Abilities.cpp` | Abilities, effects, tags and their events (#514). |
 | `Acting.cpp` | Overlays, gestures, faces, mouths and attention of characters (#541–#545). |
 | `Staging.cpp` | Characters that go to their marks (#546). |
+| `CameraMotion.cpp` | Splines, and cameras in the hand or shaken (#547). |
 | `Items.cpp` | Items, inventories, equipment and their events (#515). |
 | `Nav.cpp` | Navmeshes, grid paths, flow fields (#380), large grids and volumes for flying (#518). |
 | `Strategy.cpp` | Fog of war, selection on the screen, and group orders (#517). |

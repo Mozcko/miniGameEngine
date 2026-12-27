@@ -1,4 +1,5 @@
 //! Camera rigs (headless math, no app).
+use mge::camera_motion::{shake, CameraNoise, Spline};
 use mge::{Camera2D, ThirdPersonCamera, ThirdPersonConfig};
 
 #[test]
@@ -47,4 +48,42 @@ fn camera2d_maps_follows_and_clamps() {
     cam.set_viewport(640.0, 480.0);
     cam.shake(5.0, 0.2, 3);
     cam.update(0.05);
+}
+
+#[test]
+fn a_spline_goes_through_its_points() {
+    let corners = [
+        [0.0, 0.0, 0.0],
+        [4.0, 0.0, 0.0],
+        [4.0, 0.0, 4.0],
+        [0.0, 0.0, 4.0],
+    ];
+    let far = |a: [f32; 3], b: [f32; 3]| {
+        ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt()
+    };
+    let way = Spline::new(&corners, false).unwrap();
+    assert!(way.length() > 12.0);
+    for corner in corners {
+        assert!(far(way.at(way.nearest(corner)), corner) < 1e-2);
+    }
+    assert!(way.direction(way.length() / 2.0)[2] > 0.99);
+    let ring = Spline::new(&corners, true).unwrap();
+    assert!(far(ring.at(ring.length()), corners[0]) < 1e-2);
+    assert!(Spline::new(&corners[..1], false).is_err());
+}
+
+#[test]
+fn a_camera_in_the_hand_and_shaken() {
+    let noise = CameraNoise::handheld(1.0, 7);
+    let (mut position, mut rotation) = ([1.0, 2.0, 3.0], [0.0, 0.0, 0.0, 1.0]);
+    noise.apply(2.3, &mut position, &mut rotation).unwrap();
+    assert_ne!(position, [1.0, 2.0, 3.0]);
+    assert!((position[0] - 1.0).abs() < 0.05);
+    assert!(rotation[3] > 0.99);
+    assert!(noise.apply(f32::NAN, &mut position, &mut rotation).is_err());
+    let before = position;
+    shake(1.0, 0.6, 0.6, 0, &mut position, &mut rotation).unwrap();
+    assert_eq!(position, before); // It's over
+    shake(1.0, 0.03, 0.6, 0, &mut position, &mut rotation).unwrap();
+    assert_ne!(position, before);
 }

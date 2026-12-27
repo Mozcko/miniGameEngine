@@ -50,4 +50,40 @@ public class CameraTests
         cam.Shake(5, 0.2f, 3);
         cam.Update(0.05f);
     }
+
+    [Fact]
+    public void ASplineGoesThroughItsPoints()
+    {
+        var corners = new (float X, float Y, float Z)[] { (0, 0, 0), (4, 0, 0), (4, 0, 4), (0, 0, 4) };
+        using var way = new Spline(corners);
+        Assert.True(way.Length > 12);
+        foreach (var corner in corners)
+        {
+            var there = way.At(way.Nearest(corner));
+            Assert.Equal(corner.X, there.X, 0.01f);
+            Assert.Equal(corner.Z, there.Z, 0.01f);
+        }
+        Assert.True(way.Direction(way.Length / 2).Z > 0.99f);
+        using var ring = new Spline(corners, closed: true);
+        Assert.True(ring.Length > way.Length);
+        Assert.Throws<MgeException>(() => new Spline(corners[..1]));
+    }
+
+    [Fact]
+    public void ACameraInTheHandAndShaken()
+    {
+        var noise = CameraNoise.Handheld(1, 7);
+        Assert.Equal(7u, noise.Seed);
+        (float X, float Y, float Z) position = (1, 2, 3);
+        (float X, float Y, float Z, float W) rotation = (0, 0, 0, 1);
+        noise.Apply(2.3f, ref position, ref rotation);
+        Assert.NotEqual((1f, 2f, 3f), position);
+        Assert.True(MathF.Abs(position.X - 1) < 0.05f);
+        Assert.True(rotation.W > 0.99f);
+        var before = position;
+        CameraNoise.Shake(1, 0.6f, ref position, ref rotation);
+        Assert.Equal(before, position); // It's over
+        CameraNoise.Shake(1, 0.03f, ref position, ref rotation);
+        Assert.NotEqual(before, position);
+    }
 }

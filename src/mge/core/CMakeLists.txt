@@ -81,6 +81,7 @@ add_library(mge_core STATIC
     FrameLimiter.h FrameLimiter.cpp
     EventBus.h EventBus.cpp
     FlyController.h FlyController.cpp
+    CameraMotion.h CameraMotion.cpp
     ChaseCamera.h ChaseCamera.cpp
     ThirdPersonCamera.h ThirdPersonCamera.cpp
     Time.h
@@ -93,6 +94,7 @@ add_library(mge_core STATIC
     math/OcclusionBuffer.h math/OcclusionBuffer.cpp
     math/ShadowCascades.h math/ShadowCascades.cpp
     math/Smoothing.h
+    math/Spline.h math/Spline.cpp
     physics/JointDesc.h
     ecs/Camera.h ecs/Camera.cpp
     View.h View.cpp
@@ -201,6 +203,7 @@ mge_install_headers(core
     FrameLimiter.h
     EventBus.h
     FlyController.h
+    CameraMotion.h
     ChaseCamera.h
     ThirdPersonCamera.h
     Time.h
@@ -213,6 +216,7 @@ mge_install_headers(core
     math/OcclusionBuffer.h
     math/ShadowCascades.h
     math/Smoothing.h
+    math/Spline.h
     physics/JointDesc.h
     ecs/Camera.h
     View.h

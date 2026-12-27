@@ -3,11 +3,20 @@
 #include "App.h"
 
 #include <mge/core/Camera2D.h>
+#include <mge/core/CameraMotion.h>
 #include <mge/core/ChaseCamera.h>
 #include <mge/core/ThirdPersonCamera.h>
 #include <mge/core/ecs/Transform.h>
+#include <mge/core/math/Spline.h>
+
+#include <cmath>
+#include <cstdint>
+#include <utility>
+#include <vector>
 
 #include <glm/gtc/matrix_transform.hpp>
+#include <nanobind/stl/pair.h>
+#include <nanobind/stl/vector.h>
 
 namespace mge::python {
 
@@ -56,6 +65,74 @@ namespace mge::python {
             app.scene().setProjection(
                 glm::perspectiveRH_ZO(glm::radians(camera.fov()), aspectOf(app), 0.1f, 1000.0f));
             applyTo(camera, app, entity);
+        }
+
+        void initCameraMotion(nb::module_& m) {
+            using Spline = mge::Spline;
+            nb::class_<Spline>(m, "Spline",
+                               "A smooth way through points, for cameras, trains or patrols, measured in "
+                               "metres: whatever goes along it has the speed that it wants.")
+                .def(
+                    "__init__",
+                    [](Spline* self, const std::vector<glm::vec3>& points, bool closed) {
+                        if (points.size() < 2) throw nb::value_error("It needs two points or more");
+                        for (const glm::vec3& point : points)
+                            if (!std::isfinite(point.x + point.y + point.z))
+                                throw nb::value_error("A point isn't a number");
+                        new (self) Spline(points, closed);
+                    },
+                    nb::arg("points"), nb::arg("closed") = false)
+                .def_prop_ro("length", &Spline::length)
+                .def_prop_ro("closed", &Spline::closed)
+                .def("at", &Spline::at, nb::arg("distance"),
+                     "`distance` from the start: beyond the ends, the ends; if it's closed, round and round.")
+                .def("direction", &Spline::direction, nb::arg("distance"),
+                     "Where it goes there, of length 1.")
+                .def("nearest", &Spline::nearest, nb::arg("point"),
+                     "The distance of its place closest to a point.");
+
+            using Pose = std::pair<glm::vec3, glm::quat>;
+            const auto moved = [](const mge::CameraSway& sway, const glm::vec3& position,
+                                  const glm::quat& rotation) {
+                return Pose{position + rotation * sway.position, rotation * sway.rotation};
+            };
+            nb::class_<mge::CameraNoise>(
+                m, "CameraNoise",
+                "A camera in the hands of somebody. A function of the time: a replay "
+                "gives the same picture.")
+                .def(
+                    "__init__",
+                    [](mge::CameraNoise* self, float degrees, float metres, float hertz, std::uint32_t seed) {
+                        new (self) mge::CameraNoise{degrees, metres, hertz, seed};
+                    },
+                    nb::arg("degrees") = 0.0f, nb::arg("metres") = 0.0f, nb::arg("hertz") = 0.5f,
+                    nb::arg("seed") = 0)
+                .def_static("handheld", &mge::CameraNoise::handheld, nb::arg("strength") = 1.0f,
+                            nb::arg("seed") = 0, "strength 1: a calm person. 3: somebody who runs.")
+                .def_rw("degrees", &mge::CameraNoise::degrees, "As far as it turns, more or less.")
+                .def_rw("metres", &mge::CameraNoise::metres, "As far as it moves.")
+                .def_rw("hertz", &mge::CameraNoise::hertz, "How often it goes from one side to the other.")
+                .def_rw("seed", &mge::CameraNoise::seed, "Each one moves in its own way.")
+                .def(
+                    "apply",
+                    [moved](const mge::CameraNoise& noise, float seconds, const glm::vec3& position,
+                            const glm::quat& rotation) {
+                        return moved(mge::cameraNoise(noise, seconds), position, rotation);
+                    },
+                    nb::arg("seconds"), nb::arg("position"), nb::arg("rotation"),
+                    "The position and the rotation of a camera with it, to draw: don't keep them for the "
+                    "next "
+                    "frame.");
+            m.def(
+                "apply_camera_shake",
+                [moved](const glm::vec3& position, const glm::quat& rotation, float strength, float seconds,
+                        float duration, std::uint32_t seed) {
+                    return moved(mge::cameraShake(strength, seconds, duration, seed), position, rotation);
+                },
+                nb::arg("position"), nb::arg("rotation"), nb::arg("strength"), nb::arg("seconds"),
+                nb::arg("duration") = 0.6f, nb::arg("seed") = 0,
+                "The position and the rotation of a camera after a blow. strength 1: an explosion near by. "
+                "seconds: since it; it's over after `duration`.");
         }
 
         void initChaseCamera(nb::module_& m) {
@@ -154,6 +231,7 @@ namespace mge::python {
                 [](mge::ThirdPersonCamera& c, const Config& config) { c.config() = config; });
 
         initChaseCamera(m);
+        initCameraMotion(m);
 
         nb::class_<mge::Camera2D>(m, "Camera2D")
             .def(

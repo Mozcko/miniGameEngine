@@ -31,6 +31,7 @@ pub mod abilities;
 pub mod accessibility;
 pub mod acting;
 pub mod attributes;
+pub mod camera_motion;
 pub mod crash;
 pub mod fog;
 pub mod fonts;

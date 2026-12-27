@@ -3367,6 +3367,34 @@ MGE_C_API float mge_chase_camera_fov(const mge_chase_camera* camera); /* Degrees
 /* Drives the app camera: sets the view matrix, and a perspective with its field of view that matches the
  * window. Optionally also writes an entity's Transform (MGE_NULL_ENTITY = none). */
 MGE_C_API void mge_chase_camera_apply(const mge_chase_camera* camera, mge_app* app, mge_entity entity);
+/* A smooth way through points, for cameras, trains or patrols (#547): measured in metres, so whatever goes
+ * along it has the speed that it wants. points: x, y, z of each one. closed: back to the first one. */
+typedef struct mge_spline mge_spline;
+MGE_C_API mge_spline* mge_spline_create(const float* points, int32_t count, bool closed);
+MGE_C_API void mge_spline_destroy(mge_spline* spline);
+MGE_C_API float mge_spline_length(const mge_spline* spline);
+/* `distance` from the start: beyond the ends, the ends; if it's closed, round and round. */
+MGE_C_API void mge_spline_at(const mge_spline* spline, float distance, float out_position[3]);
+/* Where it goes there, of length 1. */
+MGE_C_API void mge_spline_direction(const mge_spline* spline, float distance, float out_direction[3]);
+/* The distance of its place closest to a point. */
+MGE_C_API float mge_spline_nearest(const mge_spline* spline, const float point[3]);
+/* A camera in the hands of somebody. A function of the time: a replay gives the same picture. */
+typedef struct mge_camera_noise {
+    float degrees; /* As far as it turns, more or less */
+    float metres;  /* As far as it moves */
+    float hertz;   /* How often it goes from one side to the other */
+    uint32_t seed; /* Each one moves in its own way */
+} mge_camera_noise;
+/* strength 1: a calm person. 3: somebody who runs. */
+MGE_C_API void mge_camera_noise_handheld(float strength, uint32_t seed, mge_camera_noise* out_noise);
+/* Moves a camera, given by its position and its rotation x, y, z, w, before it is drawn: don't keep the
+ * result for the next frame. */
+MGE_C_API mge_result mge_camera_noise_apply(const mge_camera_noise* noise, float seconds, float position[3],
+                                            float rotation[4]);
+/* After a blow. strength 1: an explosion near by. seconds: since it; it's over after duration (0.6 or so). */
+MGE_C_API mge_result mge_camera_shake_apply(float strength, float seconds, float duration, uint32_t seed,
+                                            float position[3], float rotation[4]);
 /* 2D camera in world units: position at the view centre, zoom = screen pixels per unit, y down. */
 MGE_C_API mge_camera2d* mge_camera2d_create(float viewport_width, float viewport_height);
 MGE_C_API void mge_camera2d_destroy(mge_camera2d* camera);

@@ -501,6 +501,9 @@ mge_viseme_track_destroy(line);                                     /* She goes 
 | `mge_sequence_create(app)` | Script of steps: `_call`, `_wait`, `_during(seconds, fn(t))`, `_wait_until(cond)`; `_set_loop`, `_play`, `_stop`, `_finished`. |
 | `mge_event_subscribe(app, type, fn, user)` | Integer-typed events with a copied payload: `mge_event_emit` (queued, delivered after `on_update`) or `mge_event_publish` (immediate); `mge_event_unsubscribe`. |
 | `mge_third_person_camera_create(&config, yaw, pitch)` | Orbit camera: `_update(dt, target, look_x, look_y, zoom)`, `_snap`, `_position`, `_flat_forward`, `_right`, `_view`; `_apply(rig, app, entity)` drives the app camera. |
+| `mge_spline_create(points, count, closed)` | A smooth way through points, by metres (#547): `_length`, `_at(distance, position)`, `_direction`, `_nearest(point)`, `_destroy`. |
+| `mge_camera_noise_handheld(strength, seed, &noise)`, `mge_camera_noise_apply(&noise, seconds, position, rotation)` | A camera in somebody's hands: moves its position and rotation just before drawing. |
+| `mge_camera_shake_apply(strength, seconds, duration, seed, position, rotation)` | The same, `seconds` after a blow. |
 | `mge_camera2d_create(w, h)` | 2D camera: position, zoom, deadzone follow, bounds, shake, `world_to_screen` / `screen_to_world`. |
 
 ### Rendering setup: assets, post-processing, lights, shadows and sky (#381)

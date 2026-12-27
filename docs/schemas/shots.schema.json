@@ -85,15 +85,103 @@
             ],
             "type": "string"
           },
+          "focus": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "blur": {
+                    "type": "number"
+                  },
+                  "distance": {
+                    "type": "number"
+                  },
+                  "falloff": {
+                    "type": "number"
+                  },
+                  "on": {
+                    "type": "string"
+                  },
+                  "region": {
+                    "type": "number"
+                  }
+                },
+                "type": "object"
+              }
+            ],
+            "description": "What is sharp: somebody, \"target\", \"none\" or metres"
+          },
           "fov": {
             "description": "Vertical field of view in degrees",
             "type": "number"
+          },
+          "frame": {
+            "additionalProperties": false,
+            "description": "The camera from where people are, instead of position and target",
+            "properties": {
+              "left": {
+                "type": "boolean"
+              },
+              "of": {
+                "type": "string"
+              },
+              "scale": {
+                "type": "number"
+              },
+              "size": {
+                "enum": [
+                  "wide",
+                  "two",
+                  "medium",
+                  "over",
+                  "close"
+                ],
+                "type": "string"
+              },
+              "with": {
+                "type": "string"
+              }
+            },
+            "type": "object"
           },
           "grade": {
             "type": "string"
           },
           "gradeSeconds": {
             "type": "number"
+          },
+          "handheld": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "additionalProperties": false,
+                "description": "How much, and how often",
+                "properties": {
+                  "degrees": {
+                    "type": "number"
+                  },
+                  "hertz": {
+                    "type": "number"
+                  },
+                  "metres": {
+                    "type": "number"
+                  },
+                  "seed": {
+                    "type": "integer"
+                  }
+                },
+                "type": "object"
+              }
+            ],
+            "description": "How much the camera moves in the hands of somebody: 1, a calm person"
           },
           "letterbox": {
             "type": "number"
@@ -124,6 +212,77 @@
             },
             "type": "array"
           },
+          "move": {
+            "additionalProperties": false,
+            "description": "What the camera does during the shot: metres, and degrees",
+            "properties": {
+              "crane": {
+                "type": "number"
+              },
+              "dolly": {
+                "type": "number"
+              },
+              "ease": {
+                "enum": [
+                  "linear",
+                  "inQuad",
+                  "outQuad",
+                  "inOutQuad",
+                  "inCubic",
+                  "outCubic",
+                  "inOutCubic",
+                  "inSine",
+                  "outSine",
+                  "inOutSine",
+                  "inExpo",
+                  "outExpo",
+                  "inOutExpo",
+                  "inBack",
+                  "outBack",
+                  "inOutBack",
+                  "inElastic",
+                  "outElastic",
+                  "inBounce",
+                  "outBounce",
+                  "inOutBounce"
+                ],
+                "type": "string"
+              },
+              "fov": {
+                "type": "number"
+              },
+              "orbit": {
+                "type": "number"
+              },
+              "path": {
+                "items": {
+                  "items": {
+                    "type": "number"
+                  },
+                  "maxItems": 3,
+                  "minItems": 3,
+                  "type": "array"
+                },
+                "minItems": 1,
+                "type": "array"
+              },
+              "seconds": {
+                "type": "number"
+              },
+              "target": {
+                "items": {
+                  "type": "number"
+                },
+                "maxItems": 3,
+                "minItems": 3,
+                "type": "array"
+              },
+              "truck": {
+                "type": "number"
+              }
+            },
+            "type": "object"
+          },
           "position": {
             "items": {
               "type": "number"
@@ -132,13 +291,24 @@
             "minItems": 3,
             "type": "array"
           },
+          "roll": {
+            "type": "number"
+          },
           "target": {
-            "items": {
-              "type": "number"
-            },
-            "maxItems": 3,
-            "minItems": 3,
-            "type": "array"
+            "anyOf": [
+              {
+                "items": {
+                  "type": "number"
+                },
+                "maxItems": 3,
+                "minItems": 3,
+                "type": "array"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "description": "A point, or somebody"
           }
         },
         "type": "object"

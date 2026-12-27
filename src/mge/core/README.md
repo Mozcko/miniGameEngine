@@ -15,6 +15,7 @@ by the CI `core-only` job, which builds this target on a machine without SDL/GL 
 | `math/Geometry.h/.cpp` | `mge` | `Aabb`, `Sphere`, `Plane`, `Ray`, `Frustum` (from view‑projection), ray tests (`intersectRayAabb/Sphere/Plane/Triangle`) |
 | `math/Lod.h/.cpp` | `mge` | `LodGroup` component, `lodScreenSize`, `selectLod` (hysteresis), `updateLodGroups` (#367) |
 | `math/OcclusionBuffer.h/.cpp` | `mge` | `OcclusionBuffer`: CPU occluder rasterizer + max-depth pyramid, `isVisible(box)` (#367) |
+| `math/Spline.h/.cpp` | `mge` | `Spline`: a smooth way through points (centripetal Catmull-Rom, open or closed), measured in metres: `at(distance)`, `direction`, `nearest`, `length` (#547) |
 | `View.h/.cpp` | `mge` | Several cameras in one frame (#528): `splitScreen(count, index, layout)` → `ViewRect`, `pixelRect`, `viewCamera(registry, entity, size)`, and `mirrorCamera(eye, ViewWindow)` / `windowCamera` for mirrors and portals. `SceneViews` (mge_graphics) draws them |
 | `LightGrid.h/.cpp` | `mge` | What a camera sees, cut into 16 × 9 × 24 clusters for local lights (#520): `LightGrid(viewProjection, lights)` reaches from the nearest to the farthest light; `clusterAt(point)`, `clusterBounds(cell)`, `visible(light)`, `lightReaches(light, box)`. `mge_graphics` fills the clusters on the GPU with the same math |
 | `ecs/` | `mge` | Lightweight ECS: `Entity`, `Registry` (sparse sets, views), `Transform`/`Parent`/`WorldTransform` + `TransformSystem`, `World` (systems per phase) |
@@ -43,6 +44,7 @@ by the CI `core-only` job, which builds this target on a machine without SDL/GL 
 | `2d/Rig2D.h/.cpp` | `mge` | 2D characters on skeletons (#534, [below](#2d-characters)): `Rig2D` (bones, pieces, skins, clips) and `RigPlayer2D` (plays them). Drawn by `drawRig2D` ([graphics](../graphics/README.md)) |
 | `2d/DragonBones.h/.cpp` | `mge` | `loadRig2D`, `parseDragonBones`, `registerRig2DLoader`: reads them from the files of DragonBones |
 | `ChaseCamera.h/.cpp` | `mge` | `ChaseCamera`: follows a vehicle from behind, with delay in the turns, a wider view at speed, look back and a collision probe (#511) |
+| `CameraMotion.h/.cpp` | `mge` | `cameraNoise(CameraNoise::handheld(1, seed), seconds)` and `cameraShake(strength, seconds, duration)` → `CameraSway` (position, rotation in the axes of the camera): functions of the time, so replays and cutscenes repeat them (#547) |
 | `Particles.h/.cpp` | `mge` | Particle emitters (shapes, curves, fixed pools, deterministic), `addParticleSystem`, presets (#213) |
 | `Decals.h/.cpp` | `mge` | `Decal` component, `placeDecal`, `decalTransform`, `addDecalSystem` (lifetimes), `gatherDecals`: where decals are; `DecalSet` in mge_graphics draws them (#524) |
 | `Water.h/.cpp` | `mge` | `WaterWaves`, `waterHeight`, `waterNormal`: the waves that `MeshRenderer::drawWater` draws, for what floats on them (#526) |

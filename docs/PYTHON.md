@@ -900,6 +900,10 @@ fog.visible((40, 12), team=0)
 - `world.get(soldier, mge.UnitOrders)` has `moving`, `places` and `hold`, once it had an order.
 
 ### Camera Rigs
+- **`mge.Spline(points, closed=False)`**: a smooth way through points, by metres (#547): `length`, `at(distance)`,
+  `direction(distance)`, `nearest(point)`.
+- **`mge.CameraNoise.handheld(strength=1, seed=0)`**: a camera in somebody's hands: `position, rotation = noise.apply(seconds,
+  position, rotation)` just before drawing. `mge.apply_camera_shake(position, rotation, strength, seconds)`: after a blow.
 - **`mge.ThirdPersonCamera(config=ThirdPersonConfig(), yaw_degrees=-90, pitch_degrees=-15)`**: orbit camera (yaw -90 looks
   towards -Z). `ThirdPersonConfig` fields: `pivot_offset`, `shoulder_offset`, `distance`, `min_/max_distance`,
   `min_/max_pitch`, `sensitivity`, `zoom_speed`, `invert_y`, `follow_/rotation_/zoom_smoothing` (<= 0 snaps).

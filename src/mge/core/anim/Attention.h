@@ -112,6 +112,10 @@ namespace mge {
         glm::vec3 m_headPoint{0.0f}, m_eyesPoint{0.0f};
     };
 
+    // Where its eyes are now, from its origin and in its axes: `from`, and lower while it sits (Staging).
+    // Without an Attention, those of a person
+    glm::vec3 eyesOf(Registry& registry, Entity entity);
+
     // How `self` would have to look to see it. Weight 0: the target isn't there
     Gaze gazeAt(Registry& registry, Entity self, const AttentionTarget& target);
 

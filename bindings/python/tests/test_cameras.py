@@ -77,3 +77,36 @@ def test_camera2d_follow_bounds_and_conversions():
     for _ in range(30):
         cam.update(1.0 / 60.0)
     assert not cam.shaking
+
+
+def test_spline_goes_through_its_points_at_an_even_speed():
+    corners = [mge.Vec3(0, 0, 0), mge.Vec3(4, 0, 0), mge.Vec3(4, 0, 4), mge.Vec3(0, 0, 4)]
+    way = mge.Spline(corners)
+    assert way.length > 12.0
+    assert not way.closed
+    for corner in corners:
+        assert (way.at(way.nearest(corner)) - corner).length() < 1e-2
+    assert (way.at(1000.0) - corners[-1]).length() < 1e-3
+    assert way.direction(way.length / 2).z == pytest.approx(1.0, abs=1e-2)
+    ring = mge.Spline(corners, closed=True)
+    assert (ring.at(ring.length) - corners[0]).length() < 1e-2
+    with pytest.raises(ValueError):
+        mge.Spline(corners[:1])
+
+
+def test_camera_in_the_hand_and_shaken():
+    position, rotation = mge.Vec3(1, 2, 3), mge.Quat()
+    noise = mge.CameraNoise.handheld(1.0, seed=7)
+    assert noise.seed == 7
+    there, turned = noise.apply(2.3, position, rotation)
+    again, _ = noise.apply(2.3, position, rotation)
+    assert (there - again).length() == 0.0
+    assert 0.0 < (there - position).length() < 0.05
+    assert 0.99 < turned.w < 1.0
+    still, _ = mge.CameraNoise().apply(2.3, position, rotation)
+    assert (still - position).length() == 0.0
+
+    after, _ = mge.apply_camera_shake(position, rotation, strength=1.0, seconds=0.6)
+    assert (after - position).length() == 0.0
+    shaken, _ = mge.apply_camera_shake(position, rotation, strength=1.0, seconds=0.03)
+    assert (shaken - position).length() > 1e-4

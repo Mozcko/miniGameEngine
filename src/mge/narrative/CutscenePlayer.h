@@ -9,6 +9,7 @@
 #include <mge/core/ecs/Entity.h>
 #include <mge/core/ecs/Transform.h>
 #include <mge/narrative/Cutscene.h>
+#include <mge/narrative/DialogueCamera.h>
 #include <mge/narrative/ShotDirector.h>
 
 #include <cstddef>
@@ -97,6 +98,7 @@ namespace mge::narrative {
         // Grade and letterbox of the game, for the blends with it. Its camera comes from setCamera()
         ShotState gameplay;
         float speed = 1.0f;
+        DialogueCamera dialogueCamera; // The shot "speaker"
 
         // From the start of a section; empty: the first. false: there is no such one, or it is still loading,
         // and then it starts when it's there
@@ -180,6 +182,9 @@ namespace mge::narrative {
         };
 
         const CutsceneSection* current() const;
+        ShotSubjects subjects(Registry& registry) const;
+        bool showsSpeaker(const CutsceneCameraKey& key) const;
+        void followDialogue(Registry& registry, float dt);
         void enter(Registry& registry);
         void leave(Registry& registry);
         void finish(Registry& registry);

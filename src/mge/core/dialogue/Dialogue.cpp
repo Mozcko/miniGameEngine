@@ -753,6 +753,18 @@ namespace mge {
         return m_program->find(name) != nullptr;
     }
 
+    std::vector<std::string> DialogueRunner::nodeSpeakers() const {
+        std::vector<std::string> names;
+        const dialogue_detail::Node* node = m_program->find(m_node);
+        if (!node) return names;
+        for (const Instruction& ins : node->code) {
+            if (ins.speaker.empty() || std::find(names.begin(), names.end(), ins.speaker) != names.end())
+                continue;
+            names.push_back(ins.speaker);
+        }
+        return names;
+    }
+
     std::vector<std::string> DialogueProgram::nodeNames() const {
         std::vector<std::string> names;
         for (const Node& n : m_program->nodes) names.push_back(n.name);

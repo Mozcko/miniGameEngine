@@ -8,6 +8,7 @@
 // down. NOIR_ROOM_DEMO=1 plays the case by itself (snapshots); NOIR_ROOM_SIZE=1280x800 sets the window size.
 #include <examples/noir_room/NoirRoomRules.h>
 #include <mge/mge.h>
+#include <mge/narrative/ShotLook.h>
 
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/quaternion.hpp>
@@ -307,8 +308,7 @@ namespace {
 
             // Grade from the director; the inspection darkens and blurs the room behind the prop (DoF)
             mge::PostSettings settings = m_postSettings;
-            const mge::narrative::ShotGrade& g = shot.grade;
-            settings.grade = {g.contrast, g.saturation, g.temperature, g.tint, g.lift, g.gamma, g.gain};
+            mge::narrative::applyShot(shot, settings);
             const bool inspecting = m_room.mode() == Mode::Inspect;
             if (inspecting) {
                 settings.exposure *= 0.45f;
@@ -574,12 +574,7 @@ namespace {
             m_ui.end();
 
             m_ui2d->begin(width, height, 1);
-            const float bars = mge::narrative::letterboxBars(shot.letterbox, screen.x / screen.y);
-            if (bars > 0.0f) {
-                m_ui2d->rect({0.0f, 0.0f}, {screen.x, screen.y * bars}, {0.0f, 0.0f, 0.0f, 1.0f});
-                m_ui2d->rect({0.0f, screen.y * (1.0f - bars)}, {screen.x, screen.y * bars},
-                             {0.0f, 0.0f, 0.0f, 1.0f});
-            }
+            mge::narrative::drawLetterbox(*m_ui2d, shot, screen);
             mge::drawUi(*m_ui2d, m_ui.drawList());
             m_ui2d->flush(cmd, target);
         }

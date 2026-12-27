@@ -82,6 +82,7 @@ namespace mge {
                                 // goes; if its root doesn't move, 0.45
 
         // From StageMoves::useClips
+        glm::vec3 head{0.0f}; // Where it has its head, from where it has it when it stands: lower, if it sits
         float enterSeconds = 0.6f;
         float exitSeconds = 0.6f;
         float enterLength = 0.0f; // Of the clips that they use, forwards or backwards
@@ -98,6 +99,7 @@ namespace mge {
         // The joint that takes the body with it in the clips; how it goes along the ground is left to the
         // Transform. Empty: the first root of the skeleton
         std::string root;
+        std::string head; // Empty: the joint whose name ends in "head"
 
         // How long the clips take, and how far they go. `scale`: metres of the world for each of the model
         void useClips(const std::vector<AnimationClip>& clips, const Skeleton& skeleton, float scale = 1.0f);
@@ -142,6 +144,7 @@ namespace mge {
         void advance(float dt);
         // Where it is now. `rest`: where it is when it isn't doing anything
         Transform transformAt(const Transform& rest) const;
+        glm::vec3 headOffset() const; // In its axes, from where it is when it stands, by its pose
         void write(AnimationOverlay& overlay) const; // Its clips, instead of those that it had put there
 
         bool ordered() const { return m_ordered; }

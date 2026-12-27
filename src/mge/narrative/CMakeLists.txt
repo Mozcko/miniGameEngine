@@ -4,7 +4,9 @@ add_library(mge_narrative STATIC
     Narrative.h Narrative.cpp
     Hotspot.h Hotspot.cpp
     PropInspect.h PropInspect.cpp
+    ShotCamera.h ShotCamera.cpp
     ShotDirector.h ShotDirector.cpp
+    ShotLook.h
     CameraZone.h CameraZone.cpp
     MovementLatch.h MovementLatch.cpp
     ClueJournal.h ClueJournal.cpp
@@ -12,6 +14,7 @@ add_library(mge_narrative STATIC
     ActionPrompt.h ActionPrompt.cpp
     Cutscene.h Cutscene.cpp
     CutscenePlayer.h CutscenePlayer.cpp
+    DialogueCamera.h DialogueCamera.cpp
     DialogueStage.h DialogueStage.cpp
     NarrativeReader.h
     ChapterManifest.h ChapterManifest.cpp
@@ -36,7 +39,9 @@ mge_install_headers(narrative
     Narrative.h
     Hotspot.h
     PropInspect.h
+    ShotCamera.h
     ShotDirector.h
+    ShotLook.h
     CameraZone.h
     MovementLatch.h
     ClueJournal.h
@@ -44,6 +49,7 @@ mge_install_headers(narrative
     ActionPrompt.h
     Cutscene.h
     CutscenePlayer.h
+    DialogueCamera.h
     DialogueStage.h
     ChapterManifest.h
     StorySave.h

@@ -148,6 +148,10 @@ namespace mge::narrative {
         m_looking = false;
     }
 
+    ShotSubjects DialogueStage::subjects(Registry& registry) const {
+        return [this, &registry](std::string_view name) { return subjectOf(registry, actor(name)); };
+    }
+
     void DialogueStage::update(Registry& registry, const DialogueRunner& runner) {
         if (!runner.running() && m_looking) lookAway(registry);
         if (!runner.running() || runner.step() != DialogueRunner::Step::Line) return;

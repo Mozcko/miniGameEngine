@@ -102,6 +102,8 @@ namespace last_train {
         m_player.bind("Train", m_train);
         m_player.setCamera(m_camera);
         m_player.setDialogue(&m_runner);
+        m_player.dialogueCamera.player = "Ben";  // The answers are his
+        m_player.dialogueCamera.opening = false; // Both have just been in a shot
         m_valid = load(folder);
     }
 
