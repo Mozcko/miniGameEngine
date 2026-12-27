@@ -39,14 +39,11 @@
           {"time": 9.2},
           {"time": 9.9, "rotation": [0, -72, 0], "ease": "inOutSine"}
         ]},
-        {"type": "morph", "actor": "Ana", "target": "browSad", "keys": [
-          {"time": 0, "value": 0.7}, {"time": 5.6, "value": 0.7}, {"time": 6.3, "value": 0}
-        ]},
-        {"type": "morph", "actor": "Ana", "target": "browUp", "keys": [
-          {"time": 5.6, "value": 0}, {"time": 6.2, "value": 0.9}, {"time": 8, "value": 0.2}
-        ]},
-        {"type": "morph", "actor": "Ana", "target": "smile", "keys": [
-          {"time": 6.4, "value": 0}, {"time": 7.4, "value": 0.6}, {"time": 9, "value": 0.3}
+        {"type": "emotion", "actor": "Ana", "keys": [
+          {"time": 0, "emotion": "sad", "intensity": 0.75, "in": 0},
+          {"time": 5.6, "emotion": "surprised", "intensity": 0.9, "in": 0.6},
+          {"time": 6.6, "emotion": "happy", "intensity": 0.7, "in": 0.8},
+          {"time": 8, "emotion": "happy", "intensity": 0.35, "in": 1}
         ]},
         {"type": "animation", "actor": "Ben", "clips": [
           {"time": 0, "clip": "walk", "in": 0, "loop": true},
@@ -99,8 +96,8 @@
           {"time": 6.5}, {"time": 7.3, "rotation": [0, 25, 0], "ease": "inOutSine"},
           {"time": 11}, {"time": 14, "rotation": [0, -70, 0], "ease": "inOutSine"}
         ]},
-        {"type": "morph", "actor": "Ben", "target": "browSad", "keys": [{"time": 0, "value": 0}, {"time": 1, "value": 1}]},
-        {"type": "morph", "actor": "Ben", "target": "frown", "keys": [{"time": 0, "value": 0}, {"time": 1, "value": 0.7}]},
+        {"type": "emotion", "actor": "Ben", "keys": [{"time": 0, "emotion": "sad", "in": 1}]},
+        {"type": "emotion", "actor": "Ana", "keys": [{"time": 7.6, "emotion": "happy", "intensity": 0.6}]},
         {"type": "event", "cues": [{"time": 16.5, "name": "ending", "args": ["leave"]}]}
       ]
     },
@@ -118,9 +115,9 @@
           {"time": 1.2, "clip": "nod", "in": 0.2, "out": 0.2, "duration": 1},
           {"time": 2.2, "clip": "idle", "in": 0.2, "loop": true}
         ]},
-        {"type": "morph", "actor": "Ana", "target": "smile", "keys": [{"time": 0.6, "value": 0}, {"time": 2, "value": 1}]},
+        {"type": "emotion", "actor": "Ana", "keys": [{"time": 0.6, "emotion": "happy", "in": 1.4}]},
         {"type": "animation", "actor": "Ben", "clips": [{"time": 0, "clip": "idle", "in": 0.3, "loop": true}]},
-        {"type": "morph", "actor": "Ben", "target": "smile", "keys": [{"time": 2, "value": 0}, {"time": 4, "value": 0.7}]},
+        {"type": "emotion", "actor": "Ben", "keys": [{"time": 2, "emotion": "happy", "intensity": 0.8, "in": 2}]},
         {"type": "event", "cues": [{"time": 14.5, "name": "ending", "args": ["stay"]}]}
       ]
     }

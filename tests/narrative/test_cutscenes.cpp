@@ -2,6 +2,7 @@
 #include <doctest/doctest.h>
 
 #include <mge/core/AssetManager.h>
+#include <mge/core/anim/Face.h>
 #include <mge/core/anim/LipSync.h>
 #include <mge/core/ecs/Camera.h>
 #include <mge/core/ecs/Registry.h>
@@ -40,6 +41,8 @@ namespace {
                     {"time": 1}, {"time": 3, "position": [4, 0, 0]}, {"time": 4, "rotation": [0, 90, 0]}]},
                 {"type": "morph", "actor": "Ana", "target": "smile", "keys": [
                     {"time": 1, "value": 0}, {"time": 2, "value": 1, "ease": "linear"}]},
+                {"type": "emotion", "actor": "Ana", "keys": [
+                    {"time": 0.5, "emotion": "sad"}, {"time": 2, "emotion": "angry", "intensity": 0.8, "in": 1}]},
                 {"type": "value", "name": "rain", "keys": [{"time": 0, "value": 2}, {"time": 4, "value": 4, "ease": "linear"}]},
                 {"type": "sound", "cues": [{"time": 0, "id": "rain"}]},
                 {"type": "line", "cues": [{"time": 0.5, "speaker": "Ana", "text": "You came.", "voice": "ana_1", "duration": 1}]},
@@ -50,6 +53,7 @@ namespace {
                 {"type": "transform", "actor": "Ben", "keys": [{"time": 1, "position": [0, 0, -5]}]},
                 {"type": "event", "cues": [{"time": 1, "name": "slam"}]}]},
             "goodbye": {"tracks": [
+                {"type": "emotion", "actor": "Ana", "keys": [{"time": 1, "emotion": "none", "in": 2}]},
                 {"type": "camera", "keys": [{"time": 0, "shot": {"position": [0, 1, 5], "target": [0, 1, 0]}}]},
                 {"type": "animation", "actor": "Ana", "clips": [{"time": 0, "clip": "wave", "duration": 1.5, "in": 0.5, "out": 0.5}]},
                 {"type": "transform", "actor": "Ana", "keys": [{"time": 2, "position": [4, 0, 6]}]}]}
@@ -82,6 +86,7 @@ namespace {
             runner = std::make_unique<DialogueRunner>(program);
             ana = registry.create();
             registry.add<Transform>(ana).position = {0.0f, 0.0f, 2.0f};
+            registry.add<Face>(ana).rig.emotions = {{"sad", {}}, {"angry", {}}, {"happy", {}}};
             ben = registry.create();
             registry.add<Transform>(ben).position = {1.0f, 0.0f, 0.0f};
             camera = registry.create();
@@ -115,6 +120,12 @@ namespace {
             for (const CutsceneEvent& event : events)
                 if (event.type == type) out.push_back(event.id);
             return out;
+        }
+        // How much she feels that
+        float feels(const std::string& emotion) {
+            for (const EmotionWeight& item : registry.get<Face>(ana).mix())
+                if (item.emotion == emotion) return item.weight;
+            return 0.0f;
         }
         glm::vec3 at(Entity entity) { return registry.get<Transform>(entity).position; }
         const std::vector<ClipPlay>& clips() { return registry.get<AnimationOverlay>(ana).clips; }
@@ -292,6 +303,7 @@ TEST_CASE("cutscene: skipping and seeking end as playing it (#541)") {
                 CHECK(a.rotation == b.rotation);
             }
             CHECK(s->clips().empty());
+            CHECK_FALSE(s->registry.get<Face>(s->ana).held());
         }
     }
 }
@@ -314,7 +326,12 @@ TEST_CASE("cutscene: a moment is the same wherever it's reached from (#541)") {
         CHECK(sought.clips()[i].time == stepped.clips()[i].time);
         CHECK(sought.clips()[i].weight == stepped.clips()[i].weight);
     }
+    CHECK(sought.feels("sad") > 0.5f);
+    CHECK(sought.feels("sad") == stepped.feels("sad"));
+    CHECK(sought.feels("angry") > 0.05f);
+    CHECK(sought.feels("angry") == stepped.feels("angry"));
     sought.player.seek(sought.registry, 0.0f);
+    CHECK(sought.feels("sad") == 0.0f);
     CHECK(close(sought.at(sought.ana), {0.0f, 0.0f, 2.0f}));
     sought.events.clear();
     sought.update(0.0f);
@@ -388,6 +405,44 @@ TEST_CASE("cutscene: mouths say the lines (#542)") {
     REQUIRE(errors.size() == 2);
     CHECK(errors[0].find("/tracks/0/cues/0: ") == 0);
     CHECK(errors[1].find("/tracks/0/cues/1/file: ") == 0);
+}
+
+TEST_CASE("cutscene: what they feel, and what the dialogue makes them feel (#543)") {
+    Stage s;
+    Face& face = s.registry.get<Face>(s.ana);
+    face.feel("happy", 0.5f, 0.0f);
+    s.player.play();
+    s.update(0.4f);
+    CHECK_FALSE(face.held()); // Not a word about it yet
+    s.update(1.1f);
+    CHECK(face.held());
+    CHECK(s.feels("sad") == 1.0f);
+    CHECK(s.feels("happy") == 0.0f);
+    s.update(3.0f);
+    REQUIRE(s.player.waiting());
+    CHECK(s.feels("angry") == doctest::Approx(0.8f));
+    CHECK(s.feels("sad") == 0.0f);
+
+    face.feel("happy", 0.7f, 0.0f); // A tag of the dialogue
+    s.update(0.5f);
+    face.update(0.5f);
+    CHECK_FALSE(face.held());
+    CHECK(s.feels("happy") == doctest::Approx(0.7f));
+    while (s.runner->running()) {
+        if (s.runner->step() == DialogueRunner::Step::Options) s.runner->choose(0);
+        s.runner->advance();
+    }
+    s.update(0.5f);
+    REQUIRE(s.player.section() == "goodbye");
+    CHECK(s.feels("happy") == doctest::Approx(0.7f)); // Until the next key
+    s.update(2.0f);
+    CHECK(face.held());
+    CHECK(s.feels("happy") == doctest::Approx(0.35f));
+    s.update(5.0f);
+    REQUIRE_FALSE(s.player.playing());
+    CHECK_FALSE(face.held());
+    face.update(1.0f);
+    CHECK(s.feels("happy") == doctest::Approx(0.7f)); // As the game has it
 }
 
 TEST_CASE("cutscene: waiting, pausing, stopping (#541)") {
@@ -487,6 +542,9 @@ TEST_CASE("cutscene: errors say where (#541)") {
           Errors{"/tracks/0/keys/0/time: it can't be negative",
                  "/tracks/0/keys/0/ease: unknown curve \"slow\"",
                  "/tracks/0/keys/0/shot: unknown shot \"x\""});
+    CHECK(errorsOf(tracks(R"({"type": "emotion", "actor": "A", "keys": []},
+                             {"type": "emotion", "actor": "A", "keys": []})")) ==
+          Errors{"/tracks/1: \"A\" already has a track of emotions"});
     CHECK(errorsOf(R"({"format": "mge-cutscene", "sections": {"main": {"tracks": [], "next": "x"}}})") ==
           Errors{"/sections/main/next: unknown section \"x\""});
     CHECK(errorsOf(R"({"format": "mge-cutscene", "shots": "a.shots.json", "tracks": []})") ==

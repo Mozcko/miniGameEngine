@@ -511,24 +511,13 @@ namespace mge {
             // As it is while it speaks: the weight below takes care of the rest
             return speaking > 1e-4f ? value / speaking * strength : 0.0f;
         };
-        for (const VisemeSet::Shape& shape : set.shapes) {
-            // Those of the last frame are written over, without another copy of the name
-            const auto there =
-                std::find_if(overlay.morphs.begin(), overlay.morphs.end(), [&](const MorphPlay& play) {
-                    return play.source == OverlaySource::Face && play.target == shape.target;
-                });
-            if (there != overlay.morphs.end()) {
-                there->value = sum(shape.amount);
-                there->weight = speaking;
-            } else {
-                overlay.set({shape.target, sum(shape.amount), speaking, OverlaySource::Face});
-            }
-        }
+        for (const VisemeSet::Shape& shape : set.shapes)
+            overlay.set(shape.target, sum(shape.amount), speaking, OverlaySource::Speech);
         if (!set.jaw.empty())
             overlay.turn(
-                {set.jaw,
-                 glm::angleAxis(glm::radians(set.jawDegrees * sum(kOpening)), glm::normalize(set.jawAxis)),
-                 speaking, OverlaySource::Face});
+                set.jaw,
+                glm::angleAxis(glm::radians(set.jawDegrees * sum(kOpening)), glm::normalize(set.jawAxis)),
+                speaking, OverlaySource::Speech);
     }
 
     void LipSync::speak(Handle<VisemeTrack> track, float offset) {

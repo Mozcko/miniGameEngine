@@ -83,6 +83,10 @@ namespace mge::narrative {
                  "cues",
                  {{"actor", K::Text, true}},
                  {{"file", K::Text}, {"text", K::Text}, {"duration", K::NotNegative}}},
+                {"emotion",
+                 "keys",
+                 {{"actor", K::Text, true}},
+                 {{"emotion", K::Text}, {"intensity", K::NotNegative}, {"in", K::NotNegative}}},
                 {"event", "cues", {}, {{"name", K::Text, true}, {"args", K::Arguments}}},
             };
             return kKinds;
@@ -219,6 +223,8 @@ namespace mge::narrative {
                     m_section.values[value.string("name")] = curve(items);
                 else if (type == "visemes")
                     visemes(value, items, path);
+                else if (type == "emotion")
+                    emotion(value, items, path);
                 else if (type != "camera")
                     for (const json::Value* item : items) cue(type, *item);
             }
@@ -339,6 +345,25 @@ namespace mge::narrative {
                 m_section.visemes.push_back(std::move(track));
             }
 
+            void emotion(const json::Value& value, const std::vector<const json::Value*>& items,
+                         const std::string& path) {
+                CutsceneSection::EmotionTrack track;
+                track.actor = value.string("actor");
+                for (const CutsceneSection::EmotionTrack& other : m_section.emotions)
+                    if (other.actor == track.actor)
+                        m_r.error(path, "\"" + track.actor + "\" already has a track of emotions");
+                for (const json::Value* item : items) {
+                    CutsceneEmotion key;
+                    key.time = time(*item);
+                    key.emotion = item->string("emotion");
+                    key.intensity = std::min(number(*item, "intensity", key.intensity), 1.0f);
+                    key.fadeIn = number(*item, "in", key.fadeIn);
+                    until(key.time + key.fadeIn);
+                    track.keys.push_back(std::move(key));
+                }
+                m_section.emotions.push_back(std::move(track));
+            }
+
             // Whoever says a line moves the mouth, unless the file says how
             void speakLines() {
                 const std::size_t written = m_section.visemes.size();
@@ -437,6 +462,7 @@ namespace mge::narrative {
             for (const auto& track : entry.second.animations) names.insert(track.actor);
             for (const auto& track : entry.second.transforms) names.insert(track.actor);
             for (const auto& track : entry.second.morphs) names.insert(track.actor);
+            for (const auto& track : entry.second.emotions) names.insert(track.actor);
             for (const auto& track : entry.second.visemes)
                 if (!track.fromLines) names.insert(track.actor); // A narrator may have no body
         }

@@ -19,6 +19,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`subscribe`/`emit`/`publish`); callback exceptions stop the app and are raised by `run()`; parity 131 → 150 of 367 (#383).
 - Python bindings: `ThirdPersonCamera` + `ThirdPersonConfig` (with `apply(app, entity)`) and `Camera2D` (follow deadzone,
   bounds, shake, screen/world conversions); parity 150 → 173 of 367 (#383).
+- Faces that act: the core component `Face` blends emotions (`feel("angry", 0.8f)`: morph targets and turns of joints, from a
+  `*.face.json` or for ARKit faces), blinks and moves its eyes a little by itself, always the same with the same seed. On each
+  target, emotions go over the animation, the words of `LipSync` over emotions, and blinks over everything. Cutscenes have a
+  track `emotion`; in dialogues, `narrative::DialogueStage` reads tags as `#emotion:angry:0.6` and the command `<<emotion>>`,
+  and moves the mouths. `mge validate` checks `.face.json` (#543).
 - Python bindings: navigation (`NavMesh` with off-mesh links, raycast and nearest point; `find_grid_path`; `FlowField`);
   parity 173 → 190 of 367 (#383).
 - Lip sync: `mge lipsync voice.ogg [--text …]` writes what the mouth does during a recorded voice (`*.visemes.json`; tracks of

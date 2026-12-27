@@ -262,6 +262,17 @@ TEST_CASE("validate: visemes (#542)") {
     CHECK(d[0].message.find("ooh") != std::string::npos);
 }
 
+TEST_CASE("validate: faces (#543)") {
+    CHECK(detectFileKind("ana.face.json", "{}") == FileKind::Face);
+    CHECK(detectFileKind("x.json", R"({"format": "mge-face"})") == FileKind::Face);
+    CHECK(validateFaceText(R"({"format": "mge-face", "visemes": "arkit"})", "ana.face.json").empty());
+    const std::vector<Diagnostic> d =
+        validateFaceText(R"({"format": "mge-face", "blinks": ["a"]})", "ana.face.json");
+    REQUIRE(d.size() == 1);
+    CHECK(d[0].code == "face.invalid");
+    CHECK(d[0].message == "/blinks: unknown member");
+}
+
 TEST_CASE("validate: cutscenes (#541)") {
     const fs::path schemaFile = fs::path(MGE_SOURCE_DIR) / "docs" / "schemas" / "cutscene.schema.json";
     const std::string generated = mge::json::write(mge::narrative::cutsceneSchema(), 2) + "\n";
