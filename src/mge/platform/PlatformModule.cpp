@@ -1,12 +1,17 @@
 #include <mge/platform/PlatformModule.h>
 
 #include <mge/core/Application.h>
+#include <mge/core/Assets.h>
 #include <mge/core/Log.h>
 #include <mge/platform/SdlInput.h>
 
 #include <algorithm>
+#include <cstdint>
 #include <cstdlib>
+#include <optional>
+#include <string>
 #include <string_view>
+#include <vector>
 
 namespace mge {
 
@@ -17,14 +22,43 @@ namespace mge {
             SDL_QuitSubSystem(flags);
             if (SDL_WasInit(0) == 0) SDL_Quit();
         }
+
+#ifdef SDL_PLATFORM_ANDROID
+        // The assets of an app stay inside its APK: SDL reads them from there, by their path from assets/
+        AssetSource apkAssets() {
+            AssetSource source;
+            source.read = [](const std::string& path) -> std::optional<std::vector<std::uint8_t>> {
+                std::size_t size = 0;
+                void* data = SDL_LoadFile(path.c_str(), &size);
+                if (!data) return std::nullopt;
+                const auto* bytes = static_cast<const std::uint8_t*>(data);
+                std::vector<std::uint8_t> result(bytes, bytes + size);
+                SDL_free(data);
+                return result;
+            };
+            source.exists = [](const std::string& path) {
+                SDL_IOStream* file = SDL_IOFromFile(path.c_str(), "rb");
+                if (file) SDL_CloseIO(file);
+                return file != nullptr;
+            };
+            return source;
+        }
+#endif
     }
 
     bool PlatformModule::onInit(Application& app) {
+#ifdef SDL_PLATFORM_ANDROID
+        setAssetSource(apkAssets());
+        SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1"); // Key::Escape, instead of leaving the game
+#endif
         if (!SDL_InitSubSystem(SDL_INIT_VIDEO)) {
             MGE_LOG_FATAL("Platform", "Failed to initialize SDL video: ", SDL_GetError());
             return false;
         }
 
+#if defined(SDL_PLATFORM_ANDROID) || defined(SDL_PLATFORM_IOS)
+        m_input.setLastUsedDevice(InputDevice::Touch); // The controls on the screen are there from the start
+#endif
         app.replay().setInput(&m_input);
         const char* mouseTouch = std::getenv("MGE_MOUSE_TOUCH");
         if (mouseTouch && std::string_view(mouseTouch) == "1") m_mouseTouchOn = true;
@@ -35,6 +69,8 @@ namespace mge {
             quitSdlSubsystem(SDL_INIT_VIDEO);
             return false;
         }
+
+        SDL_AddEventWatch(&PlatformModule::watchEvent, this);
 
         if (SDL_InitSubSystem(SDL_INIT_GAMEPAD)) {
             m_gamepadSubsystemInit = true;
@@ -50,6 +86,14 @@ namespace mge {
             MGE_LOG_WARN("Platform", "Failed to initialize SDL gamepad subsystem: ", SDL_GetError());
         }
 
+        return true;
+    }
+
+    // On iOS there is no next frame to read these in the queue
+    bool PlatformModule::watchEvent(void* self, SDL_Event* event) {
+        const auto& callback = static_cast<PlatformModule*>(self)->m_backgroundCallback;
+        if (callback && event->type == SDL_EVENT_WILL_ENTER_BACKGROUND) callback(true);
+        if (callback && event->type == SDL_EVENT_DID_ENTER_FOREGROUND) callback(false);
         return true;
     }
 
@@ -107,6 +151,21 @@ namespace mge {
         return SDL_RumbleGamepad(m_gamepads[gamepad].handle, low, high, durationMs);
     }
 
+    PlatformModule::SafeArea PlatformModule::safeArea() const {
+        SDL_Window* window = m_window ? m_window->getSDLWindow() : nullptr;
+        int width = 0;
+        int height = 0;
+        SDL_Rect safe{};
+        if (!window || !SDL_GetWindowSize(window, &width, &height) || !SDL_GetWindowSafeArea(window, &safe))
+            return {};
+        return {float(safe.x), float(safe.y), float(width - safe.x - safe.w),
+                float(height - safe.y - safe.h)};
+    }
+
+    void PlatformModule::setTouchMovesMouse(bool on) {
+        SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, on ? "1" : "0");
+    }
+
     void PlatformModule::startTextInput() {
         m_textInputActive = true;
         if (!m_window) return;
@@ -133,6 +192,7 @@ namespace mge {
 
     void PlatformModule::onShutdown(Application& /*app*/) {
         if (m_textInputActive) stopTextInput();
+        SDL_RemoveEventWatch(&PlatformModule::watchEvent, this);
 
         for (std::size_t i = 0; i < m_gamepads.size(); ++i) {
             if (m_gamepads[i].handle != nullptr) {

@@ -5,6 +5,7 @@ add_library(mge_ui STATIC
     Ui.h Ui.cpp Glyphs.cpp TouchControls.cpp
     DialogueBox.h DialogueBox.cpp
     Subtitles.h Subtitles.cpp
+    TouchGamepad.h TouchGamepad.cpp
 )
 add_library(mge::ui ALIAS mge_ui)
 set_target_properties(mge_ui PROPERTIES EXPORT_NAME ui)
@@ -22,5 +23,6 @@ mge_install_headers(ui
     DialogueBox.h
     Subtitles.h
     TextLayout.h
+    TouchGamepad.h
     Ui.h
 )

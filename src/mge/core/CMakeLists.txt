@@ -125,6 +125,9 @@ endif()
 # JobSystem (std::thread)
 find_package(Threads REQUIRED)
 target_link_libraries(mge_core PUBLIC Threads::Threads ${CMAKE_DL_LIBS}) # dladdr: CrashReport.cpp
+if(ANDROID)
+    target_link_libraries(mge_core PUBLIC log) # Log.cpp
+endif()
 target_compile_features(mge_core PUBLIC cxx_std_17)
 # Last resort to find assets/ from any directory (see Assets.h)
 if(MGE_SOURCE_ASSET_FALLBACK)

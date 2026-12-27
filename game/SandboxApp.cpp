@@ -81,12 +81,12 @@ public:
         m_skyRenderer = std::make_unique<SkyRenderer>(m_gpu->device(), m_gpu->swapchainFormat(),
                                                       m_gpu->device().depthFormat());
         if (!m_skyRenderer->valid()) return false;
-        // Sun shadows (#211): F5 toggles them, SANDBOX_SHADOWS=0 starts without
+        // Sun shadows (#211): F5 toggles them, SANDBOX_SHADOWS=0 starts without, 1 with
         m_shadows = std::make_unique<ShadowMap>(m_gpu->device(), shadowSettings());
-        if (!m_shadows->valid()) m_shadows.reset(); // Not fatal: the sandbox renders without shadows
-        if (const char* shadowEnv = std::getenv("SANDBOX_SHADOWS");
-            shadowEnv && std::string_view(shadowEnv) == "0") {
-            m_shadowsEnabled = false;
+        if (!m_shadows->valid()) m_shadows.reset();        // Not fatal: the sandbox renders without shadows
+        m_shadowsEnabled = m_gpu->device().fullFeatures(); // Not on simple phones, which are slow with them
+        if (const char* shadowEnv = std::getenv("SANDBOX_SHADOWS")) {
+            m_shadowsEnabled = std::string_view(shadowEnv) != "0";
         }
         m_debug = std::make_unique<DebugDraw>(m_gpu->device());
         // 2D UI (#42) and performance overlay (F1, #43): visible by default in Debug
@@ -254,7 +254,43 @@ public:
     // Block targeting is active with a captured mouse, or while playing with a gamepad
     bool aiming() const {
         return m_platform->isCursorLocked() ||
-               m_platform->input().lastUsedDevice() == mge::InputDevice::Gamepad;
+               m_platform->input().lastUsedDevice() != mge::InputDevice::KeyboardMouse;
+    }
+
+    // On a phone: a stick and buttons, which work as those of a gamepad, and a finger elsewhere looks around
+    void touchControls() {
+        using mge::GamepadAxis;
+        using mge::GamepadButton;
+        const glm::vec2 screen{viewport()};
+        if (screen.x < 1.0f || screen.y < 1.0f) return;
+        auto& controller = world().registry().get<CharacterController>(m_playerEntity);
+        const bool flying = controller.mode == CharacterMode::Fly;
+        mge::ui::TouchGamepadOptions options;
+        options.buttons = {
+            {GamepadButton::South,
+             flying ? "Up##jump" : "Jump",
+             {-60.0f, -60.0f},
+             72.0f,
+             flying ? GamepadAxis::RightTrigger : GamepadAxis::Count},
+            {GamepadButton::RightShoulder, "Break", {-60.0f, -145.0f}, 72.0f},
+            {GamepadButton::LeftShoulder, "Place", {-145.0f, -100.0f}, 72.0f},
+            {GamepadButton::DpadRight, "Next", {-145.0f, -30.0f}, 44.0f},
+            {GamepadButton::North, flying ? "Walk##fly" : "Fly", {-40.0f, 40.0f}, 58.0f},
+            {GamepadButton::West, "Throw", {-106.0f, 40.0f}, 58.0f},
+        };
+        if (flying)
+            options.buttons.push_back(
+                {GamepadButton::Count, "Down", {-60.0f, -225.0f}, 56.0f, GamepadAxis::LeftTrigger});
+        const mge::PlatformModule::SafeArea notch = m_platform->safeArea();
+        m_touchUi.setScale(std::max(m_displayScale, 1.0f));
+        m_touchUi.begin(screen, mge::ui::uiInputFrom(m_platform->input()),
+                        {notch.left, notch.top, notch.right, notch.bottom});
+        if (m_touchPad.update(m_touchUi, m_platform->input(), options) && !m_isPaused) {
+            constexpr float kDegrees = 0.35f; // Per unit that the finger moves
+            controller.look(m_touchPad.look().x * kDegrees, -m_touchPad.look().y * kDegrees);
+        }
+        m_touchUi.end();
+        m_platform->setTouchMovesMouse(false);
     }
 
     void handleActions() {
@@ -578,6 +614,7 @@ public:
             if (frame == 40) quickSave();
             if (frame == 80) quickLoad();
         }
+        touchControls();
         updateSelection();
         handleActions();
 
@@ -1081,6 +1118,12 @@ private:
             }
             m_ui->flush(*frame.cmd, frame.swapchain);
         }
+        m_displayScale = frame.displayScale;
+        if (m_touchPad.visible()) {
+            m_ui->begin(frame.width, frame.height, 1.0f);
+            mge::drawUi(*m_ui, m_touchUi.drawList());
+            m_ui->flush(*frame.cmd, frame.swapchain);
+        }
     }
 
     // F3: chunk borders (green = meshed, yellow = data without mesh, red = dirty), character collision
@@ -1231,6 +1274,9 @@ private:
     RenderQueue m_queue;
     std::unique_ptr<DebugDraw> m_debug;
     std::unique_ptr<Renderer2D> m_ui;
+    mge::ui::Context m_touchUi; // Only the controls for the fingers
+    mge::ui::TouchGamepad m_touchPad;
+    float m_displayScale = 1.0f;
     DebugOverlay m_overlay;       // F1
     bool m_showDebug = false;     // F3
     bool m_frustumFrozen = false; // F4

@@ -42,6 +42,9 @@ namespace mge {
 
         SDL_GPUDevice* get() const { return m_device; }
         const char* driverName() const; // "vulkan", "metal", "direct3d12"
+        // What some phones can't do (the rest of the engine then does without): depth outside of near and far
+        // is cut instead of clamped, and there is neither anisotropic filtering nor GpuScene
+        bool fullFeatures() const { return m_fullFeatures; }
         // Depth format chosen when creating the device (chooseDepthFormat: D32/D24/D16)
         SDL_GPUTextureFormat depthFormat() const { return m_depthFormat; }
 
@@ -164,6 +167,7 @@ namespace mge {
         SDL_GPUDevice* m_device = nullptr;
         const SDL_GPUTexture* m_windowTarget = nullptr;
         SDL_GPUTextureFormat m_depthFormat = SDL_GPU_TEXTUREFORMAT_D16_UNORM;
+        bool m_fullFeatures = true;
         GpuResourceTracker m_tracker;
     };
 }

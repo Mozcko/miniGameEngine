@@ -160,7 +160,7 @@ namespace mge {
 
     void ShadowPass::submit(const RenderQueue& queue) {
         bool onGpu = false;
-        if (m_pass && m_owner->m_gpuScene) {
+        if (m_pass && m_owner->m_gpuScene && m_owner->m_gpuScene->valid()) {
             m_owner->m_gpuScene->setQueue(queue);
             onGpu = submit(*m_owner->m_gpuScene);
         }

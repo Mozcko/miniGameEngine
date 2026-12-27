@@ -24,6 +24,9 @@ The OpenGL context and GLEW were removed in #40.
 | `startTextInput()`, `stopTextInput()`, `setTextInputActive(bool)`, `isTextInputActive()`, `textInput()` | Controls SDL3 Unicode text input / IME mode and reads committed UTF-8 text for the frame |
 | `setCursorLocked(bool)`, `isCursorLocked()` | Relative mouse mode + grab (FPS cameras); re‑applied every frame while requested |
 | `setMouseTouch(bool)`, `isMouseTouch()` | The left button of the mouse is a finger, and with Ctrl there is a second one, to try a game for phones (#536). Also `MGE_MOUSE_TOUCH=1` |
+| `setTouchMovesMouse(bool)` | Whether the first finger is also the mouse (yes, until told otherwise) (#387) |
+| `safeArea()` | What the notch and the round corners of a phone take from each side, for `ui.begin` (#387) |
+| `setBackgroundCallback(fn)` | Phones: `fn(true)` when the player goes to another app (save there), `fn(false)` on the way back (#387) |
 | `setEventCallback(fn)` | Raw SDL events for **non‑input** needs (focus, …). Called before the input update |
 | `getWindow()` | Valid between init and shutdown |
 
@@ -63,6 +66,9 @@ Pure functions, unit‑tested without a window (`tests/platform/test_sdl_input.c
 | `mouseButtonFromSdl(Uint8)` | → `mge::MouseButton` (`Count` if unmapped) |
 | `applySdlEvent(InputState&, const SDL_Event&)` | Key down/up (**auto‑repeat ignored**), mouse buttons, motion (absolute position + accumulated relative delta), wheel; **focus lost → `clear()`**, so keys don't stick |
 | Fingers (#536) | `FINGER_DOWN/MOTION/UP/CANCELED` of a touch screen → `InputState::setTouch/endTouch`, in pixels of the window; touchpads are left out |
+
+On phones (#387, [MOBILE.md](../../../docs/MOBILE.md)) the window fills the screen, lying down or upright as its size says; the back button of
+Android is `Key::Escape`; `lastUsedDevice()` starts as `Touch`; and the loaders of assets read those inside of the app.
 
 The input state and action maps themselves live in the core (`src/mge/core/Input.h`). Headless
 tests can inject input without SDL.

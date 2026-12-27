@@ -461,7 +461,7 @@ mge_set_warnings(mge_narrative_tests)
 doctest_discover_tests(mge_narrative_tests TEST_PREFIX "narrative: ")
 
 # UI (#207): headless layout, widgets and focus navigation
-add_executable(mge_ui_tests test_main.cpp ui/test_ui.cpp ui/test_touch_controls.cpp ui/test_subtitles.cpp
+add_executable(mge_ui_tests test_main.cpp ui/test_ui.cpp ui/test_touch_controls.cpp ui/test_touch_gamepad.cpp ui/test_subtitles.cpp
     ui/test_glyphs.cpp)
 target_link_libraries(mge_ui_tests PRIVATE mge_ui doctest_header)
 mge_set_warnings(mge_ui_tests)
@@ -566,7 +566,7 @@ endif()
 if(MGE_BUILD_CLI)
     add_executable(mge_cli_tests
         test_main.cpp
-        cli/test_cli.cpp
+        cli/test_cli.cpp cli/test_android.cpp
         cli/test_wizard.cpp
         cli/test_validate.cpp
         cli/test_snapshot.cpp

@@ -92,7 +92,7 @@ CMake modules: `platform gpu graphics audio`.
 | `DebugDraw` | F3: chunk bounds (green = meshed, yellow = data but no mesh yet, red = dirty) and the player's collision box |
 | `FreezeFrustum` | F4: freeze the culling frustum and draw it; fly out of it to see what gets culled |
 | `QuickSave` / `QuickLoad` | F6 / F9: save the player, thrown bodies, block edits, hour and hotbar slot to `<user data>/quicksave.sav` (`game/SandboxSave`, #208; `MGE_USER_DATA_DIR` overrides the folder) and load it back (edits made since are reverted) |
-| `ToggleShadows` | F5: sun shadows on/off (on by default; `SANDBOX_SHADOWS=0` starts without them) |
+| `ToggleShadows` | F5: sun shadows on/off (on by default, except on GPUs with few features; `SANDBOX_SHADOWS=0` or `1` decides) |
 | `ToggleHud` | F11: toggle HUD visibility (crosshair, 9-slot hotbar, mode indicator, hour) |
 
 `handleActions()` (start of `onUpdate`) handles Quit, CaptureMouse, Pause and ToggleFly with `wasActionPressed`.
@@ -101,6 +101,9 @@ Mouse look updates `CharacterController::look()` (only while the cursor is locke
 Gamepad (#206): left stick moves, right stick looks (150°/s), RT/LT fly up/down, South (A/Cross) jumps, North toggles
 fly, left-stick click sprints, West throws, RB breaks / LB places (no cursor capture needed once the gamepad was the
 last device used), D-pad left/right cycles the hotbar, Start pauses, Back toggles the HUD.
+
+On a phone (#387, [docs/MOBILE.md](../docs/MOBILE.md)) the same gamepad is drawn on the screen: `mge android` in the folder of the engine, and
+`cd android && ./gradlew installDebug`. A drag on the right looks around.
 
 ### `handleWindowEvent(const SDL_Event&)` (platform event callback)
 | Event | Action |

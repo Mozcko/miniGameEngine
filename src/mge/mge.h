@@ -241,6 +241,7 @@
 #include <mge/ui/DialogueBox.h>
 #include <mge/ui/Subtitles.h>
 #include <mge/ui/TextLayout.h>
+#include <mge/ui/TouchGamepad.h>
 #include <mge/ui/Ui.h>
 #endif
 #if defined(MGE_HAS_GAMEPLAY) && defined(MGE_HAS_UI)

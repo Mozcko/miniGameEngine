@@ -84,3 +84,8 @@ To add a new project template `templates/<name>/`:
 
 5. **Register in CI**:
    Add a verification step to the `templates` job in `.github/workflows/ci.yml` so the new template is continuously tested.
+
+## `android/`
+
+Not a game, but the Gradle project that `mge android` adds to one (#387, [docs/MOBILE.md](../docs/MOBILE.md)). SDL's Java code isn't here: Gradle
+downloads the same SDL as the engine.

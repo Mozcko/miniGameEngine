@@ -1,0 +1,91 @@
+import java.security.MessageDigest
+
+plugins {
+    id 'com.android.application'
+}
+
+// SDL, whose Java code starts the game. The same version as in the engine's CMakeLists.txt (tests/cli checks it):
+// the engine builds its C part from this copy, so that both always go together
+def sdlVersion = '3.4.18'
+def sdlHash = 'c4b08b950bd29d83caae0ab8d884298d27046a9d30700fb42841c50992665c90'
+
+def sdlFolder = {
+    def folder = rootProject.file(".sdl/SDL-release-${sdlVersion}")
+    if (folder.exists()) return folder
+    def archive = rootProject.file(".sdl/SDL-${sdlVersion}.tar.gz")
+    archive.parentFile.mkdirs()
+    logger.lifecycle("Downloading SDL ${sdlVersion}")
+    new URL("https://github.com/libsdl-org/SDL/archive/refs/tags/release-${sdlVersion}.tar.gz").withInputStream { from ->
+        archive.withOutputStream { to -> to << from }
+    }
+    def hash = MessageDigest.getInstance('SHA-256').digest(archive.bytes).encodeHex().toString()
+    if (hash != sdlHash) {
+        archive.delete()
+        throw new GradleException("The SDL that was downloaded isn't the expected one (SHA-256 ${hash})")
+    }
+    // To another name first: an extraction that was interrupted doesn't pass for a whole one
+    def partial = rootProject.file('.sdl/partial')
+    project.delete(partial)
+    copy {
+        from tarTree(resources.gzip(archive))
+        into partial
+    }
+    new File(partial, folder.name).renameTo(folder)
+    project.delete(partial, archive)
+    return folder
+}()
+
+def gameFolder = rootProject.file(property('mge.project'))
+def engine = findProperty('mge.engine')
+
+android {
+    namespace 'org.mge'
+    compileSdk 35
+    ndkVersion '28.2.13676358'
+
+    defaultConfig {
+        applicationId property('mge.id')
+        minSdk 26 // Android 8.0
+        targetSdk 35
+        versionCode property('mge.versionCode') as int
+        versionName property('mge.version')
+        resValue 'string', 'app_name', property('mge.title')
+        manifestPlaceholders = [mgeLibrary: property('mge.target')]
+        ndk {
+            abiFilters(*property('mge.abis').split(',').collect { it.trim() })
+        }
+        externalNativeBuild {
+            cmake {
+                targets property('mge.target')
+                arguments '-DANDROID_STL=c++_static', "-DFETCHCONTENT_SOURCE_DIR_SDL3=${sdlFolder}"
+                if (engine) arguments "-DFETCHCONTENT_SOURCE_DIR_MGE=${rootProject.file(engine)}"
+                property('mge.cmake').tokenize().each { arguments it }
+            }
+        }
+    }
+    buildTypes {
+        debug {
+            // To try it on a phone: installable as it is, and still as fast as the final one
+            externalNativeBuild { cmake { arguments '-DCMAKE_BUILD_TYPE=RelWithDebInfo' } }
+        }
+        release {
+            minifyEnabled false // The Java code is small, and C++ calls it by name
+            externalNativeBuild { cmake { arguments '-DCMAKE_BUILD_TYPE=Release' } }
+        }
+    }
+    externalNativeBuild {
+        cmake {
+            path new File(gameFolder, 'CMakeLists.txt')
+            version '3.25.0+' // Of the SDK, or the one in the PATH
+        }
+    }
+    sourceSets.main {
+        java.srcDir new File(sdlFolder, 'android-project/app/src/main/java')
+        // The game reads them by the same paths as on a computer
+        if (new File(gameFolder, 'assets').isDirectory()) assets.srcDirs = [new File(gameFolder, 'assets')]
+    }
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+}

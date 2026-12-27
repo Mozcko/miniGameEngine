@@ -53,6 +53,10 @@ namespace mge {
         void setMouseTouch(bool on) { m_mouseTouchOn = on; }
         bool isMouseTouch() const { return m_mouseTouchOn; }
 
+        // Whether the first finger on the screen is also the mouse (it is, until told otherwise), for what
+        // was made for a mouse. A game with controls on the screen turns it off: a touch isn't a click there
+        void setTouchMovesMouse(bool on);
+
         // Unicode text input mode (disabled by default; enable when a text field is focused)
         void startTextInput();
         void stopTextInput();
@@ -67,6 +71,24 @@ namespace mge {
         void setCursorLocked(bool locked);
         bool isCursorLocked() const { return m_cursorLocked; }
 
+        // How much of each side of the window the notch, the rounded corners or the bars of a phone take, in
+        // the units of the mouse: for ui.begin(). Zero on computers.
+        struct SafeArea {
+            float left = 0.0f;
+            float top = 0.0f;
+            float right = 0.0f;
+            float bottom = 0.0f;
+        };
+        SafeArea safeArea() const;
+
+        // Phones: called with true when the player goes to another app, and with false on the way back. The
+        // game stops in between, inside of the next onFrameBegin, and the system may close it: save in the
+        // first call.
+        using BackgroundCallback = std::function<void(bool background)>;
+        void setBackgroundCallback(BackgroundCallback callback) {
+            m_backgroundCallback = std::move(callback);
+        }
+
         // Raw SDL events for non-input handling (e.g., window resize).
         // Called before updating input.
         void setEventCallback(EventCallback callback) { m_eventCallback = std::move(callback); }
@@ -80,12 +102,14 @@ namespace mge {
             SDL_JoystickID id = 0;
         };
 
+        static bool SDLCALL watchEvent(void* self, SDL_Event* event);
         void openGamepad(SDL_JoystickID id);
         void closeGamepad(SDL_JoystickID id);
         std::optional<std::size_t> findGamepadSlot(SDL_JoystickID id) const;
 
         std::unique_ptr<Window> m_window;
         EventCallback m_eventCallback;
+        BackgroundCallback m_backgroundCallback;
         InputState m_input;
         ActionMap m_actions;
         std::array<GamepadSlot, InputState::kMaxGamepads> m_gamepads{};

@@ -4,6 +4,7 @@
 // so it can be composed in OS pipes and shells.
 // Therefore, using std::cout and std::cerr is explicitly allowed in tools/mge.
 
+#include "Android.h"
 #include "Commands.h"
 #include "Crash.h"
 #include "Replay.h"
@@ -69,6 +70,9 @@ int main(int argc, char* argv[]) {
     }
     if (cmd == "pack") {
         return mge::cli::cmdPack(argc - 2, argv + 2);
+    }
+    if (cmd == "android") {
+        return mge::cli::cmdAndroid(argc - 2, argv + 2, exePath);
     }
     if (cmd == "capture") {
         return mge::cli::cmdCapture(argc - 2, argv + 2);

@@ -7,6 +7,7 @@ Headless (core + procgen): layout, widgets and focus navigation produce a `ui::D
 |---|---|
 | `Ui.h/.cpp` | `ui::Context` (begin/end, panels, rows/columns, `Size`, anchors, widgets, focus, IDs), `Style`, `NineSlice`, `UiInput` + `uiInputFrom(InputState)`, `DrawList` |
 | `TouchControls.cpp` | `touchStick`, `touchButton`, `wantsTouch`: controls on the screen for the thumbs (#536) |
+| `TouchGamepad.h/.cpp` | A gamepad on the screen, for the actions that a game has for a real one (#387) |
 | `Glyphs.cpp` | `glyph(inputGlyph(…))`, `drawGlyph`: pictures of keys, mouse buttons and the buttons of each gamepad, without files (#548) |
 | `Subtitles.h/.cpp` | `Subtitles`: who says what, from a dialogue, a voice line or an `.srt`/`.vtt` file (#535) |
 | `DialogueBox.h/.cpp` | `ui::DialogueBox`: draws a `DialogueRunner` – speaker (+ optional portrait), rich-text typewriter that never cuts a tag (`{p=0.3}` pauses), options as buttons, a limit of time for one choice from the script (`-> Say nothing. #timeout:6`, `choiceTimeScale`), optional timed choices (`choiceTimeoutSeconds`, #timeout fallback), bounded `transcript()`; keeps the last line up while commands run (#221, #410). `typewriterReveal` is the testable core |
@@ -67,6 +68,17 @@ if (phone) {
   follows it outside until it is lifted. Several fingers hold several controls at once.
 - `wantsTouch(touch)`: this finger landed on a control or a panel, so the game ignores it (`Gestures::update` takes that).
 - Panels and buttons win over a stick whose area they are in. The other widgets take the first finger as the mouse.
+- **`TouchGamepad`** (`<mge/ui/TouchGamepad.h>`, #387) is a stick, buttons and an area to look around, which write to a gamepad of
+  `InputState`: what is bound to a gamepad works on a phone without another line. It comes with the first finger (on phones, it is
+  there from the start) and goes with a key or a real gamepad. Call `platform->setTouchMovesMouse(false)`, so that a finger
+  doesn't click too:
+
+  ```cpp
+  m_touchUi.begin(screen, uiInputFrom(platform->input()), notch); // At the start of the update
+  m_pad.update(m_touchUi, platform->input(), options);            // options.buttons: button, label, place, size
+  controller.look(m_pad.look().x * 0.35f, -m_pad.look().y * 0.35f);
+  m_touchUi.end();                                                // Drawn at the end of the frame
+  ```
 - `drawn = false`, or `Style`, for another look. The example is `examples/ui_demo`.
 
 ## Subtitles, large text and high contrast (#535)

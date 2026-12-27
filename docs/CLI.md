@@ -184,6 +184,19 @@ same paths, so the game loads them unchanged (#385). `--texture-dir <prefix>` (r
 path starts with the prefix, for packs that also hold PNGs read as plain images (e.g. with `readPng`). Atlases of `mge font`
 are left as they are.
 
+### `mge android`
+Writes the Gradle project that makes an Android app of the game, in `<project>/android` (#387).
+
+```bash
+mge android                                              # Of the project in this folder
+mge android --id dev.studio.game --title "My game"       # Default: com.example.<name>, and the name with capitals
+mge android --target last_train                          # Another program of mge_add_game()
+cd android && ./gradlew installDebug                     # On the phone connected by USB
+```
+
+It needs the Android SDK and Java 17: [MOBILE.md](MOBILE.md). It doesn't write over a project that is already there: change
+its `gradle.properties` instead.
+
 ### `mge font`
 Turns a TrueType or OpenType font into one that is sharp at any size (#533): an atlas with the distances to the edges of the
 letters. Games load it with `loadFontAtlas("fonts/title.json")` (in the C API and the bindings, `mge_font_load` and `Font.load`).

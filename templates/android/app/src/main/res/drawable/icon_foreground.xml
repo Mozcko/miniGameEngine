@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A cube -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:fillColor="#ffd27a" android:pathData="M54,30 L75,42 L54,54 L33,42 Z" />
+    <path android:fillColor="#e09a3e" android:pathData="M33,42 L54,54 L54,78 L33,66 Z" />
+    <path android:fillColor="#b8702a" android:pathData="M75,42 L54,54 L54,78 L75,66 Z" />
+</vector>

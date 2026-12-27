@@ -251,6 +251,10 @@ and `Cross-Origin-Embedder-Policy: require-corp`. Without threads, `JobSystem` h
 `target_link_options(<game> PRIVATE "--preload-file=${CMAKE_SOURCE_DIR}/assets@/assets")` and `MGE_ASSET_DIR=/assets`. A tool that only runs in
 Node.js sees those of the computer with `mge_wasm_node_files(<target>)`.
 
+## Phones
+
+Android with Gradle and iOS with Xcode: [MOBILE.md](MOBILE.md) (#387).
+
 ## Shaders
 
 Shaders are GLSL (Vulkan dialect), compiled to SPIR‑V **at build time** and embedded in the

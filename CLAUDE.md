@@ -42,6 +42,10 @@ Sanitizers: `asan` preset (ASan+UBSan; locally use Clang – GCC's libasan isn't
 WebAssembly (#386, ADR 0016): `wasm`/`wasm-threads` presets, `scripts/wasm.sh` (needs emsdk; headless modules only, tests in Node.js; `cmake/MgeWasm.cmake`). Its
 libc++ is that of macOS: finds missing includes from Linux. Without threads `JobSystem` runs jobs where they are added (`kNoThreads`, `kHasThreads`); tests of two threads
 at once: `TEST_CASE("…" * mge::test::needsThreads())` (`tests/Threads.h`).
+Phones (#387, `docs/MOBILE.md`): `mge android [--target x]` copies `templates/android` (Gradle; SDL's Java from the same archive as the engine's SDL: change version and
+hash in both) into `<project>/android`; `mge_add_game` makes `lib<name>.so` there and an app on iOS; `cmake/MgeMobile.cmake`. `__ANDROID__`: `Main.cpp` (`SDL_main`), log to
+logcat, `setAssetSource` = the APK (so loaders must use `readAssetFile`). `GpuDevice::fullFeatures()` false = no depth clamp, anisotropy or `GpuScene` (`MGE_GPU_MINIMAL=1`).
+`ui::TouchGamepad` → gamepad of `InputState`; `platform->safeArea()`, `setTouchMovesMouse`, `setBackgroundCallback`. CI: `.github/workflows/mobile.yml`.
 Smoke tests (CTest): `examples/headless_smoke` (no modules, 1000 frames), `examples/platformer2d` (the 2D path, #45), `sdf_scene`,
 `sdf_glide`, `guide_game` and the sandbox 120 frames offscreen (label `gpu`, uses `MGE_MAX_FRAMES`).
 CI jobs: gcc, clang, sanitizers, tsan, core-only, lint, **bench** (warns on regressions vs main), **size** (report only: warns above
@@ -308,7 +312,7 @@ Declare every program with `mge_add_game(<name> SOURCES … [LIBRARIES …] [MOD
 synth core) and adds `run-<name>` and a smoke test (runs from `<build>/smoke-cwd`).
 New project: `mge new` (wizard) or `mge new <name> --template 3d|2d|headless [--dir …] [--no-audio] [--license mit|apache|none]
 [--no-git] [--no-vscode] [-y]` → standalone project from `templates/<t>/` (`*.in`; placeholders `@GAME_NAME@ @GAME_CLASS@ @GAME_TITLE@
-@MGE_VERSION@`; `mge.project` marks it). Then `mge build|run|test|check|clean|pack|font|lipsync|mesh|texture|inspect|capture|snapshot|validate|doctor` (`docs/CLI.md`). `scripts/new-game.sh` wraps
+@MGE_VERSION@`; `mge.project` marks it). Then `mge build|run|test|check|clean|pack|font|lipsync|mesh|texture|android|inspect|capture|snapshot|validate|doctor` (`docs/CLI.md`). `scripts/new-game.sh` wraps
 `mge new`. CI jobs `templates` and `cli` generate and build every template outside the repo.
 
 ## Procgen

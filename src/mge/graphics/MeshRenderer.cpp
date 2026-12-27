@@ -970,7 +970,7 @@ namespace mge {
         bool onGpu = false;
         const WithoutMotion quiet(m_motion);
         if (quiet.motion && m_pass) quiet.motion->add(queue);
-        if (m_pass && m_gpuScene) {
+        if (m_pass && m_gpuScene && m_gpuScene->valid()) {
             m_gpuScene->setQueue(queue);
             onGpu = submit(*m_gpuScene);
         }

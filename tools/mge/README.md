@@ -10,6 +10,7 @@ The `mge` CLI tool is a cargo-like developer utility for `miniGameEngine`. It pr
 - `mge test [--release] [--preset <p>]`: Runs project unit tests via CTest.
 - `mge check [--fix]`: Checks source file formatting (exits 1 on errors; pass `--fix` to format in place with `clang-format`).
 - `mge clean`: Deletes generated build directories.
+- `mge android [--target <name>] [--id <id>] [--title <text>] [-o <dir>]`: Writes the Gradle project of an Android app (#387, `docs/MOBILE.md`).
 - `mge pack [<assets-dir>] [-o <file>]` / `mge pack --list <file>`: Packs the assets folder into one archive (`assets.pak`, #219).
 - `mge capture`: Runs the game offscreen and saves chosen frames as PNG + JSON (`MGE_CAPTURE`, #357).
 - `mge snapshot`: Compares captured frames with golden images listed in `snapshots.json` (#358).

@@ -15,6 +15,7 @@
 #include <set>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 
 namespace mge {
@@ -98,17 +99,53 @@ namespace mge {
 
     GpuDevice::GpuDevice(SDL_GPUDevice* device) : m_device(device) {}
 
+    namespace {
+        bool envIs(const char* name, std::string_view value) {
+            const char* text = std::getenv(name);
+            return text && text == value;
+        }
+
+        // full: with the features that every desktop GPU has, but not every phone
+        SDL_GPUDevice* createDevice(SDL_GPUShaderFormat formats, const GpuDeviceOptions& options, bool full) {
+            const SDL_PropertiesID props = SDL_CreateProperties();
+            SDL_SetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_SHADERS_SPIRV_BOOLEAN,
+                                   (formats & SDL_GPU_SHADERFORMAT_SPIRV) != 0);
+            SDL_SetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_SHADERS_MSL_BOOLEAN,
+                                   (formats & SDL_GPU_SHADERFORMAT_MSL) != 0);
+            SDL_SetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_DEBUGMODE_BOOLEAN, options.debug);
+            if (options.driver)
+                SDL_SetStringProperty(props, SDL_PROP_GPU_DEVICE_CREATE_NAME_STRING, options.driver);
+            for (const char* feature :
+                 {SDL_PROP_GPU_DEVICE_CREATE_FEATURE_CLIP_DISTANCE_BOOLEAN,
+                  SDL_PROP_GPU_DEVICE_CREATE_FEATURE_DEPTH_CLAMPING_BOOLEAN,
+                  SDL_PROP_GPU_DEVICE_CREATE_FEATURE_INDIRECT_DRAW_FIRST_INSTANCE_BOOLEAN,
+                  SDL_PROP_GPU_DEVICE_CREATE_FEATURE_ANISOTROPY_BOOLEAN})
+                SDL_SetBooleanProperty(props, feature, full);
+            SDL_GPUDevice* device = SDL_CreateGPUDeviceWithProperties(props);
+            SDL_DestroyProperties(props);
+            return device;
+        }
+    }
+
     std::unique_ptr<GpuDevice> GpuDevice::create(const GpuDeviceOptions& options) {
         SDL_GPUShaderFormat formats = SDL_GPU_SHADERFORMAT_SPIRV;
 #ifdef MGE_SHADERS_MSL
         formats |= SDL_GPU_SHADERFORMAT_MSL;
 #endif
-        SDL_GPUDevice* device = SDL_CreateGPUDevice(formats, options.debug, options.driver);
+        bool fullFeatures = !envIs("MGE_GPU_MINIMAL", "1"); // =1: as on a phone without them, to try it
+        SDL_GPUDevice* device = createDevice(formats, options, fullFeatures);
+        if (!device && fullFeatures) {
+            fullFeatures = false;
+            device = createDevice(formats, options, false);
+        }
         if (!device) {
             MGE_LOG_ERROR("Gpu", "No compatible GPU found (SDL GPU): ", SDL_GetError());
             return nullptr;
         }
         auto result = std::unique_ptr<GpuDevice>(new GpuDevice(device));
+        result->m_fullFeatures = fullFeatures;
+        if (!fullFeatures)
+            MGE_LOG_INFO("Gpu", "Without depth clamping, anisotropic filtering and indirect instances");
         result->m_depthFormat = chooseDepthFormat([device](SDL_GPUTextureFormat format) {
             return SDL_GPUTextureSupportsFormat(device, format, SDL_GPU_TEXTURETYPE_2D,
                                                 SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET);
@@ -209,7 +246,9 @@ namespace mge {
     }
 
     GpuSampler GpuDevice::createSampler(const SDL_GPUSamplerCreateInfo& info) {
-        return wrap<GpuSampler>(m_device, SDL_CreateGPUSampler(m_device, &info), "sampler");
+        SDL_GPUSamplerCreateInfo supported = info;
+        if (!m_fullFeatures) supported.enable_anisotropy = false;
+        return wrap<GpuSampler>(m_device, SDL_CreateGPUSampler(m_device, &supported), "sampler");
     }
 
     GpuShader GpuDevice::createShader(const SDL_GPUShaderCreateInfo& info) {
@@ -321,7 +360,7 @@ namespace mge {
         info.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
         info.rasterizer_state.cull_mode = desc.cullMode;
         info.rasterizer_state.front_face = desc.frontFace;
-        info.rasterizer_state.enable_depth_clip = desc.depthClip;
+        info.rasterizer_state.enable_depth_clip = desc.depthClip || !m_fullFeatures;
         if (desc.colorFormat != SDL_GPU_TEXTUREFORMAT_INVALID) {
             info.target_info.color_target_descriptions = &color;
             info.target_info.num_color_targets = 1;

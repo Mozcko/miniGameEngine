@@ -18,7 +18,22 @@ include_guard(GLOBAL)
 
 find_program(MGE_GLSLANG_EXECUTABLE NAMES glslang glslangValidator
     DOC "GLSL → SPIR-V compiler (glslang)")
-if(MGE_GLSLANG_EXECUTABLE)
+set(MGE_GLSLC_COMMAND "" CACHE INTERNAL "")
+if(NOT MGE_GLSLANG_EXECUTABLE AND CMAKE_CROSSCOMPILING)
+    # A glslang built from source would be for the phone, not for this computer. The Android NDK brings another
+    # compiler, with the same core and other options
+    file(GLOB ndk_tools "${CMAKE_ANDROID_NDK}/shader-tools/*")
+    find_program(MGE_GLSLC_EXECUTABLE NAMES glslc HINTS ${ndk_tools} NO_CMAKE_FIND_ROOT_PATH
+        DOC "GLSL → SPIR-V compiler (shaderc), when there is no glslang")
+    if(NOT MGE_GLSLC_EXECUTABLE)
+        message(FATAL_ERROR "Building for another system needs glslang (Ubuntu: glslang-tools, Fedora and Homebrew: glslang) or glslc installed on this computer.")
+    endif()
+endif()
+if(MGE_GLSLC_EXECUTABLE AND NOT MGE_GLSLANG_EXECUTABLE)
+    message(STATUS "Shaders: using glslc (${MGE_GLSLC_EXECUTABLE})")
+    set(MGE_GLSLC_COMMAND "${MGE_GLSLC_EXECUTABLE}" CACHE INTERNAL "")
+    set(MGE_GLSLANG_TARGET "" CACHE INTERNAL "")
+elseif(MGE_GLSLANG_EXECUTABLE)
     message(STATUS "glslang: using system executable (${MGE_GLSLANG_EXECUTABLE})")
     set(MGE_GLSLANG_COMMAND "${MGE_GLSLANG_EXECUTABLE}" CACHE INTERNAL "")
     set(MGE_GLSLANG_TARGET "" CACHE INTERNAL "")
@@ -130,13 +145,20 @@ function(mge_add_shaders target)
         set(spirv "${out_dir}/${file_name}.spv")
         set(header "${out_dir}/${stem}.h")
         set(depfile "${spirv}.d")
+        if(MGE_GLSLC_COMMAND)
+            list(GET stage_flag 1 stage)
+            set(compile "${MGE_GLSLC_COMMAND}" -fshader-stage=${stage} --target-env=vulkan1.0 ${include_args}
+                -MD -MF "${depfile}" -MT "${spirv}" -o "${spirv}" "${source}")
+        else()
+            set(compile ${MGE_GLSLANG_COMMAND} -V ${stage_flag} --target-env vulkan1.0 --quiet
+                ${include_args} --depfile "${depfile}" -o "${spirv}" "${source}")
+        endif()
         if(MGE_SHADERS_MSL)
             set(msl "${out_dir}/${file_name}.msl")
             add_custom_command(
                 OUTPUT "${spirv}" "${msl}" "${header}"
                 COMMAND ${CMAKE_COMMAND} -E make_directory "${out_dir}"
-                COMMAND ${MGE_GLSLANG_COMMAND} -V ${stage_flag} --target-env vulkan1.0 --quiet
-                        ${include_args} --depfile "${depfile}" -o "${spirv}" "${source}"
+                COMMAND ${compile}
                 COMMAND ${MGE_SPIRV_CROSS_EXECUTABLE} "${spirv}" --msl --msl-version 20100
                         --msl-decoration-binding --output "${msl}"
                 COMMAND ${CMAKE_COMMAND} -DINPUT=${spirv} -DMSL_INPUT=${msl} -DOUTPUT=${header}
@@ -149,8 +171,7 @@ function(mge_add_shaders target)
             add_custom_command(
                 OUTPUT "${spirv}" "${header}"
                 COMMAND ${CMAKE_COMMAND} -E make_directory "${out_dir}"
-                COMMAND ${MGE_GLSLANG_COMMAND} -V ${stage_flag} --target-env vulkan1.0 --quiet
-                        ${include_args} --depfile "${depfile}" -o "${spirv}" "${source}"
+                COMMAND ${compile}
                 COMMAND ${CMAKE_COMMAND} -DINPUT=${spirv} -DOUTPUT=${header} -DSOURCE_NAME=${file_name}
                         ${source_arg} ${hot_reload_args} -P "${MGE_EMBED_SPIRV_SCRIPT}"
                 DEPFILE "${depfile}"
@@ -163,5 +184,8 @@ function(mge_add_shaders target)
     endforeach()
     add_custom_target(${target}_shaders DEPENDS ${headers})
     add_dependencies(mge_generated_shaders ${target}_shaders)
+    if(CMAKE_GENERATOR STREQUAL "Xcode") # Two targets can't have the same commands, unless one waits for the other
+        add_dependencies(${target} ${target}_shaders)
+    endif()
     target_include_directories(${target} PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
 endfunction()
