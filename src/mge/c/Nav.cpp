@@ -19,6 +19,10 @@ struct mge_navmesh {
     mge::NavMesh mesh;
 };
 
+const mge::NavMesh& mge::c_impl::navMeshOf(const mge_navmesh& mesh) {
+    return mesh.mesh;
+}
+
 struct mge_flow_field {
     mge::FlowField field;
 };

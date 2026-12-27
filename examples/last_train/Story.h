@@ -36,6 +36,7 @@ namespace last_train {
 
     private:
         bool load(const std::filesystem::path& folder);
+        void setTheStage();
         void handleCommands();
         void handleEvents();
 
@@ -43,7 +44,7 @@ namespace last_train {
         mge::DialogueProgram m_program;
         mge::DialogueRunner m_runner;
         mge::narrative::CutscenePlayer m_player;
-        mge::narrative::DialogueStage m_stage; // Their mouths and faces during the dialogue
+        mge::narrative::DialogueStage m_stage; // What they do during the dialogue
         mge::Entity m_ana, m_ben, m_train, m_camera;
         std::string m_ending;
         std::vector<std::string> m_sounds;

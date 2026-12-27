@@ -14,6 +14,7 @@
 namespace mge {
     class Registry;
     struct GltfModel;
+    struct StageSet;
 } // namespace mge
 
 namespace mge::narrative {
@@ -23,18 +24,18 @@ namespace mge::narrative {
     // Room layouts authored in Blender (or generated) as named glTF nodes (#416), so no transform is typed by
     // hand.
     //
-    //   CAM_<shot>            Camera mount: position + rotation (looks down the node's −Z, like a glTF
-    //   camera) ZONE_CAM_<shot>       Trigger volume that frames CAM_<shot>; a unit cube (±1) scaled by the
-    //   node, or the
-    //                         node's mesh bounds. World-axis aligned (rotated nodes use their enclosing box)
-    //   ZONE_REVERB_<preset>  Reverb volume (same shape rules); the game maps the preset name to a
-    //   ReverbSettings HS_<id>               Hotspot anchor LIGHT_<name>          Point light (spot with the
-    //   `spot` option; shines down the node's −Z) SPAWN_<name>          Spawn point / marker (position +
-    //   rotation)
+    //   CAM_<shot>: camera mount, position and rotation (looks down the node's −Z, like a glTF camera)
+    //   ZONE_CAM_<shot>: trigger volume that frames CAM_<shot>; a unit cube (±1) scaled by the node, or the
+    //     node's mesh bounds. World-axis aligned (rotated nodes use their enclosing box)
+    //   ZONE_REVERB_<preset>: reverb volume (same shape rules); the game maps the preset to ReverbSettings
+    //   HS_<id>: hotspot anchor
+    //   LIGHT_<name>: point light (spot with the `spot` option; shines down the node's −Z)
+    //   SPAWN_<name>: spawn point / marker (position + rotation)
+    //   MARK_<name>: where an actor goes, and to where it looks from there: the node's +Z (#546)
     //
     // Options follow the name after double underscores, a key directly followed by its value:
     //   CAM_hall__fov35, ZONE_CAM_hall__p2__blend0.5, ZONE_CAM_desk__track, HS_safe__r1.2__cone60__p1,
-    //   LIGHT_lamp__spot__range8__i3__cffd8a0__in15__out30, ZONE_REVERB_hall__fade1.5
+    //   LIGHT_lamp__spot__range8__i3__cffd8a0__in15__out30, ZONE_REVERB_hall__fade1.5, MARK_bench__posesit
     // Blender's duplicate suffix (".001") is ignored, so don't end a name with a value of exactly three
     // decimals. Unknown prefixes are not conventions; unknown options warn.
 
@@ -88,6 +89,14 @@ namespace mge::narrative {
         glm::quat rotation{1.0f, 0.0f, 0.0f, 0.0f};
     };
 
+    struct ConventionMark {
+        std::string name;
+        int node = -1;
+        glm::vec3 position{0.0f};
+        glm::quat rotation{1.0f, 0.0f, 0.0f, 0.0f};
+        std::string pose; // pose<name>: what one does there, such as "sit"
+    };
+
     struct SceneConvention {
         std::vector<ConventionCamera> cameras;
         std::vector<ConventionVolume> cameraZones;
@@ -95,6 +104,7 @@ namespace mge::narrative {
         std::vector<ConventionHotspot> hotspots;
         std::vector<ConventionLight> lights;
         std::vector<ConventionMarker> spawns;
+        std::vector<ConventionMark> marks;
         std::vector<std::string> warnings; // Unknown options, zones without a camera, duplicate names…
 
         const ConventionCamera* camera(std::string_view shot) const;
@@ -107,6 +117,10 @@ namespace mge::narrative {
     // Adds every CAM_ mount to a shot manifest (position, a target 10 m down −Z, fov) so <<shot NAME>> works
     // too. Existing shots of the same name are replaced.
     void addConventionShots(const SceneConvention& convention, ShotManifest& manifest);
+
+    // Adds every MARK_ to a stage; the ones of the same name are replaced. `root`: where the room is placed
+    void addConventionMarks(const SceneConvention& convention, StageSet& stage,
+                            const glm::mat4& root = glm::mat4(1.0f));
 
     struct ConventionEntities {
         std::vector<Entity> cameraZones; // Transform + trigger Collider box + CameraZone

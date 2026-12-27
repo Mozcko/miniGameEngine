@@ -2048,6 +2048,7 @@ public sealed record NavPath((float X, float Y, float Z)[] Points, int?[] Links)
 public sealed unsafe class NavMesh : SafeHandle
 {
     private NavMesh(nint raw) : base(0, true) => SetHandle(raw);
+    internal nint Raw => handle;
     public override bool IsInvalid => handle == 0;
     protected override bool ReleaseHandle()
     {

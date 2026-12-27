@@ -144,6 +144,13 @@ namespace mge {
                 addPose(pose, *over, play.weight, *mask);
                 continue;
             }
+            if (const int root = play.root.empty() ? -1 : skeleton.find(play.root); root >= 0) {
+                const glm::vec3 up = glm::conjugate(restRotation(skeleton, skeleton.joint(root).parent)) *
+                                     glm::vec3(0.0f, 1.0f, 0.0f);
+                const glm::vec3 rest = skeleton.joint(root).rest.position;
+                glm::vec3& position = over->local[static_cast<std::size_t>(root)].position;
+                position = rest + up * glm::dot(position - rest, up);
+            }
             for (std::size_t j = 0; j < pose.local.size(); ++j)
                 if (top < 0 || isBelow(skeleton, static_cast<int>(j), top))
                     anim_detail::blendTransform(pose.local[j], over->local[j], play.weight);

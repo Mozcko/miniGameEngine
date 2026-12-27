@@ -125,8 +125,8 @@ impl Drop for VisemeTrack {
 /// A character, see [`App::actor`]. It holds nothing: make it again whenever it is needed.
 #[derive(Debug)]
 pub struct Actor<'a> {
-    raw: *mut sys::mge_app,
-    entity: Entity,
+    pub(crate) raw: *mut sys::mge_app,
+    pub(crate) entity: Entity,
     _app: std::marker::PhantomData<&'a mut App>,
 }
 

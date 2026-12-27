@@ -692,7 +692,7 @@ MGE_C_API float mge_animator_normalized_time(mge_app* app, mge_entity entity);
 MGE_C_API size_t mge_animator_event_count(mge_app* app, mge_entity entity);
 MGE_C_API const char* mge_animator_event_name(mge_app* app, mge_entity entity, size_t index);
 
-/* --- Acting (#541-#545) ---
+/* --- Acting (#541-#546) ---
  * What goes over the animation of a character. `entity` is the root of its model (mge_model_instantiate), or
  * any entity above its skinned and morphed nodes. On each joint or morph target the later ones win: clip or
  * animator, overlay, gestures, emotions, the mouth that speaks, blinks. They move each frame by themselves,
@@ -792,6 +792,57 @@ MGE_C_API mge_result mge_attention_get_settings(mge_app* app, mge_entity entity,
                                                 mge_attention_settings* settings);
 MGE_C_API mge_result mge_attention_set_settings(mge_app* app, mge_entity entity,
                                                 const mge_attention_settings* settings);
+
+/* Staging: characters that go to their marks. They walk there without sliding their feet, turn, and sit down
+ * exactly where the seat is. A stage has the marks and the floor; the characters keep nothing of it. */
+struct mge_navmesh; /* Below */
+typedef struct mge_stage mge_stage;
+MGE_C_API mge_stage* mge_stage_create(void);
+MGE_C_API void mge_stage_destroy(mge_stage* stage);
+/* Adds it, or changes the one with that name. yaw: to where one looks from there, in degrees: 0 along +Z, 90
+ * along +X. pose: what one does there, of mge_staging_set_pose; NULL: stand */
+MGE_C_API mge_result mge_stage_set_mark(mge_stage* stage, const char* name, const float position[3],
+                                        float yaw, const char* pose);
+/* Where one can walk, which it copies. NULL, or without this call: everywhere, in straight lines */
+MGE_C_API mge_result mge_stage_set_floor(mge_stage* stage, const struct mge_navmesh* floor);
+
+/* What the character knows how to do: nothing yet. idle: a clip for when it stands; NULL: its animation goes
+ * on. root: the joint that takes the body with it in the clips; NULL: the first one. MGE_ERROR_NOT_FOUND: the
+ * model has no such clip or joint */
+MGE_C_API mge_result mge_staging_setup(mge_app* app, mge_entity entity, const char* idle, const char* root);
+/* A way to walk; "walk" is the usual one. clip: of both steps. speed: metres per second; 0: that of the clip,
+ * if its root moves, or 1.4 */
+MGE_C_API mge_result mge_staging_set_gait(mge_app* app, mge_entity entity, const char* name, const char* clip,
+                                          float speed);
+/* Something it does at a mark, such as "sit". Clips: to get there, meanwhile, and to leave; without enter or
+ * exit, the other one backwards; NULL is allowed for all of them. approach: metres in front of the mark, from
+ * where it enters; < 0: as far as the clip goes, or 0.45 */
+MGE_C_API mge_result mge_staging_set_pose(mge_app* app, mge_entity entity, const char* name,
+                                          const char* enter, const char* loop, const char* exit,
+                                          float approach);
+
+/* Goes to a mark, instead of what it was doing: it leaves its pose, turns, walks, and takes the pose of the
+ * mark. gait NULL: "walk". seconds: to be there after them; 0: as long as it takes. MGE_ERROR_NOT_FOUND: no
+ * such mark or gait; MGE_ERROR: there is no way */
+MGE_C_API mge_result mge_staging_walk(mge_app* app, mge_entity entity, const mge_stage* stage,
+                                      const char* mark, const char* gait, float seconds);
+/* The same to a point. stage can be NULL. yaw: how it stands there; NULL: as it arrives. short_of: metres
+ * before the point, to go to somebody and not into them */
+MGE_C_API mge_result mge_staging_walk_to(mge_app* app, mge_entity entity, const mge_stage* stage,
+                                         const float point[3], const float* yaw, float short_of,
+                                         const char* gait, float seconds);
+/* Turns to a point, on the spot. seconds 0: as long as it takes */
+MGE_C_API mge_result mge_staging_turn(mge_app* app, mge_entity entity, const float point[3], float seconds);
+MGE_C_API mge_result mge_staging_stand(mge_app* app, mge_entity entity); /* Leaves its pose */
+/* At a mark, at once */
+MGE_C_API mge_result mge_staging_place(mge_app* app, mge_entity entity, const mge_stage* stage,
+                                       const char* mark);
+MGE_C_API void mge_staging_finish(mge_app* app, mge_entity entity); /* As if the time had passed */
+MGE_C_API void mge_staging_stop(mge_app* app, mge_entity entity);   /* Where it is; it leaves its pose, too */
+/* Until it is there and has turned or sat down. 0: it isn't going anywhere */
+MGE_C_API float mge_staging_seconds_left(mge_app* app, mge_entity entity);
+/* The pose that it has or is taking, valid until the next call for this character. NULL: none */
+MGE_C_API const char* mge_staging_pose(mge_app* app, mge_entity entity);
 
 /* What a mouth does during a voice: made with `mge lipsync voice.ogg`, Rhubarb or Amazon Polly, or guessed
  * from a text in English ("en") or Spanish ("es"); seconds 0: as long as it takes to say it. */

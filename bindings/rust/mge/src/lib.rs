@@ -47,6 +47,7 @@ pub mod replay;
 pub mod rigs;
 pub mod services;
 pub mod soft_body;
+pub mod staging;
 pub mod strategy;
 pub mod terrain;
 pub mod touch;
@@ -3048,7 +3049,7 @@ pub struct NavRaycastHit {
 
 /// A navigation mesh built from walkable triangles (Y up); headless.
 pub struct NavMesh {
-    raw: *mut sys::mge_navmesh,
+    pub(crate) raw: *mut sys::mge_navmesh,
 }
 
 impl NavMesh {

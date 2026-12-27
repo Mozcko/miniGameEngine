@@ -103,6 +103,10 @@ int main(int argc, char** argv) {
         printf("Running test: c:acting: overlays, gestures, faces and mouths\n");
         if (test_c_acting() != 0) return 1;
     }
+    if (!filter || strcmp(filter, "staging") == 0) {
+        printf("Running test: c:staging: characters that go to their marks\n");
+        if (test_c_staging() != 0) return 1;
+    }
     if (!filter || strcmp(filter, "model") == 0) {
         printf("Running test: c:model: glTF models, animation and the Animator\n");
         if (test_c_model() != 0) return 1;

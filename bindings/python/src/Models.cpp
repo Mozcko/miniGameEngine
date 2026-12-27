@@ -6,6 +6,7 @@
 #include <mge/core/anim/BodyGesture.h>
 #include <mge/core/anim/Face.h>
 #include <mge/core/anim/LipSync.h>
+#include <mge/core/anim/Staging.h>
 #include <mge/gltf/GltfLoader.h>
 
 #include <algorithm>
@@ -95,7 +96,8 @@ namespace mge::python {
         // Animators step here, after the game set their parameters in on_update; their events stay readable
         // until the next frame
         registry.each<mge::Animator>([&](mge::Entity, mge::Animator& animator) { animator.update(dt); });
-        // What goes over them (Acting.cpp)
+        // Where they go, and what goes over them (Staging.cpp, Acting.cpp)
+        mge::updateStaging(registry, dt);
         mge::updateBodyGestures(registry, dt);
         mge::updateAttention(registry, dt);
         mge::updateFaces(registry, dt);
@@ -204,6 +206,7 @@ namespace mge::python {
                              "Names of the events of the last step (valid until the next frame).")
                 .def("destroy", &PyModelInstance::destroy);
         bindActing(m, instance);
+        bindStaging(m, instance);
 
         nb::class_<PyModel>(
             m, "Model", "A glTF model. Without a GPU it has its nodes, skins and clips but draws nothing.")
