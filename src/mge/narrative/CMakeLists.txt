@@ -12,6 +12,7 @@ add_library(mge_narrative STATIC
     ActionPrompt.h ActionPrompt.cpp
     Cutscene.h Cutscene.cpp
     CutscenePlayer.h CutscenePlayer.cpp
+    DialogueStage.h DialogueStage.cpp
     NarrativeReader.h
     ChapterManifest.h ChapterManifest.cpp
     StorySave.h StorySave.cpp
@@ -43,6 +44,7 @@ mge_install_headers(narrative
     ActionPrompt.h
     Cutscene.h
     CutscenePlayer.h
+    DialogueStage.h
     ChapterManifest.h
     StorySave.h
     NarrativeTrace.h

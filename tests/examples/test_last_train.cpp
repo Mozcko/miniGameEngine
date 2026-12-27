@@ -4,6 +4,7 @@
 #include <examples/last_train/People.h>
 #include <examples/last_train/Station.h>
 #include <examples/last_train/Story.h>
+#include <mge/core/anim/Face.h>
 #include <mge/core/anim/LipSync.h>
 #include <mge/core/ecs/Transform.h>
 #include <mge/gltf/GltfAnimation.h>
@@ -112,11 +113,22 @@ TEST_CASE("the characters are valid models with the clips of the cutscene (#541)
         for (const auto& track : section.animations)
             for (const auto& clip : track.clips)
                 CHECK_MESSAGE(std::find(clips.begin(), clips.end(), clip.clip) != clips.end(), clip.clip);
-        for (const auto& track : section.morphs) {
-            const auto& names = model.meshes[1].targetNames;
-            CHECK_MESSAGE(std::find(names.begin(), names.end(), track.target) != names.end(), track.target);
-        }
+        for (const auto& track : section.emotions)
+            for (const auto& key : track.keys)
+                CHECK_MESSAGE(registry.get<mge::Face>(story.ana()).rig.emotions.count(key.emotion) == 1,
+                              key.emotion);
     }
+    // What the faces use is there
+    const auto has = [&](const std::string& target) {
+        const auto& names = model.meshes[1].targetNames;
+        return std::find(names.begin(), names.end(), target) != names.end();
+    };
+    const mge::FaceRig& rig = registry.get<mge::Face>(story.ana()).rig;
+    for (const auto& [name, emotion] : rig.emotions)
+        for (const auto& target : emotion.targets) CHECK_MESSAGE(has(target.name), target.name);
+    for (const auto& shape : rig.visemes.shapes) CHECK_MESSAGE(has(shape.target), shape.target);
+    for (const std::string& target : rig.blink) CHECK(has(target));
+    for (const std::string& eye : rig.eyes) CHECK(skeleton->find(eye) >= 0);
     CHECK(last_train::station().solid.validate() == "");
     CHECK(last_train::train().body.validate() == "");
 }

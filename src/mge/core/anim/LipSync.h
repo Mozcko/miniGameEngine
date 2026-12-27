@@ -118,7 +118,7 @@ namespace mge {
     // How far each viseme opens a mouth, from 0 to 1
     float visemeOpening(Viseme viseme);
 
-    // Writes them into the overlay (OverlaySource::Face). While it is silent, what is below shows
+    // Writes them into the overlay (OverlaySource::Speech). While it is silent, what is below shows
     void applyVisemes(const VisemeSet& set, const VisemeWeights& weights, float strength,
                       AnimationOverlay& overlay);
 

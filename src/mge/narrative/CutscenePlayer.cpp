@@ -15,6 +15,7 @@ namespace mge::narrative {
 
     namespace {
         constexpr float kTailSeconds = 0.3f; // For a clip that nothing follows in the next section
+        constexpr float kFaceSeconds = 0.5f; // To go back to what the game made them feel
         constexpr int kMaxSections = 256;    // In one step: they are going round in circles
 
         float fade(float t) {
@@ -145,6 +146,10 @@ namespace mge::narrative {
         m_tails.clear();
         clearOverlays(registry);
         closeMouths(registry);
+        for (const Feeling& feeling : m_feelings)
+            if (Face* face = registry.valid(feeling.entity) ? registry.tryGet<Face>(feeling.entity) : nullptr)
+                face->release(kFaceSeconds);
+        m_feelings.clear();
         if (m_wrote && registry.valid(m_camera)) {
             Transform* place = registry.tryGet<Transform>(m_camera);
             if (place && same(*place, m_written)) {
@@ -225,6 +230,11 @@ namespace mge::narrative {
         closeMouths(registry);
         m_nextCue = m_nextShot = 0;
         m_initial.clear();
+        for (Feeling& feeling : m_feelings) { // Each section goes on from the one before
+            if (Face* face = registry.valid(feeling.entity) ? registry.tryGet<Face>(feeling.entity) : nullptr)
+                feeling.start = face->mix();
+            feeling.from = feeling.last = -1.0f;
+        }
         for (const CutsceneSection::TransformTrack& track : section->transforms) remember(registry, track);
     }
 
@@ -445,6 +455,7 @@ namespace mge::narrative {
         evaluateView(registry);
         poseActors(registry);
         moveMouths(registry);
+        moveFaces(registry);
     }
 
     void CutscenePlayer::evaluateView(Registry& registry) {
@@ -582,6 +593,43 @@ namespace mge::narrative {
             if (LipSync* lips = registry.valid(entity) ? registry.tryGet<LipSync>(entity) : nullptr)
                 if (lips->track() == track) lips->stop();
         m_said.clear();
+    }
+
+    void CutscenePlayer::moveFaces(Registry& registry) {
+        for (const CutsceneSection::EmotionTrack& track : current()->emotions) {
+            const Entity entity = actor(track.actor);
+            Face* face = registry.valid(entity) ? registry.tryGet<Face>(entity) : nullptr;
+            if (!face) continue;
+            auto feeling = std::find_if(m_feelings.begin(), m_feelings.end(),
+                                        [&](const Feeling& known) { return known.entity == entity; });
+            if (feeling == m_feelings.end())
+                feeling = m_feelings.insert(feeling, Feeling{entity, face->mix()});
+            if (m_time < feeling->from) feeling->from = -1.0f; // It went back
+            if (feeling->held && !face->held()) { // The game says something else, which lasts until a key
+                feeling->start = face->mix();
+                feeling->from = feeling->last;
+            }
+            feeling->last = m_time;
+            feeling->held = face->held();
+            const auto after = [&](const CutsceneEmotion& key) {
+                return key.time > feeling->from && key.time <= m_time;
+            };
+            if (!face->held() && std::none_of(track.keys.begin(), track.keys.end(), after)) {
+                feeling->start = face->mix();
+                continue;
+            }
+            EmotionMix mix = feeling->start;
+            for (std::size_t i = 0; i < track.keys.size(); ++i) {
+                const CutsceneEmotion& key = track.keys[i];
+                if (!after(key)) continue;
+                const float end =
+                    i + 1 < track.keys.size() ? std::min(track.keys[i + 1].time, m_time) : m_time;
+                mix = blendEmotions(mix, key.emotion, key.intensity,
+                                    key.fadeIn > 0.0f ? fade((end - key.time) / key.fadeIn) : 1.0f);
+            }
+            face->hold(std::move(mix));
+            feeling->held = true;
+        }
     }
 
     void addCutsceneSystem(World& world) {
