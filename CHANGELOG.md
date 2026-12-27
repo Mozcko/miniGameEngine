@@ -7,32 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-27
+
+All of M17 (#505):
+- **Physics:** rigid bodies that rotate on the engine's own solver, in 3D and 2D, with sleeping, joints, vehicles, ropes and cloths.
+- **Gameplay as data:** the module `mge_gameplay` with attributes, abilities and effects, items and inventories, and quests.
+- **Strategy and navigation:** fog of war, selection and group orders, hierarchical paths on large grids, and flying agents.
+
 ### Added
-- Python bindings: `Localization` (CSV tables, plurals) and `Dialogue` (Yarn subset runner with options, commands,
-  variables, localization, save/restore), with pytest tests; parity 96 → 131 of 367 (#383).
-- Python bindings: tweens (`Application.tween`, `cancel_tween`, …), `Ease` + `ease()`, `Sequence`, and the event bus
-  (`subscribe`/`emit`/`publish`); callback exceptions stop the app and are raised by `run()`; parity 131 → 150 of 367 (#383).
-- Python bindings: `ThirdPersonCamera` + `ThirdPersonConfig` (with `apply(app, entity)`) and `Camera2D` (follow deadzone,
-  bounds, shake, screen/world conversions); parity 150 → 173 of 367 (#383).
-- Python bindings: navigation (`NavMesh` with off-mesh links, raycast and nearest point; `find_grid_path`; `FlowField`);
-  parity 173 → 190 of 367 (#383).
-- Python bindings: scenes (`World.save_scene`/`load_scene`, `scene_to_json`/`scene_from_json`, and
-  `register_component` to save Python component classes), `FloatingOrigin` and `CellStreamer`; core
-  `Reflection::reflectCustom` for components stored outside the registry; parity 190 → 210 of 367 (#383).
-- `examples/noir_room`: zero-asset detective vertical slice for the narrative module – hotspots with framed camera cuts,
-  ShotDirector cutscenes (grade + letterbox), a lamp bug found by close-up inspection while the holoscreen masks the
-  search (acoustic stealth), a notebook page clue, a deduction and a timed choice, StorySave checkpoints; headless
-  ManualClock walkthrough tests and 16:9 / 16:10 snapshots (#417).
-- Python bindings: rendering setup – `PointLight`/`SpotLight` components, `set_shadows`, `set_post`, sky and day/night
-  properties, `Texture2D.load`/`load_async`, textured `draw_mesh`, asset packs and load progress; parity 210 → 241 of
-  367 (#383). `draw_mesh`'s `tint` now works, and `advance_time` takes hours as documented.
-- Python bindings: glTF models (`Model`, `ModelInstance` with clips and node lookup) and `AnimatorController`; parity
-  241 → 272 of 367 (#383).
-- Python bindings: particles (`ParticleEmitter`, `ParticleEmitterDesc`, presets) and the UI toolkit (`Application.ui`, with
-  `with ui.frame()/panel()/row()/column()`); parity 272 → 304 of 367 (#383).
-- Python bindings: networking (`NetServer`/`NetClient` over UDP or a `NetSimulator`, `ReplicationServer`/`ReplicationClient`
-  with prediction and interpolation) and Jolt Physics (`JoltWorld`, joints, raycast; `mge.jolt_available()`); parity
-  304 → 367 of 367, now enforced in CI like Rust and C# (#383).
 - Rigid bodies that rotate, on the engine's own solver: `RigidBody::box`, `sphere`, `capsule` and `staticMesh` stack, roll and
   topple against voxels, triangle meshes and each other, deterministically and without going through walls. Also
   `applyImpulse` at a point, moving platforms and `PhysicsSettings::substeps`. Bodies made as before don't rotate and
@@ -82,6 +64,50 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Attributes and modifiers in the new headless module `mge_gameplay`: an `Attributes` component with health, strength, speed…,
   their limits, and modifiers that add, multiply or override for a while or until their source is removed, in a documented
   order. `AttributeChanged` events, scenes and saves, and C (`mge_attributes_*`), Python, Rust and C# (#513).
+
+### Changed
+- ADR 0015: rigid bodies that rotate and joints go in the engine's own `mge_physics`; Jolt stays optional (#506).
+
+### Fixed
+- Bodies that rotate: fast boxes no longer stop dead at the seams of a mesh or at edges that they pass over, and two hinges
+  between the same two bodies hold as one instead of fighting each other (#511).
+- `mge_mesh_upload` and `Mesh.upload` (Python, Rust, C#) crashed with a GPU: they now make a white mesh with smooth normals. A
+  `MeshData` that lacks attributes is refused with an error instead of read out of bounds (#512).
+
+## [1.6.0] - 2026-12-27
+
+All of M16 (#492), with what M14 (#341) had ready and all of M15 (#405):
+- **Performance (M16):** benchmarks of whole frames, a counter of heap allocations, a job system with a queue for each thread, systems and engine loops in parallel, ECS groups, noise four times as fast, block meshes ten times as fast, grid paths five times as fast, and builds with LTO and profile-guided optimization.
+- **C API and bindings (M14):** models, animation, UI, dialogue, navigation, cameras, particles, physics, networking and large worlds in C, Python, Rust and C#.
+- **Asset pipeline (M14):** KTX2 textures and `mge mesh optimize` / `mge mesh lod`.
+- **Narrative games (M15):** the module `mge_narrative`, depth of field, texture samplers and mipmaps, streamed voice-over, and the example `noir_room`.
+
+### Added
+- Python bindings: `Localization` (CSV tables, plurals) and `Dialogue` (Yarn subset runner with options, commands,
+  variables, localization, save/restore), with pytest tests; parity 96 → 131 of 367 (#383).
+- Python bindings: tweens (`Application.tween`, `cancel_tween`, …), `Ease` + `ease()`, `Sequence`, and the event bus
+  (`subscribe`/`emit`/`publish`); callback exceptions stop the app and are raised by `run()`; parity 131 → 150 of 367 (#383).
+- Python bindings: `ThirdPersonCamera` + `ThirdPersonConfig` (with `apply(app, entity)`) and `Camera2D` (follow deadzone,
+  bounds, shake, screen/world conversions); parity 150 → 173 of 367 (#383).
+- Python bindings: navigation (`NavMesh` with off-mesh links, raycast and nearest point; `find_grid_path`; `FlowField`);
+  parity 173 → 190 of 367 (#383).
+- Python bindings: scenes (`World.save_scene`/`load_scene`, `scene_to_json`/`scene_from_json`, and
+  `register_component` to save Python component classes), `FloatingOrigin` and `CellStreamer`; core
+  `Reflection::reflectCustom` for components stored outside the registry; parity 190 → 210 of 367 (#383).
+- `examples/noir_room`: zero-asset detective vertical slice for the narrative module – hotspots with framed camera cuts,
+  ShotDirector cutscenes (grade + letterbox), a lamp bug found by close-up inspection while the holoscreen masks the
+  search (acoustic stealth), a notebook page clue, a deduction and a timed choice, StorySave checkpoints; headless
+  ManualClock walkthrough tests and 16:9 / 16:10 snapshots (#417).
+- Python bindings: rendering setup – `PointLight`/`SpotLight` components, `set_shadows`, `set_post`, sky and day/night
+  properties, `Texture2D.load`/`load_async`, textured `draw_mesh`, asset packs and load progress; parity 210 → 241 of
+  367 (#383). `draw_mesh`'s `tint` now works, and `advance_time` takes hours as documented.
+- Python bindings: glTF models (`Model`, `ModelInstance` with clips and node lookup) and `AnimatorController`; parity
+  241 → 272 of 367 (#383).
+- Python bindings: particles (`ParticleEmitter`, `ParticleEmitterDesc`, presets) and the UI toolkit (`Application.ui`, with
+  `with ui.frame()/panel()/row()/column()`); parity 272 → 304 of 367 (#383).
+- Python bindings: networking (`NetServer`/`NetClient` over UDP or a `NetSimulator`, `ReplicationServer`/`ReplicationClient`
+  with prediction and interpolation) and Jolt Physics (`JoltWorld`, joints, raycast; `mge.jolt_available()`); parity
+  304 → 367 of 367, now enforced in CI like Rust and C# (#383).
 - `PointLight` and `SpotLight` are saved in scenes and prefabs (`registerCoreComponents`, scene schema) (#383).
 - Heap allocation counter: `-DMGE_COUNT_ALLOCATIONS=ON` (on in the `dev` and `ci` presets, free when off) counts them per
   frame and per profiler scope, shown by the overlay and `mge inspect`. A frame of core systems, physics (3D and 2D),
@@ -191,7 +217,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Odin example solves a maze with grid A* (`mge.grid_find_path`, new foreign declarations) (#383).
 
 ### Changed
-- ADR 0015: rigid bodies that rotate and joints go in the engine's own `mge_physics`; Jolt stays optional (#506).
 - Noise for many points at once is about four times as fast with the same results bit by bit: `Noise::sample` for arrays uses
   the SIMD instructions of the CPU (SSE2, NEON; AVX2 where the build allows it; `-DMGE_SIMD=OFF` for none), and so do the
   new `fbmBatch`, `ridgedBatch` and `billowBatch`. The sandbox's chunks take half the time, with the same world (#501).
@@ -220,10 +245,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `VoxelWorld::revision` and `eachDirty`; `ChunkSnapshot::capture` is four times as fast and can reuse memory (#503).
 
 ### Fixed
-- Bodies that rotate: fast boxes no longer stop dead at the seams of a mesh or at edges that they pass over, and two hinges
-  between the same two bodies hold as one instead of fighting each other (#511).
-- `mge_mesh_upload` and `Mesh.upload` (Python, Rust, C#) crashed with a GPU: they now make a white mesh with smooth normals. A
-  `MeshData` that lacks attributes is refused with an error instead of read out of bounds (#512).
 - `-DMGE_TRACY=ON` didn't compile: the names of World systems aren't literals. CI builds it now (#500).
 - C API: `mge_renderer_draw_mesh` ignored its `color`, so every mesh drew in its vertex colours (grey for the
   procedural cubes of the C, Zig and Odin examples); the colour now tints the draw through a cached 1×1 texture.

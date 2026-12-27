@@ -5,13 +5,13 @@
 
 TEST_CASE("version: version macros and constants match") {
     CHECK(MGE_VERSION_MAJOR == 1);
-    CHECK(MGE_VERSION_MINOR == 5);
+    CHECK(MGE_VERSION_MINOR == 7);
     CHECK(MGE_VERSION_PATCH == 0);
 
     CHECK(mge::kVersion.major == 1);
-    CHECK(mge::kVersion.minor == 5);
+    CHECK(mge::kVersion.minor == 7);
     CHECK(mge::kVersion.patch == 0);
 
-    CHECK(std::string_view(MGE_VERSION_STRING) == "1.5.0");
-    CHECK(std::string_view(mge::kVersionString) == "1.5.0");
+    CHECK(std::string_view(MGE_VERSION_STRING) == "1.7.0");
+    CHECK(std::string_view(mge::kVersionString) == "1.7.0");
 }
