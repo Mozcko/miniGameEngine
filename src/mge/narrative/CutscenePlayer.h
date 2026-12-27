@@ -35,6 +35,8 @@ namespace mge::narrative {
             Sound,
             Line,     // Its voice, and ui::Subtitles::say(speaker, text, {duration})
             Dialogue, // The node `id` has started
+            Qte,      // The same
+            QteOver,  // And it was `won`, or not
             Event,    // Also when it's skipped: a door that has to be open afterwards
             Light,    // Of a shot
             Jumped,   // It was skipped, or moved in time: stop the sounds and subtitles that are left
@@ -49,6 +51,7 @@ namespace mge::narrative {
         std::vector<std::string> args;
         LightCue light;
         bool skipped = false; // It is only for its result: without a sound, at once
+        bool won = false;
     };
 
     // Plays a Cutscene (#541). An ECS component or a member; headless and deterministic. What it does depends
@@ -79,6 +82,10 @@ namespace mge::narrative {
     // Those with a Staging go to the marks of setStage() that the "stage" tracks say (#546), with
     // updateStaging after this. While a dialogue makes the cutscene wait they go on by themselves, and what
     // the game or the dialogue tells them to do meanwhile lasts until the next key.
+    //
+    // A "qte" track starts the quick time events of the file on the QuickTime of setQuickTime() (#548), which
+    // the game updates before this. The cutscene goes on meanwhile at the speed that the track says, stops
+    // before another one, a dialogue or the end of the section, and goes to the section of what comes out.
     class CutscenePlayer {
     public:
         CutscenePlayer() = default;
@@ -94,6 +101,8 @@ namespace mge::narrative {
         // view()
         void setCamera(Entity camera) { m_camera = camera; }
         void setDialogue(DialogueRunner* runner) { m_runner = runner; } // Has to outlive it
+        // It is given those of the cutscene, by their names. Has to outlive this. Without one, all are won
+        void setQuickTime(QuickTime* quick) { m_quick = quick; }
         void setStage(std::shared_ptr<const StageSet> stage) { m_stage = std::move(stage); }
         // Grade and letterbox of the game, for the blends with it. Its camera comes from setCamera()
         ShotState gameplay;
@@ -112,7 +121,8 @@ namespace mge::narrative {
         // To another moment of this section. Forwards, the events in between come with `skipped`; its
         // dialogues don't start. Backwards there are none
         void seek(Registry& registry, float time);
-        // To the end, or to the next choice of a dialogue, which nobody can make for the player
+        // To the end, or to what nobody can do for the player: the next choice of a dialogue, and the next
+        // QTE that decides which section comes, unless they are automatic
         void skip(Registry& registry);
 
         // The commands of the dialogue. false: not one of these (section)
@@ -123,6 +133,7 @@ namespace mge::narrative {
 
         bool playing() const { return m_playing; }
         bool waiting() const { return m_waiting; } // For a dialogue
+        bool inQte() const { return m_qte.has_value(); }
         const std::string& section() const { return m_section; }
         float time() const { return m_time; } // In the section
         float duration() const;
@@ -220,6 +231,12 @@ namespace mge::narrative {
         void fireShot(const CutsceneCameraKey& key, bool skipped);
         void startDialogue(const CutsceneCue& cue);
         bool skipDialogue();
+        void startQte(const CutsceneCue& cue);
+        bool skipQte();
+        void endQte(bool won);
+        void giveQtes();
+        void hold(float seconds);
+        bool ownsQte() const; // The game hasn't started another
         void advance(Registry& registry, float dt);
         void refresh(Registry& registry);
 
@@ -229,6 +246,12 @@ namespace mge::narrative {
         std::map<std::string, Entity, std::less<>> m_actors;
         Entity m_camera = kNullEntity;
         DialogueRunner* m_runner = nullptr;
+        QuickTime* m_quick = nullptr;
+        struct Qte {
+            CutsceneCue cue;
+            std::uint64_t started = 0; // Of the QuickTime
+        };
+        std::optional<Qte> m_qte; // The one that is on
 
         std::string m_section;
         std::string m_branch;

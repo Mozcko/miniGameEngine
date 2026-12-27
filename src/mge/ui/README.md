@@ -7,6 +7,7 @@ Headless (core + procgen): layout, widgets and focus navigation produce a `ui::D
 |---|---|
 | `Ui.h/.cpp` | `ui::Context` (begin/end, panels, rows/columns, `Size`, anchors, widgets, focus, IDs), `Style`, `NineSlice`, `UiInput` + `uiInputFrom(InputState)`, `DrawList` |
 | `TouchControls.cpp` | `touchStick`, `touchButton`, `wantsTouch`: controls on the screen for the thumbs (#536) |
+| `Glyphs.cpp` | `glyph(inputGlyph(…))`, `drawGlyph`: pictures of keys, mouse buttons and the buttons of each gamepad, without files (#548) |
 | `Subtitles.h/.cpp` | `Subtitles`: who says what, from a dialogue, a voice line or an `.srt`/`.vtt` file (#535) |
 | `DialogueBox.h/.cpp` | `ui::DialogueBox`: draws a `DialogueRunner` – speaker (+ optional portrait), rich-text typewriter that never cuts a tag (`{p=0.3}` pauses), options as buttons, optional timed choices (`choiceTimeoutSeconds`, #timeout fallback), bounded `transcript()`; keeps the last line up while commands run (#221, #410). `typewriterReveal` is the testable core |
 | `TextLayout.h/.cpp` | `wrapText`, `lineWidth`, `measureText`, `Align` |

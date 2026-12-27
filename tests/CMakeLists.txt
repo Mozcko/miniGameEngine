@@ -71,6 +71,7 @@ add_executable(mge_core_tests
     core/test_asset_pack.cpp
     core/test_ai.cpp
     core/test_input.cpp
+    core/test_input_glyph.cpp
     core/test_color_vision.cpp
     core/test_touch.cpp
     core/test_input_math.cpp
@@ -442,17 +443,19 @@ add_executable(mge_narrative_tests test_main.cpp
     narrative/test_staging.cpp
     narrative/test_cameras.cpp
     narrative/test_cutscenes.cpp
+    narrative/test_quick_time.cpp
     narrative/test_camera_zones.cpp
     narrative/test_chapter_continuity.cpp
     narrative/test_gameplay_systems.cpp
     narrative/test_scene_convention.cpp
 )
-target_link_libraries(mge_narrative_tests PRIVATE mge_narrative doctest_header)
+target_link_libraries(mge_narrative_tests PRIVATE mge_narrative mge_ui doctest_header)
 mge_set_warnings(mge_narrative_tests)
 doctest_discover_tests(mge_narrative_tests TEST_PREFIX "narrative: ")
 
 # UI (#207): headless layout, widgets and focus navigation
-add_executable(mge_ui_tests test_main.cpp ui/test_ui.cpp ui/test_touch_controls.cpp ui/test_subtitles.cpp)
+add_executable(mge_ui_tests test_main.cpp ui/test_ui.cpp ui/test_touch_controls.cpp ui/test_subtitles.cpp
+    ui/test_glyphs.cpp)
 target_link_libraries(mge_ui_tests PRIVATE mge_ui doctest_header)
 mge_set_warnings(mge_ui_tests)
 doctest_discover_tests(mge_ui_tests TEST_PREFIX "ui: ")

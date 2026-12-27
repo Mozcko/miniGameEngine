@@ -409,6 +409,7 @@ headless and need no app; strings they return stay valid until the next call on 
 | `mge_ui_begin_panel(app, id, x, y, w, h)` / `_anchored(app, id, anchor, w, h)` / `mge_ui_end_panel` | Panels (0 size = fit content). |
 | `mge_ui_begin_row` / `mge_ui_begin_column` / `mge_ui_end_layout` / `mge_ui_spacer` | Nested layouts. |
 | `mge_ui_label`, `mge_ui_button`, `mge_ui_toggle`, `mge_ui_slider`, `mge_ui_text_field`, `mge_ui_progress_bar` | Widgets (ids = labels, `"Play##menu"`). |
+| `mge_ui_action_glyph(app, action, height)`, `mge_ui_draw_action_glyph(app, action, x, y, height, alpha)`, `mge_input_action_label(app, action)` | The control of an action on the device in use, as a picture or a word: "E", "Cross" (#548). |
 | `mge_ui_back_pressed`, `mge_ui_wants_mouse`, `mge_ui_wants_text_input`, `mge_ui_set_scale` | Navigation and input state. |
 | `mge_localization_create/destroy`, `_load_csv(loc, text)`, `_load_csv_file(loc, path)`, `_set_language` | CSV string tables (`key,en,es…`). |
 | `mge_tr(loc, key)` / `mge_tr_plural(loc, key, n)` | Lookup with fallback language; CLDR plural keys, `{n}`. |

@@ -900,6 +900,8 @@ fog.visible((40, 12), team=0)
 - `world.get(soldier, mge.UnitOrders)` has `moving`, `places` and `hold`, once it had an order.
 
 ### Camera Rigs
+- **`input.action_label("Jump")`**, **`ui.action_glyph("Jump")`**, **`ui.draw_action_glyph("Jump", x, y, height)`**: the control of
+  an action on the device that was used last, as a word ("E", "Cross") or a picture (#548).
 - **`mge.Spline(points, closed=False)`**: a smooth way through points, by metres (#547): `length`, `at(distance)`,
   `direction(distance)`, `nearest(point)`.
 - **`mge.CameraNoise.handheld(strength=1, seed=0)`**: a camera in somebody's hands: `position, rotation = noise.apply(seconds,

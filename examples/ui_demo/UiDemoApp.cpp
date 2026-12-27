@@ -3,9 +3,11 @@
 // inventory grid with drag & drop and tooltips. Everything works with mouse, keyboard or gamepad (D-pad / A /
 // B / Start). With the fingers (#536): a stick, two buttons, and gestures on the arena; MGE_MOUSE_TOUCH=1 for
 // the mouse. Accessibility (#535): size of the text, high contrast, colours for the colour-blind and
-// subtitles. UI_DEMO_SCREEN=touch|pause|settings|accessibility|inventory|capture|quit starts on that screen
-// (smoke tests). Zero assets.
+// subtitles. Quick time events (#548).
+// UI_DEMO_SCREEN=touch|pause|settings|accessibility|inventory|capture|qte|quit starts on that screen (smoke
+// tests). Zero assets.
 #include <mge/mge.h>
+#include <mge/narrative/QteUi.h>
 
 #include <glm/gtc/matrix_transform.hpp>
 
@@ -27,6 +29,7 @@ namespace {
         Accessibility,
         Inventory,
         Capture,
+        Qte,
         ConfirmQuit
     };
 
@@ -92,6 +95,7 @@ namespace {
             m_click = m_audio->addSfx(mge::sfx::click());
             m_hurt = m_audio->addSfx(mge::sfx::hurt());
             applyVolumes();
+            mge::narrative::QuickTime::bindDirections(actions);
 
             if (const char* env = std::getenv("UI_DEMO_SCREEN")) {
                 const std::string_view s(env);
@@ -108,6 +112,7 @@ namespace {
                     m_screen = Screen::Capture;
                     m_capturing = 0;
                 }
+                if (s == "qte") m_screen = Screen::Qte;
                 if (s == "quit") m_screen = Screen::ConfirmQuit;
             }
             return true;
@@ -134,6 +139,10 @@ namespace {
                 if (m_platform->wasActionPressed("Menu")) m_screen = Screen::Pause;
             }
             if (m_screen == Screen::Capture) captureKey();
+            if (m_screen == Screen::Qte) {
+                if (!m_quick.active() && (!m_quick.over() || m_quick.sinceOver() > 1.0f)) nextQte();
+                m_quick.update(dt, m_platform->actions(), m_platform->input());
+            }
             // Text fields need the platform's text input (IME, on-screen keyboards)
             if (m_ui.wantsTextInput() != m_platform->isTextInputActive()) {
                 if (m_ui.wantsTextInput())
@@ -256,6 +265,7 @@ namespace {
             case Screen::Settings: settings(); break;
             case Screen::Accessibility: accessibility(); break;
             case Screen::Inventory: inventory(); break;
+            case Screen::Qte: quickTime(screen); break;
             case Screen::Capture:
                 settings();
                 captureModal();
@@ -277,6 +287,7 @@ namespace {
             if (m_ui.button("Resume")) go(Screen::Game);
             if (m_ui.button("Settings")) go(Screen::Settings);
             if (m_ui.button("Inventory")) go(Screen::Inventory);
+            if (m_ui.button("Quick time events")) go(Screen::Qte);
             if (m_ui.button("Quit")) go(Screen::ConfirmQuit);
             m_ui.endPanel();
             if (m_screen == Screen::Pause && m_ui.backPressed()) go(Screen::Game);
@@ -304,6 +315,7 @@ namespace {
                     click();
                 }
                 m_ui.tooltip("Press to choose a new key");
+                m_ui.glyph(mge::inputGlyph(m_platform->actions(), m_platform->input(), kActions[i]));
                 m_ui.endLayout();
             }
             m_ui.endScroll();
@@ -340,6 +352,78 @@ namespace {
                 m_subtitles.say("Ash", "The bridge is out. We have to go around, through the old mill.");
                 m_subtitles.say("Bo", "In this storm?", {0.0f, 2.0f});
                 m_subtitles.caption("Thunder", {3.0f, 1.0f});
+            }
+        }
+
+        // One after another, with the options that make them possible for everybody (#548)
+        void nextQte() {
+            using mge::narrative::PromptKind;
+            mge::narrative::QteDef def;
+            const auto add = [&](PromptKind kind, const char* action, float seconds) {
+                mge::narrative::QteStep step;
+                step.kind = kind;
+                step.action = action;
+                step.seconds = seconds;
+                def.steps.push_back(step);
+            };
+            switch (m_nextQte++ % 4) {
+            case 0:
+                def.text = "Dodge";
+                add(PromptKind::Press, "QteLeft", 2.0f);
+                add(PromptKind::Press, "QteRight", 2.0f);
+                add(PromptKind::Press, "Attack", 2.0f);
+                def.strict = true;
+                def.retries = 1;
+                break;
+            case 1:
+                def.text = "Push the door";
+                add(PromptKind::Mash, "Attack", 4.0f);
+                break;
+            case 2:
+                def.text = "Hold on";
+                add(PromptKind::Hold, "Jump", 3.0f);
+                break;
+            default: add(PromptKind::Press, "Jump", 1.5f); break;
+            }
+            m_quick.start(def);
+        }
+
+        void quickTime(const glm::vec2& screen) {
+            m_ui.beginPanel("qte", mge::ui::Anchor::Top, {620, 0});
+            mge::ui::TextOptions title;
+            title.align = mge::ui::Align::Center;
+            m_ui.label("QUICK TIME EVENTS", title);
+            using Button = mge::GamepadButton;
+            const char* const names[] = {"Xbox", "PlayStation", "Nintendo"};
+            for (int style = 0; style < 3; ++style) {
+                m_ui.beginRow();
+                m_ui.nextSize(mge::ui::Size::fixed(190), mge::ui::Size::autoSize());
+                m_ui.label(names[style]);
+                for (const Button button : {Button::South, Button::East, Button::West, Button::North,
+                                            Button::LeftShoulder, Button::DpadUp, Button::Start})
+                    m_ui.glyph(mge::inputGlyph(mge::InputBinding::fromGamepad(button),
+                                               static_cast<mge::GamepadStyle>(style)),
+                               32);
+                m_ui.endLayout();
+            }
+            m_ui.beginRow();
+            m_ui.nextSize(mge::ui::Size::fixed(190), mge::ui::Size::autoSize());
+            m_ui.label("Keyboard");
+            for (const mge::Key key : {mge::Key::E, mge::Key::Space, mge::Key::LeftShift, mge::Key::Left})
+                m_ui.glyph(mge::inputGlyph(mge::InputBinding::fromKey(key)), 32);
+            for (const mge::MouseButton button : {mge::MouseButton::Left, mge::MouseButton::Right})
+                m_ui.glyph(mge::inputGlyph(mge::InputBinding::fromMouse(button)), 32);
+            m_ui.endLayout();
+            mge::narrative::QteSettings& settings = m_quick.settings;
+            m_ui.slider("Time (0: no limit)", settings.time, 0.0f, 3.0f, 0.5f);
+            m_ui.toggle("Hold instead of pressing many times", settings.holdInsteadOfMash);
+            m_ui.toggle("Press instead of holding", settings.pressInsteadOfHold);
+            m_ui.toggle("They do themselves", settings.automatic);
+            m_ui.endPanel();
+            m_qteUi.draw(m_ui, m_quick, m_platform->actions(), m_platform->input(), screen);
+            if (m_ui.backPressed()) {
+                m_quick.cancel();
+                go(Screen::Pause);
             }
         }
 
@@ -471,6 +555,9 @@ namespace {
         mge::ui::Context m_ui;
         mge::ui::DamageNumbers m_numbers;
         mge::ui::Subtitles m_subtitles;
+        mge::narrative::QuickTime m_quick;
+        mge::narrative::QteUi m_qteUi;
+        int m_nextQte = 0;
         float m_textSize = 1.0f;
         bool m_highContrast = false;
         std::vector<mge::Texture2D> m_icons;

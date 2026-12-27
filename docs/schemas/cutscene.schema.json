@@ -63,6 +63,111 @@
     "language": {
       "type": "string"
     },
+    "qtes": {
+      "additionalProperties": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "items": {
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "count": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "drain": {
+            "minimum": 0,
+            "type": "number"
+          },
+          "for": {
+            "exclusiveMinimum": 0,
+            "type": "number"
+          },
+          "hold": {
+            "type": "string"
+          },
+          "mash": {
+            "type": "string"
+          },
+          "press": {
+            "type": "string"
+          },
+          "push": {
+            "enum": [
+              "left",
+              "right",
+              "up",
+              "down"
+            ],
+            "type": "string"
+          },
+          "retries": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "seconds": {
+            "exclusiveMinimum": 0,
+            "type": "number"
+          },
+          "steps": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "count": {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "drain": {
+                  "minimum": 0,
+                  "type": "number"
+                },
+                "for": {
+                  "exclusiveMinimum": 0,
+                  "type": "number"
+                },
+                "hold": {
+                  "type": "string"
+                },
+                "mash": {
+                  "type": "string"
+                },
+                "press": {
+                  "type": "string"
+                },
+                "push": {
+                  "enum": [
+                    "left",
+                    "right",
+                    "up",
+                    "down"
+                  ],
+                  "type": "string"
+                },
+                "seconds": {
+                  "exclusiveMinimum": 0,
+                  "type": "number"
+                }
+              },
+              "type": "object"
+            },
+            "minItems": 1,
+            "type": "array"
+          },
+          "strict": {
+            "type": "boolean"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "type": "object"
+    },
     "sections": {
       "additionalProperties": {
         "additionalProperties": false,
@@ -139,6 +244,9 @@
                         "minimum": 0,
                         "type": "number"
                       },
+                      "fail": {
+                        "type": "string"
+                      },
                       "file": {
                         "type": "string"
                       },
@@ -154,6 +262,116 @@
                       "node": {
                         "type": "string"
                       },
+                      "qte": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "at": {
+                                "items": {
+                                  "type": "number"
+                                },
+                                "maxItems": 2,
+                                "minItems": 2,
+                                "type": "array"
+                              },
+                              "count": {
+                                "minimum": 1,
+                                "type": "integer"
+                              },
+                              "drain": {
+                                "minimum": 0,
+                                "type": "number"
+                              },
+                              "for": {
+                                "exclusiveMinimum": 0,
+                                "type": "number"
+                              },
+                              "hold": {
+                                "type": "string"
+                              },
+                              "mash": {
+                                "type": "string"
+                              },
+                              "press": {
+                                "type": "string"
+                              },
+                              "push": {
+                                "enum": [
+                                  "left",
+                                  "right",
+                                  "up",
+                                  "down"
+                                ],
+                                "type": "string"
+                              },
+                              "retries": {
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              "seconds": {
+                                "exclusiveMinimum": 0,
+                                "type": "number"
+                              },
+                              "steps": {
+                                "items": {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "count": {
+                                      "minimum": 1,
+                                      "type": "integer"
+                                    },
+                                    "drain": {
+                                      "minimum": 0,
+                                      "type": "number"
+                                    },
+                                    "for": {
+                                      "exclusiveMinimum": 0,
+                                      "type": "number"
+                                    },
+                                    "hold": {
+                                      "type": "string"
+                                    },
+                                    "mash": {
+                                      "type": "string"
+                                    },
+                                    "press": {
+                                      "type": "string"
+                                    },
+                                    "push": {
+                                      "enum": [
+                                        "left",
+                                        "right",
+                                        "up",
+                                        "down"
+                                      ],
+                                      "type": "string"
+                                    },
+                                    "seconds": {
+                                      "exclusiveMinimum": 0,
+                                      "type": "number"
+                                    }
+                                  },
+                                  "type": "object"
+                                },
+                                "minItems": 1,
+                                "type": "array"
+                              },
+                              "strict": {
+                                "type": "boolean"
+                              },
+                              "text": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          }
+                        ],
+                        "description": "The name of a quick time event, or one"
+                      },
                       "seconds": {
                         "minimum": 0,
                         "type": "number"
@@ -161,9 +379,16 @@
                       "speaker": {
                         "type": "string"
                       },
+                      "speed": {
+                        "minimum": 0,
+                        "type": "number"
+                      },
                       "strength": {
                         "minimum": 0,
                         "type": "number"
+                      },
+                      "success": {
+                        "type": "string"
                       },
                       "text": {
                         "type": "string"
@@ -599,6 +824,7 @@
                     "sound",
                     "line",
                     "dialogue",
+                    "qte",
                     "visemes",
                     "emotion",
                     "gesture",
@@ -963,6 +1189,9 @@
                   "minimum": 0,
                   "type": "number"
                 },
+                "fail": {
+                  "type": "string"
+                },
                 "file": {
                   "type": "string"
                 },
@@ -978,6 +1207,116 @@
                 "node": {
                   "type": "string"
                 },
+                "qte": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "at": {
+                          "items": {
+                            "type": "number"
+                          },
+                          "maxItems": 2,
+                          "minItems": 2,
+                          "type": "array"
+                        },
+                        "count": {
+                          "minimum": 1,
+                          "type": "integer"
+                        },
+                        "drain": {
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "for": {
+                          "exclusiveMinimum": 0,
+                          "type": "number"
+                        },
+                        "hold": {
+                          "type": "string"
+                        },
+                        "mash": {
+                          "type": "string"
+                        },
+                        "press": {
+                          "type": "string"
+                        },
+                        "push": {
+                          "enum": [
+                            "left",
+                            "right",
+                            "up",
+                            "down"
+                          ],
+                          "type": "string"
+                        },
+                        "retries": {
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "seconds": {
+                          "exclusiveMinimum": 0,
+                          "type": "number"
+                        },
+                        "steps": {
+                          "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "count": {
+                                "minimum": 1,
+                                "type": "integer"
+                              },
+                              "drain": {
+                                "minimum": 0,
+                                "type": "number"
+                              },
+                              "for": {
+                                "exclusiveMinimum": 0,
+                                "type": "number"
+                              },
+                              "hold": {
+                                "type": "string"
+                              },
+                              "mash": {
+                                "type": "string"
+                              },
+                              "press": {
+                                "type": "string"
+                              },
+                              "push": {
+                                "enum": [
+                                  "left",
+                                  "right",
+                                  "up",
+                                  "down"
+                                ],
+                                "type": "string"
+                              },
+                              "seconds": {
+                                "exclusiveMinimum": 0,
+                                "type": "number"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "minItems": 1,
+                          "type": "array"
+                        },
+                        "strict": {
+                          "type": "boolean"
+                        },
+                        "text": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ],
+                  "description": "The name of a quick time event, or one"
+                },
                 "seconds": {
                   "minimum": 0,
                   "type": "number"
@@ -985,9 +1324,16 @@
                 "speaker": {
                   "type": "string"
                 },
+                "speed": {
+                  "minimum": 0,
+                  "type": "number"
+                },
                 "strength": {
                   "minimum": 0,
                   "type": "number"
+                },
+                "success": {
+                  "type": "string"
                 },
                 "text": {
                   "type": "string"
@@ -1423,6 +1769,7 @@
               "sound",
               "line",
               "dialogue",
+              "qte",
               "visemes",
               "emotion",
               "gesture",

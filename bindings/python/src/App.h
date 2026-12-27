@@ -39,6 +39,7 @@ namespace mge::python {
         void bindAxis(const std::string& axis, const KeyArg& negative, const KeyArg& positive);
 
         bool isActionDown(const std::string& action) const;
+        mge::InputGlyph glyph(const std::string& action) const;
         bool isActionPressed(const std::string& action) const;
         bool isActionReleased(const std::string& action) const;
         float getAxis(const std::string& axis) const;

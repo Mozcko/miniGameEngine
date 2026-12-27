@@ -2,6 +2,7 @@
 
 #include <mge/core/Json.h>
 #include <mge/core/math/Easing.h>
+#include <mge/narrative/QuickTime.h>
 #include <mge/narrative/ShotDirector.h>
 
 #include <glm/glm.hpp>
@@ -32,10 +33,13 @@ namespace mge::narrative::narrative_detail {
     // "grades" and "shots" of a file
     void readShots(Reader& r, const json::Value& value, ShotManifest& manifest);
 
+    QteDef readQte(Reader& r, const json::Value& v, const std::string& path);
+
     json::Value vec3Schema();
     json::Value easeSchema();
     json::Value shotSchema();
     json::Value focusSchema();
     json::Value gradeSchema();
+    json::Value qteSchema();
 
 } // namespace mge::narrative::narrative_detail

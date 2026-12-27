@@ -442,6 +442,41 @@ impl App {
             .to_string_lossy()
             .into_owned()
     }
+    /// The control of an action to put in a sentence, on the device that was used last: "E", "Space", "A", or "Cross"
+    /// with a gamepad of PlayStation. [`App::ui_action_glyph`] is the picture of it.
+    pub fn action_label(&self, action: &str) -> String {
+        let action = cstring(action);
+        // SAFETY: a valid NUL-terminated string until the next call; copied out at once
+        unsafe { CStr::from_ptr(sys::mge_input_action_label(self.raw, action.as_ptr())) }
+            .to_string_lossy()
+            .into_owned()
+    }
+    /// Between `ui_begin` and `ui_end`: a picture of the control of an action, a key or a button as it is on the
+    /// gamepad in use. `height`: 0 = that of the text around it.
+    pub fn ui_action_glyph(&mut self, action: &str, height: f32) {
+        let action = cstring(action);
+        unsafe { sys::mge_ui_action_glyph(self.raw, action.as_ptr(), height) }
+    }
+    /// The same around a point, without layout.
+    pub fn ui_draw_action_glyph(
+        &mut self,
+        action: &str,
+        center: (f32, f32),
+        height: f32,
+        alpha: f32,
+    ) {
+        let action = cstring(action);
+        unsafe {
+            sys::mge_ui_draw_action_glyph(
+                self.raw,
+                action.as_ptr(),
+                center.0,
+                center.1,
+                height,
+                alpha,
+            )
+        }
+    }
     pub fn gamepad_button_down(&self, gamepad: i32, button: &str) -> bool {
         let b = cstring(button);
         unsafe { sys::mge_input_gamepad_button_down(self.raw, gamepad, b.as_ptr()) }

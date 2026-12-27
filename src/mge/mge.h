@@ -28,6 +28,7 @@
 #include <mge/core/ChaseCamera.h>
 #include <mge/core/FlyController.h>
 #include <mge/core/Input.h>
+#include <mge/core/InputGlyph.h>
 #include <mge/core/InputMath.h>
 #include <mge/core/Jobs.h>
 #include <mge/core/Json.h>
@@ -215,6 +216,7 @@
 #include <mge/narrative/Narrative.h>
 #include <mge/narrative/NarrativeTrace.h>
 #include <mge/narrative/PropInspect.h>
+#include <mge/narrative/QuickTime.h>
 #include <mge/narrative/SceneConvention.h>
 #include <mge/narrative/ShotCamera.h>
 #include <mge/narrative/ShotDirector.h>

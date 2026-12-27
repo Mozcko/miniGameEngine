@@ -25,6 +25,9 @@ def test_fingers_gestures_and_controls() -> None:
             i = self.input
             if self.frame == 1:
                 assert i.touches == [] and i.gestures == []
+                i.bind_action("Jump", "Space")
+                i.bind_action_gamepad("Jump", 0, "South")
+                assert (i.action_label("Jump"), i.action_label("Fly")) == ("Space", "Fly")
                 i.inject_touch(1, 500, 100)
                 (touch,) = i.touches
                 assert (touch.id, touch.position, touch.began, touch.ended) == (1, (500, 100), True, False)
@@ -57,6 +60,9 @@ def test_fingers_gestures_and_controls() -> None:
             self.ui.begin(800, 600)
             self.stick = self.ui.touch_stick("move", 0, 100, 400, 500)
             self.jump = self.ui.touch_button("A", 700, 500, 80, 80)
+            with self.ui.panel("help", 100, 40):
+                self.ui.action_glyph("Jump")
+            self.ui.draw_action_glyph("Jump", 400, 300, 64, alpha=0.5)
             self.ui.end()
 
     app = Fingers()

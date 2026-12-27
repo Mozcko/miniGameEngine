@@ -413,6 +413,9 @@ the order) + `updateStaging` (first of all the acting); writes the root's `Trans
 Cameras (#547): `ShotDef` (`subject`, `framing`, `move`, `handheld`, `focus`) → `shotState(def, name, seconds, subjects)`, a function of the time; `ShotSubjects` = eyes by name
 (`DialogueStage::subjects(registry)`); `ShotCamera.h` frames (side of the line = `left`); `DialogueCamera` (automatic cuts; shot `"speaker"`); cutscene tracks `focus`, `shake`; `ShotLook.h` →
 `PostSettings`. Core: `Spline`, `cameraNoise`, `cameraShake`; C `mge_spline_*`, `mge_camera_noise_*`, `mge_camera_shake_apply`.
+Quick time events (#548): `QuickTime` (`add/start(name)`, `QteDef` steps press/hold/mash/direction, `update(dt, actions, input)`, `QteSettings` for accessibility), cutscene file `qtes` + track
+`qte` (`speed`, `success`, `fail`; `setQuickTime`), dialogues `<<qte x>>` → `$qte` (`runQteCommand`), `QteUi.h` (needs mge_ui). Core `inputGlyph(actions, input, action)` → `ui.glyph`;
+C `mge_input_action_label`, `mge_ui_action_glyph`.
 Animator (#202): `AnimatorController` (parameters + layers of states/transitions) shared by `Animator` components; `setFloat/
 setBool/setTrigger`, `update(dt)` (Fixed phase via `addAnimatorSystem`) → `events()` (markers, once per crossing), crossfade
 `layer().weight()`; `AnimatorState::clip` maps a state to the game's clip/sprite animation; `rootMotionDelta(clip, joint, t0, t1, loop)`.

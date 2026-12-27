@@ -25,6 +25,7 @@ namespace mge::narrative {
             Bool,
             Ease,
             Shot,
+            Qte,
             Arguments
         };
         struct Member {
@@ -90,6 +91,10 @@ namespace mge::narrative {
                   {"voice", K::Text},
                   {"duration", K::NotNegative}}},
                 {"dialogue", "cues", {}, {{"node", K::Text, true}, {"hold", K::Bool}}},
+                {"qte",
+                 "cues",
+                 {},
+                 {{"qte", K::Qte, true}, {"speed", K::NotNegative}, {"success", K::Text}, {"fail", K::Text}}},
                 {"visemes",
                  "cues",
                  {{"actor", K::Text, true}},
@@ -152,6 +157,7 @@ namespace mge::narrative {
                 if (!value.isString()) r.error(here, "expected the name of a curve");
                 break;                    // Which one: when it's read
             case MemberKind::Shot: break; // Also
+            case MemberKind::Qte: break;
             case MemberKind::Arguments:
                 if (!value.isArray()) r.error(here, "expected a list");
                 break;
@@ -246,6 +252,7 @@ namespace mge::narrative {
                     checkObject(m_r, list[i], kind->items, {"time"}, here);
                     m_r.ease(list[i], here, ease::Ease::Linear);
                     if (type == "camera") cameraKey(list[i], here);
+                    if (type == "qte") qte(list[i], here);
                     items.push_back(&list[i]);
                     until(float(list[i]["time"].asNumber()));
                 }
@@ -274,7 +281,7 @@ namespace mge::narrative {
                     focus(items, path);
                 else if (type == "shake")
                     for (const json::Value* item : items) shake(*item);
-                else if (type != "camera")
+                else if (type != "camera" && type != "qte")
                     for (const json::Value* item : items) cue(type, *item);
             }
 
@@ -304,6 +311,25 @@ namespace mge::narrative {
                 }
                 until(key.time + key.blend);
                 m_section.camera.push_back(std::move(key));
+            }
+
+            void qte(const json::Value& item, const std::string& path) {
+                CutsceneCue cue;
+                cue.type = CutsceneCue::Type::Qte;
+                cue.time = time(item);
+                cue.rate = number(item, "speed", cue.rate);
+                cue.success = item.string("success");
+                cue.fail = item.string("fail");
+                const json::Value& which = item["qte"];
+                if (which.isObject()) { // Written here
+                    cue.id = m_name + "#" + std::to_string(m_cutscene.qtes.size());
+                    m_cutscene.qtes[cue.id] = narrative_detail::readQte(m_r, which, path + "/qte");
+                } else {
+                    cue.id = which.asString();
+                    if (!which.isNull() && !m_cutscene.qtes.count(cue.id))
+                        m_r.error(path + "/qte", "unknown qte \"" + cue.id + "\"");
+                }
+                m_section.cues.push_back(std::move(cue));
             }
 
             void animation(const json::Value& value, const std::vector<const json::Value*>& items) {
@@ -594,6 +620,9 @@ namespace mge::narrative {
             case MemberKind::Shot:
                 return Object{{"description", "The name of a shot, or a shot"},
                               {"anyOf", Array{Object{{"type", "string"}}, narrative_detail::shotSchema()}}};
+            case MemberKind::Qte:
+                return Object{{"description", "The name of a quick time event, or one"},
+                              {"anyOf", Array{Object{{"type", "string"}}, narrative_detail::qteSchema()}}};
             case MemberKind::Arguments: break;
             }
             return Object{{"type", "array"}};
@@ -663,7 +692,7 @@ namespace mge::narrative {
                      {"language", MemberKind::Text},
                      {"blendOut", MemberKind::NotNegative},
                      {"duration", MemberKind::NotNegative}},
-                    {"format", "version", "shots", "grades", "sections", "tracks"}, "");
+                    {"format", "version", "shots", "grades", "qtes", "sections", "tracks"}, "");
         Cutscene cutscene;
         cutscene.language = value.string("language");
         cutscene.blendOut = float(value["blendOut"].asNumber());
@@ -684,6 +713,10 @@ namespace mge::narrative {
         narrative_detail::readShots(r, value, cutscene.shots);
         cutscene.shots.timelines.clear();
 
+        if (!value["qtes"].isNull() && !value["qtes"].isObject()) r.error("/qtes", "expected an object");
+        for (const auto& [name, qte] : value["qtes"].asObject())
+            cutscene.qtes[name] = narrative_detail::readQte(r, qte, "/qtes/" + name);
+
         if (value.contains("tracks")) {
             if (value.contains("sections")) r.error("/tracks", "they go in the sections");
             cutscene.sections["main"] = SectionReader(r, cutscene, "main", readFile).read(value, "");
@@ -702,6 +735,12 @@ namespace mge::narrative {
         for (const auto& [name, section] : cutscene.sections)
             if (!section.next.empty() && !cutscene.sections.count(section.next))
                 r.error("/sections/" + name + "/next", "unknown section \"" + section.next + "\"");
+        for (const auto& entry : cutscene.sections)
+            for (const CutsceneCue& cue : entry.second.cues)
+                for (const std::string& to : {cue.success, cue.fail})
+                    if (!to.empty() && !cutscene.sections.count(to))
+                        r.error("/sections/" + entry.first,
+                                "a qte goes to \"" + to + "\", which isn't there");
         cutscene.start = value.string("start");
         if (cutscene.start.empty())
             cutscene.start = cutscene.sections.size() == 1 ? cutscene.sections.begin()->first : "main";
@@ -767,6 +806,8 @@ namespace mge::narrative {
                     {"duration", seconds},
                     {"grades",
                      Object{{"type", "object"}, {"additionalProperties", narrative_detail::gradeSchema()}}},
+                    {"qtes",
+                     Object{{"type", "object"}, {"additionalProperties", narrative_detail::qteSchema()}}},
                     {"shots", shots},
                     {"tracks", tracks},
                     {"sections", Object{{"type", "object"}, {"additionalProperties", section}}}}}};
