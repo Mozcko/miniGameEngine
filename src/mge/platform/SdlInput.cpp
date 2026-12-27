@@ -20,6 +20,7 @@ namespace mge {
         case SDL_SCANCODE_0: return Key::Num0;
         case SDL_SCANCODE_SPACE: return Key::Space;
         case SDL_SCANCODE_RETURN: return Key::Enter;
+        case SDL_SCANCODE_AC_BACK: // The back button of a phone
         case SDL_SCANCODE_ESCAPE: return Key::Escape;
         case SDL_SCANCODE_TAB: return Key::Tab;
         case SDL_SCANCODE_BACKSPACE: return Key::Backspace;

@@ -7,6 +7,10 @@
 #include <mutex>
 #include <string>
 
+#ifdef __ANDROID__
+#include <android/log.h>
+#endif
+
 namespace mge {
 
     namespace {
@@ -104,10 +108,27 @@ namespace mge {
             return state().format == LogFormat::Json ? formatJsonRecord(record) : formatTextRecord(record);
         }
 
+#ifdef __ANDROID__
+        // Nobody sees the stderr of an app: `adb logcat -s mge` shows this
+        void writeToStderr(const LogRecord& record) {
+            int priority = ANDROID_LOG_DEBUG;
+            switch (record.level) {
+            case LogLevel::Trace: priority = ANDROID_LOG_VERBOSE; break;
+            case LogLevel::Info: priority = ANDROID_LOG_INFO; break;
+            case LogLevel::Warn: priority = ANDROID_LOG_WARN; break;
+            case LogLevel::Error: priority = ANDROID_LOG_ERROR; break;
+            case LogLevel::Fatal: priority = ANDROID_LOG_FATAL; break;
+            case LogLevel::Debug:
+            case LogLevel::Off: break;
+            }
+            __android_log_write(priority, "mge", formatRecordLocked(record).c_str());
+        }
+#else
         void writeToStderr(const LogRecord& record) {
             std::fprintf(stderr, "%s\n", formatRecordLocked(record).c_str());
             std::fflush(stderr);
         }
+#endif
     }
 
     void Log::setMinLevel(LogLevel level) {

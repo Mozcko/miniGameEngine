@@ -146,6 +146,9 @@ mge pack                      # <project>/assets → ./assets.pak; copy it next 
 
 - On the first asset read, the engine mounts `MGE_ASSET_PACK` (a file) or `<executable directory>/assets.pak` if it
   exists. `mountAssetPack(file)` mounts more (the last mounted wins); `unmountAssetPacks()` removes them.
+- On Android, `assets/` goes inside of the app, and the loaders read it from there by the same paths ([MOBILE.md](MOBILE.md)). A game
+  with its files elsewhere (inside of the program, on a server) can do the same with `setAssetSource({read, exists})`: it is asked
+  for what is neither in a pack nor on disk.
 - `mge::readAssetFile(path)` is the one read path: relative paths (and absolute ones under the asset root) are looked
   up in the mounted packs first, then on disk through `assetPath`. Every engine loader uses it – textures, glTF
   (including external `.bin` buffers and images), WAV/OGG sounds and music streams, TTF fonts, localization CSVs,

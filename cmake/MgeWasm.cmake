@@ -27,17 +27,7 @@ if(MGE_WASM_THREADS)
     add_link_options(-pthread -sPROXY_TO_PTHREAD=1 -Wno-pthreads-mem-growth)
 endif()
 
-# The compiler only looks for headers in its own folder, so not for the GLM of the computer
-if(NOT MGE_GLM_INCLUDE_DIR)
-    include(FetchContent)
-    FetchContent_Declare(glm
-        URL https://github.com/g-truc/glm/archive/refs/tags/1.0.1.tar.gz
-        URL_HASH SHA256=9f3174561fd26904b23f0db5e560971cbf9b3cbda0b280f04d5c379d03bf234c
-        DOWNLOAD_EXTRACT_TIMESTAMP TRUE
-        SOURCE_SUBDIR do-not-configure) # Only headers
-    FetchContent_MakeAvailable(glm)
-    set(MGE_GLM_INCLUDE_DIR "${glm_SOURCE_DIR}" CACHE PATH "GLM, header-only" FORCE)
-endif()
+include("${CMAKE_CURRENT_LIST_DIR}/MgeGlm.cmake")
 
 # For programs that only run in Node.js, such as the tests: the files of the computer instead of some in memory
 function(mge_wasm_node_files target)

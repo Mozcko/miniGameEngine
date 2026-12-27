@@ -117,6 +117,7 @@ namespace mge {
             std::mutex mutex;
             std::vector<std::shared_ptr<const AssetPack>> packs; // Last = highest priority
             std::once_flag defaults;
+            std::shared_ptr<const AssetSource> source; // Last of all; null = none
         };
         PackState& packState() {
             static PackState s;
@@ -153,6 +154,12 @@ namespace mge {
             return s.packs;
         }
 
+        std::shared_ptr<const AssetSource> assetSource() {
+            PackState& s = packState();
+            std::lock_guard<std::mutex> lock(s.mutex);
+            return s.source;
+        }
+
         // Key of a path inside the packs: the path relative to the asset root ('/' separators), or empty
         std::string packKey(const fs::path& path) {
             fs::path relative = path;
@@ -181,6 +188,13 @@ namespace mge {
         std::call_once(s.defaults, [] {}); // Don't mount the defaults afterwards
     }
 
+    void setAssetSource(AssetSource source) {
+        auto shared = source.read ? std::make_shared<const AssetSource>(std::move(source)) : nullptr;
+        PackState& s = packState();
+        std::lock_guard<std::mutex> lock(s.mutex);
+        s.source = std::move(shared);
+    }
+
     std::optional<std::vector<std::uint8_t>> readAssetFile(const fs::path& path) {
         const auto packs = mountedPacks();
         if (!packs.empty()) {
@@ -191,7 +205,11 @@ namespace mge {
         }
         const fs::path full = path.is_absolute() ? path : assetPath(path.generic_string());
         std::ifstream file(full, std::ios::binary | std::ios::ate);
-        if (!file) return std::nullopt;
+        if (!file) {
+            const auto source = assetSource();
+            const std::string key = source ? packKey(path) : std::string();
+            return key.empty() ? std::nullopt : source->read(key);
+        }
         const std::streamoff size = file.tellg();
         if (size < 0) return std::nullopt;
         std::vector<std::uint8_t> bytes(static_cast<std::size_t>(size));
@@ -203,10 +221,14 @@ namespace mge {
 
     bool assetExists(const fs::path& path) {
         const auto packs = mountedPacks();
-        if (const std::string key = packKey(path); !key.empty())
+        const std::string key = packKey(path);
+        if (!key.empty())
             for (const auto& pack : packs)
                 if (pack->contains(key)) return true;
         std::error_code error;
-        return fs::is_regular_file(path.is_absolute() ? path : assetPath(path.generic_string()), error);
+        if (fs::is_regular_file(path.is_absolute() ? path : assetPath(path.generic_string()), error))
+            return true;
+        const auto source = key.empty() ? nullptr : assetSource();
+        return source && (source->exists ? source->exists(key) : source->read(key).has_value());
     }
 }

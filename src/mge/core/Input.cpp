@@ -147,7 +147,7 @@ namespace mge {
         if (gamepad >= kMaxGamepads || button == GamepadButton::Count) return;
         m_gamepads[gamepad].buttons[index(button)] = down;
         if (down) {
-            m_lastDevice = InputDevice::Gamepad;
+            if (m_touches.empty()) m_lastDevice = InputDevice::Gamepad; // Not one drawn on the screen
             m_lastGamepad = gamepad;
         }
     }
@@ -158,7 +158,7 @@ namespace mge {
         const float clamped = isTrigger ? std::clamp(value, 0.0f, 1.0f) : std::clamp(value, -1.0f, 1.0f);
         m_gamepads[gamepad].axes[index(axis)] = clamped;
         if (std::abs(clamped) > 0.5f) {
-            m_lastDevice = InputDevice::Gamepad;
+            if (m_touches.empty()) m_lastDevice = InputDevice::Gamepad;
             m_lastGamepad = gamepad;
         }
     }

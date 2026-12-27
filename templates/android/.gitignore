@@ -1,0 +1,5 @@
+.gradle/
+.sdl/
+.cxx/
+build/
+local.properties

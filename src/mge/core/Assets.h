@@ -2,7 +2,9 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <optional>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -41,4 +43,13 @@ namespace mge {
     // Mounts a pack built with `mge pack` / writeAssetPack; false if it can't be opened
     bool mountAssetPack(const std::filesystem::path& file);
     void unmountAssetPacks();
+
+    // Files that aren't on a disk, such as those inside the APK of an Android app (which PlatformModule
+    // sets). Used by readAssetFile and assetExists for what is neither in a pack nor on disk. The functions
+    // take the path from the asset root, with '/', and are called from any thread. {} = none.
+    struct AssetSource {
+        std::function<std::optional<std::vector<std::uint8_t>>(const std::string& path)> read;
+        std::function<bool(const std::string& path)> exists;
+    };
+    void setAssetSource(AssetSource source);
 }

@@ -1,0 +1,19 @@
+# The game. Each one can also be given to Gradle: ./gradlew assembleDebug -Pmge.target=other_game
+
+# Folder of its CMakeLists.txt, from here, and its name in mge_add_game()
+mge.project=..
+mge.target=@GAME_NAME@
+# What the phone and the store know it by (it can't change after publishing), and what the player reads
+mge.id=com.example.@GAME_NAME@
+mge.title=@GAME_TITLE@
+# versionCode grows with every version that is published
+mge.versionCode=1
+mge.version=1.0
+# Phones: arm64-v8a. The emulator of a PC: x86_64. Several: with commas
+mge.abis=arm64-v8a
+# Folder of an engine to use instead of the version that CMakeLists.txt downloads
+mge.engine=
+# More options for CMake, separated by spaces
+mge.cmake=
+
+org.gradle.jvmargs=-Xmx1536m

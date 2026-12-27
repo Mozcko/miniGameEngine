@@ -95,6 +95,7 @@ endif()
 
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/MgeSpeed.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/MgeWasm.cmake)
+include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/MgeMobile.cmake)
 
 # --- Size and warning flags (only for our targets, not for SDL/glslang) ---
 function(mge_set_size_flags target)
@@ -143,8 +144,13 @@ if(MGE_BUILD_MODULES)
     # SDL3: use system package if installed (e.g. SDL3-devel on Fedora); otherwise build from
     # source (Ubuntu 24.04 CI, which does not package SDL3). Pinned version + hash.
     include(FetchContent)
-    set(SDL_SHARED OFF CACHE BOOL "" FORCE)
-    set(SDL_STATIC ON CACHE BOOL "" FORCE)
+    if(ANDROID) # Its Java code loads it before the game
+        set(SDL_SHARED ON CACHE BOOL "" FORCE)
+        set(SDL_STATIC OFF CACHE BOOL "" FORCE)
+    else()
+        set(SDL_SHARED OFF CACHE BOOL "" FORCE)
+        set(SDL_STATIC ON CACHE BOOL "" FORCE)
+    endif()
     set(SDL_TEST_LIBRARY OFF CACHE BOOL "" FORCE)
     set(SDL_TESTS OFF CACHE BOOL "" FORCE)
     set(SDL_EXAMPLES OFF CACHE BOOL "" FORCE)

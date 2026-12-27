@@ -955,7 +955,8 @@ as they do with `MGE_COLOR_VISION=deutan`. More in `src/mge/ui/README.md`; examp
 
 `input.touches()` has the fingers on the screen, `Gestures` turns them into taps, swipes, long presses and pinches, and the UI
 toolkit has a stick and buttons for the thumbs, `ui.touchStick(…)` and `ui.touchButton(…)` (#536). Try it at the desk with
-`MGE_MOUSE_TOUCH=1`: the mouse is a finger, and two with Ctrl. More in `src/mge/core/README.md`; example: `examples/ui_demo`.
+`MGE_MOUSE_TOUCH=1`: the mouse is a finger, and two with Ctrl. A game with actions for a gamepad only needs `ui::TouchGamepad`,
+which draws one on the screen, and `mge android` makes an app of it ([MOBILE.md](MOBILE.md), #387). More in `src/mge/core/README.md`; example: `examples/ui_demo`.
 
 To say which button it is, ask for the control of the action on the device that was used last (#548):
 ```cpp

@@ -3,3 +3,5 @@
 # Validator fixtures and their golden JSON lines are compared byte for byte (#359)
 tools/mge/tests/validate/** text eol=lf
 docs/schemas/*.json text eol=lf
+gradlew text eol=lf
+gradlew.bat text eol=crlf

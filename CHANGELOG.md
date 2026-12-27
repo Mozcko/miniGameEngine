@@ -11,6 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - WebAssembly for the headless part of the engine: presets `wasm` and `wasm-threads`, tests in Node.js (a CI job that only warns), and
   `run.html` to try a program in a browser. `JobSystem` works without workers, which any platform can ask for with
   `JobSystem::kNoThreads`. Graphics wait for SDL 3.6: [ADR 0016](docs/adr/0016-webassembly.md) (#386).
+- Games on phones: `mge android` writes a Gradle project that makes an Android app of a game, and CMake with Xcode, an iOS one
+  (which compiles, but hasn't run on a phone yet). Assets are read from inside of the app, the log goes to logcat, and GPUs without depth clamping,
+  anisotropic filtering or indirect instances work, too. `ui::TouchGamepad` draws a gamepad on the screen that the actions
+  of a game take for a real one (the sandbox and the 3D template have it); `PlatformModule::safeArea`, `setBackgroundCallback` and
+  `setTouchMovesMouse`; `setAssetSource`. [docs/MOBILE.md](docs/MOBILE.md) (#387).
 
 ## [2.0.0] - 2026-12-27
 

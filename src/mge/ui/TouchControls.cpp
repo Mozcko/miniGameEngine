@@ -2,6 +2,7 @@
 #include <mge/ui/Ui.h>
 
 #include <algorithm>
+#include <cmath>
 
 namespace mge::ui {
 
@@ -90,8 +91,12 @@ namespace mge::ui {
         color.a *= button.down ? 0.8f : 0.55f;
         drawCircle(rect.center(), radius, color);
         const std::string_view text = visible(label);
-        const glm::vec2 size{lineWidth(*m_font, text, textScale()), lineHeight()};
-        drawText(rect.center() - size * 0.5f, text, m_style.text);
+        // A long label shrinks to fit; in whole steps, with which fonts of pixels stay sharp
+        float scale = textScale();
+        const float fits = 1.7f * radius / std::max(lineWidth(*m_font, text, 1.0f), 1.0f);
+        if (scale > fits) scale = fits > 1.0f ? std::floor(fits) : fits;
+        const glm::vec2 size{lineWidth(*m_font, text, scale), m_font->lineHeight() * scale};
+        drawText(rect.center() - size * 0.5f, text, m_style.text, scale);
         return button;
     }
 

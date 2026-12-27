@@ -118,6 +118,23 @@ TEST_CASE("readAssetFile: mounted packs take priority over loose files, by relat
 
     unmountAssetPacks();
     CHECK(text(readAssetFile("data/a.txt")) == "loose");
+
+    // What is nowhere else comes from the source, which on Android is the APK
+    CHECK_FALSE(assetExists("data/inside.txt"));
+    setAssetSource({[](const std::string& path) -> std::optional<std::vector<std::uint8_t>> {
+                        if (path != "data/inside.txt" && path != "data/a.txt") return std::nullopt;
+                        return std::vector<std::uint8_t>{'a', 'p', 'k'};
+                    },
+                    {}});
+    CHECK(text(readAssetFile("data/inside.txt")) == "apk");
+    CHECK(text(readAssetFile(assetPath("data/inside.txt"))) == "apk");
+    CHECK(assetExists("data/inside.txt"));
+    CHECK(text(readAssetFile("data/a.txt")) == "loose");
+    CHECK_FALSE(assetExists("data/nothing.txt"));
+    CHECK_FALSE(readAssetFile(dir / "elsewhere.txt")); // Not an asset
+    setAssetSource({});
+    CHECK_FALSE(assetExists("data/inside.txt"));
+
     setAssetRoot({});
     fs::remove_all(dir);
 }

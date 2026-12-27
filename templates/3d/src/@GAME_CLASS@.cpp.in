@@ -36,6 +36,11 @@ namespace {
             actions.bind("Sprint", mge::Key::LeftShift);
             actions.bind("Overlay", mge::Key::F1);
             actions.bind("Quit", mge::Key::Escape);
+            // Of a gamepad, or of the one drawn on the screen of a phone
+            actions.bindAxis("MoveX", mge::GamepadAxis::LeftX);
+            actions.bindAxis("MoveZ", mge::GamepadAxis::LeftY, -1.0f);
+            actions.bind("Jump", mge::GamepadButton::South);
+            m_touchOptions.buttons = {{mge::GamepadButton::South, "Jump", {-70.0f, -70.0f}, 80.0f}};
 
             // Lock cursor for mouse look
             m_platform->setCursorLocked(true);
@@ -119,8 +124,18 @@ namespace {
                 m_overlay.toggle();
             }
 
+            // Fingers: the stick at the left, the button at the right, and elsewhere they look around
+            const mge::PlatformModule::SafeArea notch = m_platform->safeArea();
+            m_touchUi.begin(glm::vec2(viewport()), mge::ui::uiInputFrom(m_platform->input()),
+                            {notch.left, notch.top, notch.right, notch.bottom});
+            const bool touching = m_touchPad.update(m_touchUi, m_platform->input(), m_touchOptions);
+            m_touchUi.end();
+            m_platform->setTouchMovesMouse(false);
+
             auto& controller = world().registry().get<mge::CharacterController>(m_playerEntity);
-            if (m_platform->isCursorLocked()) {
+            if (touching) {
+                controller.look(m_touchPad.look().x * 0.35f, -m_touchPad.look().y * 0.35f);
+            } else if (m_platform->isCursorLocked()) {
                 const mge::Vec2f mouseDelta = m_platform->input().mouseDelta();
                 controller.look(mouseDelta.x * 0.15f, -mouseDelta.y * 0.15f);
             }
@@ -177,6 +192,13 @@ namespace {
             m_ui->text({16.0f, m_ui->size().y - 40.0f}, "@GAME_TITLE@", {1.0f, 1.0f, 1.0f, 1.0f}, 2.5f);
             m_overlay.draw(*m_ui);
             m_ui->flush(*frame->cmd, frame->swapchain);
+
+            m_touchUi.setScale(std::max(1.0f, frame->displayScale));
+            if (m_touchPad.visible()) {
+                m_ui->begin(frame->width, frame->height);
+                mge::drawUi(*m_ui, m_touchUi.drawList());
+                m_ui->flush(*frame->cmd, frame->swapchain);
+            }
         }
 
     private:
@@ -196,6 +218,10 @@ namespace {
         std::unique_ptr<mge::SkyRenderer> m_skyRenderer;
         std::unique_ptr<mge::Renderer2D> m_ui;
         mge::DebugOverlay m_overlay;
+
+        mge::ui::Context m_touchUi;
+        mge::ui::TouchGamepad m_touchPad;
+        mge::ui::TouchGamepadOptions m_touchOptions;
 
         mge::DayNight m_dayNight{10.0f, 600.0f};
         mge::Lighting m_lighting;

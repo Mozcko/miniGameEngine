@@ -244,6 +244,8 @@ namespace mge {
         // Last device with a real input: key or mouse button press, mouse movement, touch, gamepad button
         // press, or a stick/trigger pushed past half way (so stick drift does not switch the prompts)
         InputDevice lastUsedDevice() const { return m_lastDevice; }
+        // Before the player uses any: PlatformModule says Touch on phones
+        void setLastUsedDevice(InputDevice device) { m_lastDevice = device; }
         std::size_t lastUsedGamepad() const { return m_lastGamepad; }
 
         // Text input queries (committed UTF-8 text received this frame, plus active IME composition)

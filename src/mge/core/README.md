@@ -30,7 +30,7 @@ by the CI `core-only` job, which builds this target on a machine without SDL/GL 
 | `AssetManager.h/.cpp` | `mge` | `AssetManager`, `Handle<T>`, `AssetLoader<T, Staged>`, `AssetProgress`, `TextAsset`: typed, de-duplicated, reference-counted assets loaded on the JobSystem (main-thread finish within a frame budget), progress, hot reload (#219) |
 | `AssetPack.h/.cpp` | `mge` | `AssetPack` (open/contains/read/paths), `writeAssetPack(sourceDir, output)`: the `mge pack` archive format (#219) |
 | `dialogue/Dialogue.h/.cpp` | `mge` | `DialogueProgram` (Yarn-subset parser, `stringTable`), `DialogueRunner` (lines, options, commands, variables, localization, save/load), `DialogueValue` (#221, ADR 0009) |
-| `Assets.h/.cpp` | `mge` | `assetPath(rel)` / `assetRoot()` / `setAssetRoot()` / `executableDir()`: cwd‑independent asset paths (env `MGE_ASSET_DIR` → exe dir → exe/../assets → source tree); `readAssetFile` / `assetExists` / `mountAssetPack` / `unmountAssetPacks` (packs first, #219) |
+| `Assets.h/.cpp` | `mge` | `assetPath(rel)` / `assetRoot()` / `setAssetRoot()` / `executableDir()`: cwd‑independent asset paths (env `MGE_ASSET_DIR` → exe dir → exe/../assets → source tree); `readAssetFile` / `assetExists` / `mountAssetPack` / `unmountAssetPacks` (packs first, #219), `setAssetSource` (last of all: the APK on Android, #387) |
 | `FrameLimiter.h/.cpp` | `mge` | The FPS cap: `FrameLimiter` schedules each frame's end from the previous one (no drift, no catch-up bursts); `waitUntil` sleeps then yields for a precise wake-up |
 | `Clock.h/.cpp` | `mge` | Time source: `SteadyClock` (real time), `ManualClock` (tests / deterministic headless runs, optional auto‑step) |
 | `Time.h` | `mge` | App‑owned time state (`app.time()`): scaled/unscaled delta, fixed delta, interpolation alpha, totals, time scale |
@@ -175,7 +175,7 @@ camera.zoom *= fingers.scale; // Pinch; and fingers.rotation
 - A double tap is told as a tap, and then as another one with `taps == 2`: the first one doesn't wait.
 - `GestureSettings` has the distances and times. They are in pixels of the window: `input` doesn't know how large those are, so on
   a screen with many of them multiply `slop`, `doubleTapDistance` and `swipeDistance` by the display scale.
-- Sticks and buttons for the thumbs: `touchStick` and `touchButton` in [the UI toolkit](../ui/README.md).
+- Sticks and buttons for the thumbs: `touchStick`, `touchButton` and a whole `TouchGamepad` in [the UI toolkit](../ui/README.md).
 - At the desk, `MGE_MOUSE_TOUCH=1` or `platform->setMouseTouch(true)`: the left button is a finger and, with Ctrl held, there is a
   second one on the other side of the middle of the window, to pinch and turn. Tests inject `input.setTouch(id, x, y)` and
   `input.endTouch(id)`.

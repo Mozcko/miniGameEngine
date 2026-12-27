@@ -119,6 +119,10 @@ namespace mge {
     // --- Setup ---
 
     GpuScene::GpuScene(GpuDevice& device) : m_device(device) {
+        if (!device.fullFeatures()) {
+            MGE_LOG_WARN("Graphics", "This GPU can't draw a GpuScene: the CPU draws what it is given");
+            return;
+        }
         const auto compute = [&](const ShaderCode& code, glm::uvec2 threads, std::uint32_t readonly,
                                  std::uint32_t samplers, std::uint32_t uniforms) {
             ComputePipelineDesc desc;

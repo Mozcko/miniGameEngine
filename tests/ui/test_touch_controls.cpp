@@ -4,6 +4,7 @@
 #include <mge/ui/Ui.h>
 
 #include <algorithm>
+#include <vector>
 
 using namespace mge;
 using namespace mge::ui;
@@ -123,4 +124,19 @@ TEST_CASE("UI touch: with the mouse, as in the demo with MGE_MOUSE_TOUCH=1") {
     CHECK(game.jump.pressed);
     at(740, 540, false);
     CHECK(game.jump.released);
+}
+
+TEST_CASE("UI touch: a label longer than its button shrinks to fit") {
+    Context ui;
+    ui.begin(kScreen, {});
+    ui.touchButton("A", {{0.0f, 0.0f}, {120.0f, 120.0f}});
+    ui.touchButton("Inventory", {{200.0f, 0.0f}, {120.0f, 120.0f}});
+    ui.end();
+    std::vector<float> scales;
+    for (const DrawCommand& command : ui.drawList()) {
+        if (command.kind != DrawCommand::Kind::Text) continue;
+        scales.push_back(command.scale);
+        CHECK(lineWidth(*command.font, command.text, command.scale) <= 0.85f * 120.0f);
+    }
+    CHECK(scales == std::vector<float>{2.0f, 1.0f});
 }
