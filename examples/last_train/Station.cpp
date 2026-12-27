@@ -91,11 +91,6 @@ namespace last_train {
         for (int i = 0; i < 3; ++i)
             box(s.solid, {-0.85f, 0.58f + 0.13f * float(i), -2.68f},
                 {1.55f, 0.68f + 0.13f * float(i), -2.65f}, oak);
-        // Her suitcase
-        box(s.solid, {0.78f, 0.03f, -2.12f}, {0.98f, 0.53f, -1.44f}, {0.34f, 0.12f, 0.08f});
-        for (const float z : {-1.98f, -1.62f})
-            box(s.solid, {0.772f, 0.025f, z}, {0.988f, 0.536f, z + 0.05f}, {0.16f, 0.07f, 0.04f});
-        box(s.metal, {0.86f, 0.53f, -1.88f}, {0.9f, 0.57f, -1.68f}, iron);
 
         // The roof on its pillars, with a lamp at each one
         box(s.solid, {-20.5f, 3.75f, -3.3f}, {20.5f, 3.9f, 0.6f}, {0.12f, 0.13f, 0.13f});
@@ -142,6 +137,15 @@ namespace last_train {
         return s;
     }
 
+    mge::MeshData suitcase() {
+        mge::MeshData mesh;
+        box(mesh, {-0.1f, 0.03f, -0.34f}, {0.1f, 0.53f, 0.34f}, {0.34f, 0.12f, 0.08f});
+        for (const float z : {-0.2f, 0.16f})
+            box(mesh, {-0.108f, 0.025f, z}, {0.108f, 0.536f, z + 0.05f}, {0.16f, 0.07f, 0.04f});
+        box(mesh, {-0.02f, 0.53f, -0.1f}, {0.02f, 0.57f, 0.1f}, glm::vec3(0.05f));
+        return mesh;
+    }
+
     Train train() {
         Train t;
         const glm::vec3 green(0.07f, 0.2f, 0.16f), cream(0.62f, 0.56f, 0.42f), iron(0.06f);
@@ -160,9 +164,10 @@ namespace last_train {
         side(-0.6f, 0.6f, -0.3f, -0.02f, green);
         for (float x = front; x < back - 0.5f; x += 1.55f) {
             const float x1 = std::min(x + 0.35f, back);
-            if (x1 < -0.55f || x > 0.55f) side(x, x1, 1.0f, 2.05f, green);
+            if (x1 < -0.55f || x > 0.55f) side(x, x1, 1.05f, 2.0f, green);
         }
-        for (const float x : {-0.6f, 0.55f}) side(x, x + 0.05f, 0.0f, 2.2f, cream);
+        for (const float x : {-0.6f, 0.55f}) // Its frame, a bit out of the wall
+            box(t.body, {x, 0.0f, kSide - 0.015f}, {x + 0.05f, 2.2f, kSide + 0.095f}, cream);
         box(t.body, {front, -0.3f, kFar - 0.08f}, {back, 2.75f, kFar}, green);
         box(t.body, {front, -0.3f, kSide}, {back, -0.02f, kFar}, iron);
         box(t.body, {front - 0.05f, 2.7f, kSide - 0.08f}, {back + 0.05f, 2.9f, kFar + 0.08f},

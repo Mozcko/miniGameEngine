@@ -960,4 +960,19 @@ TEST_CASE("UI dialogue box: timed choices pick the fallback deterministically wh
         CHECK(runner.step() == DialogueRunner::Step::Options);
         CHECK(box.choiceTimeRemaining() == 0.0f);
     }
+    // The script says how long (#551)
+    REQUIRE(program.parse("title: B\n---\n-> Talk\n    Guard: Speak.\n-> Stay silent #timeout:2\n"
+                          "    Guard: Nothing?\n===\n"));
+    for (const float scale : {1.0f, 2.0f, 0.0f}) {
+        DialogueRunner runner(program);
+        runner.start("B");
+        runner.advance();
+        DialogueBox box;
+        box.choiceTimeScale = scale;
+        runFor(box, runner, 1.0f);
+        CHECK(box.choiceTimeRemaining() == doctest::Approx(scale > 0.0f ? 2.0f * scale - 0.75f : 0.0f));
+        runFor(box, runner, 1.5f);
+        CHECK((runner.step() == DialogueRunner::Step::Line) == (scale == 1.0f));
+        if (scale == 1.0f) CHECK(runner.line().text == "Nothing?");
+    }
 }

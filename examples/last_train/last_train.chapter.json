@@ -5,9 +5,18 @@
   "protagonistId": "Ben",
   "yarnPath": "last_train.yarn",
   "choices": [
+    {"id": "letter", "text": "Did you tell her about the letter?", "options": [
+      {"id": "truth", "text": "The truth"},
+      {"id": "lie", "text": "That you never saw it"},
+      {"id": "silence", "text": "You said nothing"}
+    ]},
     {"id": "last_word", "text": "What did you tell Ana?", "options": [
       {"id": "go", "text": "That you would be fine"},
       {"id": "stay", "text": "That you don't want her to go"}
+    ]},
+    {"id": "suitcase", "text": "Did Ana leave with her suitcase?", "options": [
+      {"id": "saved", "text": "You ran for it"},
+      {"id": "forgotten", "text": "It stayed with you"}
     ]}
   ]
 }

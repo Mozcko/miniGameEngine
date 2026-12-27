@@ -1710,7 +1710,79 @@ then). `"if"` is for games that are already out: it finds the choice in the flag
 languages, texts may be keys of a `Localization` (`choiceUi.localization`), and `choice.remembers` is "{name} will remember that.".
 `mge validate` compares the choices of the scripts with those of the chapters.
 
-`examples/last_train` is a scene with two characters and two endings. To see one moment of it without a window:
-```bash
-LAST_TRAIN_START=leave:7 mge capture --binary build/last_train --frames 5 --out shots/
+### A scene from start to end: the last train
+
+`examples/last_train` puts all of this together: two characters, three choices and three ways to end, without a single model,
+texture or sound file. This is how it is made, in the order in which you would do it.
+
+**1. The people and the place.** `People.cpp` builds a `GltfModel` in code: skin, 24 joints, clips (`idle`, `walk`, `sit`,
+`stand_up`, `wave`…) and morph targets for the face. A glTF file from Blender gives the same. `Station.cpp` is boxes and rods.
+
+**2. What each one knows.** `Story`'s constructor gives each actor its components, on the entity above its model:
+```cpp
+registry.add<mge::Face>(ana).rig = face();                              // Emotions, visemes, blinks: which targets they use
+registry.add<mge::BodyGestures>(ana).library = mge::GestureLibrary::basic("head", "shoulder_l", "shoulder_r");
+registry.add<mge::Attention>(ana);                                      // Eyes, head and back
+registry.add<mge::LipSync>(ana).shapes = registry.get<mge::Face>(ana).rig.visemes;
+registry.add<mge::Staging>(ana).moves = moves();                        // Her walk, and how she sits down
+registry.add<mge::SpringBones>(ana).chains.push_back({"hair1"});        // Her ponytail
 ```
+and binds them to the names that the files use: `player.bind("Ana", ana)`, `dialogueStage.bind("Ana", ana)`. The marks of the
+stage (`bench`, `train_door`…) go to both.
+
+**3. The timeline.** `last_train.cutscene.json` has a section for each part of the story, and says which one comes next:
+```
+arrival ─ talk ┬ leave ┬ saved ───── depart
+               │       └ forgotten ─ depart
+               └ stay
+```
+`arrival` is only tracks: Ana sits, looks at the rails, sees Ben, stands up. `talk` is a cue of the dialogue, with the shot
+`"speaker"`, and the cameras cut by themselves.
+
+**4. The conversation.** `last_train.yarn` has what they say, and tags for how: `#emotion:sad:0.7 #gesture:tilt`. Whoever speaks
+moves the mouth and is looked at, without a word about it. The first choice doesn't wait for ever:
+```
+-> I did. I didn't know what to say.
+    <<choice letter truth>>
+    <<remember Ana>>
+    Ana: That would have been enough. #emotion:sad:0.4 #gesture:nod:0.6
+-> Say nothing. #timeout:7
+    <<choice letter silence>>
+```
+`#timeout:7` gives it seven seconds, and is what happens after them (`DialogueBox::choiceTimeScale` is for the options of the
+game: 0, without a limit). Later, `<<if $choice_letter == "truth">>` changes what Ana says; and the last choice, with
+`<<section stay>>`, where the cutscene goes.
+
+**5. Something to do.** She forgets her suitcase. A track of `leave` starts the quick time event, in slow motion, and each result
+has its section:
+```json
+{"type": "qte", "cues": [{"time": 9.9, "qte": "suitcase", "speed": 0.2, "success": "saved", "fail": "forgotten"}]}
+```
+A `value` track says who carries it, and `mge::jointPlace(registry, ben, "hand_r")`, where that hand is.
+
+**6. The end.** `last_train.chapter.json` has the questions of the summary, and `ChoiceUi::drawSummary` shows them.
+
+**7. The loop.** Input, story, bodies, in this order (`Story::update` and `LastTrainApp::onUpdate`):
+```cpp
+quick.update(dt, platform->actions(), platform->input());
+handleCommands();                              // <<choice>>, <<remember>>, <<section>>, <<walk>>…
+player.update(registry, dt);                   // The cutscene
+dialogueStage.update(registry, runner);        // Tags of the line that is said
+mge::updateStaging(registry, dt);
+mge::updateAttention(registry, dt);
+mge::updateFaces(registry, dt);
+mge::updateBodyGestures(registry, dt);
+mge::updateLipSync(registry, dt);
+mge::TransformSystem::update(registry);
+mge::updateSkinnedModels(registry, dt, &jobs());   // Animation, all of the above on top, springs, skinning
+```
+
+**8. Without playing it all again.** `LAST_TRAIN_DATA=examples/last_train` reads the files and starts again when one changes.
+`LAST_TRAIN_START` goes to a moment, and `LAST_TRAIN_DEMO=1` (or 2) answers by itself:
+```bash
+LAST_TRAIN_START=saved:5 mge capture --binary build/last_train --frames 5 --out shots/
+LAST_TRAIN_DEMO=1 LAST_TRAIN_START=choice:2 mge capture --binary build/last_train --frames 20 --out shots/
+mge validate examples/last_train/last_train.cutscene.json
+```
+The story doesn't need a window: `tests/examples/test_last_train.cpp` plays each way to the end, skips it, and compares. The images
+are in `snapshots.json`.

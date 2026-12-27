@@ -6,6 +6,7 @@
 #include <mge/narrative/StorySave.h>
 
 #include <algorithm>
+#include <chrono>
 #include <filesystem>
 #include <fstream>
 
@@ -34,7 +35,10 @@ namespace {
         "entryRequires": ["has_ticket", "found_badge", "knows_address"]})";
 
     struct TempDir {
-        fs::path path = fs::temp_directory_path() / "mge_story_save_test";
+        // A folder each: CTest runs the cases of this file as programs at the same time.
+        fs::path path =
+            fs::temp_directory_path() /
+            ("mge_story_save_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
         TempDir() { fs::create_directories(path); }
         ~TempDir() { fs::remove_all(path); }
     };

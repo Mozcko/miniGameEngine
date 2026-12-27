@@ -97,14 +97,27 @@ namespace mge::ui {
 
     std::size_t DialogueBox::timeoutChoice(const std::vector<DialogueOption>& options) const {
         if (onChoiceTimeout) return onChoiceTimeout(options);
-        for (const char* wanted : {"timeout", "silence"})
+        for (const std::string_view wanted : {"timeout", "silence"})
             for (std::size_t i = 0; i < options.size(); ++i)
-                if (options[i].available && std::find(options[i].tags.begin(), options[i].tags.end(),
-                                                      wanted) != options[i].tags.end())
+                if (options[i].available &&
+                    std::any_of(options[i].tags.begin(), options[i].tags.end(),
+                                [&](std::string_view tag) { return tag.substr(0, tag.find(':')) == wanted; }))
                     return i;
         for (std::size_t i = 0; i < options.size(); ++i)
             if (options[i].available) return i;
         return 0;
+    }
+
+    float DialogueBox::secondsFor(const std::vector<DialogueOption>& options) const {
+        constexpr std::string_view kTag = "timeout:";
+        float seconds = choiceTimeoutSeconds;
+        for (const DialogueOption& option : options)
+            for (const std::string& tag : option.tags)
+                if (tag.compare(0, kTag.size(), kTag) == 0) {
+                    const float own = std::strtof(tag.c_str() + kTag.size(), nullptr);
+                    if (own > 0.0f && std::isfinite(own)) seconds = own;
+                }
+        return seconds * std::max(choiceTimeScale, 0.0f);
     }
 
     void DialogueBox::drawLine(Context& ui, const std::string& speaker, const std::string& markup) {
@@ -197,9 +210,9 @@ namespace mge::ui {
                     ui.label(m_lastText, muted);
             }
             bool chosen = false;
-            if (choiceTimeoutSeconds > 0.0f) {
-                m_choiceRemaining = std::max(0.0f, choiceTimeoutSeconds - m_time);
-                ui.progressBar(m_choiceRemaining / choiceTimeoutSeconds);
+            if (const float limit = secondsFor(options); limit > 0.0f) {
+                m_choiceRemaining = std::max(0.0f, limit - m_time);
+                ui.progressBar(m_choiceRemaining / limit);
                 if (m_choiceRemaining <= 0.0f) {
                     const std::size_t i = timeoutChoice(options);
                     if (i < options.size()) {

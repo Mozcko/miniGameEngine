@@ -61,8 +61,10 @@ namespace mge::ui {
 
         // Timed choices: > 0 shows a countdown bar and picks an option when it runs out. onChoiceTimeout
         // returns the option to choose; without it, the first available option tagged #timeout (or #silence)
-        // is chosen, else the first available one.
+        // is chosen, else the first available one. The script can say it, too, for one choice: with
+        // `-> Say nothing. #timeout:6` that choice has 6 seconds, whatever this is.
         float choiceTimeoutSeconds = 0.0f;
+        float choiceTimeScale = 1.0f; // For the settings of the game. 2: twice the time; 0: without a limit
         std::function<std::size_t(const std::vector<DialogueOption>& options)> onChoiceTimeout;
 
         // Lines and choices kept for backlogs (oldest dropped first); 0 keeps none
@@ -84,6 +86,7 @@ namespace mge::ui {
         void drawLine(Context& ui, const std::string& speaker, const std::string& markup);
         void record(TranscriptEntry entry);
         std::size_t timeoutChoice(const std::vector<DialogueOption>& options) const;
+        float secondsFor(const std::vector<DialogueOption>& options) const; // 0: no limit
 
         std::uint64_t m_stepKey = ~std::uint64_t(0); // runner.stepCount() of the step on screen
         float m_time = 0.0f;

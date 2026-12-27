@@ -1,9 +1,10 @@
 // The last train (#541, #551): Ana waits at a station at night, and Ben comes to talk to her. A cutscene as
 // data, last_train.cutscene.json, with cameras, animations, faces and events; a dialogue in the middle of it,
-// and a choice that says how it ends. Characters, station and sounds are pure code. Space, Enter, click or
-// South: go on and choose. Tab / North: skip to the choice or the end. P / Start: pause. R: again. Esc: quit.
-// LAST_TRAIN_DATA=<folder> reads the files from there and watches them; LAST_TRAIN_DEMO=<1 or 2> plays by
-// itself with that choice.
+// with choices that say how it ends, one of them against the clock; and a quick time event. Characters,
+// station and sounds are pure code. Space, Enter, click or South: go on and choose. Arrows, the stick, and E
+// or West: when it says so. Tab / North: skip to the choice or the end. P / Start: pause. R: again. Esc:
+// quit. LAST_TRAIN_DATA=<folder> reads the files from there and watches them; LAST_TRAIN_DEMO=<1 or 2> plays
+// by itself with that choice.
 #include <examples/last_train/People.h>
 #include <examples/last_train/Station.h>
 #include <examples/last_train/Story.h>
@@ -11,6 +12,7 @@
 #include <mge/graphics/SceneViews.h>
 #include <mge/mge.h>
 #include <mge/narrative/ChoiceUi.h>
+#include <mge/narrative/QteUi.h>
 #include <mge/narrative/ShotLook.h>
 
 #include <glm/gtc/matrix_transform.hpp>
@@ -67,6 +69,7 @@ namespace {
             m_stationSolid = device.uploadMesh(station.solid);
             m_stationMetal = device.uploadMesh(station.metal);
             m_stationGlow = device.uploadMesh(station.glow);
+            m_suitcase = device.uploadMesh(last_train::suitcase());
             m_trainBody = device.uploadMesh(train.body);
             m_trainGlow = device.uploadMesh(train.glow);
 
@@ -103,6 +106,7 @@ namespace {
             m_box.width = 760.0f;
             m_box.keepLineWithOptions = true;
             m_choiceUi.margin = {32.0f, 72.0f}; // Under the letterbox
+            m_story->quick().settings.automatic = m_demo > 0;
             if (m_demo > 0) m_box.charactersPerSecond = 0.0f;
             makeSounds();
             m_story->start();
@@ -116,13 +120,18 @@ namespace {
             if (m_platform->wasActionPressed("Again")) restart();
             if (m_platform->wasActionPressed("Skip")) {
                 m_story->skip();
+                m_subtitles.clear();
                 m_audio->mixer().stopAll();
             }
             watchFiles(dt);
             if (m_paused) return;
             if (m_demo > 0) playDemo(dt);
             m_box.update(dt);
+            m_story->quick().update(dt, m_platform->actions(), m_platform->input());
             m_story->update(dt);
+            m_subtitles.update(dt);
+            for (const mge::narrative::CutsceneEvent& line : m_story->takeLines())
+                m_subtitles.say(line.speaker, line.text, {line.duration});
             m_choiceUi.update(dt, m_story->choices());
             for (const std::string& sound : m_story->takeSounds()) play(sound);
             mge::Registry& registry = world().registry();
@@ -154,6 +163,7 @@ namespace {
 
             const glm::mat4 here(1.0f);
             const glm::mat4 train = registry.get<mge::WorldTransform>(m_story->train()).matrix;
+            const glm::mat4 suitcase = suitcasePlace();
             const auto draw = [&](mge::MeshRenderer& renderer, const mge::SceneView&) {
                 const mge::MeshPass opaque = mge::MeshPass::Opaque;
                 mge::MeshMaterial rough = mge::MeshMaterial::pbr(0.0f, 0.8f);
@@ -161,6 +171,7 @@ namespace {
                 rough.detailStrength = 0.3f;
                 const glm::vec3 warm(1.0f, 0.62f, 0.3f);
                 renderer.draw(m_stationSolid, here, nullptr, opaque, rough);
+                renderer.draw(m_suitcase, suitcase, nullptr, opaque, mge::MeshMaterial::pbr(0.0f, 0.6f));
                 renderer.draw(m_stationMetal, here, nullptr, opaque, mge::MeshMaterial::pbr(0.6f, 0.5f));
                 renderer.draw(m_stationGlow, here, nullptr, opaque,
                               mge::MeshMaterial::pbr(0.0f, 1.0f, warm * 2.6f));
@@ -172,6 +183,7 @@ namespace {
             const auto castShadows = [&](mge::ShadowPass& pass, const mge::SceneView&) {
                 pass.draw(m_stationSolid, here);
                 pass.draw(m_trainBody, train);
+                pass.draw(m_suitcase, suitcase);
                 mge::drawSkinnedModels(registry, pass, *m_palette);
             };
             mge::SceneView camera;
@@ -185,7 +197,7 @@ namespace {
 
         void onShutdown() override {
             for (mge::GpuMesh* mesh :
-                 {&m_stationSolid, &m_stationMetal, &m_stationGlow, &m_trainBody, &m_trainGlow})
+                 {&m_stationSolid, &m_stationMetal, &m_stationGlow, &m_suitcase, &m_trainBody, &m_trainGlow})
                 *mesh = {};
             m_ana.clear();
             m_ben.clear();
@@ -214,6 +226,9 @@ namespace {
             actions.bind("Skip", mge::Key::Tab);
             actions.bind("Skip", mge::GamepadButton::North);
             actions.bind("Again", mge::Key::R);
+            actions.bind("Use", mge::Key::E);
+            actions.bind("Use", mge::GamepadButton::West);
+            mge::narrative::QuickTime::bindDirections(actions);
         }
 
         // The model moves with the actor
@@ -223,28 +238,62 @@ namespace {
                 registry.add<mge::Parent>(root, mge::Parent{actor});
         }
 
+        // By the bench, or in somebody's hand: the skeleton says where that is (#550)
+        glm::mat4 suitcasePlace() {
+            mge::Registry& registry = world().registry();
+            const mge::Entity who = m_story->suitcaseWith();
+            if (who == mge::kNullEntity) return glm::translate(glm::mat4(1.0f), last_train::kSuitcasePlace);
+            const bool hers = who == m_story->ana();
+            const auto hand = mge::jointPlace(registry, who, hers ? "hand_l" : "hand_r");
+            const mge::Transform& body = registry.get<mge::Transform>(who);
+            const glm::vec3 out = body.rotation * glm::vec3(hers ? 0.07f : -0.07f, 0.0f, 0.0f);
+            const glm::vec3 at = (hand ? hand->position : body.position + glm::vec3(0, 0.8f, 0)) + out;
+            mge::Transform place;
+            place.position = at - glm::vec3(0.0f, last_train::kSuitcaseHandle + 0.07f, 0.0f);
+            place.rotation = body.rotation;
+            return place.localMatrix();
+        }
+
         void restart() {
             m_audio->mixer().stopAll();
             m_choiceUi.clear();
+            m_subtitles.clear();
             m_story->start();
         }
 
-        // "leave" or "leave:7.5"
+        // "leave" or "leave:7.5", a section and its seconds; or "choice:2", the second one of the dialogue
         void startAt(const std::string& where) {
             const std::size_t colon = where.find(':');
             const std::string section = where.substr(0, colon);
             const float seconds =
                 colon == std::string::npos ? 0.0f : std::strtof(where.c_str() + colon + 1, nullptr);
             mge::narrative::CutscenePlayer& player = m_story->player();
-            player.seek(world().registry(), player.duration()); // The actors come from there
+            if (section == "choice") {
+                for (int left = int(seconds); left > 0; --left) {
+                    m_story->skip();
+                    if (left == 1 || !m_story->dialogue().running()) break;
+                    m_story->dialogue().choose(std::size_t(std::max(m_demo, 1) - 1));
+                    m_story->dialogue().advance();
+                    m_story->update(0.0f);
+                }
+                return;
+            }
+            std::vector<const char*> before = {"arrival"}; // The actors come from there
+            if (section == "saved" || section == "forgotten" || section == "depart")
+                before.push_back("leave");
+            if (section == "depart") before.push_back("saved");
+            for (const char* one : before)
+                if (player.play(one)) player.seek(world().registry(), player.duration());
             if (!player.play(section)) return;
             player.seek(world().registry(), seconds);
-            if (section == "leave" || section == "depart" ||
-                section == "stay") { // As if that had been the answer
-                m_story->choices().record("last_word", section == "stay" ? "stay" : "go");
-                m_story->choices().remember("Ana");
-                m_choiceUi.update(seconds, m_story->choices());
-            }
+            if (section == "arrival" || section == "talk") return;
+            mge::narrative::ChoiceLog& choices = m_story->choices(); // As if those had been the answers
+            choices.record("letter", "truth");
+            choices.record("last_word", section == "stay" ? "stay" : "go");
+            if (section == "saved" || section == "depart") choices.record("suitcase", "saved");
+            if (section == "forgotten") choices.record("suitcase", "forgotten");
+            choices.remember("Ana");
+            m_choiceUi.update(seconds, choices);
         }
 
         // LAST_TRAIN_DATA: from the start again when one of the files changes
@@ -329,13 +378,17 @@ namespace {
             center.align = mge::ui::Align::Center;
             if (talking) m_box.draw(m_ui, m_story->dialogue());
             m_choiceUi.draw(m_ui);
+            m_subtitles.draw(m_ui, 60.0f);
+            m_qteUi.draw(m_ui, m_story->quick(), m_platform->actions(), m_platform->input(), screen);
             if (m_paused) {
                 m_ui.beginPanel("paused", mge::ui::Anchor::Center, {360, 0});
                 m_ui.label("PAUSED", center);
                 m_ui.endPanel();
             } else if (!m_story->player().playing()) {
-                const char* title =
-                    m_story->ending() == "leave" ? "She took the last train." : "There will be other trains.";
+                const char* title = m_story->ending() != "leave" ? "There will be other trains."
+                                    : m_story->choices().option("suitcase") == "saved"
+                                        ? "She took the last train."
+                                        : "She took the last train. You have her suitcase.";
                 if (m_choiceUi.drawSummary(m_ui, title, m_story->summary(), "Again")) restart();
             }
             m_ui.end();
@@ -361,6 +414,17 @@ namespace {
             m_night = noise(300.0f, 3.0f, 0.0f, 500.0f, 0.25f);
             m_rumble = noise(90.0f, 5.0f, 3.5f, 420.0f, 0.9f);
             m_doors = noise(1800.0f, 0.3f, 0.5f, 4000.0f, 0.4f);
+            mge::SfxParams whistle;
+            whistle.wave = mge::Waveform::Square;
+            whistle.baseFrequency = 2350.0f;
+            whistle.attack = 0.02f;
+            whistle.sustain = 0.45f;
+            whistle.decay = 0.15f;
+            whistle.vibratoDepth = 0.6f;
+            whistle.vibratoSpeed = 28.0f;
+            whistle.lowPassCutoff = 5000.0f;
+            whistle.gain = 0.2f;
+            m_whistle = m_audio->addSfx(whistle);
         }
         void play(const std::string& sound) {
             if (sound == "night") {
@@ -372,6 +436,8 @@ namespace {
                 m_audio->play(m_rumble, 0.8f, 0.3f);
             } else if (sound == "doors") {
                 m_audio->play(m_doors, 0.6f);
+            } else if (sound == "whistle") {
+                m_audio->play(m_whistle, 0.35f, 0.4f);
             }
         }
 
@@ -391,16 +457,20 @@ namespace {
         mge::GpuMesh m_stationSolid;
         mge::GpuMesh m_stationMetal;
         mge::GpuMesh m_stationGlow;
+        mge::GpuMesh m_suitcase;
         mge::GpuMesh m_trainBody;
         mge::GpuMesh m_trainGlow;
         mge::GpuModel m_ana;
         mge::GpuModel m_ben;
         mge::ui::Context m_ui;
         mge::ui::DialogueBox m_box;
+        mge::ui::Subtitles m_subtitles; // Of what they say outside the dialogue
         mge::narrative::ChoiceUi m_choiceUi;
+        mge::narrative::QteUi m_qteUi;
         mge::SampleId m_night = 0;
         mge::SampleId m_rumble = 0;
         mge::SampleId m_doors = 0;
+        mge::SampleId m_whistle = 0;
         int m_demo = 0;
         float m_sinceStep = 0.0f;
         float m_sinceLook = 0.0f;

@@ -55,6 +55,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `mge_ui_draw_action_glyph`, also in Python, Rust and C#.
 - Python bindings: tweens (`Application.tween`, `cancel_tween`, …), `Ease` + `ease()`, `Sequence`, and the event bus
   (`subscribe`/`emit`/`publish`); callback exceptions stop the app and are raised by `run()`; parity 131 → 150 of 367 (#383).
+- `examples/last_train` is a whole scene of an interactive film: an intro, a conversation with lips, faces, gestures and looks, a
+  choice against the clock, a quick time event with its two results, a notice of what Ana will remember, and the summary of the
+  chapter; with a walkthrough in `docs/GUIDE.md`. Scripts give one choice a limit of time with `-> Say nothing. #timeout:7`
+  (`DialogueBox::choiceTimeScale` for the options of the game) (#551).
 - Python bindings: `ThirdPersonCamera` + `ThirdPersonConfig` (with `apply(app, entity)`) and `Camera2D` (follow deadzone,
   bounds, shake, screen/world conversions); parity 150 → 173 of 367 (#383).
 - Faces that act: the core component `Face` blends emotions (`feel("angry", 0.8f)`: morph targets and turns of joints, from a

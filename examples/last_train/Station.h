@@ -20,6 +20,11 @@ namespace last_train {
     };
     Station station();
 
+    mge::MeshData suitcase(); // On the floor, long along z, with its handle at kSuitcaseHandle
+
+    inline constexpr float kSuitcaseHandle = 0.55f;
+    inline constexpr glm::vec3 kSuitcasePlace = {0.88f, 0.0f, -1.78f}; // By the bench
+
     struct Train {
         mge::MeshData body;
         mge::MeshData glow; // Windows and headlights
