@@ -80,7 +80,11 @@ namespace mge::net {
             close(s);
         }
         bool startSockets() {
+#ifdef __EMSCRIPTEN__
+            return false; // Neither browsers nor Emscripten in Node.js have UDP (#386)
+#else
             return true;
+#endif
         }
 #endif
     } // namespace

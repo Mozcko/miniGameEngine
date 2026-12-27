@@ -137,6 +137,13 @@ TEST_CASE("video: the sound is resampled and starts where it is asked to (#532)"
 }
 
 namespace {
+    // For the workers to decode, per frame. The first ones take longer in WebAssembly, until it is optimized.
+#ifdef __EMSCRIPTEN__
+    constexpr std::chrono::milliseconds kDecodeTime{8};
+#else
+    constexpr std::chrono::milliseconds kDecodeTime{1};
+#endif
+
     // Plays it as a game would, with a device that takes 1/60 s of sound per frame. Compares what is on
     // screen and what is heard at each moment.
     void checkSync(mge::VideoPlayer& video, mge::Mixer& mixer, double from, double to, bool threads) {
@@ -149,7 +156,7 @@ namespace {
         for (double now = from; now < to; now += 1.0 / 60.0) {
             video.update(1.0f / 60.0f);
             mixer.render(heard.data(), heard.size() / 2);
-            if (threads) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            if (threads) std::this_thread::sleep_for(kDecodeTime);
             if (video.pixels().empty()) continue;
             ++frames;
             worst = std::max(worst, std::abs(video.time() - now));

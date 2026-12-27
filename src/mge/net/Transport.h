@@ -44,7 +44,8 @@ namespace mge::net {
         virtual Address localAddress() const = 0;
     };
 
-    // UDP socket (IPv4, non-blocking). Binds to `port` (0 = any free port) on all interfaces.
+    // UDP socket (IPv4, non-blocking). Binds to `port` (0 = any free port) on all interfaces. Null if it
+    // can't, which is always the case in WebAssembly.
     class UdpTransport final : public Transport {
     public:
         static std::unique_ptr<UdpTransport> open(std::uint16_t port = 0);

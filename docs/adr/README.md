@@ -21,6 +21,7 @@ old one as *Superseded*.
 | [0013](0013-pbr-materials.md) | PBR materials: per-draw MeshMaterial, derivative tangent frames, opt-in shading | Accepted |
 | [0014](0014-narrative-module-and-cpp-focus.md) | Narrative toolkit: an opt-in headless `mge_narrative` module, C++ only | Accepted |
 | [0015](0015-own-rigid-body-solver.md) | Rotation, contacts and joints in the engine's own physics, with Jolt still optional | Accepted |
+| [0016](0016-webassembly.md) | WebAssembly: the headless engine now, graphics when SDL brings them | Accepted |
 
 ## Template
 

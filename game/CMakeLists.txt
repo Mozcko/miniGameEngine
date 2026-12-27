@@ -10,8 +10,12 @@ add_library(sandbox_world STATIC
 )
 # Allows #include <game/SandboxTerrain.h>
 target_include_directories(sandbox_world PUBLIC ${PROJECT_SOURCE_DIR})
-target_link_libraries(sandbox_world PUBLIC mge_voxel mge_physics mge_synth mge_audio)
+target_link_libraries(sandbox_world PUBLIC mge_voxel mge_physics mge_synth)
 mge_set_warnings(sandbox_world)
+
+if(NOT MGE_BUILD_MODULES)
+    return()
+endif()
 
 # Game executable (+ run / run-sandbox targets and 120-frame offscreen smoke test)
 mge_add_game(sandbox

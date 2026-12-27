@@ -1,3 +1,5 @@
+#include "../Threads.h"
+
 #include <doctest/doctest.h>
 #include <mge/core/SpscQueue.h>
 
@@ -27,7 +29,8 @@ TEST_CASE("SpscQueue: FIFO, full at Capacity - 1, and empty") {
     }
 }
 
-TEST_CASE("SpscQueue: single producer and single consumer across threads lose or duplicate nothing") {
+TEST_CASE("SpscQueue: single producer and single consumer across threads lose or duplicate nothing" *
+          mge::test::needsThreads()) {
     struct Item {
         std::uint32_t index;
         std::uint32_t check;

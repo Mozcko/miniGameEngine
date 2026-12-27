@@ -4,3 +4,6 @@ mge_add_game(procgen_gallery
     SOURCES ProcgenGallery.cpp
     LIBRARIES mge_procgen mge_voxel
     SMOKE_FRAMES 1)
+if(EMSCRIPTEN)
+    mge_wasm_node_files(procgen_gallery)
+endif()

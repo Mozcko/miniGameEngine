@@ -1,3 +1,4 @@
+#include "../Threads.h"
 #include "ThreadChecks.h"
 
 #include <doctest/doctest.h>
@@ -76,7 +77,7 @@ TEST_CASE("SystemAccess: a conflict is a write of what the other one uses (#496)
     CHECK(SystemAccess().writesRuntime(typeOfA).conflictsWith(SystemAccess().readsRuntime(typeOfA)));
 }
 
-TEST_CASE("World: systems without conflicts run at the same time (#496)") {
+TEST_CASE("World: systems without conflicts run at the same time (#496)" * mge::test::needsThreads()) {
     JobSystem jobs(2);
     World world;
     Overlap overlap;
@@ -357,7 +358,7 @@ TEST_CASE("Registry: Debug builds notice what a system uses without declaring it
 }
 #endif
 
-TEST_CASE("Application: runs the systems of its phases together (#496)") {
+TEST_CASE("Application: runs the systems of its phases together (#496)" * mge::test::needsThreads()) {
     struct App : Application {
         explicit App(const ApplicationConfig& config) : Application(config) {}
         Overlap overlap;

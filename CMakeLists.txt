@@ -94,6 +94,7 @@ if(MGE_SANITIZERS)
 endif()
 
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/MgeSpeed.cmake)
+include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/MgeWasm.cmake)
 
 # --- Size and warning flags (only for our targets, not for SDL/glslang) ---
 function(mge_set_size_flags target)
@@ -196,8 +197,8 @@ endif()
 
 # --- Engine (src/mge), games and examples ---
 add_subdirectory(src/mge)
-if(MGE_BUILD_MODULES AND MGE_BUILD_SANDBOX)
-    add_subdirectory(game)
+if(MGE_BUILD_SANDBOX)
+    add_subdirectory(game) # Without modules, only its world, for examples/headless_smoke
 endif()
 if(MGE_BUILD_EXAMPLES)
     # examples/ decides what to build based on MGE_BUILD_MODULES (headless ones always build)

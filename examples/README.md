@@ -47,5 +47,5 @@ Small programs built on the engine, one folder each. `examples/CMakeLists.txt` l
 
 New game or tool: `scripts/new-game.sh <name> [--headless]` creates `examples/<name>/` from
 [`templates/`](../templates/README.md). Every C++ program is declared with `mge_add_game()` (see
-`docs/BUILDING.md`, "Adding a game"). C++ and C examples are built when `MGE_BUILD_MODULES=ON`;
+`docs/BUILDING.md`, "Adding a game"). C++ and C examples are built when `MGE_BUILD_MODULES=ON` (`headless_smoke` and the galleries, always);
 check the Zig and Odin examples with `scripts/check-c-api-examples.sh`.

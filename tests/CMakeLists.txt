@@ -13,6 +13,9 @@ FetchContent_MakeAvailable(doctest)
 
 add_library(doctest_header INTERFACE)
 target_include_directories(doctest_header SYSTEM INTERFACE ${doctest_SOURCE_DIR})
+if(EMSCRIPTEN)
+    mge_wasm_node_files(doctest_header)
+endif()
 
 include(${doctest_SOURCE_DIR}/scripts/cmake/doctest.cmake)
 
@@ -99,19 +102,21 @@ add_executable(mge_core_tests
 )
 target_link_libraries(mge_core_tests PRIVATE mge_core doctest_header)
 mge_set_warnings(mge_core_tests)
-add_executable(mge_crash_child core/crash_child.cpp) # Dies on purpose (#539)
-target_link_libraries(mge_crash_child PRIVATE mge_core)
-mge_set_warnings(mge_crash_child)
-if(MGE_SANITIZERS AND NOT MSVC)
-    target_compile_options(mge_crash_child PRIVATE -fno-sanitize=undefined) # Would end it before the signal
+if(NOT EMSCRIPTEN) # No signals, and no other programs
+    add_executable(mge_crash_child core/crash_child.cpp) # Dies on purpose (#539)
+    target_link_libraries(mge_crash_child PRIVATE mge_core)
+    mge_set_warnings(mge_crash_child)
+    if(MGE_SANITIZERS AND NOT MSVC)
+        target_compile_options(mge_crash_child PRIVATE -fno-sanitize=undefined) # Would end it before the signal
+    endif()
+    # A program of their own, that the CI's Windows job builds too
+    add_executable(mge_crash_tests test_main.cpp core/test_crash_report.cpp)
+    target_link_libraries(mge_crash_tests PRIVATE mge_core doctest_header)
+    mge_set_warnings(mge_crash_tests)
+    add_dependencies(mge_crash_tests mge_crash_child)
+    target_compile_definitions(mge_crash_tests PRIVATE MGE_CRASH_CHILD="$<TARGET_FILE:mge_crash_child>")
+    doctest_discover_tests(mge_crash_tests TEST_PREFIX "crash: ")
 endif()
-# A program of their own, that the CI's Windows job builds too
-add_executable(mge_crash_tests test_main.cpp core/test_crash_report.cpp)
-target_link_libraries(mge_crash_tests PRIVATE mge_core doctest_header)
-mge_set_warnings(mge_crash_tests)
-add_dependencies(mge_crash_tests mge_crash_child)
-target_compile_definitions(mge_crash_tests PRIVATE MGE_CRASH_CHILD="$<TARGET_FILE:mge_crash_child>")
-doctest_discover_tests(mge_crash_tests TEST_PREFIX "crash: ")
 doctest_discover_tests(mge_core_tests TEST_PREFIX "core: ")
 
 # --- Headless module tests (no SDL or GPU): always built ---

@@ -1,3 +1,4 @@
+#include "../Threads.h"
 #include "ThreadChecks.h"
 
 #include <doctest/doctest.h>
@@ -9,6 +10,7 @@
 #include <array>
 #include <atomic>
 #include <chrono>
+#include <functional>
 #include <future>
 #include <memory>
 #include <mutex>
@@ -58,7 +60,7 @@ namespace {
     }
 }
 
-TEST_CASE("JobSystem: each job runs once and futures return the result") {
+TEST_CASE("JobSystem: each job runs once and futures return the result" * mge::test::needsThreads()) {
     JobSystem jobs(4);
     CHECK(jobs.threadCount() == 4);
     std::vector<std::atomic<int>> runs(1000);
@@ -93,11 +95,58 @@ TEST_CASE("JobSystem: exceptions propagate through the future") {
     // The worker lets go of the exception before it is read here. Its count of owners is in libstdc++, where
     // ThreadSanitizer can't see it: without this, it sometimes reports a race that there isn't
     jobs.waitIdle();
-    CHECK_THROWS_AS(failing.get(), std::runtime_error);
+    CHECK_THROWS_AS((void)failing.get(), std::runtime_error);
     CHECK(jobs.submit([] { return 7; }).get() == 7); // Thread stays alive
 }
 
-TEST_CASE("JobSystem: destroying with pending jobs is clean (unstarted jobs are dropped)") {
+TEST_CASE("JobSystem: without workers, everything runs where it is added or waited for (#386)") {
+    JobSystem jobs(JobSystem::kNoThreads);
+    CHECK(jobs.threadCount() == 0);
+    CHECK(jobs.submit([] { return std::this_thread::get_id(); }).get() == std::this_thread::get_id());
+    auto failing = jobs.submit([]() -> int { throw std::runtime_error("failure"); });
+    CHECK_THROWS_AS((void)failing.get(), std::runtime_error);
+
+    // A job that adds others runs to its end first, and a long chain of them doesn't fill the stack
+    std::vector<int> order;
+    jobs.run([&] {
+        jobs.run([&] { order.push_back(2); });
+        jobs.run([&] { order.push_back(3); });
+        order.push_back(1);
+    });
+    CHECK(order == std::vector<int>{1, 2, 3});
+    int left = 200000;
+    std::function<void()> next = [&] {
+        if (--left > 0) jobs.run([&] { next(); });
+    };
+    next();
+    CHECK(left == 0);
+    CHECK(jobs.pendingCount() == 0);
+    jobs.waitIdle();
+
+    std::vector<int> items(100, 0);
+    jobs.parallelFor(items.size(), 7, [&](std::size_t first, std::size_t last) {
+        jobs.parallelFor(last - first, 2, [&](std::size_t begin, std::size_t end) {
+            for (std::size_t i = begin; i < end; ++i) items[first + i]++;
+        });
+    });
+    CHECK(std::count(items.begin(), items.end(), 1) == 100);
+
+    // The jobs of a group wait for wait(), also with background jobs in the middle
+    int ran = 0;
+    JobGroup group(jobs);
+    group.run([&] {
+        ran++;
+        group.run([&] { ran++; });
+        jobs.run([&] { ran++; });
+    });
+    jobs.run([&] { ran++; });
+    CHECK(ran == 1);
+    group.wait();
+    CHECK(ran == 4);
+}
+
+TEST_CASE("JobSystem: destroying with pending jobs is clean (unstarted jobs are dropped)" *
+          mge::test::needsThreads()) {
     std::future<int> notStarted;
     std::atomic<bool> release{false};
     {
@@ -138,7 +187,7 @@ TEST_CASE("Application: jobs() is created lazily and waits for jobs before onShu
     App app(config);
     CHECK(app.run() == 0);
     CHECK(app.finishedAtShutdown);
-    CHECK(app.jobs().threadCount() >= 1);
+    CHECK((app.jobs().threadCount() > 0) == JobSystem::kHasThreads);
 }
 
 TEST_CASE("JobSystem: background jobs start in order of arrival (#495)") {
@@ -150,7 +199,7 @@ TEST_CASE("JobSystem: background jobs start in order of arrival (#495)") {
     CHECK(std::is_sorted(order.begin(), order.end()));
 }
 
-TEST_CASE("JobSystem: waitIdle runs jobs too (#495)") {
+TEST_CASE("JobSystem: waitIdle runs jobs too (#495)" * mge::test::needsThreads()) {
     JobSystem jobs(1);
     BusyWorker worker(jobs);
     const std::thread::id here = std::this_thread::get_id();
@@ -170,7 +219,8 @@ TEST_CASE("JobSystem: an exception of a job without a future doesn't stop its wo
     CHECK(waitUntil([&] { return next.load(); }));
 }
 
-TEST_CASE("JobSystem: large and move-only callables, each destroyed once (#495)") {
+TEST_CASE("JobSystem: large and move-only callables, each destroyed once (#495)" *
+          mge::test::needsThreads()) {
     const auto alive = std::make_shared<int>(0);
     std::atomic<long> sum{0};
     {
@@ -207,7 +257,8 @@ TEST_CASE("JobSystem: workers never miss a job, awake or asleep (#495)") {
     }
 }
 
-TEST_CASE("JobSystem: a job doesn't wait in the queue while a worker has nothing to do (#495)") {
+TEST_CASE("JobSystem: a job doesn't wait in the queue while a worker has nothing to do (#495)" *
+          mge::test::needsThreads()) {
     JobSystem jobs(2);
     for (int i = 0; i < 2000; ++i) {
         CAPTURE(i);
@@ -266,7 +317,8 @@ TEST_CASE("parallelFor: every item once, in the same blocks whatever the threads
     }
 }
 
-TEST_CASE("parallelFor: this thread and all workers, awake or asleep, do it together (#495)") {
+TEST_CASE("parallelFor: this thread and all workers, awake or asleep, do it together (#495)" *
+          mge::test::needsThreads()) {
     JobSystem jobs(2);
     for (const int sleep : {0, 5}) { // ms: long enough for the workers to sleep
         CAPTURE(sleep);
@@ -350,7 +402,8 @@ TEST_CASE("parallelFor: a thread that waits for an inner loop doesn't start anot
     CHECK(deepest == 1);
 }
 
-TEST_CASE("parallelFor: an exception comes out of it, and skips what hasn't started (#495)") {
+TEST_CASE("parallelFor: an exception comes out of it, and skips what hasn't started (#495)" *
+          mge::test::needsThreads()) {
     JobSystem jobs(3);
     std::atomic<int> runs{0};
     const auto fail = [&runs](JobSystem& where, std::size_t failing) {
@@ -412,10 +465,11 @@ TEST_CASE("JobGroup: the destructor waits, and what its jobs captured is gone (#
     CHECK(alive.use_count() == 1);
 }
 
-TEST_CASE("JobGroup: wait only runs what it waits for (#495)") {
+TEST_CASE("JobGroup: wait only runs what it waits for (#495)" * mge::test::needsThreads()) {
+    std::atomic<bool> background{false},
+        other{false}; // The worker may still set them when the pool is destroyed
     JobSystem jobs(1);
     BusyWorker worker(jobs);
-    std::atomic<bool> background{false}, other{false};
     std::atomic<int> done{0};
     jobs.run([&] { background = true; });
     JobGroup unrelated(jobs);
@@ -432,7 +486,8 @@ TEST_CASE("JobGroup: wait only runs what it waits for (#495)") {
     CHECK_FALSE(background);
 }
 
-TEST_CASE("JobGroup: wait doesn't start background jobs while others finish its own (#495)") {
+TEST_CASE("JobGroup: wait doesn't start background jobs while others finish its own (#495)" *
+          mge::test::needsThreads()) {
     JobSystem jobs(1);
     const std::thread::id here = std::this_thread::get_id();
     std::atomic<bool> started{false}, backgroundHere{false};
@@ -448,7 +503,8 @@ TEST_CASE("JobGroup: wait doesn't start background jobs while others finish its 
     CHECK_FALSE(backgroundHere);
 }
 
-TEST_CASE("JobGroup: whoever waits for a job helps with the loops and groups inside it (#495)") {
+TEST_CASE("JobGroup: whoever waits for a job helps with the loops and groups inside it (#495)" *
+          mge::test::needsThreads()) {
     JobSystem jobs(1);
     for (const int sleep : {0, 2}) { // ms: the thread that waits is still looking for work, or asleep
         CAPTURE(sleep);
@@ -474,7 +530,8 @@ TEST_CASE("JobGroup: whoever waits for a job helps with the loops and groups ins
     }
 }
 
-TEST_CASE("JobGroup: a thread that waits never misses the end of a job, awake or asleep (#495)") {
+TEST_CASE("JobGroup: a thread that waits never misses the end of a job, awake or asleep (#495)" *
+          mge::test::needsThreads()) {
     JobSystem jobs(1);
     for (int i = 0; i < 1000; ++i) {
         std::atomic<bool> started{false};
@@ -488,7 +545,8 @@ TEST_CASE("JobGroup: a thread that waits never misses the end of a job, awake or
     }
 }
 
-TEST_CASE("JobGroup: several threads can wait at once, each for its own jobs (#495)") {
+TEST_CASE("JobGroup: several threads can wait at once, each for its own jobs (#495)" *
+          mge::test::needsThreads()) {
     JobSystem jobs(3);
     std::atomic<int> done{0};
     const auto waitOften = [&](int seed) {
@@ -527,7 +585,7 @@ TEST_CASE("JobGroup: the first exception comes out of wait, after the other jobs
     CHECK(done == 20);
 }
 
-TEST_CASE("JobSystem: idle workers take first what somebody waits for (#495)") {
+TEST_CASE("JobSystem: idle workers take first what somebody waits for (#495)" * mge::test::needsThreads()) {
     JobSystem jobs(1);
     std::vector<int> order;
     std::atomic<int> done{0};

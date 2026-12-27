@@ -1,4 +1,6 @@
 // Streamed music (#218): AudioStream ring buffer + Mixer::playStream, checked sample by sample
+#include "../Threads.h"
+
 #include <doctest/doctest.h>
 
 #include <mge/synth/AudioStream.h>
@@ -90,7 +92,8 @@ TEST_CASE("AudioStream: streamed music plays sample-exact across ring, block and
     CHECK(mixer.musicStep() == -1);
 }
 
-TEST_CASE("AudioStream: a worker thread keeps a 5-minute stream fed with no gaps (#218)") {
+TEST_CASE("AudioStream: a worker thread keeps a 5-minute stream fed with no gaps (#218)" *
+          mge::test::needsThreads()) {
     const std::uint64_t length = std::uint64_t(kRate) * 300; // 5 minutes
     AudioStream stream(std::make_unique<TestDecoder>(length), std::size_t(kRate) / 2, false);
     Mixer mixer(kRate);

@@ -151,7 +151,10 @@ namespace mge {
 
     JobSystem::JobSystem(unsigned threads)
         : m_looksBeforeSleeping(std::max(threads, 1u) < std::thread::hardware_concurrency()) {
-        if (threads == 0) threads = std::max(2u, std::thread::hardware_concurrency()) - 1;
+        if (!kHasThreads || threads == kNoThreads)
+            threads = 0;
+        else if (threads == 0)
+            threads = std::max(2u, std::thread::hardware_concurrency()) - 1;
         m_queues = std::make_unique<Queue[]>(threads + 2);
         for (unsigned i = 0; i <= threads; i++) m_queues[i].addMemory();
         m_threads.reserve(threads); // Workers look at its size: it can't change while they run
@@ -197,6 +200,17 @@ namespace mge {
         const std::size_t queued = m_queues[group ? ownQueue() : m_threads.size() + 1].push(job, job, 1);
         if (wakeUp) callWorkers(queued);
         if (m_waiting > 0) wakeWaiting(group, false);
+        if (!group && m_threads.empty()) executeQueued();
+    }
+
+    // Without workers. Whoever is running them already goes on with the new ones, so a job that adds another
+    // one, which adds another one... doesn't fill the stack.
+    void JobSystem::executeQueued() {
+        Queue& background = m_queues[m_threads.size() + 1];
+        while (background.size > 0 && !m_executingQueued.exchange(true)) {
+            while (Job* job = background.take(false, nullptr)) execute(job);
+            m_executingQueued = false;
+        }
     }
 
     // Any job if there is no group. Otherwise, one that it waits for
@@ -341,7 +355,7 @@ namespace mge {
         }
         group.m_unfinished = helpers;
         Queue& queue = m_queues[ownQueue()];
-        queue.push(first, last, helpers);
+        if (helpers > 0) queue.push(first, last, helpers);
         if (m_waiting > 0) wakeWaiting(&group, false);
 
         // Workers that are looking for a job find it at once. The others are called if what is left, which is

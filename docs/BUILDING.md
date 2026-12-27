@@ -219,6 +219,38 @@ SDL_VIDEODRIVER=offscreen SDL_AUDIODRIVER=dummy MGE_MAX_FRAMES=300 ./build/sandb
 `MGE_MAX_FRAMES=N` makes any engine application exit cleanly after N frames, unless the game set
 `ApplicationConfig::maxFrames` itself.
 
+## WebAssembly
+
+The headless part of the engine (core, procedural generation, voxels, physics, synthesis, networking, UI, gameplay, narrative) also
+builds for WebAssembly, for Node.js and for browsers. There is no window, graphics or sound there yet: see
+[ADR 0016](adr/0016-webassembly.md). Install [Emscripten](https://emscripten.org/docs/getting_started/downloads.html) (CI uses
+7.0.5), and then:
+
+```bash
+source <emsdk>/emsdk_env.sh
+cmake --preset wasm -G Ninja && cmake --build --preset wasm && ctest --preset wasm   # → build-wasm/, tests in Node.js
+scripts/wasm.sh                                                                      # that, also with threads, and sizes
+node build-wasm/headless_smoke.js
+```
+
+**In a browser:** each build folder has a `run.html`, which runs a headless program in a worker and shows its log. Environment
+variables go in the address:
+
+```bash
+python3 -m http.server -d build-wasm      # http://localhost:8000/run.html?headless_smoke&MGE_PROFILE=0
+```
+
+In a page of yours, start the `.js` of the program in a worker, as `cmake/wasm/run.html` does: `Application::run()` returns at the end,
+and a page can't wait for it.
+
+**Threads** (`wasm-threads`, or `-DMGE_WASM_THREADS=ON`): the page has to come with the headers `Cross-Origin-Opener-Policy: same-origin`
+and `Cross-Origin-Embedder-Policy: require-corp`. Without threads, `JobSystem` has no workers, and each job runs where it is added.
+`JobSystem jobs(JobSystem::kNoThreads)` does the same on any platform, which tells you whether a bug comes from the threads.
+
+**Files:** programs for a browser only see files in memory. Put some there with
+`target_link_options(<game> PRIVATE "--preload-file=${CMAKE_SOURCE_DIR}/assets@/assets")` and `MGE_ASSET_DIR=/assets`. A tool that only runs in
+Node.js sees those of the computer with `mge_wasm_node_files(<target>)`.
+
 ## Shaders
 
 Shaders are GLSL (Vulkan dialect), compiled to SPIR‑V **at build time** and embedded in the
@@ -326,6 +358,7 @@ superseded runs are cancelled):
 | `sanitizers` | `asan` preset: the same tests and smoke runs under ASan + UBSan, with no display server |
 | `tsan` | `tsan` preset (clang): core, procgen and voxel tests under ThreadSanitizer (job system, parallel generation/meshing) |
 | `core-only` | `mge_core`, `mge_procgen` and `mge_voxel` build and their tests pass on a machine **without** SDL/GL headers |
+| `webassembly` | `scripts/wasm.sh`: the headless tests pass in Node.js, with and without threads; reports sizes. It only warns |
 | `lint` | `scripts/lint.sh`: clang-format and naming (22.1.8) |
 
 Dependencies come from `scripts/ci-install-deps.sh` (SDL3 build deps plus Mesa software drivers).

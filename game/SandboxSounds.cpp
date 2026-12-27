@@ -1,5 +1,4 @@
 #include <game/SandboxSounds.h>
-#include <mge/audio/AudioModule.h>
 
 namespace sandbox {
 
@@ -305,10 +304,6 @@ namespace sandbox {
         reg.splash = mixer.addSample(mge::renderSfx(sounds.splash(), rate));
         reg.throwSound = mixer.addSample(mge::renderSfx(sounds.throwSound(), rate));
         return reg;
-    }
-
-    RegisteredSounds registerSandboxSounds(mge::AudioModule& audio, const SandboxSounds& sounds) {
-        return registerSandboxSounds(audio.mixer(), sounds);
     }
 
 } // namespace sandbox
