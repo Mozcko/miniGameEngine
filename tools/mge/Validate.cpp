@@ -1,6 +1,7 @@
 #include "Validate.h"
 
 #include <mge/narrative/ChapterManifest.h>
+#include <mge/narrative/Cutscene.h>
 #include <mge/narrative/ShotDirector.h>
 #include <mge/core/AssetPack.h>
 #include <mge/core/dialogue/Dialogue.h>
@@ -585,6 +586,9 @@ namespace mge::cli {
         if (endsWith(name, ".scene.json") || endsWith(name, ".prefab.json") || endsWith(name, ".scene") ||
             endsWith(name, ".prefab"))
             return FileKind::Scene;
+        if (endsWith(name, ".cutscene.json") ||
+            (endsWith(name, ".json") && text.find("\"mge-cutscene\"") != std::string_view::npos))
+            return FileKind::Cutscene;
         if (endsWith(name, ".shots.json") ||
             (endsWith(name, ".json") && text.find("\"mge-shots\"") != std::string_view::npos))
             return FileKind::Shots;
@@ -873,14 +877,26 @@ namespace mge::cli {
         // References between sections (grades of shots, shots of timelines)
         std::vector<std::string> errors;
         narrative::parseShotManifest(*parsed.value, &errors);
-        for (const std::string& error : errors) {
-            Diagnostic d = make(file, "shots.reference", error);
-            if (const std::size_t colon = error.find(": "); colon != std::string::npos) {
-                d.path = error.substr(0, colon);
-                d.message = error.substr(colon + 2);
-            }
-            out.push_back(std::move(d));
-        }
+        addPathErrors(errors, file, "shots.reference", out);
+        return out;
+    }
+
+    std::vector<Diagnostic> validateCutsceneText(std::string_view text, const std::string& file) {
+        std::vector<Diagnostic> out;
+        const std::optional<json::Value> value = parseJsonFile(text, file, out);
+        if (!value) return out;
+        static const json::Value kSchema = narrative::cutsceneSchema();
+        validateSchema(kSchema, *value, out);
+        for (Diagnostic& d : out) d.file = file;
+        if (!out.empty()) return out;
+        // What goes in each track, and the names of shots, grades and sections
+        std::vector<std::string> errors;
+        narrative::parseCutscene(*value, &errors, [&](const std::string& path) -> std::optional<json::Value> {
+            std::string shots;
+            if (!readText(std::filesystem::path(file).parent_path() / path, shots)) return std::nullopt;
+            return json::parse(shots).value;
+        });
+        addPathErrors(errors, file, "cutscene.invalid", out);
         return out;
     }
 
@@ -1018,6 +1034,7 @@ namespace mge::cli {
         case FileKind::Localization: return validateLocalizationText(text, name);
         case FileKind::Pack: return validatePackFile(file);
         case FileKind::Shots: return validateShotsText(text, name);
+        case FileKind::Cutscene: return validateCutsceneText(text, name);
         case FileKind::Chapter: return validateChapterText(text, name);
         case FileKind::VoManifest: return validateVoManifestText(text, name);
         case FileKind::Abilities: return validateGameplayText(text, name, FileKind::Abilities);
@@ -1046,7 +1063,9 @@ namespace mge::cli {
                        "\"mge-scene\"),\n"
                     << "Yarn dialogue (.yarn), localization tables (.csv), abilities (.abilities.json), "
                        "items\n"
-                    << "(.items.json), quests (.quests.json) and asset packs (.pak).\n"
+                    << "(.items.json), quests (.quests.json), shots (.shots.json), cutscenes "
+                       "(.cutscene.json)\n"
+                    << "and asset packs (.pak).\n"
                     << "Prints one JSON object per problem: {file, line, column, path, code, message, "
                        "severity}.\n"
                     << "Exit code 1 when there is any error (warnings alone exit 0).\n\n"
@@ -1058,6 +1077,7 @@ namespace mge::cli {
                     << "  --print-schema scene Print the scene JSON Schema (docs/schemas/scene.schema.json)\n"
                     << "  --print-schema shots Print the shot manifest JSON Schema "
                        "(docs/schemas/shots.schema.json)\n"
+                    << "  --print-schema cutscene   The same for cutscenes\n"
                     << "  --print-schema abilities  The same for abilities and effects\n"
                     << "  --print-schema items      The same for items\n"
                     << "  --print-schema quests     The same for quests\n"
@@ -1079,7 +1099,8 @@ namespace mge::cli {
                 json::Value schema;
                 if (kind == "scene") schema = sceneSchema(validationReflection());
                 if (kind == "shots") schema = narrative::shotManifestSchema();
-                std::string kinds = "scene, shots";
+                if (kind == "cutscene") schema = narrative::cutsceneSchema();
+                std::string kinds = "scene, shots, cutscene";
                 for (const GameplayFormat& format : kGameplayFormats) {
                     if (kind == format.name) schema = format.schema();
                     kinds += std::string(", ") + format.name;

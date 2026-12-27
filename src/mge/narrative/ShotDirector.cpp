@@ -5,6 +5,7 @@
 #include <mge/core/ecs/Camera.h>
 #include <mge/core/ecs/Registry.h>
 #include <mge/core/ecs/Transform.h>
+#include <mge/narrative/NarrativeReader.h>
 
 #include <algorithm>
 #include <array>
@@ -31,41 +32,13 @@ namespace mge::narrative {
             return glm::quatLookAtRH(forward, up);
         }
 
-        struct Reader {
-            std::vector<std::string>* errors;
-            bool ok = true;
-            void error(const std::string& path, const std::string& message) {
-                ok = false;
-                if (errors) errors->push_back(path + ": " + message);
-            }
-            glm::vec3 vec3(const json::Value& v, const std::string& path, glm::vec3 fallback) {
-                if (v.isNull()) return fallback;
-                if (!v.isArray() || v.size() != 3 || !v[0].isNumber() || !v[1].isNumber() ||
-                    !v[2].isNumber()) {
-                    error(path, "expected [x, y, z]");
-                    return fallback;
-                }
-                return glm::vec3(float(v[0].asNumber()), float(v[1].asNumber()), float(v[2].asNumber()));
-            }
-            float number(const json::Value& object, const char* key, const std::string& path,
-                         float fallback) {
-                const json::Value& v = object[key];
-                if (v.isNull()) return fallback;
-                if (!v.isNumber()) {
-                    error(path + "/" + key, "expected a number");
-                    return fallback;
-                }
-                return float(v.asNumber());
-            }
-        };
-
         std::optional<ease::Ease> easeByName(const std::string& name) {
             for (std::size_t i = 0; i < kEaseNames.size(); ++i)
                 if (name == kEaseNames[i]) return ease::Ease(i);
             return std::nullopt;
         }
 
-        ShotGrade readGrade(Reader& r, const json::Value& v, const std::string& path) {
+        ShotGrade readGrade(narrative_detail::Reader& r, const json::Value& v, const std::string& path) {
             ShotGrade g;
             if (!v.isObject()) {
                 r.error(path, "expected an object");
@@ -79,6 +52,14 @@ namespace mge::narrative {
             g.gamma = r.vec3(v["gamma"], path + "/gamma", g.gamma);
             g.gain = r.vec3(v["gain"], path + "/gain", g.gain);
             return g;
+        }
+
+        // The height of the bars on a 16:9 reference, so that "none" ↔ "scope" eases smoothly
+        float mixLetterbox(float from, float to, float t) {
+            const float ref = 16.0f / 9.0f;
+            const float a = letterboxBars(from, ref), b = letterboxBars(to, ref);
+            const float bars = a + (b - a) * t;
+            return bars > 0.0f ? ref / (1.0f - 2.0f * bars) : 0.0f;
         }
 
         std::string argText(const json::Value& v) {
@@ -97,6 +78,136 @@ namespace mge::narrative {
             return end && end != args[index].c_str() ? value : fallback;
         }
     } // namespace
+
+    namespace narrative_detail {
+        void Reader::error(const std::string& path, const std::string& message) {
+            ok = false;
+            if (errors) errors->push_back(path + ": " + message);
+        }
+
+        glm::vec3 Reader::vec3(const json::Value& v, const std::string& path, glm::vec3 fallback) {
+            if (v.isNull()) return fallback;
+            if (!v.isArray() || v.size() != 3 || !v[0].isNumber() || !v[1].isNumber() || !v[2].isNumber()) {
+                error(path, "expected [x, y, z]");
+                return fallback;
+            }
+            return glm::vec3(float(v[0].asNumber()), float(v[1].asNumber()), float(v[2].asNumber()));
+        }
+
+        float Reader::number(const json::Value& object, const char* key, const std::string& path,
+                             float fallback) {
+            const json::Value& v = object[key];
+            if (v.isNull()) return fallback;
+            if (!v.isNumber()) {
+                error(path + "/" + key, "expected a number");
+                return fallback;
+            }
+            return float(v.asNumber());
+        }
+
+        ease::Ease Reader::ease(const json::Value& object, const std::string& path, ease::Ease fallback) {
+            if (!object["ease"].isString()) return fallback;
+            const std::string& name = object["ease"].asString();
+            if (const std::optional<ease::Ease> found = easeByName(name)) return *found;
+            error(path + "/ease", "unknown curve \"" + name + "\"");
+            return fallback;
+        }
+
+        ShotDef readShot(Reader& r, const json::Value& v, const std::string& path, const ShotManifest& m) {
+            ShotDef def;
+            if (!v.isObject()) {
+                r.error(path, "expected an object");
+                return def;
+            }
+            def.position = r.vec3(v["position"], path + "/position", def.position);
+            def.target = r.vec3(v["target"], path + "/target", def.target);
+            def.fovY = glm::radians(r.number(v, "fov", path, glm::degrees(def.fovY)));
+            def.duration = std::max(r.number(v, "duration", path, def.duration), 0.0f);
+            def.letterbox = std::max(r.number(v, "letterbox", path, def.letterbox), 0.0f);
+            def.gradeSeconds = r.number(v, "gradeSeconds", path, def.gradeSeconds);
+            def.ease = r.ease(v, path, def.ease);
+            def.grade = v.string("grade");
+            if (!def.grade.empty() && !m.grades.count(def.grade))
+                r.error(path + "/grade", "unknown grade \"" + def.grade + "\"");
+            const json::Value& lights = v["lights"];
+            for (std::size_t i = 0; i < lights.size(); ++i) {
+                const std::string lp = path + "/lights/" + std::to_string(i);
+                LightCue cue;
+                cue.name = lights[i].string("name");
+                if (cue.name.empty()) r.error(lp + "/name", "missing light name");
+                cue.color = r.vec3(lights[i]["color"], lp + "/color", cue.color);
+                cue.intensity = r.number(lights[i], "intensity", lp, cue.intensity);
+                def.lights.push_back(cue);
+            }
+            return def;
+        }
+
+        void readShots(Reader& r, const json::Value& value, ShotManifest& m) {
+            if (value["grades"].isObject())
+                for (const auto& [name, grade] : value["grades"].asObject())
+                    m.grades[name] = readGrade(r, grade, "/grades/" + name);
+            if (value["shots"].isObject())
+                for (const auto& [name, v] : value["shots"].asObject())
+                    m.shots[name] = readShot(r, v, "/shots/" + name, m);
+        }
+
+        json::Value vec3Schema() {
+            return json::Value::Object{{"type", "array"},
+                                       {"items", json::Value::Object{{"type", "number"}}},
+                                       {"minItems", 3},
+                                       {"maxItems", 3}};
+        }
+
+        json::Value easeSchema() {
+            return json::Value::Object{{"type", "string"},
+                                       {"enum", json::Value::Array(kEaseNames.begin(), kEaseNames.end())}};
+        }
+
+        json::Value gradeSchema() {
+            using Object = json::Value::Object;
+            const auto number = [] { return json::Value(Object{{"type", "number"}}); };
+            const json::Value vec3 = vec3Schema();
+            Object grade{{"type", "object"},
+                         {"additionalProperties", false},
+                         {"properties", Object{{"contrast", number()},
+                                               {"saturation", number()},
+                                               {"temperature", number()},
+                                               {"tint", number()},
+                                               {"lift", vec3},
+                                               {"gamma", vec3},
+                                               {"gain", vec3}}}};
+            return grade;
+        }
+
+        json::Value shotSchema() {
+            using Object = json::Value::Object;
+            using Array = json::Value::Array;
+            const auto number = [] { return json::Value(Object{{"type", "number"}}); };
+            const json::Value vec3 = vec3Schema();
+            Object light{
+                {"type", "object"},
+                {"required", Array{"name"}},
+                {"additionalProperties", false},
+                {"properties",
+                 Object{{"name", Object{{"type", "string"}}}, {"color", vec3}, {"intensity", number()}}}};
+            Object shot{
+                {"type", "object"},
+                {"additionalProperties", false},
+                {"properties", Object{{"position", vec3},
+                                      {"target", vec3},
+                                      {"fov", Object{{"type", "number"},
+                                                     {"description", "Vertical field of view in degrees"}}},
+                                      {"duration", number()},
+                                      {"ease", easeSchema()},
+                                      {"letterbox", number()},
+                                      {"grade", Object{{"type", "string"}}},
+                                      {"gradeSeconds", number()},
+                                      {"lights", Object{{"type", "array"}, {"items", json::Value(light)}}}}}};
+            return shot;
+        }
+    } // namespace narrative_detail
+
+    using narrative_detail::Reader;
 
     bool ShotGrade::operator==(const ShotGrade& o) const {
         return contrast == o.contrast && saturation == o.saturation && temperature == o.temperature &&
@@ -120,6 +231,28 @@ namespace mge::narrative {
         return 0.5f * (1.0f - screenAspect / letterboxAspect);
     }
 
+    ShotState mixShots(const ShotState& a, const ShotState& b, float t) {
+        if (t <= 0.0f) return a;
+        if (t >= 1.0f) return b;
+        ShotState s = b;
+        s.position = glm::mix(a.position, b.position, t);
+        s.rotation = glm::slerp(a.rotation, b.rotation, t);
+        s.fovY = a.fovY + (b.fovY - a.fovY) * t;
+        s.grade = mixGrades(a.grade, b.grade, t);
+        s.letterbox = mixLetterbox(a.letterbox, b.letterbox, t);
+        return s;
+    }
+
+    ShotState shotState(const ShotDef& def, const std::string& name) {
+        ShotState s;
+        s.position = def.position;
+        s.rotation = lookAt(def.position, def.target);
+        s.fovY = def.fovY;
+        s.letterbox = def.letterbox;
+        s.shot = name;
+        return s;
+    }
+
     bool isDirectorVerb(const std::string& verb) {
         return std::find_if(kVerbs.begin(), kVerbs.end(), [&](const char* v) { return verb == v; }) !=
                kVerbs.end();
@@ -134,45 +267,7 @@ namespace mge::narrative {
             return std::nullopt;
         }
         if (value.integer("version", 1) != 1) r.error("/version", "unsupported version");
-        if (value["grades"].isObject())
-            for (const auto& [name, grade] : value["grades"].asObject())
-                m.grades[name] = readGrade(r, grade, "/grades/" + name);
-        if (value["shots"].isObject()) {
-            for (const auto& [name, v] : value["shots"].asObject()) {
-                const std::string path = "/shots/" + name;
-                if (!v.isObject()) {
-                    r.error(path, "expected an object");
-                    continue;
-                }
-                ShotDef def;
-                def.position = r.vec3(v["position"], path + "/position", def.position);
-                def.target = r.vec3(v["target"], path + "/target", def.target);
-                def.fovY = glm::radians(r.number(v, "fov", path, glm::degrees(def.fovY)));
-                def.duration = std::max(r.number(v, "duration", path, def.duration), 0.0f);
-                def.letterbox = std::max(r.number(v, "letterbox", path, def.letterbox), 0.0f);
-                def.gradeSeconds = r.number(v, "gradeSeconds", path, def.gradeSeconds);
-                if (v["ease"].isString()) {
-                    if (auto e = easeByName(v["ease"].asString()))
-                        def.ease = *e;
-                    else
-                        r.error(path + "/ease", "unknown curve \"" + v["ease"].asString() + "\"");
-                }
-                def.grade = v.string("grade");
-                if (!def.grade.empty() && !m.grades.count(def.grade))
-                    r.error(path + "/grade", "unknown grade \"" + def.grade + "\"");
-                const json::Value& lights = v["lights"];
-                for (std::size_t i = 0; i < lights.size(); ++i) {
-                    const std::string lp = path + "/lights/" + std::to_string(i);
-                    LightCue cue;
-                    cue.name = lights[i].string("name");
-                    if (cue.name.empty()) r.error(lp + "/name", "missing light name");
-                    cue.color = r.vec3(lights[i]["color"], lp + "/color", cue.color);
-                    cue.intensity = r.number(lights[i], "intensity", lp, cue.intensity);
-                    def.lights.push_back(cue);
-                }
-                m.shots[name] = std::move(def);
-            }
-        }
+        narrative_detail::readShots(r, value, m);
         if (value["timelines"].isObject()) {
             for (const auto& [name, steps] : value["timelines"].asObject()) {
                 const std::string path = "/timelines/" + name;
@@ -205,38 +300,8 @@ namespace mge::narrative {
     json::Value shotManifestSchema() {
         using Object = json::Value::Object;
         using Array = json::Value::Array;
-        const auto number = [] { return json::Value(Object{{"type", "number"}}); };
-        const json::Value vec3 = Object{
-            {"type", "array"}, {"items", Object{{"type", "number"}}}, {"minItems", 3}, {"maxItems", 3}};
-        Array easeNames(kEaseNames.begin(), kEaseNames.end());
-        Object grade{{"type", "object"},
-                     {"additionalProperties", false},
-                     {"properties", Object{{"contrast", number()},
-                                           {"saturation", number()},
-                                           {"temperature", number()},
-                                           {"tint", number()},
-                                           {"lift", vec3},
-                                           {"gamma", vec3},
-                                           {"gain", vec3}}}};
-        Object light{
-            {"type", "object"},
-            {"required", Array{"name"}},
-            {"additionalProperties", false},
-            {"properties",
-             Object{{"name", Object{{"type", "string"}}}, {"color", vec3}, {"intensity", number()}}}};
-        Object shot{
-            {"type", "object"},
-            {"additionalProperties", false},
-            {"properties",
-             Object{{"position", vec3},
-                    {"target", vec3},
-                    {"fov", Object{{"type", "number"}, {"description", "Vertical field of view in degrees"}}},
-                    {"duration", number()},
-                    {"ease", Object{{"type", "string"}, {"enum", easeNames}}},
-                    {"letterbox", number()},
-                    {"grade", Object{{"type", "string"}}},
-                    {"gradeSeconds", number()},
-                    {"lights", Object{{"type", "array"}, {"items", json::Value(light)}}}}}};
+        const json::Value grade = narrative_detail::gradeSchema();
+        const json::Value shot = narrative_detail::shotSchema();
         Object step{
             {"type", "array"}, {"minItems", 1}, {"items", Object{{"type", Array{"string", "number"}}}}};
         Object schema{
@@ -464,12 +529,9 @@ namespace mge::narrative {
         }
         if (m_letterboxActive) {
             m_letterboxActive = m_letterbox.update(dt);
-            // Interpolate the bar height on a 16:9 reference so "none" ↔ "scope" eases smoothly
-            const float ref = 16.0f / 9.0f;
-            const float a = letterboxBars(m_letterboxFrom, ref), b = letterboxBars(m_letterboxTo, ref);
-            const float bars = a + (b - a) * m_letterbox.value();
-            m_state.letterbox =
-                m_letterboxActive ? (bars > 0.0f ? ref / (1.0f - 2.0f * bars) : 0.0f) : m_letterboxTo;
+            m_state.letterbox = m_letterboxActive
+                                    ? mixLetterbox(m_letterboxFrom, m_letterboxTo, m_letterbox.value())
+                                    : m_letterboxTo;
         }
         if (m_waitLeft > 0.0f) m_waitLeft = std::max(0.0f, m_waitLeft - dt);
         if (m_timeline && !m_timeline->update(dt)) m_timeline.reset();

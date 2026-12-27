@@ -1,0 +1,424 @@
+// Cutscenes as data (#541): what each track does, sections, dialogues that branch, seeking and skipping
+#include <doctest/doctest.h>
+
+#include <mge/core/AssetManager.h>
+#include <mge/core/ecs/Camera.h>
+#include <mge/core/ecs/Registry.h>
+#include <mge/core/ecs/Transform.h>
+#include <mge/core/ecs/World.h>
+#include <mge/narrative/CutscenePlayer.h>
+
+#include <algorithm>
+#include <chrono>
+#include <filesystem>
+#include <fstream>
+#include <memory>
+#include <string>
+#include <vector>
+
+using namespace mge;
+using namespace mge::narrative;
+using Type = CutsceneEvent::Type;
+
+namespace {
+    const char* kScene = R"({
+        "format": "mge-cutscene", "blendOut": 1,
+        "grades": {"noir": {"saturation": 0}},
+        "shots": {
+            "wide": {"position": [0, 2, 8], "target": [0, 2, 0], "fov": 60, "letterbox": 2.39, "grade": "noir"},
+            "ana":  {"position": [2, 2, 2], "target": [2, 2, 0], "fov": 30, "lights": [{"name": "lamp"}]}
+        },
+        "sections": {
+            "main": {"next": "goodbye", "tracks": [
+                {"type": "camera", "keys": [{"time": 2, "shot": "ana", "blend": 1, "ease": "linear"},
+                                            {"time": 0, "shot": "wide"}]},
+                {"type": "animation", "actor": "Ana", "clips": [
+                    {"time": 0, "clip": "sit", "in": 0, "loop": true},
+                    {"time": 2, "clip": "stand", "in": 0.5, "speed": 2, "offset": 0.25}]},
+                {"type": "transform", "actor": "Ana", "keys": [
+                    {"time": 1}, {"time": 3, "position": [4, 0, 0]}, {"time": 4, "rotation": [0, 90, 0]}]},
+                {"type": "morph", "actor": "Ana", "target": "smile", "keys": [
+                    {"time": 1, "value": 0}, {"time": 2, "value": 1, "ease": "linear"}]},
+                {"type": "value", "name": "rain", "keys": [{"time": 0, "value": 2}, {"time": 4, "value": 4, "ease": "linear"}]},
+                {"type": "sound", "cues": [{"time": 0, "id": "rain"}]},
+                {"type": "line", "cues": [{"time": 0.5, "speaker": "Ana", "text": "You came.", "voice": "ana_1", "duration": 1}]},
+                {"type": "event", "cues": [{"time": 2.5, "name": "open_door", "args": ["left", 2]}]},
+                {"type": "dialogue", "cues": [{"time": 3.5, "node": "Ask"}]}
+            ]},
+            "angry": {"next": "goodbye", "duration": 1, "tracks": [
+                {"type": "transform", "actor": "Ben", "keys": [{"time": 1, "position": [0, 0, -5]}]},
+                {"type": "event", "cues": [{"time": 1, "name": "slam"}]}]},
+            "goodbye": {"tracks": [
+                {"type": "camera", "keys": [{"time": 0, "shot": {"position": [0, 1, 5], "target": [0, 1, 0]}}]},
+                {"type": "animation", "actor": "Ana", "clips": [{"time": 0, "clip": "wave", "duration": 1.5, "in": 0.5, "out": 0.5}]},
+                {"type": "transform", "actor": "Ana", "keys": [{"time": 2, "position": [4, 0, 6]}]}]}
+        }
+    })";
+    const char* kYarn =
+        "title: Ask\n---\nAna: Why?\n<<look ben>>\n-> I had to.\n    Ana: I see.\n-> None of your "
+        "business.\n    <<section angry>>\n    Ana: Fine.\n===\n";
+
+    std::shared_ptr<const Cutscene> parse(const std::string& text = kScene) {
+        const json::ParseResult parsed = json::parse(text);
+        REQUIRE_MESSAGE(parsed, parsed.error);
+        std::vector<std::string> errors;
+        std::optional<Cutscene> cutscene = parseCutscene(*parsed.value, &errors);
+        for (const std::string& error : errors) MESSAGE(error);
+        REQUIRE(cutscene);
+        return std::make_shared<const Cutscene>(std::move(*cutscene));
+    }
+
+    struct Stage {
+        Registry registry;
+        DialogueProgram program;
+        std::unique_ptr<DialogueRunner> runner;
+        Entity ana, ben, camera;
+        CutscenePlayer player;
+        std::vector<CutsceneEvent> events;
+
+        explicit Stage(bool dialogue = true) : player(parse()) {
+            REQUIRE(program.parse(kYarn));
+            runner = std::make_unique<DialogueRunner>(program);
+            ana = registry.create();
+            registry.add<Transform>(ana).position = {0.0f, 0.0f, 2.0f};
+            ben = registry.create();
+            registry.add<Transform>(ben).position = {1.0f, 0.0f, 0.0f};
+            camera = registry.create();
+            registry.add<Transform>(camera).position = {9.0f, 9.0f, 9.0f};
+            registry.add<Camera>(camera).fovY = 1.0f;
+            player.bind("Ana", ana);
+            player.bind("Ben", ben);
+            player.setCamera(camera);
+            if (dialogue) player.setDialogue(runner.get());
+        }
+        void update(float dt) {
+            player.update(registry, dt);
+            collect();
+        }
+        void collect() {
+            for (CutsceneEvent& event : player.takeEvents()) events.push_back(std::move(event));
+        }
+        // Plays it as a game would, with this answer
+        void run(std::size_t answer, float dt = 1.0f / 64.0f) {
+            for (int i = 0; i < 10000 && player.playing(); ++i) {
+                update(dt);
+                if (!player.waiting() || !runner->running()) continue;
+                if (runner->step() == DialogueRunner::Step::Options) runner->choose(answer);
+                if (runner->step() == DialogueRunner::Step::Command) player.handleCommand(runner->command());
+                runner->advance();
+            }
+            CHECK_FALSE(player.playing());
+        }
+        std::vector<std::string> ids(Type type) const {
+            std::vector<std::string> out;
+            for (const CutsceneEvent& event : events)
+                if (event.type == type) out.push_back(event.id);
+            return out;
+        }
+        glm::vec3 at(Entity entity) { return registry.get<Transform>(entity).position; }
+        const std::vector<ClipPlay>& clips() { return registry.get<AnimationOverlay>(ana).clips; }
+    };
+
+    bool close(const glm::vec3& a, const glm::vec3& b) {
+        return glm::distance(a, b) < 1e-3f;
+    }
+} // namespace
+
+TEST_CASE("cutscene: the tracks at each moment (#541)") {
+    Stage s;
+    CHECK(s.player.cutscene()->actors() == std::vector<std::string>{"Ana", "Ben"});
+    CHECK(s.player.play());
+    s.update(0.0f);
+    CHECK(s.player.section() == "main");
+    CHECK(s.player.duration() == 4.0f);
+    CHECK(s.ids(Type::Sound) == std::vector<std::string>{"rain"});
+    CHECK(close(s.at(s.camera), {0.0f, 2.0f, 8.0f}));
+    CHECK(s.registry.get<Camera>(s.camera).fovY == doctest::Approx(glm::radians(60.0f)));
+    CHECK(s.player.view().shot == "wide");
+    CHECK(s.player.view().grade.saturation == 0.0f);
+    CHECK(s.player.view().letterbox == doctest::Approx(2.39f));
+    REQUIRE(s.clips().size() == 1);
+    CHECK(s.clips()[0].clip == "sit");
+    CHECK(s.clips()[0].loop);
+    CHECK(s.player.lines().empty());
+
+    s.update(1.0f);
+    CHECK(close(s.at(s.ana), {0.0f, 0.0f, 2.0f})); // A key without anything: still where it was
+    REQUIRE(s.player.lines().size() == 1);
+    CHECK(s.player.lines()[0]->text == "You came.");
+    REQUIRE(s.ids(Type::Line).size() == 1);
+    CHECK(s.events[1].voice == "ana_1");
+    CHECK(s.player.value("rain") == doctest::Approx(2.5f));
+    CHECK(s.player.value("snow", 7.0f) == 7.0f);
+
+    s.update(1.25f); // 2.25
+    CHECK(s.ids(Type::Light) == std::vector<std::string>{"lamp"});
+    CHECK(close(s.at(s.camera), {0.5f, 2.0f, 6.5f}));
+    CHECK(s.player.view().grade.saturation == 0.0f); // This shot has no grade of its own
+    CHECK(s.at(s.ana).x == doctest::Approx(2.5f));
+    REQUIRE(s.clips().size() == 2); // The new one over the old one, until it's all there
+    CHECK(s.clips()[0].clip == "sit");
+    CHECK(s.clips()[0].weight == 1.0f);
+    CHECK(s.clips()[1].weight == doctest::Approx(0.5f));
+    CHECK(s.clips()[1].time == doctest::Approx(0.75f));
+    REQUIRE(s.registry.get<AnimationOverlay>(s.ana).morphs.size() == 1);
+    CHECK(s.registry.get<AnimationOverlay>(s.ana).morphs[0].value == 1.0f);
+
+    s.update(1.0f); // 3.25
+    REQUIRE(s.clips().size() == 1);
+    CHECK(s.clips()[0].clip == "stand");
+    REQUIRE(s.ids(Type::Event) == std::vector<std::string>{"open_door"});
+    const auto door = std::find_if(s.events.begin(), s.events.end(),
+                                   [](const CutsceneEvent& e) { return e.type == Type::Event; });
+    CHECK(door->args == std::vector<std::string>{"left", "2"});
+    CHECK_FALSE(door->skipped);
+}
+
+TEST_CASE("cutscene: the camera comes from the game and goes back to it (#541)") {
+    Stage s(false);
+    s.player.setCutscene(parse(R"({"format": "mge-cutscene", "blendOut": 1, "duration": 4, "tracks": [
+        {"type": "camera", "keys": [{"time": 0, "blend": 2, "ease": "linear",
+                                     "shot": {"position": [1, 9, 9], "target": [1, 9, 0]}}]}]})"));
+    REQUIRE(s.player.play());
+    s.update(1.0f);
+    CHECK(close(s.at(s.camera), {5.0f, 9.0f, 9.0f}));
+    s.update(0.5f);
+    CHECK(close(s.at(s.camera), {3.0f, 9.0f, 9.0f})); // From where the game had it, not from where it was
+    s.registry.get<Transform>(s.camera).position = {17.0f, 9.0f, 9.0f}; // The game moves its camera meanwhile
+    s.update(2.0f);
+    CHECK(close(s.at(s.camera), {9.0f, 9.0f, 9.0f}));
+    s.update(1.0f);
+    CHECK_FALSE(s.player.playing());
+    CHECK(close(s.at(s.camera), {17.0f, 9.0f, 9.0f}));
+    CHECK(s.registry.get<Camera>(s.camera).fovY == 1.0f);
+    CHECK(s.ids(Type::Finished).size() == 1);
+}
+
+TEST_CASE("cutscene: a choice in a dialogue says what comes next (#541)") {
+    Stage s;
+    REQUIRE(s.player.play());
+    for (int i = 0; i < 10; ++i) s.update(0.5f);
+    CHECK(s.player.waiting());
+    CHECK(s.player.time() == 3.5f);
+    CHECK(s.ids(Type::Dialogue) == std::vector<std::string>{"Ask"});
+    REQUIRE(s.runner->step() == DialogueRunner::Step::Line);
+    CHECK(s.runner->line().text == "Why?");
+
+    SUBCASE("on with this section") {
+        s.run(0);
+        CHECK(s.ids(Type::Event) == std::vector<std::string>{"open_door"});
+        CHECK(close(s.at(s.ben), {1.0f, 0.0f, 0.0f}));
+    }
+    SUBCASE("to another section, and its next one") {
+        s.runner->advance(); // <<look ben>>
+        s.runner->advance();
+        REQUIRE(s.runner->step() == DialogueRunner::Step::Options);
+        s.runner->choose(1);
+        s.runner->advance();
+        REQUIRE(s.runner->step() == DialogueRunner::Step::Command);
+        CHECK(s.player.handleCommand(s.runner->command()));
+        CHECK_FALSE(s.player.handleCommand({"look", {"ben"}}));
+        s.runner->advance();
+        s.update(0.5f);
+        CHECK(s.player.section() == "main"); // "Fine." is still to be read
+        s.runner->advance();
+        s.update(0.5f);
+        CHECK(s.player.section() == "angry");
+        CHECK(s.player.time() == 0.5f);
+        CHECK(close(s.at(s.camera), {2.0f, 2.0f, 2.0f})); // Without a camera of its own, the one there was
+        s.run(1);
+        CHECK(s.ids(Type::Event) == std::vector<std::string>{"open_door", "slam"});
+        CHECK(close(s.at(s.ben), {0.0f, 0.0f, -5.0f}));
+    }
+    CHECK(close(s.at(s.ana), {4.0f, 0.0f, 6.0f}));
+    CHECK(s.clips().empty());
+    CHECK(close(s.at(s.camera), {9.0f, 9.0f, 9.0f}));
+}
+
+TEST_CASE("cutscene: clips go on below the first ones of the next section (#541)") {
+    Stage s;
+    REQUIRE(s.player.play("main"));
+    s.update(3.5f);
+    while (s.runner->running()) {
+        if (s.runner->step() == DialogueRunner::Step::Options) s.runner->choose(0);
+        s.runner->advance();
+    }
+    s.update(0.75f); // 0.25 into the next one
+    REQUIRE(s.player.section() == "goodbye");
+    REQUIRE(s.clips().size() == 2);
+    CHECK(s.clips()[0].clip == "stand");
+    CHECK(s.clips()[0].weight == 1.0f);
+    CHECK(s.clips()[1].clip == "wave");
+    CHECK(s.clips()[1].weight == doctest::Approx(0.5f));
+    s.update(0.25f);
+    CHECK(s.clips().size() == 1);
+    s.update(0.75f);
+    CHECK(s.clips()[0].weight == doctest::Approx(0.5f)); // "out"
+    s.update(0.25f);
+    CHECK(s.clips().empty());
+}
+
+TEST_CASE("cutscene: skipping and seeking end as playing it (#541)") {
+    for (const std::size_t answer : {std::size_t(0), std::size_t(1)}) {
+        Stage played, coarse, skipped;
+        played.player.play();
+        played.run(answer);
+        coarse.player.play();
+        coarse.run(answer, 0.7f);
+        skipped.player.play();
+        skipped.update(0.1f);
+        skipped.player.skip(skipped.registry); // To the choice
+        skipped.collect();
+        CHECK(skipped.player.waiting());
+        REQUIRE(skipped.runner->step() == DialogueRunner::Step::Options);
+        CHECK(skipped.ids(Type::Event) == std::vector<std::string>{"open_door", "look"});
+        CHECK(std::all_of(skipped.events.begin(), skipped.events.end(),
+                          [](const CutsceneEvent& e) { return e.skipped || e.type != Type::Event; }));
+        CHECK(skipped.ids(Type::Sound) == std::vector<std::string>{"rain"}); // From before
+        CHECK(skipped.ids(Type::Line).empty());
+        CHECK(skipped.ids(Type::Jumped).size() == 1);
+        skipped.player.skip(skipped.registry); // Nobody can choose for the player
+        CHECK(skipped.player.waiting());
+        skipped.runner->choose(answer);
+        skipped.runner->advance();
+        skipped.player.skip(skipped.registry); // The rest
+        CHECK_FALSE(skipped.player.playing());
+        for (Stage* s : {&coarse, &skipped}) {
+            for (Entity Stage::* who : {&Stage::ana, &Stage::ben, &Stage::camera}) {
+                const Transform& a = played.registry.get<Transform>(played.*who);
+                const Transform& b = s->registry.get<Transform>(s->*who);
+                CHECK(a.position == b.position);
+                CHECK(a.rotation == b.rotation);
+            }
+            CHECK(s->clips().empty());
+        }
+    }
+}
+
+TEST_CASE("cutscene: a moment is the same wherever it's reached from (#541)") {
+    Stage stepped, sought;
+    stepped.player.play();
+    for (int i = 0; i < 9; ++i) stepped.update(0.25f);
+    sought.player.play();
+    sought.player.seek(sought.registry, 3.9f);
+    sought.collect();
+    CHECK_FALSE(sought.player.waiting()); // It passes by dialogues
+    CHECK(sought.ids(Type::Event) == std::vector<std::string>{"open_door"});
+    sought.player.seek(sought.registry, 2.25f);
+    CHECK(sought.player.time() == stepped.player.time());
+    CHECK(sought.at(sought.ana) == stepped.at(stepped.ana));
+    CHECK(sought.at(sought.camera) == stepped.at(stepped.camera));
+    REQUIRE(sought.clips().size() == stepped.clips().size());
+    for (std::size_t i = 0; i < sought.clips().size(); ++i) {
+        CHECK(sought.clips()[i].time == stepped.clips()[i].time);
+        CHECK(sought.clips()[i].weight == stepped.clips()[i].weight);
+    }
+    sought.player.seek(sought.registry, 0.0f);
+    CHECK(close(sought.at(sought.ana), {0.0f, 0.0f, 2.0f}));
+    sought.events.clear();
+    sought.update(0.0f);
+    CHECK(sought.ids(Type::Sound) == std::vector<std::string>{"rain"}); // From the start again
+}
+
+TEST_CASE("cutscene: waiting, pausing, stopping (#541)") {
+    Stage s(false); // The game does the dialogues by itself
+    s.player.play();
+    s.update(3.0f);
+    s.player.setPaused(true);
+    s.update(1.0f);
+    CHECK(s.player.time() == 3.0f);
+    s.player.setPaused(false);
+    s.player.setCutscene(parse(R"({"format": "mge-cutscene", "tracks": [
+        {"type": "animation", "actor": "Ana", "clips": [{"time": 0, "clip": "idle", "loop": true}]},
+        {"type": "dialogue", "cues": [{"time": 1, "node": "X"}, {"time": 2, "node": "Bark", "hold": false}]}],
+        "duration": 3})"));
+    s.player.play();
+    s.update(2.0f);
+    CHECK(s.player.waiting());
+    CHECK(s.player.time() == 1.0f);
+    CHECK(s.clips()[0].time == 2.0f); // It still breathes
+    s.player.skip(s.registry);
+    CHECK(s.player.waiting());
+    s.player.resume();
+    s.update(1.5f);
+    CHECK(s.player.time() == 2.5f);
+    CHECK_FALSE(s.player.waiting());
+    s.player.stop(s.registry);
+    CHECK(s.clips().empty());
+    CHECK_FALSE(s.player.playing());
+
+    // Round in circles without any time in between
+    s.player.setCutscene(parse(R"({"format": "mge-cutscene", "start": "a", "sections": {
+        "a": {"tracks": [], "next": "b"}, "b": {"tracks": [], "next": "a"}}})"));
+    s.player.play();
+    s.update(0.1f);
+    s.player.skip(s.registry);
+    CHECK(s.player.playing());
+}
+
+TEST_CASE("cutscene: a component with a file that changes (#541)") {
+    const std::filesystem::path folder =
+        std::filesystem::temp_directory_path() /
+        ("mge-cutscene-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    std::filesystem::create_directories(folder);
+    const auto write = [&](const char* name, const std::string& text) {
+        std::ofstream(folder / name, std::ios::binary) << text;
+    };
+    write("room.shots.json", R"({"format": "mge-shots", "shots": {"desk": {"position": [1, 0, 0]}}})");
+    const std::string head =
+        R"({"format": "mge-cutscene", "shots": "room.shots.json", "duration": 9, "tracks": [
+        {"type": "camera", "keys": [{"time": 0, "shot": "desk"}]}, {"type": "value", "name": "x", "keys": [{"time": 0, "value": )";
+    write("a.cutscene.json", head + "1}]}]}");
+
+    AssetManager assets;
+    registerCutsceneLoader(assets);
+    World world;
+    addCutsceneSystem(world);
+    const Entity e = world.registry().create();
+    world.registry().add<CutscenePlayer>(e, assets.load<Cutscene>((folder / "a.cutscene.json").string()));
+    const auto player = [&]() -> CutscenePlayer& { return world.registry().get<CutscenePlayer>(e); };
+    player().play(); // It may be still loading
+    assets.finishAll();
+    world.run(SystemPhase::Update, 0.5f);
+    CHECK(player().playing());
+    CHECK(player().time() == 0.5f);
+    CHECK(player().view().position.x == 1.0f);
+    CHECK(player().value("x") == 1.0f);
+
+    write("a.cutscene.json", head + "25}]}]}");
+    assets.reloadChanged();
+    assets.finishAll();
+    world.run(SystemPhase::Update, 0.5f);
+    CHECK(player().time() == 1.0f);
+    CHECK(player().value("x") == 25.0f);
+    std::filesystem::remove_all(folder);
+}
+
+TEST_CASE("cutscene: errors say where (#541)") {
+    const auto errorsOf = [](const std::string& text) {
+        std::vector<std::string> errors;
+        const json::ParseResult parsed = json::parse(text);
+        REQUIRE_MESSAGE(parsed, parsed.error);
+        CHECK_FALSE(parseCutscene(*parsed.value, &errors));
+        return errors;
+    };
+    const auto tracks = [](const std::string& list) {
+        return R"({"format": "mge-cutscene", "tracks": [)" + list + "]}";
+    };
+    using Errors = std::vector<std::string>;
+    CHECK(errorsOf("{}").size() == 1);
+    CHECK(errorsOf(R"({"format": "mge-cutscene"})").size() == 1);
+    CHECK(errorsOf(tracks(R"({"type": "dance"})")) == Errors{"/tracks/0/type: unknown track \"dance\""});
+    CHECK(errorsOf(tracks(R"({"type": "sound", "cues": [{"time": 0, "id": "x", "text": "y"}]})")) ==
+          Errors{"/tracks/0/cues/0/text: unknown member"});
+    CHECK(errorsOf(tracks(R"({"type": "morph", "actor": "A", "keys": []})")) ==
+          Errors{"/tracks/0: it needs a \"target\""});
+    CHECK(errorsOf(tracks(R"({"type": "camera", "keys": [{"time": -1, "shot": "x", "ease": "slow"}]})")) ==
+          Errors{"/tracks/0/keys/0/time: it can't be negative",
+                 "/tracks/0/keys/0/ease: unknown curve \"slow\"",
+                 "/tracks/0/keys/0/shot: unknown shot \"x\""});
+    CHECK(errorsOf(R"({"format": "mge-cutscene", "sections": {"main": {"tracks": [], "next": "x"}}})") ==
+          Errors{"/sections/main/next: unknown section \"x\""});
+    CHECK(errorsOf(R"({"format": "mge-cutscene", "shots": "a.shots.json", "tracks": []})") ==
+          Errors{"/shots: can't read \"a.shots.json\""});
+}
