@@ -58,16 +58,17 @@ namespace mge::cli {
         Dialogue,
         Localization,
         Pack,
-        Visemes,    // VisemeTrack for LipSync (*.visemes.json / "mge-visemes", #542)
-        Face,       // FaceRig for Face (*.face.json / "mge-face", #543)
-        Gestures,   // GestureLibrary for BodyGestures (*.gestures.json / "mge-gestures", #544)
-        Cutscene,   // Cutscene for narrative::CutscenePlayer (*.cutscene.json / "mge-cutscene", #541)
-        Shots,      // Shot manifest for narrative::ShotDirector (*.shots.json / "mge-shots", #413)
-        Chapter,    // narrative::ChapterManifest (*.chapter.json / "mge-chapter", #415)
-        VoManifest, // Voice-over lines (*.vo.json / "mge-vo": {"lines": {"line:id": "vo/file.ogg"}}, #415)
-        Abilities,  // For mge::AbilitySystem (*.abilities.json / "mge-abilities", #514)
-        Items,      // For mge::ItemSystem (*.items.json / "mge-items", #515)
-        Quests      // For mge::QuestLog (*.quests.json / "mge-quests", #516)
+        Visemes,     // VisemeTrack for LipSync (*.visemes.json / "mge-visemes", #542)
+        Face,        // FaceRig for Face (*.face.json / "mge-face", #543)
+        Gestures,    // GestureLibrary for BodyGestures (*.gestures.json / "mge-gestures", #544)
+        Cutscene,    // Cutscene for narrative::CutscenePlayer (*.cutscene.json / "mge-cutscene", #541)
+        Shots,       // Shot manifest for narrative::ShotDirector (*.shots.json / "mge-shots", #413)
+        Chapter,     // narrative::ChapterManifest (*.chapter.json / "mge-chapter", #415)
+        ChoiceStats, // narrative::ChoiceStats ("mge-choice-stats", #549)
+        VoManifest,  // Voice-over lines (*.vo.json / "mge-vo": {"lines": {"line:id": "vo/file.ogg"}}, #415)
+        Abilities,   // For mge::AbilitySystem (*.abilities.json / "mge-abilities", #514)
+        Items,       // For mge::ItemSystem (*.items.json / "mge-items", #515)
+        Quests       // For mge::QuestLog (*.quests.json / "mge-quests", #516)
     };
     FileKind detectFileKind(const std::filesystem::path& file, std::string_view text);
 
@@ -83,6 +84,7 @@ namespace mge::cli {
     std::vector<Diagnostic> validateGesturesText(std::string_view text, const std::string& file);
     std::vector<Diagnostic> validateCutsceneText(std::string_view text, const std::string& file);
     std::vector<Diagnostic> validateChapterText(std::string_view text, const std::string& file);
+    std::vector<Diagnostic> validateChoiceStatsText(std::string_view text, const std::string& file);
     std::vector<Diagnostic> validateVoManifestText(std::string_view text, const std::string& file);
     // The data files of mge_gameplay: abilities, items, quests
     std::vector<Diagnostic> validateGameplayText(std::string_view text, const std::string& file,

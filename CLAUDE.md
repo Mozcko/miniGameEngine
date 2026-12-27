@@ -416,6 +416,8 @@ Cameras (#547): `ShotDef` (`subject`, `framing`, `move`, `handheld`, `focus`) �
 Quick time events (#548): `QuickTime` (`add/start(name)`, `QteDef` steps press/hold/mash/direction, `update(dt, actions, input)`, `QteSettings` for accessibility), cutscene file `qtes` + track
 `qte` (`speed`, `success`, `fail`; `setQuickTime`), dialogues `<<qte x>>` → `$qte` (`runQteCommand`), `QteUi.h` (needs mge_ui). Core `inputGlyph(actions, input, action)` → `ui.glyph`;
 C `mge_input_action_label`, `mge_ui_action_glyph`.
+Choices (#549): `ChoiceLog` (in `ChapterState::choices`; `<<choice id option>>`, `<<remember Ana "text">>` with `runChoiceCommand(log, runner)` → `$choice_<id>`), `ChapterManifest::choices`,
+`ChoiceStats` (`"mge-choice-stats"`), `summarizeChapter`, `ChoiceUi.h` (needs mge_ui: notices, end of chapter).
 Animator (#202): `AnimatorController` (parameters + layers of states/transitions) shared by `Animator` components; `setFloat/
 setBool/setTrigger`, `update(dt)` (Fixed phase via `addAnimatorSystem`) → `events()` (markers, once per crossing), crossfade
 `layer().weight()`; `AnimatorState::clip` maps a state to the game's clip/sprite animation; `rootMotionDelta(clip, joint, t0, t1, loop)`.

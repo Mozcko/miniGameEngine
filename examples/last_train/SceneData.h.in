@@ -4,4 +4,6 @@
 namespace last_train {
     inline constexpr const char* kCutscene = R"json(@CUTSCENE_DATA@)json";
     inline constexpr const char* kScript = R"yarn(@SCRIPT_DATA@)yarn";
+    inline constexpr const char* kChapter = R"json(@CHAPTER_DATA@)json";
+    inline constexpr const char* kStats = R"json(@STATS_DATA@)json";
 } // namespace last_train

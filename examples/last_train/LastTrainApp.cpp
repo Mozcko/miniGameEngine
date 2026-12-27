@@ -10,6 +10,7 @@
 
 #include <mge/graphics/SceneViews.h>
 #include <mge/mge.h>
+#include <mge/narrative/ChoiceUi.h>
 #include <mge/narrative/ShotLook.h>
 
 #include <glm/gtc/matrix_transform.hpp>
@@ -101,6 +102,7 @@ namespace {
             }
             m_box.width = 760.0f;
             m_box.keepLineWithOptions = true;
+            m_choiceUi.margin = {32.0f, 72.0f}; // Under the letterbox
             if (m_demo > 0) m_box.charactersPerSecond = 0.0f;
             makeSounds();
             m_story->start();
@@ -121,6 +123,7 @@ namespace {
             if (m_demo > 0) playDemo(dt);
             m_box.update(dt);
             m_story->update(dt);
+            m_choiceUi.update(dt, m_story->choices());
             for (const std::string& sound : m_story->takeSounds()) play(sound);
             mge::Registry& registry = world().registry();
             mge::TransformSystem::update(registry);
@@ -222,17 +225,26 @@ namespace {
 
         void restart() {
             m_audio->mixer().stopAll();
+            m_choiceUi.clear();
             m_story->start();
         }
 
         // "leave" or "leave:7.5"
         void startAt(const std::string& where) {
             const std::size_t colon = where.find(':');
+            const std::string section = where.substr(0, colon);
+            const float seconds =
+                colon == std::string::npos ? 0.0f : std::strtof(where.c_str() + colon + 1, nullptr);
             mge::narrative::CutscenePlayer& player = m_story->player();
             player.seek(world().registry(), player.duration()); // The actors come from there
-            if (!player.play(where.substr(0, colon))) return;
-            if (colon != std::string::npos)
-                player.seek(world().registry(), std::strtof(where.c_str() + colon + 1, nullptr));
+            if (!player.play(section)) return;
+            player.seek(world().registry(), seconds);
+            if (section == "leave" || section == "depart" ||
+                section == "stay") { // As if that had been the answer
+                m_story->choices().record("last_word", section == "stay" ? "stay" : "go");
+                m_story->choices().remember("Ana");
+                m_choiceUi.update(seconds, m_story->choices());
+            }
         }
 
         // LAST_TRAIN_DATA: from the start again when one of the files changes
@@ -241,7 +253,8 @@ namespace {
             if (m_folder.empty() || m_sinceLook < 0.5f) return;
             m_sinceLook = 0.0f;
             std::filesystem::file_time_type newest = std::filesystem::file_time_type::min();
-            for (const char* name : {"last_train.cutscene.json", "last_train.yarn"}) {
+            for (const char* name : {"last_train.cutscene.json", "last_train.yarn", "last_train.chapter.json",
+                                     "last_train.stats.json"}) {
                 std::error_code error;
                 const auto when = std::filesystem::last_write_time(m_folder / name, error);
                 if (!error) newest = std::max(newest, when);
@@ -315,14 +328,15 @@ namespace {
             mge::ui::TextOptions center;
             center.align = mge::ui::Align::Center;
             if (talking) m_box.draw(m_ui, m_story->dialogue());
-            if (m_paused || !m_story->player().playing()) {
-                m_ui.beginPanel("over", mge::ui::Anchor::Center, {360, 0});
-                m_ui.label(m_paused                       ? "PAUSED"
-                           : m_story->ending() == "leave" ? "She took the last train."
-                                                          : "There will be other trains.",
-                           center);
-                if (!m_paused && m_ui.button("Again")) restart();
+            m_choiceUi.draw(m_ui);
+            if (m_paused) {
+                m_ui.beginPanel("paused", mge::ui::Anchor::Center, {360, 0});
+                m_ui.label("PAUSED", center);
                 m_ui.endPanel();
+            } else if (!m_story->player().playing()) {
+                const char* title =
+                    m_story->ending() == "leave" ? "She took the last train." : "There will be other trains.";
+                if (m_choiceUi.drawSummary(m_ui, title, m_story->summary(), "Again")) restart();
             }
             m_ui.end();
 
@@ -383,6 +397,7 @@ namespace {
         mge::GpuModel m_ben;
         mge::ui::Context m_ui;
         mge::ui::DialogueBox m_box;
+        mge::narrative::ChoiceUi m_choiceUi;
         mge::SampleId m_night = 0;
         mge::SampleId m_rumble = 0;
         mge::SampleId m_doors = 0;

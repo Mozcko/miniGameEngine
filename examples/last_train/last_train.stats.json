@@ -1,0 +1,7 @@
+{
+  "format": "mge-choice-stats",
+  "players": 1000,
+  "choices": {
+    "last_word": {"go": 380, "stay": 620}
+  }
+}

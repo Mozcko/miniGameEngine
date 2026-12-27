@@ -34,6 +34,7 @@ namespace mge::narrative {
         o["protagonistId"] = state.protagonistId;
         o["flags"] = state.flags;
         if (!state.extra.isNull()) o["extra"] = state.extra;
+        if (!state.choices.choices().empty()) o["choices"] = state.choices.toJson();
         return o;
     }
 
@@ -45,6 +46,8 @@ namespace mge::narrative {
         state.protagonistId = value.string("protagonistId");
         if (value["flags"].isObject()) state.flags = value["flags"].asObject();
         state.extra = value["extra"];
+        state.choices = ChoiceLog::fromJson(value["choices"]);
+        state.choices.beginChapter(state.chapterId);
         return state;
     }
 
@@ -89,6 +92,9 @@ namespace mge::narrative {
             result.error = "the save has no valid checkpoint";
             return result;
         }
+        // First what the player did, then what a player would have done
+        for (const ChapterManifest& chapter : chapters)
+            result.choicesBackfilled += backfillChoices(state->choices, chapter, state->flags);
         for (const ChapterManifest& chapter : chapters)
             if (chapter.chapterId == state->chapterId) result.backfilled = backfillDefaults(*state, chapter);
         if (data.string("kind") == "quick") {

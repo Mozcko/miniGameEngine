@@ -1669,6 +1669,35 @@ Not everybody can press a button in a second, or twelve times in four. Put `quic
 twice, 0: no limit), `mash` (0.5: half the presses), `holdInsteadOfMash`, `pressInsteadOfHold` and `automatic`, with which they do
 themselves. `examples/ui_demo` has them all on a screen (`UI_DEMO_SCREEN=qte`).
 
+Choices that matter later go in the manifest of the chapter (`*.chapter.json`), with what the summary at its end says (#549):
+```json
+"choices": [{"id": "tell_ana", "text": "What did you tell Ana?", "options": [
+  {"id": "truth", "text": "The truth", "if": {"ana_knows": true}}, {"id": "lie", "text": "A lie"}]}]
+```
+and the script says which one was made, and who won't forget it:
+```
+-> Tell her the truth.
+    <<choice tell_ana truth>>
+    <<remember Ana>>
+    Ana: Thank you.
+```
+`<<remember Ana>>` shows "Ana will remember that."; `<<remember Ana "She won't forget that.">>`, something else. Later scripts ask with
+`<<if $choice_tell_ana == "truth">>`. The game keeps them in the state that `StorySave` writes, and draws them:
+```cpp
+#include <mge/narrative/ChoiceUi.h>
+state.choices.beginChapter(chapter.chapterId);
+mge::narrative::shareChoices(state.choices, runner);                   // Those of the chapters before
+
+if (!mge::narrative::runChoiceCommand(state.choices, runner)) …;       // In the loop of the commands of a dialogue
+choiceUi.update(dt, state.choices);
+choiceUi.draw(ui);
+if (choiceUi.drawSummary(ui, "Chapter one", mge::narrative::summarizeChapter(chapter, state.choices, &stats))) nextChapter();
+```
+`stats` is a `ChoiceStats`, how many players chose what: from your server, from a file, or none (the summary has no percentages
+then). `"if"` is for games that are already out: it finds the choice in the flags of saves from before it was recorded. In other
+languages, texts may be keys of a `Localization` (`choiceUi.localization`), and `choice.remembers` is "{name} will remember that.".
+`mge validate` compares the choices of the scripts with those of the chapters.
+
 `examples/last_train` is a scene with two characters and two endings. To see one moment of it without a window:
 ```bash
 LAST_TRAIN_START=leave:7 mge capture --binary build/last_train --frames 5 --out shots/
