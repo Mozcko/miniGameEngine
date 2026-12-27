@@ -28,12 +28,19 @@ namespace mge::narrative {
             return a.position == b.position && a.rotation == b.rotation;
         }
 
+        // The section doesn't go past it until it's over
+        bool stops(const CutsceneCue& cue) {
+            return cue.type == CutsceneCue::Type::Qte ||
+                   (cue.type == CutsceneCue::Type::Dialogue && cue.hold);
+        }
+
         CutsceneEvent eventOf(const CutsceneCue& cue, bool skipped) {
             CutsceneEvent event;
             switch (cue.type) {
             case CutsceneCue::Type::Sound: event.type = CutsceneEvent::Type::Sound; break;
             case CutsceneCue::Type::Line: event.type = CutsceneEvent::Type::Line; break;
             case CutsceneCue::Type::Dialogue: event.type = CutsceneEvent::Type::Dialogue; break;
+            case CutsceneCue::Type::Qte: event.type = CutsceneEvent::Type::Qte; break;
             case CutsceneCue::Type::Event: event.type = CutsceneEvent::Type::Event; break;
             }
             event.id = cue.id;
@@ -78,6 +85,7 @@ namespace mge::narrative {
         m_cutscene = std::move(cutscene);
         m_asset = {};
         m_playing = m_waiting = m_wantsPlay = false;
+        m_qte.reset();
     }
 
     const Cutscene* CutscenePlayer::cutscene() const {
@@ -119,6 +127,8 @@ namespace mge::narrative {
         }
         m_playing = true;
         m_paused = m_waiting = m_answered = m_entered = false;
+        m_qte.reset();
+        giveQtes();
         m_time = 0.0f;
         m_branch.clear();
         m_tails.clear();
@@ -144,6 +154,8 @@ namespace mge::narrative {
 
     void CutscenePlayer::leave(Registry& registry) {
         m_playing = m_waiting = m_entered = false;
+        if (ownsQte()) m_quick->cancel();
+        m_qte.reset();
         m_tails.clear();
         clearOverlays(registry);
         closeMouths(registry);
@@ -204,6 +216,7 @@ namespace mge::narrative {
         m_cutscene = std::make_shared<Cutscene>(*m_asset);
         if (m_wantsPlay) play(std::string(m_section));
         if (!m_playing) return;
+        giveQtes();
         const CutsceneSection* section = current(); // Edited while it plays
         if (!section) {
             finish(registry);
@@ -315,7 +328,9 @@ namespace mge::narrative {
                 fireShot(section.camera[m_nextShot++], how != Firing::Play);
                 continue;
             }
-            const CutsceneCue& next = section.cues[m_nextCue++];
+            const CutsceneCue& next = section.cues[m_nextCue];
+            if (how == Firing::Play && m_qte && stops(next)) return false; // One thing at a time
+            ++m_nextCue;
             if (next.type == CutsceneCue::Type::Dialogue) {
                 if (how == Firing::Seek || (how == Firing::Skip && !next.hold)) continue;
                 startDialogue(next);
@@ -323,6 +338,13 @@ namespace mge::narrative {
                     m_time = next.time;
                     return true;
                 }
+            } else if (next.type == CutsceneCue::Type::Qte) {
+                if (how == Firing::Seek) continue;
+                const bool decides = !next.success.empty() || !next.fail.empty();
+                if (how == Firing::Skip && !decides) continue;
+                m_time = next.time;
+                startQte(next);
+                return true;
             } else if (how == Firing::Play || next.type == CutsceneCue::Type::Event) {
                 m_events.push_back(eventOf(next, how != Firing::Play));
             }
@@ -347,6 +369,13 @@ namespace mge::narrative {
         if (!m_runner) return false;
         while (m_runner->running()) {
             if (m_runner->step() == DialogueRunner::Step::Options) return false;
+            if (m_quick && m_runner->step() == DialogueRunner::Step::Command &&
+                m_runner->command().name == "qte") {
+                if (!m_quick->settings.automatic) return false;
+                answerQteCommand(*m_runner, true);
+                m_runner->advance();
+                continue;
+            }
             if (m_runner->step() == DialogueRunner::Step::Command && !handleCommand(m_runner->command())) {
                 CutsceneEvent event;
                 event.id = m_runner->command().name;
@@ -360,6 +389,61 @@ namespace mge::narrative {
         return true;
     }
 
+    void CutscenePlayer::giveQtes() {
+        if (!m_quick || !m_cutscene) return;
+        for (const auto& [name, qte] : m_cutscene->qtes) m_quick->add(name, qte);
+    }
+
+    void CutscenePlayer::startQte(const CutsceneCue& cue) {
+        m_events.push_back(eventOf(cue, false));
+        m_qte = Qte{cue, 0};
+        if (m_quick && m_quick->start(cue.id)) {
+            m_qte->started = m_quick->started();
+            return;
+        }
+        if (!m_quick)
+            MGE_LOG_WARN("Narrative", "a cutscene has the qte \"", cue.id,
+                         "\", and nobody to play it: setQuickTime()");
+        endQte(true);
+    }
+
+    bool CutscenePlayer::ownsQte() const {
+        return m_qte && m_quick && m_quick->started() == m_qte->started;
+    }
+
+    void CutscenePlayer::endQte(bool won) {
+        const Qte qte = std::move(*m_qte);
+        m_qte.reset();
+        CutsceneEvent event = eventOf(qte.cue, false);
+        event.type = CutsceneEvent::Type::QteOver;
+        event.won = won;
+        m_events.push_back(std::move(event));
+        const std::string& to = won ? qte.cue.success : qte.cue.fail;
+        if (to.empty()) return;
+        m_branch = to;
+        m_answered = true;
+    }
+
+    // Up to one that decides something: false
+    bool CutscenePlayer::skipQte() {
+        const bool decides = !m_qte->cue.success.empty() || !m_qte->cue.fail.empty();
+        const bool own = ownsQte();
+        if (own && m_quick->over()) {
+            endQte(m_quick->won());
+            return true;
+        }
+        if (own && decides && !m_quick->settings.automatic) return false;
+        if (own) m_quick->cancel();
+        endQte(true);
+        return true;
+    }
+
+    void CutscenePlayer::hold(float seconds) {
+        m_held += double(seconds);
+        if (m_waits.empty() || m_waits.back().time != m_time) m_waits.push_back({m_time, 0.0f});
+        m_waits.back().seconds += seconds;
+    }
+
     void CutscenePlayer::advance(Registry& registry, float dt) {
         float left = std::max(dt, 0.0f);
         for (int turn = 0; turn < kMaxSections; ++turn) {
@@ -368,26 +452,34 @@ namespace mge::narrative {
             if (m_waiting) {
                 if (m_runner && !m_runner->running()) resume();
                 if (m_waiting) {
-                    m_held += double(left);
-                    if (m_waits.empty() || m_waits.back().time != m_time) m_waits.push_back({m_time, 0.0f});
-                    m_waits.back().seconds += left;
+                    hold(left);
                     return;
                 }
             }
-            if (m_answered) { // By the dialogue that has just ended
+            if (m_qte && !(ownsQte() && m_quick->active())) endQte(ownsQte() && m_quick->won());
+            if (m_answered) { // By the dialogue or the QTE that has just ended
                 goOn(registry);
                 if (!m_playing) return;
                 continue;
             }
             float stop = section->duration;
             for (std::size_t i = m_nextCue; i < section->cues.size() && section->cues[i].time < stop; ++i)
-                if (section->cues[i].type == CutsceneCue::Type::Dialogue && section->cues[i].hold)
-                    stop = section->cues[i].time;
+                if (stops(section->cues[i])) stop = section->cues[i].time;
+            const float rate = m_qte ? m_qte->cue.rate : 1.0f;
+            if (rate <= 0.0f) {
+                fireUntil(*section, m_time, Firing::Play);
+                hold(left);
+                return;
+            }
             const float step = std::max(stop - m_time, 0.0f);
-            const bool arrives = left >= step;
-            m_time = arrives ? std::max(stop, m_time) : m_time + left;
-            left = arrives ? left - step : 0.0f;
+            const bool arrives = left * rate >= step;
+            m_time = arrives ? std::max(stop, m_time) : m_time + left * rate;
+            left = arrives ? left - step / rate : 0.0f;
             if (fireUntil(*section, m_time, Firing::Play)) continue;
+            if (m_qte) { // It has to end before anything else
+                if (arrives) hold(left);
+                return;
+            }
             if (m_time < section->duration) {
                 if (left > 0.0f) continue; // A dialogue that isn't there
                 return;
@@ -415,6 +507,8 @@ namespace mge::narrative {
         event.type = CutsceneEvent::Type::Jumped;
         m_events.push_back(std::move(event));
         m_waiting = m_answered = false;
+        if (ownsQte()) m_quick->cancel();
+        m_qte.reset();
         m_branch.clear();
         m_tails.clear();
         dialogueCamera.reset();
@@ -441,7 +535,7 @@ namespace mge::narrative {
         for (int turn = 0; turn < kMaxSections; ++turn) {
             const CutsceneSection* section = current();
             if (!m_entered) enter(registry);
-            if (m_waiting && !skipDialogue()) {
+            if ((m_waiting && !skipDialogue()) || (m_qte && !skipQte())) {
                 evaluate(registry);
                 return;
             }

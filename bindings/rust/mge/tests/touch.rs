@@ -29,6 +29,10 @@ impl Game for Fingers {
         match self.frame {
             1 => {
                 assert!(touch::touches(app).is_empty());
+                app.bind_action("Jump", "Space").unwrap();
+                app.bind_action_gamepad("Jump", 0, "South").unwrap();
+                assert_eq!(app.action_label("Jump"), "Space");
+                assert_eq!(app.action_label("Fly"), "Fly");
                 touch::inject(app, 1, 500.0, 100.0, true);
                 let finger = touch::touches(app)[0];
                 assert_eq!((finger.id, finger.position), (1, (500.0, 100.0)));
@@ -73,6 +77,10 @@ impl Game for Fingers {
         app.ui_begin(800.0, 600.0);
         self.stick = touch::stick(app, "move", [0.0, 100.0, 400.0, 500.0], 0.0);
         self.jump = touch::button(app, "A", [700.0, 500.0, 80.0, 80.0]);
+        app.ui_begin_panel("help", 600.0, 0.0, 100.0, 40.0);
+        app.ui_action_glyph("Jump", 0.0);
+        app.ui_end_panel();
+        app.ui_draw_action_glyph("Jump", (400.0, 300.0), 64.0, 0.5);
         app.ui_end();
     }
 }

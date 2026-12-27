@@ -219,7 +219,8 @@ struct mge_app {
     std::string itemData; // Of the last mge_item_get_info
     // Quests (#516), created on first use
     std::unique_ptr<mge::QuestLog> quests;
-    std::string questText; // The last string returned by value
+    std::string actionLabel; // The last one
+    std::string questText;   // The last string returned by value
 
     // Handles tied to the app (#382): run (then cleared) when it shuts down
     std::unordered_map<const void*, std::function<void()>> shutdownHooks;

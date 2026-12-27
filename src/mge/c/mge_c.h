@@ -363,6 +363,11 @@ typedef enum mge_input_device {
     MGE_INPUT_DEVICE_TOUCH = 2 /* Show the controls on the screen */
 } mge_input_device;
 
+/* The control of an action to put in a sentence (#548), on the device that was used last: "E", "Space", "A",
+ * or "Cross" with a gamepad of PlayStation. The name of the action when nothing is bound to it, or with the
+ * fingers. Valid until the next call. The picture of it: mge_ui_action_glyph. */
+MGE_C_API const char* mge_input_action_label(mge_app* app, const char* action);
+
 MGE_C_API int mge_input_gamepad_count(mge_app* app);
 MGE_C_API bool mge_input_gamepad_connected(mge_app* app, int gamepad);
 /* Device name, or "" when the slot is empty. Valid until the next frame. */
@@ -1204,6 +1209,12 @@ MGE_C_API bool mge_ui_slider(mge_app* app, const char* label, float* value, floa
 /* Single-line input editing a NUL-terminated buffer (at most capacity - 1 bytes). */
 MGE_C_API bool mge_ui_text_field(mge_app* app, const char* label, char* buffer, size_t capacity);
 MGE_C_API void mge_ui_progress_bar(mge_app* app, float fraction, const char* overlay);
+/* A picture of the control of an action (#548): a key, or a button as it is on the gamepad that is in use.
+ * height: in pixels x the scale of the UI, 0 = that of the text around it. */
+MGE_C_API void mge_ui_action_glyph(mge_app* app, const char* action, float height);
+/* The same around a point, without layout. alpha: to make it appear or go. */
+MGE_C_API void mge_ui_draw_action_glyph(mge_app* app, const char* action, float x, float y, float height,
+                                        float alpha);
 MGE_C_API bool mge_ui_back_pressed(mge_app* app);
 /* The mouse is over a panel (ignore the click in the game) / a text field has the focus. */
 MGE_C_API bool mge_ui_wants_mouse(mge_app* app);

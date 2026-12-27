@@ -2,6 +2,8 @@
 
 #include "Common.h"
 
+#include <mge/core/InputGlyph.h>
+
 #include <mge/ui/Subtitles.h>
 #include <mge/ui/Ui.h>
 
@@ -26,6 +28,7 @@ namespace mge::python {
         };
 
         explicit PyUi(PyApplication* app) : m_app(app) {}
+        mge::InputGlyph glyphOf(const std::string& action) const; // Of an action
 
         void begin(float width, float height);
         void end();

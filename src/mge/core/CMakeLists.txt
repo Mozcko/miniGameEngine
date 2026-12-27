@@ -36,6 +36,7 @@ add_library(mge_core STATIC
     serial/SaveFile.h serial/SaveFile.cpp
     Input.h Input.cpp
     Touch.h Touch.cpp
+    InputGlyph.h InputGlyph.cpp
     InputMath.h
     Jobs.h Jobs.cpp
     TaskGraph.h TaskGraph.cpp
@@ -185,6 +186,7 @@ mge_install_headers(core
     Json.h
     Input.h
     Touch.h
+    InputGlyph.h
     InputMath.h
     Jobs.h
     Log.h

@@ -259,6 +259,12 @@ public static unsafe partial class Native
     [LibraryImport(Library, EntryPoint = "mge_input_gamepad_count")] public static partial int GamepadCount(nint app);
     [LibraryImport(Library, EntryPoint = "mge_input_gamepad_connected")]
     [return: MarshalAs(UnmanagedType.U1)] public static partial bool GamepadConnected(nint app, int gamepad);
+    [LibraryImport(Library, EntryPoint = "mge_input_action_label", StringMarshalling = StringMarshalling.Utf8)]
+    public static partial nint ActionLabel(nint app, string action);
+    [LibraryImport(Library, EntryPoint = "mge_ui_action_glyph", StringMarshalling = StringMarshalling.Utf8)]
+    public static partial void UiActionGlyph(nint app, string action, float height);
+    [LibraryImport(Library, EntryPoint = "mge_ui_draw_action_glyph", StringMarshalling = StringMarshalling.Utf8)]
+    public static partial void UiDrawActionGlyph(nint app, string action, float x, float y, float height, float alpha);
     [LibraryImport(Library, EntryPoint = "mge_input_gamepad_name")] public static partial nint GamepadName(nint app, int gamepad);
     [LibraryImport(Library, EntryPoint = "mge_input_gamepad_button_down", StringMarshalling = StringMarshalling.Utf8)]
     [return: MarshalAs(UnmanagedType.U1)] public static partial bool GamepadButtonDown(nint app, int gamepad, string button);

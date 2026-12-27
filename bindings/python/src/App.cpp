@@ -62,6 +62,16 @@ namespace mge::python {
         m_axisBindings[axis] = {toBinding(negative), toBinding(positive)};
     }
 
+    mge::InputGlyph InputState::glyph(const std::string& action) const {
+        std::vector<mge::InputBinding> bindings;
+        if (const auto key = m_actionBindings.find(action); key != m_actionBindings.end())
+            bindings.push_back(key->second);
+        if (const auto pad = m_gamepadActions.find(action); pad != m_gamepadActions.end())
+            for (const GamepadButtonBinding& bound : pad->second)
+                bindings.push_back(mge::InputBinding::fromGamepad(bound.button, bound.gamepad));
+        return mge::inputGlyph(bindings, state(), action);
+    }
+
     bool InputState::isActionDown(const std::string& action) const {
         const auto it = m_actionBindings.find(action);
         return (it != m_actionBindings.end() && state().isDown(it->second)) || gamepadAction(action, 0);
@@ -555,6 +565,13 @@ namespace mge::python {
             .def("bind_action", &InputState::bindAction, nb::arg("action"), nb::arg("key_name"))
             .def("bind_axis", &InputState::bindAxis, nb::arg("axis"), nb::arg("neg_key"), nb::arg("pos_key"))
             .def("is_action_down", &InputState::isActionDown, nb::arg("action"))
+            .def(
+                "action_label",
+                [](const InputState& input, const std::string& action) { return input.glyph(action).text; },
+                nb::arg("action"),
+                "The control of an action to put in a sentence, on the device that was used last: \"E\", "
+                "\"Space\", \"A\", or \"Cross\" with a gamepad of PlayStation. ui.action_glyph() is the "
+                "picture of it.")
             .def("action_down", &InputState::isActionDown, nb::arg("action"))
             .def("is_action_pressed", &InputState::isActionPressed, nb::arg("action"))
             .def("action_pressed", &InputState::isActionPressed, nb::arg("action"))

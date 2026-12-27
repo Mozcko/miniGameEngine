@@ -38,6 +38,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   one; in a cutscene it is the shot `"speaker"`. `ShotLook.h` takes grade, focus and black bars to the screen. In the core,
   `Spline` (through points, by metres), `cameraNoise` and `cameraShake`, also in C (`mge_spline_*`, `mge_camera_noise_*`,
   `mge_camera_shake_apply`), Python, Rust and C# (#547).
+- Quick time events (#548): `narrative::QuickTime` plays presses, holds, mashing, directions (stick, D-pad, arrows) and sequences of
+  them, with retries and strict ones. In a cutscene they are the `"qtes"` of the file and a track `qte`, with slow motion and a
+  section for each result; in a dialogue, `<<qte dodge>>` and `$qte`. Options for the player: more time or no limit, fewer
+  presses, hold instead of mash, press instead of hold, or automatic. `QteUi.h` draws them, also for the fingers.
+- Which control to press (#548): `inputGlyph(actions, input, "Jump")` gives its name and shape on the device in use (keys, mouse,
+  Xbox, PlayStation, Nintendo), and `ui.glyph(…)` draws it. In C `mge_input_action_label`, `mge_ui_action_glyph` and
+  `mge_ui_draw_action_glyph`, also in Python, Rust and C#.
 - Python bindings: tweens (`Application.tween`, `cancel_tween`, …), `Ease` + `ease()`, `Sequence`, and the event bus
   (`subscribe`/`emit`/`publish`); callback exceptions stop the app and are raised by `run()`; parity 131 → 150 of 367 (#383).
 - Python bindings: `ThirdPersonCamera` + `ThirdPersonConfig` (with `apply(app, entity)`) and `Camera2D` (follow deadzone,

@@ -4,6 +4,8 @@ add_library(mge_narrative STATIC
     Narrative.h Narrative.cpp
     Hotspot.h Hotspot.cpp
     PropInspect.h PropInspect.cpp
+    QuickTime.h QuickTime.cpp
+    QteUi.h
     ShotCamera.h ShotCamera.cpp
     ShotDirector.h ShotDirector.cpp
     ShotLook.h
@@ -47,6 +49,8 @@ mge_install_headers(narrative
     ClueJournal.h
     AcousticStealth.h
     ActionPrompt.h
+    QuickTime.h
+    QteUi.h
     Cutscene.h
     CutscenePlayer.h
     DialogueCamera.h

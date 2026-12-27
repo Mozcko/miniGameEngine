@@ -26,9 +26,19 @@ static void on_update_touch(mge_app* app, float dt, void* user_data) {
     switch (test->frame++) {
     case 0:
         CHECK_TOUCH(mge_input_touch_count(app) == 0 && !mge_input_touch_get(app, 0, &touch));
+        /* What to press (#548): of the device that was used last */
+        CHECK_TOUCH(mge_input_bind_action(app, "Jump", "Space") == MGE_OK);
+        CHECK_TOUCH(mge_input_bind_action_gamepad(app, "Jump", 0, "South") == MGE_OK);
+        CHECK_TOUCH(strcmp(mge_input_action_label(app, "Jump"), "Space") == 0);
+        CHECK_TOUCH(strcmp(mge_input_action_label(app, "Fly"), "Fly") == 0);
+        CHECK_TOUCH(mge_input_action_label(app, NULL)[0] == '\0');
+        mge_test_inject_gamepad(app, 0, true, "DualSense Wireless Controller");
+        mge_test_inject_gamepad_button(app, 0, "West", true);
+        CHECK_TOUCH(strcmp(mge_input_action_label(app, "Jump"), "Cross") == 0);
         mge_test_inject_touch(app, 1, 500.0f, 100.0f, true);
         CHECK_TOUCH(mge_input_touch_get(app, 0, &touch) && touch.id == 1 && touch.began && touch.x == 500.0f);
         CHECK_TOUCH(mge_input_last_device(app) == MGE_INPUT_DEVICE_TOUCH);
+        CHECK_TOUCH(strcmp(mge_input_action_label(app, "Jump"), "Jump") == 0);
         break;
     case 1:
         CHECK_TOUCH(mge_gesture_count(app) == 0);
@@ -79,6 +89,10 @@ static void on_render_touch(mge_app* app, void* user_data) {
     mge_ui_begin(app, 800.0f, 600.0f);
     mge_ui_touch_stick(app, "move", 0.0f, 100.0f, 400.0f, 500.0f, 0.0f, &test->stick_x, &y);
     test->jump = mge_ui_touch_button(app, "A", 700.0f, 500.0f, 80.0f, 80.0f);
+    mge_ui_begin_panel(app, "help", 600.0f, 0.0f, 100.0f, 40.0f);
+    mge_ui_action_glyph(app, "Jump", 0.0f);
+    mge_ui_end_panel(app);
+    mge_ui_draw_action_glyph(app, "Jump", 400.0f, 300.0f, 64.0f, 0.5f);
     mge_ui_end(app);
 }
 

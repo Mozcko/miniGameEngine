@@ -28,6 +28,9 @@ public class TouchTests
             {
                 case 0:
                     Assert.Empty(TouchInput.Touches(app));
+                    app.BindAction("Jump", "Space");
+                    app.BindActionGamepad("Jump", 0, "South");
+                    Assert.Equal(("Space", "Fly"), (app.ActionLabel("Jump"), app.ActionLabel("Fly")));
                     TouchInput.Inject(app, 1, 500, 100);
                     var touch = Assert.Single(TouchInput.Touches(app));
                     Assert.Equal((1ul, (500f, 100f), true, false), (touch.Id, touch.Position, touch.Began, touch.Ended));
@@ -68,6 +71,10 @@ public class TouchTests
             app.UiBegin(800, 600);
             _stick = TouchInput.Stick(app, "move", 0, 100, 400, 500);
             _jump = TouchInput.Button(app, "A", 700, 500, 80, 80);
+            app.UiBeginPanel("help", 600, 0, 100, 40);
+            app.UiActionGlyph("Jump");
+            app.UiEndPanel();
+            app.UiDrawActionGlyph("Jump", 400, 300, 64, 0.5f);
             app.UiEnd();
         }
     }

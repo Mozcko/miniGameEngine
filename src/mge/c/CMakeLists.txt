@@ -8,6 +8,7 @@ add_library(mge_c STATIC
     Fx.cpp
     Models.cpp
     Input.cpp
+    InputGlyph.cpp
     Items.cpp
     Quests.cpp
     Jolt.cpp
@@ -106,6 +107,7 @@ if(MGE_BUILD_C_SHARED)
         Fx.cpp
         Models.cpp
         Input.cpp
+    InputGlyph.cpp
         Items.cpp
         Quests.cpp
         Jolt.cpp

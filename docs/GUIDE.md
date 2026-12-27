@@ -957,6 +957,13 @@ as they do with `MGE_COLOR_VISION=deutan`. More in `src/mge/ui/README.md`; examp
 toolkit has a stick and buttons for the thumbs, `ui.touchStick(…)` and `ui.touchButton(…)` (#536). Try it at the desk with
 `MGE_MOUSE_TOUCH=1`: the mouse is a finger, and two with Ctrl. More in `src/mge/core/README.md`; example: `examples/ui_demo`.
 
+To say which button it is, ask for the control of the action on the device that was used last (#548):
+```cpp
+const mge::InputGlyph glyph = mge::inputGlyph(platform->actions(), platform->input(), "Use");
+ui.glyph(glyph);                       // The key E, (A), or the cross of a PlayStation gamepad
+ui.label("Press " + glyph.text);       // "Press E"
+```
+
 ### Replays
 
 `MGE_RECORD=bug.replay ./my_game` records what the player does, up to the last second before a crash, and `mge replay bug.replay`
@@ -1632,6 +1639,35 @@ mge::narrative::drawLetterbox(ui2d, view, screen);
 ```
 Shots don't look for walls, and their distances are for people of a normal size: `"scale"` changes them. Games of any kind have the
 pieces in the core: `Spline`, `cameraNoise(CameraNoise::handheld(), seconds)` and `cameraShake(strength, seconds)`.
+
+Now and then the player has to do something in time (#548). The quick time events of a cutscene are in its file, with a track that
+says when, and which section comes with each result:
+```json
+"qtes": {
+  "jump":  {"press": "Jump", "seconds": 1.2},
+  "push":  {"mash": "Use", "count": 12, "drain": 2, "seconds": 4, "text": "Push the door"},
+  "grip":  {"hold": "Use", "for": 1.5, "seconds": 3},
+  "fight": {"steps": [{"push": "left"}, {"push": "right"}, {"press": "Use"}], "strict": true, "retries": 1}},
+…
+{"type": "qte", "cues": [{"time": 4, "qte": "jump", "speed": 0.25, "success": "safe", "fail": "hit"}]}
+```
+`press`, `hold` and `mash` take an action of your `ActionMap`; `push` is a direction: arrows, WASD, D-pad or stick. `speed` is that
+of the cutscene meanwhile (0: it waits), and without `success` and `fail` it just goes on. In a dialogue, `<<qte jump>>` leaves
+the result in `$qte`. The game has one `QuickTime`, updates it before the cutscene, and draws it:
+```cpp
+#include <mge/narrative/QteUi.h>
+mge::narrative::QuickTime::bindDirections(platform->actions());
+player.setQuickTime(&quick);
+
+quick.update(dt, platform->actions(), platform->input());
+if (mge::narrative::runQteCommand(quick, runner)) return;          // In the loop of the commands of a dialogue
+player.update(registry, dt);
+
+qteUi.draw(ui, quick, platform->actions(), platform->input(), screen);
+```
+Not everybody can press a button in a second, or twelve times in four. Put `quick.settings` in the options of the game: `time` (2:
+twice, 0: no limit), `mash` (0.5: half the presses), `holdInsteadOfMash`, `pressInsteadOfHold` and `automatic`, with which they do
+themselves. `examples/ui_demo` has them all on a screen (`UI_DEMO_SCREEN=qte`).
 
 `examples/last_train` is a scene with two characters and two endings. To see one moment of it without a window:
 ```bash

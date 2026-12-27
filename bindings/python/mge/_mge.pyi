@@ -6873,6 +6873,14 @@ class Ui:
         A stick for the thumb that lands in this area, without layout: (x, y) from -1 to 1 like that of a gamepad, y pointing down.
         """
 
+    def action_glyph(self, action: str, height: float = 0.0) -> None:
+        """
+        A picture of the control of an action: a key, or a button as it is on the gamepad that is in use. height 0: that of the text around it.
+        """
+
+    def draw_action_glyph(self, action: str, x: float, y: float, height: float, alpha: float = 1.0) -> None:
+        """The same around a point, without layout."""
+
     def touch_button(self, label: str, x: float, y: float, width: float, height: float) -> TouchButton:
         """
         A round button, without layout. Several can be held at once, with a stick.
@@ -7595,6 +7603,11 @@ class Input:
     def bind_axis(self, axis: str, neg_key: Key | MouseButton | str, pos_key: Key | MouseButton | str) -> None: ...
 
     def is_action_down(self, action: str) -> bool: ...
+
+    def action_label(self, action: str) -> str:
+        """
+        The control of an action to put in a sentence, on the device that was used last: "E", "Space", "A", or "Cross" with a gamepad of PlayStation. ui.action_glyph() is the picture of it.
+        """
 
     def action_down(self, action: str) -> bool: ...
 

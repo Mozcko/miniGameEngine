@@ -1,6 +1,7 @@
 #pragma once
 
 #include <mge/core/Input.h>
+#include <mge/core/InputGlyph.h>
 #include <mge/procgen/Font.h>
 #include <mge/ui/TextLayout.h>
 
@@ -147,7 +148,8 @@ namespace mge::ui {
         enum class Kind : std::uint8_t {
             Rect,
             RectOutline,
-            Circle, // The largest one in rect
+            Circle,   // The largest one in rect
+            Triangle, // As large as rect, pointing to `uvMin`: {-1, 0} is to the left, {0, -1} up
             Text,
             Image,
             PushClip,
@@ -304,6 +306,13 @@ namespace mge::ui {
         void endModal();
         bool modalOpen() const { return m_modalLastFrame; }
 
+        // A key, a button of the mouse or of a gamepad, as inputGlyph() says (#548). height 0: that of the
+        // text around it
+        void glyph(const InputGlyph& glyph, float height = 0.0f);
+        glm::vec2 glyphSize(const InputGlyph& glyph, float height) const;
+        // Without layout. alpha: to make it appear or go
+        void drawGlyph(const glm::vec2& center, float height, const InputGlyph& glyph, float alpha = 1.0f);
+
         // --- Controls on the screen (#536), for games played with the fingers; no layout ---
         // A stick for the thumb that lands in `area`: like that of a gamepad, -1 to 1 with y pointing down
         glm::vec2 touchStick(std::string_view id, const Rect& area, const TouchStickOptions& options = {});
@@ -342,6 +351,8 @@ namespace mge::ui {
         void drawFrame(const Rect& rect, const glm::vec4& color); // With the outline of Style::frameBorder
         void drawOutline(const Rect& rect, const glm::vec4& color, float thickness);
         void drawCircle(const glm::vec2& center, float radius, const glm::vec4& color);
+        // Pointing to `direction`, one of the four sides
+        void drawTriangle(const Rect& rect, const glm::vec2& direction, const glm::vec4& color);
         void drawText(const glm::vec2& pos, std::string_view text, const glm::vec4& color,
                       float scale = 0.0f);
         void drawImage(const Rect& rect, const void* texture, const glm::vec2& uvMin, const glm::vec2& uvMax,

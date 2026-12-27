@@ -61,6 +61,10 @@ namespace mge::python {
         close(Scope::Frame);
     }
 
+    mge::InputGlyph PyUi::glyphOf(const std::string& action) const {
+        return m_app->input().glyph(action);
+    }
+
     mge::ui::Context& PyUi::open() {
         if (m_scopes.empty()) throw EngineError("UI calls go between ui.begin() and ui.end()");
         return m_context;
@@ -298,6 +302,22 @@ namespace mge::python {
                 "A stick for the thumb that lands in this area, without layout: (x, y) from -1 to 1 like "
                 "that of a "
                 "gamepad, y pointing down.")
+            .def(
+                "action_glyph",
+                [](PyUi& ui, const std::string& action, float height) {
+                    ui.open().glyph(ui.glyphOf(action), height);
+                },
+                nb::arg("action"), nb::arg("height") = 0.0f,
+                "A picture of the control of an action: a key, or a button as it is on the gamepad that is "
+                "in "
+                "use. height 0: that of the text around it.")
+            .def(
+                "draw_action_glyph",
+                [](PyUi& ui, const std::string& action, float x, float y, float height, float alpha) {
+                    ui.open().drawGlyph({x, y}, height, ui.glyphOf(action), alpha);
+                },
+                nb::arg("action"), nb::arg("x"), nb::arg("y"), nb::arg("height"), nb::arg("alpha") = 1.0f,
+                "The same around a point, without layout.")
             .def(
                 "touch_button",
                 [](PyUi& ui, const std::string& label, float x, float y, float width, float height) {

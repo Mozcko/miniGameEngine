@@ -4,6 +4,7 @@
 #include <mge/core/Json.h>
 #include <mge/core/anim/LipSync.h>
 #include <mge/core/math/Easing.h>
+#include <mge/narrative/QuickTime.h>
 #include <mge/narrative/ShotDirector.h>
 
 #include <glm/glm.hpp>
@@ -140,6 +141,7 @@ namespace mge::narrative {
             Sound,    // id
             Line,     // speaker, text, id (localization), voice, duration
             Dialogue, // id: the node. The cutscene waits for its end, unless `hold` is false
+            Qte,      // id: which one, `rate`, and the sections where it goes. It ends before the section
             Event     // id, args
         };
         Type type = Type::Event;
@@ -151,6 +153,8 @@ namespace mge::narrative {
         float duration = 0.0f;
         std::vector<std::string> args;
         bool hold = true;
+        float rate = 1.0f; // Of the cutscene until the QTE is over: 0.25 is slow motion, 0 waits for it
+        std::string success, fail; // Sections. Empty: it goes on
     };
 
     struct CutsceneSection {
@@ -215,7 +219,8 @@ namespace mge::narrative {
     struct Cutscene {
         ShotManifest shots; // Without timelines
         std::map<std::string, CutsceneSection, std::less<>> sections;
-        std::string start;     // "main", or what the file says
+        std::map<std::string, QteDef, std::less<>> qtes; // Also for the <<qte name>> of its dialogues
+        std::string start;                               // "main", or what the file says
         std::string language;  // Of what is said, for the mouths: "en" (also if it's empty) or "es"
         float blendOut = 0.0f; // Seconds at the end in which the camera goes back to the game
 

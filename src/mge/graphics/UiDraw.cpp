@@ -15,6 +15,14 @@ namespace mge {
                 renderer.circle(cmd.rect.center(), std::min(cmd.rect.size.x, cmd.rect.size.y) * 0.5f,
                                 cmd.color);
                 break;
+            case ui::DrawCommand::Kind::Triangle: {
+                const glm::vec2 half = cmd.rect.size * 0.5f, middle = cmd.rect.center();
+                const glm::vec2 way = cmd.uvMin, side(-way.y, way.x);
+                const glm::vec2 corners[] = {middle + way * half, middle + (side - way) * half,
+                                             middle - (side + way) * half};
+                renderer.polygon(corners, 3, cmd.color);
+                break;
+            }
             case ui::DrawCommand::Kind::Text: {
                 const GpuFont* gpu = &renderer.builtinFont();
                 for (const UiFont& f : fonts)

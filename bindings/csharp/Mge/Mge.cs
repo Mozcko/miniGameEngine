@@ -267,6 +267,15 @@ public sealed unsafe class App
     public bool GamepadConnected(int gamepad) => Native.GamepadConnected(Live, gamepad);
     /// <summary>Device name ("" when the slot is empty).</summary>
     public string GamepadName(int gamepad) => Marshal.PtrToStringUTF8(Native.GamepadName(Live, gamepad)) ?? "";
+    /// <summary>The control of an action to put in a sentence, on the device that was used last: "E", "Space", "A", or
+    /// "Cross" with a gamepad of PlayStation. UiActionGlyph is the picture of it.</summary>
+    public string ActionLabel(string action) => Marshal.PtrToStringUTF8(Native.ActionLabel(Live, action)) ?? "";
+    /// <summary>Between UiBegin and UiEnd: a picture of the control of an action, a key or a button as it is on the
+    /// gamepad in use. height 0: that of the text around it.</summary>
+    public void UiActionGlyph(string action, float height = 0f) => Native.UiActionGlyph(Live, action, height);
+    /// <summary>The same around a point, without layout.</summary>
+    public void UiDrawActionGlyph(string action, float x, float y, float height, float alpha = 1f) =>
+        Native.UiDrawActionGlyph(Live, action, x, y, height, alpha);
     public bool GamepadButtonDown(int gamepad, string button) => Native.GamepadButtonDown(Live, gamepad, button);
     public bool GamepadButtonPressed(int gamepad, string button) => Native.GamepadButtonPressed(Live, gamepad, button);
     public bool GamepadButtonReleased(int gamepad, string button) => Native.GamepadButtonReleased(Live, gamepad, button);
