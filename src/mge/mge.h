@@ -58,6 +58,7 @@
 #include <mge/core/anim/Animator.h>
 #include <mge/core/anim/Ik.h>
 #include <mge/core/anim/Morph.h>
+#include <mge/core/anim/Overlay.h>
 #include <mge/core/anim/AnimatorPose.h>
 #include <mge/core/anim/RootMotion.h>
 #include <mge/core/anim/Skeleton.h>
@@ -197,6 +198,8 @@
 #include <mge/narrative/CameraZone.h>
 #include <mge/narrative/ChapterManifest.h>
 #include <mge/narrative/ClueJournal.h>
+#include <mge/narrative/Cutscene.h>
+#include <mge/narrative/CutscenePlayer.h>
 #include <mge/narrative/DevShotDumper.h>
 #include <mge/narrative/Hotspot.h>
 #include <mge/narrative/MovementLatch.h>

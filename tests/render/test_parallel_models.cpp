@@ -5,6 +5,8 @@
 #include <mge/core/Random.h>
 #include <mge/core/anim/AnimatorPose.h>
 #include <mge/core/anim/Ik.h>
+#include <mge/core/anim/Overlay.h>
+#include <mge/core/ecs/Transform.h>
 #include <mge/core/math/Geometry.h>
 #include <mge/core/math/OcclusionBuffer.h>
 #include <mge/graphics/GpuModel.h>
@@ -108,6 +110,11 @@ namespace {
                 if (i % 8 == 0) ik.feet.push_back({0, {{0, 1, 2}}, probe, {}});
                 registry.add<IkConstraints>(e, ik);
             }
+            if (i % 6 == 0) {
+                AnimationOverlay& over = registry.add<AnimationOverlay>(e);
+                over.play({"Run", rng.nextFloat01(), true, 0.6f, "joint2", OverlaySource::Gesture});
+                over.set({"b", 1.0f, 0.5f, OverlaySource::Face});
+            }
             if (i % 5 == 0) registry.add<MorphWeights>(e, MorphWeights{{"a", "b"}, {0.0f, 0.0f}, 0});
         }
         return characters;
@@ -149,6 +156,40 @@ TEST_CASE("Skinned models: the same poses with several threads, and probes on th
     CHECK(probes > 0);
     CHECK(probedHere);
     CHECK(parallel.get<MorphWeights>(characters.at(10)).weights.at(0) > 0.0f);
+}
+
+TEST_CASE("Skinned models: an overlay on the root goes over what they play (#541)") {
+    const GpuModel model = chainModel();
+    Registry registry;
+    const Entity root = registry.create(), body = registry.create(), face = registry.create();
+    registry.add<Parent>(body, Parent{root});
+    registry.add<Parent>(face, Parent{root});
+    SkinnedModelComponent skinned;
+    skinned.model = &model;
+    skinned.skinIndex = 0;
+    registry.add<SkinnedModelComponent>(body, skinned);
+    registry.add<SkinnedModelComponent>(face, skinned);
+    registry.add<AnimationPlayer>(body, AnimationPlayer{0, 0.5f, 0.0f, true}); // Idle, at its widest
+    registry.add<MorphWeights>(face, MorphWeights{{"a", "b"}, {0.25f, 0.0f}, 0});
+    AnimationOverlay& over = registry.add<AnimationOverlay>(root);
+    over.play({"Walk", 0.5f, false, 1.0f, "joint3"});
+    over.set({"b", 1.0f});
+    updateSkinnedModels(registry, 0.0f);
+    const auto angle = [&](Entity entity, std::size_t joint) {
+        return glm::angle(registry.get<SkinnedModelComponent>(entity).pose.local.at(joint).rotation);
+    };
+    CHECK(angle(body, 2) == doctest::Approx(0.1f));
+    CHECK(angle(body, 3) == doctest::Approx(0.5f));
+    CHECK(angle(body, 5) == doctest::Approx(0.5f));
+    CHECK(angle(face, 2) == doctest::Approx(0.0f)); // At rest, without an animator
+    CHECK(angle(face, 4) == doctest::Approx(0.5f));
+    CHECK(registry.get<MorphWeights>(face).weights == std::vector<float>{0.25f, 1.0f});
+
+    registry.get<AnimationOverlay>(root).clear(OverlaySource::Game);
+    updateSkinnedModels(registry, 0.0f);
+    CHECK(angle(body, 3) == doctest::Approx(0.1f));
+    CHECK(angle(face, 4) == doctest::Approx(0.0f));
+    CHECK(registry.get<MorphWeights>(face).weights == std::vector<float>{0.25f, 0.0f});
 }
 
 TEST_CASE("Skinned models: allocate nothing once warm (#497)") {

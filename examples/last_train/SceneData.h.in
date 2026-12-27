@@ -1,0 +1,7 @@
+// Generated from the files of examples/last_train: the game needs none next to it
+#pragma once
+
+namespace last_train {
+    inline constexpr const char* kCutscene = R"json(@CUTSCENE_DATA@)json";
+    inline constexpr const char* kScript = R"yarn(@SCRIPT_DATA@)yarn";
+} // namespace last_train

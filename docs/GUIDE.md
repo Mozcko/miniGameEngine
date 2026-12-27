@@ -1454,3 +1454,45 @@ if (m_fog.visible(glm::ivec2(mapping.toGrid(enemyPosition)), 0)) { /* Draw it */
 `examples/outpost` is a whole small game with it.
 
 More in [src/mge/gameplay/README.md](../src/mge/gameplay/README.md).
+
+## Cutscenes
+
+A cutscene is a JSON file with tracks for the camera, what the actors play and where they are, their faces, lines, sounds
+and events. `mge validate` checks it, and with hot reload it changes while it plays:
+```json
+{"format": "mge-cutscene",
+ "shots": {"wide": {"position": [-6, 1.5, 1], "target": [0, 1.2, -1], "fov": 38, "letterbox": 2.2},
+           "ana": {"position": [-1.3, 1.6, -0.6], "target": [0.1, 1.5, -1.5], "fov": 27}},
+ "sections": {
+   "main": {"next": "leave", "tracks": [
+     {"type": "camera", "keys": [{"time": 0, "shot": "wide"}, {"time": 4, "shot": "ana", "blend": 1.5}]},
+     {"type": "animation", "actor": "Ana", "clips": [{"time": 0, "clip": "sit", "loop": true}, {"time": 3, "clip": "stand_up"}]},
+     {"type": "morph", "actor": "Ana", "target": "smile", "keys": [{"time": 3, "value": 0}, {"time": 4, "value": 1}]},
+     {"type": "dialogue", "cues": [{"time": 5, "node": "Goodbye"}]}]},
+   "leave": {"tracks": [{"type": "transform", "actor": "Ana", "keys": [{"time": 3, "position": [0, 0, 2]}]}]},
+   "stay": {"tracks": [{"type": "event", "cues": [{"time": 1, "name": "train_leaves"}]}]}}}
+```
+```cpp
+m_intro = mge::narrative::CutscenePlayer(assets().load<mge::narrative::Cutscene>("cutscenes/goodbye.cutscene.json"));
+m_intro.bind("Ana", ana);          // The root of the character: its models are below it
+m_intro.setCamera(camera);         // Left as the game had it afterwards; "blendOut" goes back slowly
+m_intro.setDialogue(&m_runner);
+m_intro.play();
+
+// Each frame, before updateSkinnedModels
+m_intro.update(world().registry(), dt);
+for (const auto& event : m_intro.takeEvents()) { /* Sound, Line, Event… */ }
+```
+At a dialogue it waits until the conversation ends; loops go on. In the script, `<<section stay>>` below an option says what
+comes then (give the commands of the runner to `handleCommand`). `skip()` goes to the next choice or to the end, and
+`seek()` to any moment: everything ends as if it had been played, and events that matter come with `skipped`.
+
+Clips and faces go over what the character's `Animator` plays, through the `AnimationOverlay` component (core), which a game
+can also use by itself:
+```cpp
+registry.add<mge::AnimationOverlay>(ana).play({"wave", m_time, false, 1.0f, "chest"});  // The chest and what is below
+```
+`examples/last_train` is a scene with two characters and two endings. To see one moment of it without a window:
+```bash
+LAST_TRAIN_START=leave:7 mge capture --binary build/last_train --frames 5 --out shots/
+```

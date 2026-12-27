@@ -1,0 +1,96 @@
+// The example of the last train (#541): its story without a window, and its characters
+#include <doctest/doctest.h>
+
+#include <examples/last_train/People.h>
+#include <examples/last_train/Station.h>
+#include <examples/last_train/Story.h>
+#include <mge/core/ecs/Transform.h>
+#include <mge/gltf/GltfAnimation.h>
+
+#include <algorithm>
+#include <string>
+#include <utility>
+#include <vector>
+
+using last_train::Story;
+
+namespace {
+    // Answers as a player who doesn't read
+    void talk(Story& story, std::size_t answer) {
+        mge::DialogueRunner& runner = story.dialogue();
+        if (!runner.running()) return;
+        if (runner.step() == mge::DialogueRunner::Step::Options) runner.choose(answer);
+        if (runner.step() != mge::DialogueRunner::Step::Command) runner.advance(); // The story does those
+    }
+} // namespace
+
+TEST_CASE("both choices end as they should, also when they are skipped (#541)") {
+    for (const std::size_t answer : {std::size_t(0), std::size_t(1)}) {
+        mge::Registry played, skipped;
+        Story story(played), quick(skipped);
+        REQUIRE(story.valid());
+        story.start();
+        std::vector<std::string> sounds;
+        for (int i = 0; i < 3000 && story.player().playing(); ++i) {
+            story.update(1.0f / 30.0f);
+            talk(story, answer);
+            for (std::string& sound : story.takeSounds()) sounds.push_back(std::move(sound));
+        }
+        CHECK(story.ending() == (answer == 0 ? "leave" : "stay"));
+        CHECK(sounds == (answer == 0 ? std::vector<std::string>{"night", "train", "doors"}
+                                     : std::vector<std::string>{"night", "train"}));
+
+        quick.start();
+        quick.skip();
+        REQUIRE(quick.player().waiting());
+        talk(quick, answer);
+        while (quick.dialogue().running()) {
+            quick.update(0.0f);
+            talk(quick, answer);
+        }
+        quick.skip();
+        CHECK_FALSE(quick.player().playing());
+        CHECK(quick.ending() == story.ending());
+        const auto at = [](mge::Registry& registry, mge::Entity entity) {
+            return registry.get<mge::Transform>(entity).position;
+        };
+        CHECK(at(played, story.ana()) == at(skipped, quick.ana()));
+        CHECK(at(played, story.ben()) == at(skipped, quick.ben()));
+        CHECK(at(played, story.train()) == at(skipped, quick.train()));
+        CHECK((at(played, story.ana()).x < -50.0f) == (answer == 0)); // On the train
+    }
+}
+
+TEST_CASE("the characters are valid models with the clips of the cutscene (#541)") {
+    last_train::PersonDesc desc;
+    desc.ponytail = desc.longCoat = true;
+    const mge::GltfModel model = last_train::person(desc);
+    for (const mge::GltfMesh& mesh : model.meshes) {
+        const mge::GltfPrimitive& part = mesh.primitives[0];
+        CHECK(part.mesh.validate() == "");
+        CHECK(part.joints.size() == part.mesh.vertexCount());
+        for (const glm::vec4& w : part.weights) REQUIRE(w.x + w.y + w.z + w.w == doctest::Approx(1.0f));
+        CHECK(part.targets.size() == mesh.targetNames.size());
+        for (const mge::MorphTarget& target : part.targets)
+            CHECK(target.positions.size() == part.mesh.vertexCount());
+    }
+    const auto skeleton = mge::buildSkeleton(model, 0);
+    REQUIRE(skeleton);
+    CHECK(skeleton->jointCount() == 24);
+    std::vector<std::string> clips;
+    for (const mge::AnimationClip& clip : mge::buildAnimationClips(model, 0)) clips.push_back(clip.name);
+
+    mge::Registry registry;
+    const Story story(registry);
+    for (const auto& [name, section] : story.player().cutscene()->sections) {
+        for (const auto& track : section.animations)
+            for (const auto& clip : track.clips)
+                CHECK_MESSAGE(std::find(clips.begin(), clips.end(), clip.clip) != clips.end(), clip.clip);
+        for (const auto& track : section.morphs) {
+            const auto& names = model.meshes[1].targetNames;
+            CHECK_MESSAGE(std::find(names.begin(), names.end(), track.target) != names.end(), track.target);
+        }
+    }
+    CHECK(last_train::station().solid.validate() == "");
+    CHECK(last_train::train().body.validate() == "");
+}

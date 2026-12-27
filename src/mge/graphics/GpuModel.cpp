@@ -8,6 +8,7 @@
 #include <mge/core/anim/RootMotion.h>
 #include <mge/core/math/Lod.h>
 #include <mge/core/anim/Morph.h>
+#include <mge/core/anim/Overlay.h>
 #include <string>
 #include <mge/gltf/GltfAnimation.h>
 #include <mge/graphics/MeshRenderer.h>
@@ -534,6 +535,8 @@ namespace mge {
                         samplePose(*clip, player->time, player->loop, comp.pose);
                 }
             }
+            if (const AnimationOverlay* overlay = findOverlay(registry, e)) // Cutscenes, gestures (#541)
+                applyOverlay(*overlay, skin.skeleton, skin.clips, comp.pose);
             // Root motion moves the entity (#371): keep the root joint's horizontal position at rest so the
             // model doesn't move twice (vertical bob stays)
             if (const RootMotion* rootMotion = registry.tryGet<RootMotion>(e);
@@ -555,7 +558,7 @@ namespace mge {
         }
 
         // Morph weights (#368): the clip of the entity's Animator (base layer) or AnimationPlayer
-        void updateMorphWeights(Registry& registry, Entity e, MorphWeights& morph, float dt) {
+        void animateMorphWeights(Registry& registry, Entity e, MorphWeights& morph, float dt) {
             const SkinnedModelComponent* skinned = registry.tryGet<SkinnedModelComponent>(e);
             const ModelMeshComponent* mesh = registry.tryGet<ModelMeshComponent>(e);
             const GpuModel* model = skinned ? skinned->model : (mesh ? mesh->model : nullptr);
@@ -569,6 +572,12 @@ namespace mge {
                     sampleMorphClip(model->morphClips[static_cast<std::size_t>(player->clip)], morph.node,
                                     player->time, player->loop, morph.weights);
             }
+        }
+
+        void updateMorphWeights(Registry& registry, Entity e, MorphWeights& morph, float dt) {
+            restoreMorphs(morph);
+            animateMorphWeights(registry, e, morph, dt);
+            if (const AnimationOverlay* overlay = findOverlay(registry, e)) applyOverlay(*overlay, morph);
         }
     } // namespace
 

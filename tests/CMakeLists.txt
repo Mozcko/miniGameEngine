@@ -57,6 +57,7 @@ add_executable(mge_core_tests
     core/test_water.cpp
     core/test_lod_occlusion.cpp
     core/test_morph.cpp
+    core/test_overlay.cpp
     core/test_localization.cpp
     core/test_dialogue.cpp
     core/test_world.cpp
@@ -297,7 +298,7 @@ if(MGE_BUILD_MODULES)
     # Visual snapshots (#358): `mge snapshot` per example with a snapshots.json (goldens in examples/<x>/snapshots/;
     # diffs in <build>/snapshots/<x>/). MGE_UPDATE_GOLDEN=1 rewrites the goldens
     foreach(example sdf_scene action2d action3d catapult noir_room outpost spell_arena split_screen blizzard target_range highlands lagoon_hall misty_chapel ui_demo dialogue
-            postfx drive_in paper_stage)
+            postfx drive_in paper_stage last_train)
         if(TARGET mge AND TARGET ${example} AND EXISTS ${PROJECT_SOURCE_DIR}/examples/${example}/snapshots.json)
             add_test(NAME "snapshot: ${example}"
                      COMMAND $<TARGET_FILE:mge> snapshot --binary $<TARGET_FILE:${example}>
@@ -431,6 +432,7 @@ add_executable(mge_narrative_tests test_main.cpp
     narrative/test_narrative.cpp
     narrative/test_hotspots.cpp
     narrative/test_shot_director.cpp
+    narrative/test_cutscenes.cpp
     narrative/test_camera_zones.cpp
     narrative/test_chapter_continuity.cpp
     narrative/test_gameplay_systems.cpp
@@ -475,6 +477,11 @@ if(MGE_BUILD_MODULES)
     target_link_libraries(noir_room_tests PRIVATE noir_room_logic doctest_header)
     mge_set_warnings(noir_room_tests)
     doctest_discover_tests(noir_room_tests TEST_PREFIX "noir_room: ")
+
+    add_executable(last_train_tests test_main.cpp examples/test_last_train.cpp)
+    target_link_libraries(last_train_tests PRIVATE last_train_logic doctest_header)
+    mge_set_warnings(last_train_tests)
+    doctest_discover_tests(last_train_tests TEST_PREFIX "last_train: ")
     # 2D action vertical slice (#226): rooms, abilities, combat, saves – headless
     add_executable(action2d_tests test_main.cpp examples/test_action2d.cpp)
     target_link_libraries(action2d_tests PRIVATE action2d_logic doctest_header)

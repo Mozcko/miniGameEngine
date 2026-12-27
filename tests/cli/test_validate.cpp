@@ -11,6 +11,7 @@
 #include <mge/gameplay/AbilityData.h>
 #include <mge/gameplay/ItemData.h>
 #include <mge/gameplay/QuestData.h>
+#include <mge/narrative/Cutscene.h>
 #include <mge/narrative/ShotDirector.h>
 #include <mge/physics/PhysicsReflection.h>
 #include <mge/physics/RigidBody.h>
@@ -247,6 +248,40 @@ TEST_CASE("validate: chapter continuity and #line:id parity across files (#415)"
     CHECK(across[1].line == 4);
     CHECK(across[1].message.find("#line:a2") != std::string::npos);
     fs::remove_all(dir);
+}
+
+TEST_CASE("validate: cutscenes (#541)") {
+    const fs::path schemaFile = fs::path(MGE_SOURCE_DIR) / "docs" / "schemas" / "cutscene.schema.json";
+    const std::string generated = mge::json::write(mge::narrative::cutsceneSchema(), 2) + "\n";
+    if (updateGolden())
+        std::ofstream(schemaFile, std::ios::binary) << generated;
+    else
+        CHECK_MESSAGE(generated == readFile(schemaFile),
+                      "regenerate with MGE_UPDATE_GOLDEN=1 or `mge validate --print-schema cutscene`");
+    CHECK(detectFileKind("intro.cutscene.json", "{}") == FileKind::Cutscene);
+    CHECK(detectFileKind("x.json", R"({"format": "mge-cutscene"})") == FileKind::Cutscene);
+
+    CHECK(validateCutsceneText(R"({"format": "mge-cutscene", "shots": {"a": {"fov": 40}}, "tracks": [
+        {"type": "camera", "keys": [{"time": 0, "shot": "a", "ease": "outSine"}, {"time": 2, "shot": {"fov": 30}}]},
+        {"type": "event", "cues": [{"time": 1, "name": "bang", "args": [1, "x"]}]}]})",
+                               "a.cutscene.json")
+              .empty());
+    // By the schema
+    std::vector<Diagnostic> d = validateCutsceneText(
+        R"({"format": "mge-cutscene", "tracks": [{"type": "dance", "cues": [{"id": "x"}]}]})",
+        "a.cutscene.json");
+    REQUIRE(d.size() == 2);
+    CHECK(d[0].path == "/tracks/0/cues/0");
+    CHECK(d[1].path == "/tracks/0/type");
+    // And what it can't say
+    d = validateCutsceneText(R"({"format": "mge-cutscene", "shots": "no-such.shots.json", "tracks": [
+        {"type": "sound", "cues": [{"time": 0, "text": "x"}]}]})",
+                             "a.cutscene.json");
+    REQUIRE(d.size() == 3);
+    CHECK(d[0].path == "/shots");
+    CHECK(d[1].code == "cutscene.invalid");
+    CHECK(d[1].path == "/tracks/0/cues/0");
+    CHECK(d[2].path == "/tracks/0/cues/0/text");
 }
 
 TEST_CASE("validate: shot manifests – schema file, detection and reference errors (#413)") {

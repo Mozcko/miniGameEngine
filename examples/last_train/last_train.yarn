@@ -1,0 +1,15 @@
+title: Platform
+---
+Ana: You came.
+Ben: You left a note. "The last train." You've always been dramatic.
+Ana: And you've always been late.
+Ben: Ana... it's three hundred kilometres. You don't know anybody there.
+Ana: That's the idea.
+Ana: Say something true, Ben. For once.
+-> Then go. I'll be fine.
+    <<section leave>>
+    Ana: There it is.
+-> I don't want you to go.
+    <<section stay>>
+    Ana: ...
+===

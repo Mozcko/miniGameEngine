@@ -1,42 +1,15 @@
 #include <mge/core/anim/AnimatorPose.h>
 
-#include <mge/core/ScratchVector.h>
+#include <mge/core/anim/ScratchPose.h>
 
 #include <algorithm>
 
-#include <glm/gtc/quaternion.hpp>
-
 namespace mge {
 
+    using anim_detail::blendTransform;
+    using anim_detail::ScratchPose;
+
     namespace {
-        // A temporary Pose whose memory is reused (#497)
-        class ScratchPose {
-        public:
-            ScratchPose() { m_pose.local.swap(*m_memory); }
-            ~ScratchPose() { m_pose.local.swap(*m_memory); }
-            ScratchPose(const ScratchPose&) = delete;
-            ScratchPose& operator=(const ScratchPose&) = delete;
-            Pose& operator*() { return m_pose; }
-            Pose* operator->() { return &m_pose; }
-
-        private:
-            ScratchVector<Transform> m_memory;
-            Pose m_pose;
-        };
-
-        void blendTransform(Transform& base, const Transform& over, float weight) {
-            if (weight <= 0.0f) return;
-            if (weight >= 1.0f) {
-                base = over;
-                return;
-            }
-            base.position = glm::mix(base.position, over.position, weight);
-            base.scale = glm::mix(base.scale, over.scale, weight);
-            const glm::quat target =
-                glm::dot(base.rotation, over.rotation) < 0.0f ? -over.rotation : over.rotation;
-            base.rotation = glm::normalize(glm::slerp(base.rotation, target, weight));
-        }
-
         const AnimationClip* clipAt(const std::vector<AnimationClip>& clips, int index) {
             if (index < 0 || static_cast<std::size_t>(index) >= clips.size()) return nullptr;
             return &clips[static_cast<std::size_t>(index)];

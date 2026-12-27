@@ -69,6 +69,14 @@ namespace mge {
         std::vector<float> weights;
         int node = -1;
 
+        // What an AnimationOverlay covers now, to put it back (Overlay.h)
+        struct Overlaid {
+            int index = 0;
+            float below = 0.0f;
+            float shown = 0.0f;
+        };
+        std::vector<Overlaid> overlaid{};
+
         int find(std::string_view name) const; // -1 if unknown
     };
 
