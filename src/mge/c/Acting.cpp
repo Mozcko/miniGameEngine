@@ -1,0 +1,335 @@
+// NOLINTBEGIN(readability-identifier-naming)
+// Faces, gestures, mouths and overlays of characters (#541-#544)
+#include <mge/c/mge_c_internal.h>
+#include <mge/c/mge_c_structs.h>
+
+#include <mge/core/anim/BodyGesture.h>
+#include <mge/core/anim/Face.h>
+#include <mge/core/anim/LipSync.h>
+#include <mge/graphics/GpuModel.h>
+
+#include <algorithm>
+#include <cmath>
+#include <memory>
+#include <optional>
+#include <string>
+#include <utility>
+
+struct mge_viseme_track {
+    std::shared_ptr<const mge::VisemeTrack> track;
+};
+
+namespace {
+    using mge::c_impl::setLastError;
+    using mge::c_impl::text;
+
+    mge::Entity toEntity(mge_entity e) {
+        if (e == MGE_NULL_ENTITY) return mge::kNullEntity;
+        return mge::Entity{static_cast<std::uint32_t>(e & 0xFFFFFFFFu), static_cast<std::uint32_t>(e >> 32)};
+    }
+
+    bool isThere(mge_app* app, mge_entity entity) {
+        return app && app->world && app->world->registry().valid(toEntity(entity));
+    }
+
+    // Null: the entity is gone, or has none
+    template <typename T> T* find(mge_app* app, mge_entity entity) {
+        return isThere(app, entity) ? app->world->registry().tryGet<T>(toEntity(entity)) : nullptr;
+    }
+    // Null, and an error: the entity is gone
+    template <typename T> T* obtain(mge_app* app, mge_entity entity, const char* function) {
+        if (!isThere(app, entity)) {
+            setLastError(std::string(function) + ": invalid app or entity");
+            return nullptr;
+        }
+        T* component = find<T>(app, entity);
+        return component ? component : &app->world->registry().add<T>(toEntity(entity));
+    }
+
+    mge_result fail(mge_result code, const std::string& message) {
+        setLastError(message);
+        return code;
+    }
+
+    mge_result addGestures(mge_app* app, mge_entity entity, std::optional<mge::GestureLibrary> library,
+                           const char* function, const std::string& error) {
+        if (!library) return fail(MGE_ERROR_INVALID_ARGUMENT, std::string(function) + ": " + error);
+        auto* gestures = obtain<mge::BodyGestures>(app, entity, function);
+        if (!gestures) return MGE_ERROR_INVALID_HANDLE;
+        if (const auto* clips = mge::clipsBelow(app->world->registry(), toEntity(entity)))
+            library->useClips(*clips);
+        for (auto& [name, gesture] : library->gestures) gestures->library.gestures[name] = std::move(gesture);
+        return MGE_OK;
+    }
+
+    mge_result setFace(mge_app* app, mge_entity entity, std::optional<mge::FaceRig> rig, const char* function,
+                       const std::string& error) {
+        if (!rig) return fail(MGE_ERROR_INVALID_ARGUMENT, std::string(function) + ": " + error);
+        auto* lips = obtain<mge::LipSync>(app, entity, function);
+        if (!lips) return MGE_ERROR_INVALID_HANDLE;
+        lips->shapes = rig->visemes;
+        obtain<mge::Face>(app, entity, function)->rig = std::move(*rig);
+        return MGE_OK;
+    }
+
+    mge_viseme_track* wrap(std::optional<mge::VisemeTrack> track, const std::string& error) {
+        if (!track) {
+            setLastError(error);
+            return nullptr;
+        }
+        return new mge_viseme_track{std::make_shared<const mge::VisemeTrack>(std::move(*track))};
+    }
+
+    bool finite(float value) {
+        return std::isfinite(value);
+    }
+} // namespace
+
+namespace mge::c_impl {
+
+    void updateActing(mge_app& app, float dt) {
+        Registry& registry = app.world->registry();
+        updateBodyGestures(registry, dt);
+        updateFaces(registry, dt);
+        updateLipSync(registry, dt);
+    }
+
+} // namespace mge::c_impl
+
+extern "C" {
+
+/* --- Overlay --- */
+
+void mge_overlay_clear(mge_app* app, mge_entity entity) {
+    if (auto* overlay = find<mge::AnimationOverlay>(app, entity)) overlay->clear(mge::OverlaySource::Game);
+}
+
+mge_result mge_overlay_play(mge_app* app, mge_entity entity, const char* clip, float time, bool loop,
+                            float weight, const char* joint, mge_layer_blend blend) {
+    const int how = mge::c_impl::enumValue(blend);
+    if (!clip || !finite(time) || !finite(weight) || how < 0 || how > MGE_BLEND_ADDITIVE_FROM_REST)
+        return fail(MGE_ERROR_INVALID_ARGUMENT, "mge_overlay_play: invalid argument");
+    if (!isThere(app, entity))
+        return fail(MGE_ERROR_INVALID_HANDLE, "mge_overlay_play: invalid app or entity");
+    const auto* clips = mge::clipsBelow(app->world->registry(), toEntity(entity));
+    if (!clips || std::none_of(clips->begin(), clips->end(),
+                               [&](const mge::AnimationClip& known) { return known.name == clip; }))
+        return fail(MGE_ERROR_NOT_FOUND, std::string("mge_overlay_play: the model has no clip ") + clip);
+    obtain<mge::AnimationOverlay>(app, entity, "mge_overlay_play")
+        ->play({clip, time, loop, weight, text(joint), mge::OverlaySource::Game,
+                static_cast<mge::LayerBlend>(how)});
+    return MGE_OK;
+}
+
+mge_result mge_overlay_set_morph(mge_app* app, mge_entity entity, const char* target, float value,
+                                 float weight) {
+    if (!target || !finite(value) || !finite(weight))
+        return fail(MGE_ERROR_INVALID_ARGUMENT, "mge_overlay_set_morph: invalid argument");
+    auto* overlay = obtain<mge::AnimationOverlay>(app, entity, "mge_overlay_set_morph");
+    if (!overlay) return MGE_ERROR_INVALID_HANDLE;
+    overlay->set(target, value, weight, mge::OverlaySource::Game);
+    return MGE_OK;
+}
+
+mge_result mge_overlay_turn_joint(mge_app* app, mge_entity entity, const char* joint,
+                                  const float degrees[3]) {
+    if (!joint || !degrees || !finite(degrees[0]) || !finite(degrees[1]) || !finite(degrees[2]))
+        return fail(MGE_ERROR_INVALID_ARGUMENT, "mge_overlay_turn_joint: invalid argument");
+    auto* overlay = obtain<mge::AnimationOverlay>(app, entity, "mge_overlay_turn_joint");
+    if (!overlay) return MGE_ERROR_INVALID_HANDLE;
+    overlay->turn(joint, mge::turnFromDegrees({degrees[0], degrees[1], degrees[2]}), 1.0f,
+                  mge::OverlaySource::Game, true);
+    return MGE_OK;
+}
+
+/* --- Gestures --- */
+
+mge_result mge_gestures_load(mge_app* app, mge_entity entity, const char* path) {
+    if (!path) return fail(MGE_ERROR_INVALID_ARGUMENT, "mge_gestures_load: invalid argument");
+    auto library = mge::GestureLibrary::load(path);
+    if (!library) return fail(MGE_ERROR_NOT_FOUND, std::string("mge_gestures_load: can't read ") + path);
+    return addGestures(app, entity, std::move(library), "mge_gestures_load", {});
+}
+
+mge_result mge_gestures_parse(mge_app* app, mge_entity entity, const char* json) {
+    if (!json) return fail(MGE_ERROR_INVALID_ARGUMENT, "mge_gestures_parse: invalid argument");
+    std::string error;
+    auto library = mge::GestureLibrary::parse(json, &error);
+    return addGestures(app, entity, std::move(library), "mge_gestures_parse", error);
+}
+
+mge_result mge_gestures_basic(mge_app* app, mge_entity entity, const char* head, const char* shoulder_left,
+                              const char* shoulder_right) {
+    return addGestures(app, entity,
+                       mge::GestureLibrary::basic(text(head), text(shoulder_left), text(shoulder_right)),
+                       "mge_gestures_basic", {});
+}
+
+mge_result mge_gesture_play(mge_app* app, mge_entity entity, const char* name, float weight, float from) {
+    if (!name || !finite(weight) || !finite(from))
+        return fail(MGE_ERROR_INVALID_ARGUMENT, "mge_gesture_play: invalid argument");
+    if (!isThere(app, entity))
+        return fail(MGE_ERROR_INVALID_HANDLE, "mge_gesture_play: invalid app or entity");
+    auto* gestures = find<mge::BodyGestures>(app, entity);
+    const mge::BodyGesture* gesture = gestures ? gestures->library.find(name) : nullptr;
+    if (!gesture || !gestures->play(name, weight, from))
+        return fail(MGE_ERROR_NOT_FOUND, std::string("mge_gesture_play: unknown gesture ") + name);
+    return MGE_OK;
+}
+
+void mge_gesture_stop(mge_app* app, mge_entity entity, const char* name) {
+    if (auto* gestures = find<mge::BodyGestures>(app, entity)) gestures->stop(text(name));
+}
+
+bool mge_gesture_playing(mge_app* app, mge_entity entity, const char* name) {
+    const auto* gestures = find<mge::BodyGestures>(app, entity);
+    return gestures && gestures->playing(text(name));
+}
+
+/* --- Faces --- */
+
+mge_result mge_face_load(mge_app* app, mge_entity entity, const char* path) {
+    if (!path) return fail(MGE_ERROR_INVALID_ARGUMENT, "mge_face_load: invalid argument");
+    auto rig = mge::FaceRig::load(path);
+    if (!rig) return fail(MGE_ERROR_NOT_FOUND, std::string("mge_face_load: can't read ") + path);
+    return setFace(app, entity, std::move(rig), "mge_face_load", {});
+}
+
+mge_result mge_face_parse(mge_app* app, mge_entity entity, const char* json) {
+    if (!json) return fail(MGE_ERROR_INVALID_ARGUMENT, "mge_face_parse: invalid argument");
+    std::string error;
+    auto rig = mge::FaceRig::parse(json, &error);
+    return setFace(app, entity, std::move(rig), "mge_face_parse", error);
+}
+
+mge_result mge_face_from_model(mge_app* app, mge_entity entity) {
+    if (!isThere(app, entity))
+        return fail(MGE_ERROR_INVALID_HANDLE, "mge_face_from_model: invalid app or entity");
+    mge::FaceRig rig =
+        mge::FaceRig::forTargets(mge::morphTargetsBelow(app->world->registry(), toEntity(entity)));
+    if (rig.emotions.empty() && rig.visemes.empty())
+        return fail(MGE_ERROR_NOT_FOUND,
+                    "mge_face_from_model: the model doesn't have the morph targets of ARKit or Oculus");
+    return setFace(app, entity, std::move(rig), "mge_face_from_model", {});
+}
+
+mge_result mge_face_feel(mge_app* app, mge_entity entity, const char* emotion, float intensity,
+                         float seconds) {
+    if (!finite(intensity) || !finite(seconds))
+        return fail(MGE_ERROR_INVALID_ARGUMENT, "mge_face_feel: invalid argument");
+    auto* face = obtain<mge::Face>(app, entity, "mge_face_feel");
+    if (!face) return MGE_ERROR_INVALID_HANDLE;
+    if (!face->feel(text(emotion), intensity, seconds))
+        return fail(MGE_ERROR_NOT_FOUND, "mge_face_feel: unknown emotion " + text(emotion));
+    return MGE_OK;
+}
+
+float mge_face_emotion(mge_app* app, mge_entity entity, const char* emotion) {
+    if (const auto* face = find<mge::Face>(app, entity))
+        for (const mge::EmotionWeight& item : face->mix())
+            if (item.emotion == text(emotion)) return item.weight;
+    return 0.0f;
+}
+
+void mge_face_blink(mge_app* app, mge_entity entity) {
+    if (auto* face = find<mge::Face>(app, entity)) face->blink();
+}
+
+float mge_face_lids(mge_app* app, mge_entity entity) {
+    const auto* face = find<mge::Face>(app, entity);
+    return face ? face->lids() : 0.0f;
+}
+
+void mge_face_look(mge_app* app, mge_entity entity, float left, float up) {
+    if (auto* face = find<mge::Face>(app, entity); face && finite(left) && finite(up))
+        face->gaze = {left, up};
+}
+
+void mge_face_set_idle(mge_app* app, mge_entity entity, float blink_every, float glance_every,
+                       float glance_degrees, uint32_t seed) {
+    auto* face = find<mge::Face>(app, entity);
+    if (!face || !finite(blink_every) || !finite(glance_every) || !finite(glance_degrees)) return;
+    face->blinkEvery = blink_every;
+    face->glanceEvery = glance_every;
+    face->glanceDegrees = glance_degrees;
+    face->seed = seed;
+}
+
+/* --- Mouths --- */
+
+mge_viseme_track* mge_viseme_track_load(const char* path) {
+    if (!path) return wrap(std::nullopt, "mge_viseme_track_load: invalid argument");
+    return wrap(mge::VisemeTrack::load(path), std::string("mge_viseme_track_load: can't read ") + path);
+}
+
+mge_viseme_track* mge_viseme_track_parse(const char* content) {
+    if (!content) return wrap(std::nullopt, "mge_viseme_track_parse: invalid argument");
+    std::string error;
+    auto track = mge::VisemeTrack::parse(content, &error);
+    return wrap(std::move(track), "mge_viseme_track_parse: " + error);
+}
+
+mge_viseme_track* mge_viseme_track_from_text(const char* content, float seconds, const char* language) {
+    if (!content || !finite(seconds))
+        return wrap(std::nullopt, "mge_viseme_track_from_text: invalid argument");
+    return wrap(mge::visemesFromText(content, seconds, language ? language : "en"), {});
+}
+
+void mge_viseme_track_destroy(mge_viseme_track* track) {
+    delete track;
+}
+
+float mge_viseme_track_duration(const mge_viseme_track* track) {
+    return track ? track->track->duration : 0.0f;
+}
+
+int mge_viseme_track_key_count(const mge_viseme_track* track) {
+    return track ? static_cast<int>(track->track->keys.size()) : 0;
+}
+
+const char* mge_viseme_track_key(const mge_viseme_track* track, int index, float* time, float* weight) {
+    if (!track || index < 0 || static_cast<std::size_t>(index) >= track->track->keys.size()) return nullptr;
+    const mge::VisemeKey& key = track->track->keys[static_cast<std::size_t>(index)];
+    if (time) *time = key.time;
+    if (weight) *weight = key.weight;
+    return mge::visemeName(key.viseme);
+}
+
+mge_result mge_lip_sync_speak(mge_app* app, mge_entity entity, const mge_viseme_track* track, float offset) {
+    if (!track || !finite(offset))
+        return fail(MGE_ERROR_INVALID_ARGUMENT, "mge_lip_sync_speak: invalid argument");
+    auto* lips = obtain<mge::LipSync>(app, entity, "mge_lip_sync_speak");
+    if (!lips) return MGE_ERROR_INVALID_HANDLE;
+    if (lips->shapes.empty())
+        lips->shapes =
+            mge::VisemeSet::forTargets(mge::morphTargetsBelow(app->world->registry(), toEntity(entity)));
+    lips->speak(track->track, offset);
+    return MGE_OK;
+}
+
+void mge_lip_sync_follow(mge_app* app, mge_entity entity, float seconds) {
+    if (auto* lips = find<mge::LipSync>(app, entity); lips && finite(seconds)) lips->follow(seconds);
+}
+
+void mge_lip_sync_set_level(mge_app* app, mge_entity entity, float level) {
+    if (!isThere(app, entity) || !finite(level)) return;
+    obtain<mge::LipSync>(app, entity, "mge_lip_sync_set_level")->setLevel(level);
+}
+
+void mge_lip_sync_stop(mge_app* app, mge_entity entity) {
+    if (auto* lips = find<mge::LipSync>(app, entity)) lips->stop();
+}
+
+bool mge_lip_sync_speaking(mge_app* app, mge_entity entity) {
+    const auto* lips = find<mge::LipSync>(app, entity);
+    return lips && lips->speaking();
+}
+
+float mge_lip_sync_viseme(mge_app* app, mge_entity entity, const char* viseme) {
+    const auto* lips = find<mge::LipSync>(app, entity);
+    const std::optional<mge::Viseme> which = viseme ? mge::findViseme(viseme) : std::nullopt;
+    return lips && which ? lips->weights()[*which] : 0.0f;
+}
+
+} // extern "C"
+// NOLINTEND(readability-identifier-naming)

@@ -49,6 +49,7 @@ nanobind_add_module(_mge NB_STATIC STABLE_ABI NB_SUPPRESS_WARNINGS
     src/Physics.cpp
     src/Physics2D.cpp
     src/Abilities.cpp
+    src/Acting.cpp
     src/Items.cpp
     src/Quests.cpp
     src/Strategy.cpp

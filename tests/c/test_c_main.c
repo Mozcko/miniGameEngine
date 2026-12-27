@@ -99,6 +99,10 @@ int main(int argc, char** argv) {
         if (test_c_worlds() != 0) return 1;
     }
 
+    if (!filter || strcmp(filter, "acting") == 0) {
+        printf("Running test: c:acting: overlays, gestures, faces and mouths\n");
+        if (test_c_acting() != 0) return 1;
+    }
     if (!filter || strcmp(filter, "model") == 0) {
         printf("Running test: c:model: glTF models, animation and the Animator\n");
         if (test_c_model() != 0) return 1;

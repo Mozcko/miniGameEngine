@@ -153,12 +153,13 @@ namespace {
 namespace mge::c_impl {
 
     void prepareModels(mge_app& app, float dt) {
-        if (app.models.empty() || !app.world) return;
+        if (app.models.empty() || !app.world) return; // Nobody to act, either
         Registry& registry = app.world->registry();
         pruneInstances(app);
         // Animators step here, after the game set their parameters in on_update; their events stay readable
         // until the next frame
         registry.each<Animator>([&](Entity, Animator& animator) { animator.update(dt); });
+        updateActing(app, dt);
         const std::size_t skinned = registry.count<SkinnedModelComponent>();
         updateSkinnedModels(registry, dt, skinned > 8 ? app.world->jobs() : nullptr);
         TransformSystem::update(registry);

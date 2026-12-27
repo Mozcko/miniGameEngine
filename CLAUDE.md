@@ -401,6 +401,9 @@ forTargets`), component `LipSync` (`speak`, `follow`, `setLevel`) + `updateLipSy
 Faces (#543): core `anim/Face.h`: `FaceRig` (`*.face.json`, `"mge-face"`; `arkit()`, `forTargets`: emotions = targets + joint degrees, visemes, blink, eyes), component `Face`
 (`feel(name, intensity, seconds)`, `relax`, `blink`, `gaze`; `hold(mix)`/`release` = who directs it) + `updateFaces` (before `updateSkinnedModels`); blinks and glances are functions of
 `seed` and time. Cutscenes: track `emotion`. `narrative::DialogueStage`: `bind`, `update(registry, runner)` → tags `#emotion:angry:0.6` and mouths; `handleCommand` (`<<emotion Ana sad>>`).
+Gestures (#544): `AnimatorLayer::blend`/`ClipPlay::blend` = `LayerBlend` (`Additive`: from the first frame); core `anim/BodyGesture.h`: `GestureLibrary` (`*.gestures.json`, `"mge-gestures"`;
+`basic(head, shoulders)`, `useClips`), component `BodyGestures` (`play/stop/playing`) + `updateBodyGestures` (before `updateSkinnedModels`). Cutscenes: track `gesture`; dialogues: `#gesture:nod`,
+`<<gesture Ana nod>>`. C API of all the acting (overlay, gestures, face, lips; entity = root of a model): `mge_overlay_*`, `mge_gesture(s)_*`, `mge_face_*`, `mge_viseme_track_*`, `mge_lip_sync_*`.
 Animator (#202): `AnimatorController` (parameters + layers of states/transitions) shared by `Animator` components; `setFloat/
 setBool/setTrigger`, `update(dt)` (Fixed phase via `addAnimatorSystem`) → `events()` (markers, once per crossing), crossfade
 `layer().weight()`; `AnimatorState::clip` maps a state to the game's clip/sprite animation; `rootMotionDelta(clip, joint, t0, t1, loop)`.

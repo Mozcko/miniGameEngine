@@ -692,6 +692,93 @@ MGE_C_API float mge_animator_normalized_time(mge_app* app, mge_entity entity);
 MGE_C_API size_t mge_animator_event_count(mge_app* app, mge_entity entity);
 MGE_C_API const char* mge_animator_event_name(mge_app* app, mge_entity entity, size_t index);
 
+/* --- Acting (#541-#544) ---
+ * What goes over the animation of a character. `entity` is the root of its model (mge_model_instantiate), or
+ * any entity above its skinned and morphed nodes. On each joint or morph target the later ones win: clip or
+ * animator, overlay, gestures, emotions, the mouth that speaks, blinks. They move each frame by themselves,
+ * before on_render. MGE_ERROR_INVALID_HANDLE: the entity is gone.
+ *
+ *   mge_face_from_model(app, ana);                     Or mge_face_load(app, ana, "people/ana.face.json")
+ *   mge_gestures_basic(app, ana, "head", "shoulder_l", "shoulder_r");
+ *   mge_face_feel(app, ana, "angry", 0.6f, 0.35f);
+ *   mge_gesture_play(app, ana, "nod", 1.0f, 0.0f);
+ *   mge_lip_sync_speak(app, ana, track, 0.0f); */
+
+/* How a clip goes over what is below */
+typedef enum mge_layer_blend {
+    MGE_BLEND_REPLACE = 0,           /* Instead of it, as much as the weight says */
+    MGE_BLEND_ADDITIVE = 1,          /* On top: what the clip changes from its first frame */
+    MGE_BLEND_ADDITIVE_FROM_REST = 2 /* What it changes from the rest pose of the skeleton */
+} mge_layer_blend;
+
+/* The overlay that the game directs: what it says stays until mge_overlay_clear, so clear it each frame and
+ * say where each clip is now. joint: only this one and those below; NULL: all. */
+MGE_C_API void mge_overlay_clear(mge_app* app, mge_entity entity);
+MGE_C_API mge_result mge_overlay_play(mge_app* app, mge_entity entity, const char* clip, float time,
+                                      bool loop, float weight, const char* joint, mge_layer_blend blend);
+MGE_C_API mge_result mge_overlay_set_morph(mge_app* app, mge_entity entity, const char* target, float value,
+                                           float weight);
+/* Turns a joint a little more, in degrees around the axes of the character: x nods, y turns, z tilts */
+MGE_C_API mge_result mge_overlay_turn_joint(mge_app* app, mge_entity entity, const char* joint,
+                                            const float degrees[3]);
+
+/* Gestures: short movements over whatever it is doing. A library adds to those that the character knows. */
+/* A .gestures.json, relative to the asset root, also in packs; or its text */
+MGE_C_API mge_result mge_gestures_load(mge_app* app, mge_entity entity, const char* path);
+MGE_C_API mge_result mge_gestures_parse(mge_app* app, mge_entity entity, const char* json);
+/* For any skeleton: "nod", "shake" and "tilt" with the head, "shrug" with the shoulders (NULL: without them)
+ */
+MGE_C_API mge_result mge_gestures_basic(mge_app* app, mge_entity entity, const char* head,
+                                        const char* shoulder_left, const char* shoulder_right);
+/* from: seconds of it that have passed. MGE_ERROR_NOT_FOUND: it doesn't know it, or has no such clip */
+MGE_C_API mge_result mge_gesture_play(mge_app* app, mge_entity entity, const char* name, float weight,
+                                      float from);
+MGE_C_API void mge_gesture_stop(mge_app* app, mge_entity entity, const char* name);    /* NULL: all of them */
+MGE_C_API bool mge_gesture_playing(mge_app* app, mge_entity entity, const char* name); /* NULL: any */
+
+/* Faces: emotions, blinks and eyes. A .face.json, or its text, says what the face of a model has; from_model:
+ * from its morph targets, with the names of ARKit or Oculus (MGE_ERROR_NOT_FOUND: it has neither). They also
+ * give the character the shapes of its mouth, for mge_lip_sync_*. */
+MGE_C_API mge_result mge_face_load(mge_app* app, mge_entity entity, const char* path);
+MGE_C_API mge_result mge_face_parse(mge_app* app, mge_entity entity, const char* json);
+MGE_C_API mge_result mge_face_from_model(mge_app* app, mge_entity entity);
+/* Goes there from what it feels now. NULL, "" or "none": no emotion. MGE_ERROR_NOT_FOUND: it has no such one
+ */
+MGE_C_API mge_result mge_face_feel(mge_app* app, mge_entity entity, const char* emotion, float intensity,
+                                   float seconds);
+MGE_C_API float mge_face_emotion(mge_app* app, mge_entity entity, const char* emotion); /* How much, now */
+MGE_C_API void mge_face_blink(mge_app* app, mge_entity entity);                         /* Now */
+MGE_C_API float mge_face_lids(mge_app* app, mge_entity entity);                         /* 1: closed */
+MGE_C_API void mge_face_look(mge_app* app, mge_entity entity, float left, float up);    /* Degrees */
+/* Blinks and small jumps of the eyes: seconds between them, more or less; 0: none. seed: 0 = another one for
+ * each character */
+MGE_C_API void mge_face_set_idle(mge_app* app, mge_entity entity, float blink_every, float glance_every,
+                                 float glance_degrees, uint32_t seed);
+
+/* What a mouth does during a voice: made with `mge lipsync voice.ogg`, Rhubarb or Amazon Polly, or guessed
+ * from a text in English ("en") or Spanish ("es"); seconds 0: as long as it takes to say it. */
+typedef struct mge_viseme_track mge_viseme_track;
+MGE_C_API mge_viseme_track* mge_viseme_track_load(const char* path); /* Relative to the asset root; or NULL */
+MGE_C_API mge_viseme_track* mge_viseme_track_parse(const char* text); /* Or NULL */
+MGE_C_API mge_viseme_track* mge_viseme_track_from_text(const char* text, float seconds, const char* language);
+MGE_C_API void mge_viseme_track_destroy(mge_viseme_track* track); /* Mouths that say it go on */
+MGE_C_API float mge_viseme_track_duration(const mge_viseme_track* track);
+MGE_C_API int mge_viseme_track_key_count(const mge_viseme_track* track);
+/* The viseme ("sil", "PP", "aa"...), with its time and weight if they aren't NULL. NULL: no such key */
+MGE_C_API const char* mge_viseme_track_key(const mge_viseme_track* track, int index, float* time,
+                                           float* weight);
+
+/* offset: seconds of it that have passed */
+MGE_C_API mge_result mge_lip_sync_speak(mge_app* app, mge_entity entity, const mge_viseme_track* track,
+                                        float offset);
+/* Each frame, with the time of the audio, so that they don't drift apart */
+MGE_C_API void mge_lip_sync_follow(mge_app* app, mge_entity entity, float seconds);
+/* Without a track: the mouth opens with the loudness of the voice, 0 to 1. Each frame */
+MGE_C_API void mge_lip_sync_set_level(mge_app* app, mge_entity entity, float level);
+MGE_C_API void mge_lip_sync_stop(mge_app* app, mge_entity entity);
+MGE_C_API bool mge_lip_sync_speaking(mge_app* app, mge_entity entity);
+MGE_C_API float mge_lip_sync_viseme(mge_app* app, mge_entity entity, const char* viseme); /* How much, now */
+
 /* --- Rendering --- */
 typedef struct mge_lighting {
     float sun_dir[3];

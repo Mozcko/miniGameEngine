@@ -5,6 +5,7 @@
 #include <examples/last_train/Station.h>
 #include <examples/last_train/Story.h>
 #include <mge/core/anim/Face.h>
+#include <mge/core/anim/BodyGesture.h>
 #include <mge/core/anim/LipSync.h>
 #include <mge/core/ecs/Transform.h>
 #include <mge/gltf/GltfAnimation.h>
@@ -113,6 +114,9 @@ TEST_CASE("the characters are valid models with the clips of the cutscene (#541)
         for (const auto& track : section.animations)
             for (const auto& clip : track.clips)
                 CHECK_MESSAGE(std::find(clips.begin(), clips.end(), clip.clip) != clips.end(), clip.clip);
+        for (const auto& track : section.gestures)
+            for (const auto& cue : track.cues)
+                CHECK_MESSAGE(registry.get<mge::BodyGestures>(story.ana()).library.find(cue.name), cue.name);
         for (const auto& track : section.emotions)
             for (const auto& key : track.keys)
                 CHECK_MESSAGE(registry.get<mge::Face>(story.ana()).rig.emotions.count(key.emotion) == 1,
@@ -129,6 +133,30 @@ TEST_CASE("the characters are valid models with the clips of the cutscene (#541)
     for (const auto& shape : rig.visemes.shapes) CHECK_MESSAGE(has(shape.target), shape.target);
     for (const std::string& target : rig.blink) CHECK(has(target));
     for (const std::string& eye : rig.eyes) CHECK(skeleton->find(eye) >= 0);
+    // Waving is for the arm, and nodding for the head, also when she sits or walks (#544)
+    const std::vector<mge::AnimationClip> moves = mge::buildAnimationClips(model, 0);
+    for (const char* base : {"sit", "walk"}) {
+        mge::AnimationOverlay below, over;
+        below.play({base, 0.4f, true});
+        over = below;
+        mge::GestureLibrary known = registry.get<mge::BodyGestures>(story.ana()).library;
+        known.gestures["wave"] = mge::BodyGesture::fromClip("wave", "arm_r");
+        known.useClips(moves);
+        mge::applyGesture(*known.find("wave"), 0.8f, 1.0f, over);
+        mge::applyGesture(*known.find("nod"), 0.2f, 1.0f, over);
+        mge::Pose a = skeleton->restPose(), b = a;
+        mge::applyOverlay(below, *skeleton, moves, a);
+        mge::applyOverlay(over, *skeleton, moves, b);
+        const auto turned = [&](const char* joint) {
+            const auto j = std::size_t(skeleton->find(joint));
+            return glm::degrees(glm::angle(glm::conjugate(a.local[j].rotation) * b.local[j].rotation));
+        };
+        for (const char* still : {"hips", "spine", "chest", "thigh_l", "shin_r", "arm_l"})
+            CHECK(a.local[std::size_t(skeleton->find(still))].rotation ==
+                  b.local[std::size_t(skeleton->find(still))].rotation);
+        CHECK(turned("arm_r") > 30.0f);
+        CHECK(turned("head") == doctest::Approx(13.0f).epsilon(0.05));
+    }
     CHECK(last_train::station().solid.validate() == "");
     CHECK(last_train::train().body.validate() == "");
 }

@@ -93,6 +93,7 @@ namespace mge {
         // Empty, "none" or "neutral": no emotion. false, a log, and no change: the rig
         // doesn't have it
         bool feel(std::string_view emotion, float intensity = 1.0f, float seconds = 0.35f);
+        bool knows(std::string_view emotion) const; // Also that of no emotion
         void relax(float seconds = 0.5f) { feel({}, 0.0f, seconds); }
         void blink(); // Now
 

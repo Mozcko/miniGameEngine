@@ -49,6 +49,10 @@ static const char kSkinnedGltf[] =
     "\"path\":\"rotation\""
     "}}]}],\"scenes\":[{\"nodes\":[0,1]}],\"scene\":0}";
 
+const char* test_c_skinned_gltf(void) {
+    return kSkinnedGltf;
+}
+
 typedef struct ModelState {
     mge_model* model;
     mge_model* fromFile;

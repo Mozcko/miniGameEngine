@@ -1,0 +1,98 @@
+// Overlays, gestures, faces and mouths (#541-#544); mirrors tests/c/test_c_acting.c
+using Xunit;
+
+namespace Mge.Tests;
+
+public class ActingTests
+{
+    private const string Gestures = """
+        {"format":"mge-gestures","gestures":{"wave":{"clip":"Spin","blend":"additive"},"fly":{"clip":"Fly"}}}
+        """;
+    private const string Proud = """{"format":"mge-face","emotions":{"proud":{"turns":{"Bone":[-10,0,0]}}}}""";
+
+    private sealed class Stage : Game
+    {
+        private Model? _body, _head;
+        private Entity _ana, _bea;
+        private float _elapsed;
+        public bool Angry, Waved, Silent;
+
+        public override bool Init(App app)
+        {
+            _body = Model.Load(app, Path.Combine(AppContext.BaseDirectory, "data", "skinned.gltf"))!;
+            _head = Model.Load(app, Path.Combine(AppContext.BaseDirectory, "data", "face.gltf"))!;
+            _ana = _body.Instantiate(app)!.Value;
+            _bea = _head.Instantiate(app)!.Value;
+
+            var ana = new Actor(app, _ana);
+            Assert.Throws<MgeException>(() => ana.Gesture("nod")); // It knows none yet
+            Assert.Throws<MgeException>(() => ana.LoadGestures("no/such.gestures.json"));
+            Assert.Throws<MgeException>(() => ana.LoadFace("no/such.face.json"));
+            Assert.Throws<MgeException>(() => ana.FaceFromModel()); // Without morph targets
+            Assert.Contains("mge-gestures", Assert.Throws<MgeException>(() => ana.ParseGestures("{}")).Message);
+            ana.BasicGestures("Bone");
+            ana.ParseGestures(Gestures);
+            ana.Gesture("nod");
+            ana.Gesture("wave", from: 0.8f);
+            Assert.Throws<MgeException>(() => ana.Gesture("fly")); // No such clip
+            Assert.True(ana.IsGesturing() && ana.IsGesturing("nod"));
+            ana.StopGesture("nod");
+            ana.ParseFace(Proud);
+            ana.Feel("proud", 0.8f, 0);
+            Assert.Throws<MgeException>(() => ana.Feel("angry"));
+
+            var bea = new Actor(app, _bea);
+            bea.FaceFromModel();
+            bea.SetIdleFace(0, 0);
+            bea.Look(10, -5);
+            bea.Feel("angry", 0.6f, 0.2f);
+            using var track = VisemeTrack.FromText("Mama, papa.", 0.3f, "es");
+            Assert.Equal(0.3f, track.Duration, 0.001f);
+            Assert.Contains(track.Keys, k => k.Viseme == "PP");
+            bea.Speak(track);
+            Assert.True(bea.IsSpeaking);
+            return true;
+        }
+
+        public override void Update(App app, float dt)
+        {
+            _elapsed += dt;
+            var ana = new Actor(app, _ana);
+            ana.ClearOverlay();
+            ana.OverlayClip("Idle", _elapsed, weight: 0.5f, joint: "Bone", blend: LayerBlend.Additive);
+            ana.OverlayTurn("Bone", (10, 0, 0));
+            Assert.Throws<MgeException>(() => ana.OverlayClip("Jump", 0));
+            Waved = !ana.IsGesturing("wave");
+
+            var bea = new Actor(app, _bea);
+            bea.OverlayMorph("mouthFrownLeft", 0.5f);
+            Angry = MathF.Abs(bea.Emotion("angry") - 0.6f) < 0.001f;
+            Silent = !bea.IsSpeaking;
+            if (!(Angry && Waved && Silent) && _elapsed < 5) return;
+            Assert.Equal(0, bea.Lids);
+            Assert.InRange(bea.Viseme("PP"), 0, 1);
+            Assert.Equal(0, bea.Viseme("zz"));
+            bea.Blink();
+            bea.VoiceLevel(0.5f);
+            bea.FollowVoice(0);
+            bea.StopSpeaking();
+            app.RequestStop();
+        }
+
+        public override void Shutdown(App app)
+        {
+            _body?.Dispose();
+            _head?.Dispose();
+        }
+    }
+
+    [Fact]
+    public void Acting()
+    {
+        Assert.Throws<MgeException>(() => VisemeTrack.Load("no/such.visemes"));
+        Assert.Throws<MgeException>(() => VisemeTrack.Parse("nothing of the kind"));
+        var stage = new Stage();
+        Assert.Equal(0, App.Run(Config.HeadlessFrames(0), stage));
+        Assert.True(stage.Angry && stage.Waved && stage.Silent);
+    }
+}

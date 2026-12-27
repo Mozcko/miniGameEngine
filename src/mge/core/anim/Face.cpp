@@ -3,6 +3,7 @@
 #include <mge/core/Assets.h>
 #include <mge/core/Log.h>
 #include <mge/core/Random.h>
+#include <mge/core/anim/AnimJson.h>
 #include <mge/core/ecs/Registry.h>
 #include <mge/core/ecs/World.h>
 
@@ -15,6 +16,11 @@
 #include <glm/gtc/quaternion.hpp>
 
 namespace mge {
+
+    using anim_detail::fail;
+    using anim_detail::finite;
+    using anim_detail::readVec3;
+    using anim_detail::writeVec3;
 
     namespace {
         float smooth(float t) {
@@ -68,24 +74,6 @@ namespace mge {
 
         bool isNone(std::string_view emotion) {
             return emotion.empty() || emotion == "none" || emotion == "neutral";
-        }
-
-        bool fail(std::string* error, const std::string& message) {
-            if (error) *error = message;
-            return false;
-        }
-        bool finite(const json::Value& value) {
-            return value.isNumber() && std::isfinite(float(value.asNumber()));
-        }
-        bool readVec3(const json::Value& value, glm::vec3& out) {
-            if (!value.isArray() || value.size() != 3 || !finite(value[0]) || !finite(value[1]) ||
-                !finite(value[2]))
-                return false;
-            out = {float(value[0].asNumber()), float(value[1].asNumber()), float(value[2].asNumber())};
-            return true;
-        }
-        json::Value writeVec3(const glm::vec3& v) {
-            return json::Value::Array{double(v.x), double(v.y), double(v.z)};
         }
 
         bool readEmotion(const json::Value& value, const std::string& path, Emotion& out,
@@ -313,8 +301,12 @@ namespace mge {
         return out;
     }
 
+    bool Face::knows(std::string_view emotion) const {
+        return isNone(emotion) || rig.emotions.find(emotion) != rig.emotions.end();
+    }
+
     bool Face::feel(std::string_view emotion, float intensity, float seconds) {
-        if (!isNone(emotion) && rig.emotions.find(emotion) == rig.emotions.end()) {
+        if (!knows(emotion)) {
             MGE_LOG_WARN("Face", "this face doesn't have the emotion \"", emotion, "\"");
             return false;
         }
@@ -391,21 +383,13 @@ namespace mge {
                     for (const Emotion::Turn& same : other.turns)
                         if (same.joint == turn.joint) degrees += same.degrees * weight / sum;
                 });
-                const glm::vec3 r = glm::radians(degrees);
-                overlay.turn(turn.joint,
-                             glm::angleAxis(r.y, glm::vec3(0, 1, 0)) *
-                                 glm::angleAxis(r.x, glm::vec3(1, 0, 0)) *
-                                 glm::angleAxis(r.z, glm::vec3(0, 0, 1)),
-                             there, OverlaySource::Emotion, true);
+                overlay.turn(turn.joint, turnFromDegrees(degrees), there, OverlaySource::Emotion, true);
             }
         });
 
         for (const std::string& target : rig.blink) overlay.set(target, 1.0f, lids, OverlaySource::Eyes);
-        const glm::vec2 r = glm::radians(eyes);
-        for (const std::string& eye : rig.eyes)
-            overlay.turn(eye,
-                         glm::angleAxis(r.x, glm::vec3(0, 1, 0)) * glm::angleAxis(-r.y, glm::vec3(1, 0, 0)),
-                         1.0f, OverlaySource::Eyes, true);
+        const glm::quat look = turnFromDegrees({-eyes.y, eyes.x, 0.0f});
+        for (const std::string& eye : rig.eyes) overlay.turn(eye, look, 1.0f, OverlaySource::Eyes, true);
     }
 
     void updateFaces(Registry& registry, float dt) {
