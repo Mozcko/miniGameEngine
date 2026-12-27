@@ -1600,6 +1600,39 @@ Marks can come from Blender: a node `MARK_bench__posesit` in a glTF file, with `
 ```
 They look along +Z, don't avoid each other, and move their `Transform`: disable a `CharacterController` meanwhile.
 
+The camera tells the story too (#547). A shot of a cutscene, or of a `ShotDirector`, can stay where you put it, or be framed from
+where people are, so that it still works when you move them. It can move, be in somebody's hands, and have a focus:
+```json
+"shots": {
+  "platform": {"position": [-6, 1.5, 1], "target": "Ana", "fov": 38, "letterbox": 2.2,
+               "move": {"dolly": 1.5, "crane": 0.3, "seconds": 5}, "handheld": 0.4},
+  "ana": {"frame": {"size": "close", "of": "Ana", "with": "Ben"}, "focus": "Ana"},
+  "both": {"frame": {"size": "two", "of": "Ana", "with": "Ben"}, "move": {"orbit": 12, "seconds": 6}}}
+```
+The sizes are `wide`, `two`, `medium`, `over` (the shoulder of `with`) and `close`. All the shots of the same two are on the same
+side of the line between them, so they always look at each other across a cut; `"left": true` is the other side. A move has
+`dolly` (closer), `truck` (to the right), `crane` (up), `orbit` (degrees around), `path` (points, at an even speed), `target` and
+`fov`. In a cutscene, tracks change the focus and shake the camera, whatever the shot is, and the shot `"speaker"` leaves the
+camera of a dialogue to the engine:
+```json
+{"type": "camera", "keys": [{"time": 0, "shot": "platform"}, {"time": 5, "shot": "speaker"}]},
+{"type": "focus", "keys": [{"time": 0, "on": "Ana", "blur": 9}, {"time": 3, "on": "Ben", "in": 0.8}, {"time": 5, "on": "shot"}]},
+{"type": "shake", "cues": [{"time": 4, "strength": 0.5, "seconds": 2}]}
+```
+That is a `narrative::DialogueCamera`, which any game with a `DialogueStage` can use: over the shoulder to whoever speaks, closer
+if they go on, not at every quick answer, and to the player while there is something to choose. A line can ask for its own shot:
+`Ana: No. #shot:close`.
+```cpp
+const mge::narrative::ShotSubjects who = stage.subjects(registry);
+if (camera.update(runner, who, view.position, dt)) cutSound();
+if (camera.shot()) view = camera.view(who);                       // Position, rotation, fovY, lens
+
+mge::narrative::applyShot(view, settings);                         // ShotLook.h: grade and depth of field of a PostProcess
+mge::narrative::drawLetterbox(ui2d, view, screen);
+```
+Shots don't look for walls, and their distances are for people of a normal size: `"scale"` changes them. Games of any kind have the
+pieces in the core: `Spline`, `cameraNoise(CameraNoise::handheld(), seconds)` and `cameraShake(strength, seconds)`.
+
 `examples/last_train` is a scene with two characters and two endings. To see one moment of it without a window:
 ```bash
 LAST_TRAIN_START=leave:7 mge capture --binary build/last_train --frames 5 --out shots/

@@ -239,6 +239,7 @@ namespace mge::narrative {
         checkNames(registry);
         closeMouths(registry);
         m_nextCue = m_nextShot = 0;
+        dialogueCamera.reset();
         m_initial.clear();
         for (Feeling& feeling : m_feelings) { // Each section goes on from the one before
             if (Face* face = registry.valid(feeling.entity) ? registry.tryGet<Face>(feeling.entity) : nullptr)
@@ -401,6 +402,7 @@ namespace mge::narrative {
         refresh(registry);
         if (!m_playing) return;
         if (!m_paused) advance(registry, dt * speed);
+        if (m_playing && !m_paused) followDialogue(registry, dt * speed);
         if (m_playing) evaluate(registry);
     }
 
@@ -415,6 +417,7 @@ namespace mge::narrative {
         m_waiting = m_answered = false;
         m_branch.clear();
         m_tails.clear();
+        dialogueCamera.reset();
         m_held = 0.0;
         m_waits.clear();
         time = std::clamp(time, 0.0f, section->duration);
@@ -474,12 +477,29 @@ namespace mge::narrative {
     }
 
     void CutscenePlayer::evaluate(Registry& registry) {
-        evaluateView(registry);
         poseActors(registry);
         moveStagings(registry);
+        evaluateView(registry); // Shots can follow them
         moveMouths(registry);
         moveFaces(registry);
         moveLooks(registry);
+    }
+
+    ShotSubjects CutscenePlayer::subjects(Registry& registry) const {
+        return [this, &registry](std::string_view name) { return subjectOf(registry, actor(name)); };
+    }
+
+    bool CutscenePlayer::showsSpeaker(const CutsceneCameraKey& key) const {
+        return key.shot == "speaker" && !m_cutscene->shots.shots.count(key.shot);
+    }
+
+    void CutscenePlayer::followDialogue(Registry& registry, float dt) {
+        const std::vector<CutsceneCameraKey>& keys = current()->camera;
+        const auto next =
+            std::upper_bound(keys.begin(), keys.end(), m_time,
+                             [](float t, const CutsceneCameraKey& key) { return t < key.time; });
+        if (m_runner && next != keys.begin() && showsSpeaker(*(next - 1)))
+            dialogueCamera.update(*m_runner, subjects(registry), m_view.position, dt);
     }
 
     void CutscenePlayer::evaluateView(Registry& registry) {
@@ -492,17 +512,38 @@ namespace mge::narrative {
         }
         if (camera && (!m_wrote || camera->fovY != m_writtenFov)) gameplay.fovY = camera->fovY;
 
+        const ShotSubjects who = subjects(registry);
         ShotState view = m_from ? *m_from : gameplay;
         for (const CutsceneCameraKey& key : section.camera) {
             if (key.time > m_time) break;
-            const auto shot = m_cutscene->shots.shots.find(key.shot);
-            if (shot == m_cutscene->shots.shots.end()) continue;
-            ShotState to = shotState(shot->second, key.shot);
-            const auto grade = m_cutscene->shots.grades.find(shot->second.grade);
-            to.grade = grade == m_cutscene->shots.grades.end() ? view.grade : grade->second;
+            ShotState to;
+            if (showsSpeaker(key)) {
+                if (!dialogueCamera.shot()) continue; // As it was, until somebody says something
+                to = dialogueCamera.view(who);
+                to.grade = view.grade;
+                to.letterbox = view.letterbox;
+            } else {
+                const auto shot = m_cutscene->shots.shots.find(key.shot);
+                if (shot == m_cutscene->shots.shots.end()) continue;
+                to = shotState(shot->second, key.shot, elapsed(key.time), who);
+                const auto grade = m_cutscene->shots.grades.find(shot->second.grade);
+                to.grade = grade == m_cutscene->shots.grades.end() ? view.grade : grade->second;
+            }
             const float t = key.blend > 0.0f ? std::min((m_time - key.time) / key.blend, 1.0f) : 1.0f;
             view = mixShots(view, to, t < 1.0f ? ease::apply(key.ease, t) : 1.0f);
         }
+        const ShotLens ofShots = view.lens;
+        for (const CutsceneFocus& key : section.focus) {
+            if (key.time > m_time) break;
+            const float t = key.fadeIn > 0.0f ? std::min((m_time - key.time) / key.fadeIn, 1.0f) : 1.0f;
+            const ShotLens to =
+                key.focus.on == "shot" ? ofShots : lensOf(key.focus, view.position, view.rotation, 0.0f, who);
+            view.lens = mixLenses(view.lens, to, t < 1.0f ? ease::apply(key.ease, t) : 1.0f);
+        }
+        for (const CutsceneShake& cue : section.shakes)
+            if (cue.time <= m_time)
+                sway(view, cameraShake(cue.strength, elapsed(cue.time), cue.seconds,
+                                       std::uint32_t(cue.time * 1000.0f)));
         const float back = m_cutscene->blendOut;
         if (back > 0.0f && section.next.empty() && m_branch.empty())
             view = mixShots(view, gameplay, fade((m_time - (section.duration - back)) / back));

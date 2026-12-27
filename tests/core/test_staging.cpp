@@ -1,5 +1,6 @@
 #include <doctest/doctest.h>
 
+#include <mge/core/anim/Attention.h>
 #include <mge/core/anim/Staging.h>
 #include <mge/core/ecs/Registry.h>
 
@@ -306,4 +307,44 @@ TEST_CASE("staging: a pose without clips to get there, and no gait") {
     registry.get<Staging>(ben).stop();
     updateStaging(registry, 0.1f);
     CHECK(registry.get<AnimationOverlay>(ben).clips.empty());
+}
+
+TEST_CASE("staging: the eyes of those who sit are lower") {
+    Scene s;
+    Joint hips, head;
+    hips.name = "hips";
+    hips.rest.position = {0, 1, 0};
+    head.name = "Bip_Head";
+    head.parent = 0;
+    head.rest.position = {0, 0.6f, 0.1f};
+    const Skeleton skeleton({hips, head});
+    s.body.moves->useClips(s.body.clips, skeleton);
+    CHECK(glm::distance(s.body.moves->poses["sit"].head, glm::vec3(0, -0.5f, 0)) < 1e-5f);
+
+    s.registry.add<Attention>(s.ana, Attention::forSkeleton(skeleton));
+    CHECK(glm::distance(eyesOf(s.registry, s.ana), glm::vec3(0, 1.6f, 0.1f)) < 1e-5f);
+    REQUIRE(stageWalk(s.registry, s.ana, s.stage, "bench"));
+    float lowest = 2.0f, before = 1.6f;
+    for (int i = 0; i < 600; ++i) {
+        updateStaging(s.registry, 1.0f / 60.0f);
+        const float now = eyesOf(s.registry, s.ana).y;
+        CHECK(now <= before + 1e-5f);
+        CHECK(before - now < 0.05f);
+        lowest = std::min(lowest, before = now);
+    }
+    CHECK(lowest == doctest::Approx(1.1f));
+
+    // And who looks at her looks lower
+    const Entity ben = s.registry.create();
+    s.registry.add<Transform>(ben).position = {-3, 0, -1};
+    s.registry.add<Attention>(ben); // Eyes at 1.6
+    AttentionTarget target;
+    target.entity = s.ana;
+    CHECK(gazeAt(s.registry, ben, target).degrees.y < -5.0f);
+    CHECK(gazeAt(s.registry, s.ana, {"", ben, {}, 0.0f, 1.0f}).degrees.y > 5.0f);
+
+    stageStand(s.registry, s.ana);
+    s.staging().finish();
+    updateStaging(s.registry, 0.0f);
+    CHECK(eyesOf(s.registry, s.ana).y == doctest::Approx(1.6f));
 }

@@ -2,6 +2,7 @@
 
 #include <mge/core/ScratchVector.h>
 #include <mge/core/anim/Face.h>
+#include <mge/core/anim/Staging.h>
 #include <mge/core/ecs/Registry.h>
 #include <mge/core/ecs/Transform.h>
 #include <mge/core/ecs/World.h>
@@ -185,19 +186,25 @@ namespace mge {
         return nullptr;
     }
 
+    glm::vec3 eyesOf(Registry& registry, Entity entity) {
+        const Attention* attention = registry.tryGet<Attention>(entity);
+        const Staging* staging = registry.tryGet<Staging>(entity);
+        return (attention ? attention->from : Attention().from) +
+               (staging ? staging->headOffset() : glm::vec3(0.0f));
+    }
+
     Gaze gazeAt(Registry& registry, Entity self, const AttentionTarget& target) {
         glm::vec3 point = target.point.value_or(glm::vec3(0.0f));
         if (!target.entity.isNull()) {
             if (!registry.valid(target.entity)) return {};
-            if (const Attention* other = registry.tryGet<Attention>(target.entity); other && !target.point)
-                point = other->from;
+            if (registry.has<Attention>(target.entity) && !target.point)
+                point = eyesOf(registry, target.entity);
             point = transformed(worldMatrix(registry, target.entity), point);
         } else if (!target.point) {
             return {};
         }
-        const Attention* own = registry.tryGet<Attention>(self);
         const glm::vec3 to = transformed(glm::inverse(worldMatrix(registry, self)), point) -
-                             (own ? own->from : glm::vec3(0.0f));
+                             (registry.has<Attention>(self) ? eyesOf(registry, self) : glm::vec3(0.0f));
         const float distance = glm::length(to);
         if (!(distance > 1e-4f) || !std::isfinite(distance)) return {};
         return {degreesOf(to), distance, std::clamp(target.weight, 0.0f, 1.0f)};
@@ -248,8 +255,9 @@ namespace mge {
             follow(m_eyes, m_eyesSpeed, goal, eyesSeconds, std::max(dt, 0.0f));
         }
         const glm::mat4 place = worldMatrix(registry, self);
+        const glm::vec3 own = eyesOf(registry, self);
         const auto pointOf = [&](const Gaze& gaze) {
-            return transformed(place, from + turnTo(gaze.degrees) * glm::vec3(0, 0, gaze.distance));
+            return transformed(place, own + turnTo(gaze.degrees) * glm::vec3(0, 0, gaze.distance));
         };
         m_headPoint = pointOf(m_head);
         m_eyesPoint = pointOf(m_eyes);

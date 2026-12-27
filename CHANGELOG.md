@@ -31,6 +31,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   again. Marks come from code or from `MARK_<name>` nodes of a glTF file (`narrative::addConventionMarks`). Cutscenes have a track
   `stage`; dialogues, the commands `<<walk Ana door>>`, `<<turn Ana Ben>>`, `<<stand Ana>>`, `<<place Ben bench>>` and `<<wait>>`,
   and the tags `#walk:door`, `#turn:Ben` and `#stand`. In C `mge_stage_*` and `mge_staging_*`, and in Python, Rust and C# (#546).
+- Cinematic cameras: shots of `ShotDirector` and of cutscenes move (dolly, truck, crane, orbit, a path, FOV), are held in
+  somebody's hands, shake, look at people or are framed from where they are (`"frame": {"size": "over", "of": "Ana", "with":
+  "Ben"}`, always on the same side of the line between them), and focus on them, with focus pulls (tracks `focus` and `shake`,
+  commands `<<focus Ben 0.8>>` and `<<shake>>`). `DialogueCamera` cuts by itself to whoever speaks, over the shoulder of the other
+  one; in a cutscene it is the shot `"speaker"`. `ShotLook.h` takes grade, focus and black bars to the screen. In the core,
+  `Spline` (through points, by metres), `cameraNoise` and `cameraShake`, also in C (`mge_spline_*`, `mge_camera_noise_*`,
+  `mge_camera_shake_apply`), Python, Rust and C# (#547).
 - Python bindings: tweens (`Application.tween`, `cancel_tween`, …), `Ease` + `ease()`, `Sequence`, and the event bus
   (`subscribe`/`emit`/`publish`); callback exceptions stop the app and are raised by `run()`; parity 131 → 150 of 367 (#383).
 - Python bindings: `ThirdPersonCamera` + `ThirdPersonConfig` (with `apply(app, entity)`) and `Camera2D` (follow deadzone,

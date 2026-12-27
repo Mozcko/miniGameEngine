@@ -1,6 +1,7 @@
 add_library(mge_c STATIC
     App.cpp
     Audio.cpp
+    CameraMotion.cpp
     Dialogue.cpp
     Ecs.cpp
     Errors.cpp
@@ -98,6 +99,7 @@ if(MGE_BUILD_C_SHARED)
     add_library(mge_c_shared SHARED
         App.cpp
         Audio.cpp
+    CameraMotion.cpp
         Dialogue.cpp
         Ecs.cpp
         Errors.cpp

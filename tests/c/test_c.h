@@ -46,6 +46,7 @@ int test_c_voxel(void);
 int test_c_model(void);
 int test_c_acting(void);
 int test_c_staging(void);
+int test_c_camera_motion(void);
 const char* test_c_skinned_gltf(void); /* Of test_c_model.c: a joint "Bone", clips "Spin" and "Idle" */
 int test_c_render(void);
 int test_c_motion_gpu(void);

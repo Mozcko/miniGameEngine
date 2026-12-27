@@ -5,8 +5,11 @@
 #include <mge/core/ecs/World.h>
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstddef>
+#include <string>
+#include <string_view>
 #include <utility>
 
 namespace mge {
@@ -115,6 +118,28 @@ namespace mge {
             return travel;
         }
 
+        // The head, from the ground below the root
+        glm::vec3 headIn(const Skeleton& skeleton, const AnimationClip* clip, float time, int root,
+                         int head) {
+            Pose pose;
+            std::vector<glm::mat4> joints;
+            skeleton.restPose(pose);
+            if (clip) samplePose(*clip, time, false, pose);
+            computeGlobalMatrices(skeleton, pose, joints);
+            const glm::vec3 ground(glm::vec3(joints[std::size_t(root)][3]) * glm::vec3(1.0f, 0.0f, 1.0f));
+            return glm::vec3(joints[std::size_t(head)][3]) - ground;
+        }
+
+        int headOf(const Skeleton& skeleton) {
+            constexpr std::string_view kHead = "head";
+            for (int i = 0; i < skeleton.jointCount(); ++i) {
+                std::string name = skeleton.joint(i).name;
+                for (char& c : name) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+                if (name.size() >= kHead.size() && name.substr(name.size() - kHead.size()) == kHead) return i;
+            }
+            return -1;
+        }
+
         std::vector<float> backwards(const std::vector<float>& travel) { // From 0 to 1, too
             std::vector<float> out(travel.rbegin(), travel.rend());
             for (float& t : out) t = 1.0f - t;
@@ -181,7 +206,8 @@ namespace mge {
         if (root.empty() && skeleton.jointCount() > 0) root = skeleton.joint(skeleton.order().front()).name;
         const int joint = skeleton.find(root);
         if (joint < 0) MGE_LOG_WARN("Animation", "an actor has no joint \"", root, "\"");
-        clipNamed(clips, idle);
+        const AnimationClip* standing = clipNamed(clips, idle);
+        const int top = head.empty() ? headOf(skeleton) : skeleton.find(head);
         for (auto& entry : gaits) {
             StageGait& gait = entry.second;
             const AnimationClip* clip = clipNamed(clips, gait.clip);
@@ -193,7 +219,11 @@ namespace mge {
             StagePose& pose = entry.second;
             const AnimationClip* enter = clipNamed(clips, pose.enter);
             const AnimationClip* exit = clipNamed(clips, pose.exit);
-            clipNamed(clips, pose.loop);
+            const AnimationClip* loop = clipNamed(clips, pose.loop);
+            const AnimationClip* there = loop ? loop : enter ? enter : exit;
+            if (joint >= 0 && top >= 0 && there)
+                pose.head = headIn(skeleton, there, there == enter ? enter->duration : 0.0f, joint, top) -
+                            headIn(skeleton, standing, 0.0f, joint, top);
             const bool same = !exit || !enter; // One of them, in both directions
             if (!enter) enter = exit;
             if (!exit) exit = enter;
@@ -527,6 +557,17 @@ namespace mge {
         Transform out = rest;
         out.position = moment.position;
         out.rotation = facing(moment.yaw);
+        return out;
+    }
+
+    glm::vec3 Staging::headOffset() const {
+        glm::vec3 out(0.0f);
+        if (!m_ordered) return out;
+        const float now = m_time < m_plan.duration ? m_time * m_plan.rate : m_plan.duration * m_plan.rate;
+        if (const StagePose* exit = poseOf(m_plan.exit); exit && now < m_plan.exitEnd)
+            out += exit->head * (1.0f - fade(ratio(now, m_plan.exitEnd)));
+        if (const StagePose* enter = poseOf(m_plan.enter); enter && now >= m_plan.enterStart)
+            out += enter->head * fade(ratio(now - m_plan.enterStart, m_plan.enterEnd - m_plan.enterStart));
         return out;
     }
 

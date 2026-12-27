@@ -48,6 +48,17 @@ namespace mge::narrative {
                  "keys",
                  {},
                  {{"shot", K::Shot, true}, {"blend", K::NotNegative}, {"ease", K::Ease}}},
+                {"focus",
+                 "keys",
+                 {},
+                 {{"on", K::Text},
+                  {"distance", K::NotNegative},
+                  {"region", K::NotNegative},
+                  {"falloff", K::NotNegative},
+                  {"blur", K::NotNegative},
+                  {"in", K::NotNegative},
+                  {"ease", K::Ease}}},
+                {"shake", "cues", {}, {{"strength", K::NotNegative}, {"seconds", K::NotNegative}}},
                 {"animation",
                  "clips",
                  {{"actor", K::Text, true}},
@@ -189,6 +200,7 @@ namespace mge::narrative {
                     track(tracks[i], path + "/tracks/" + std::to_string(i));
                 const auto byTime = [](const auto& a, const auto& b) { return a.time < b.time; };
                 std::stable_sort(m_section.camera.begin(), m_section.camera.end(), byTime);
+                std::stable_sort(m_section.focus.begin(), m_section.focus.end(), byTime);
                 std::stable_sort(m_section.cues.begin(), m_section.cues.end(), byTime);
                 for (std::size_t i = 0; i < tracks.size(); ++i)
                     for (const CutsceneSection::StagingTrack& track : m_section.stagings)
@@ -258,6 +270,10 @@ namespace mge::narrative {
                     look(value, items, path);
                 else if (type == "stage")
                     staging(value, items, path);
+                else if (type == "focus")
+                    focus(items, path);
+                else if (type == "shake")
+                    for (const json::Value* item : items) shake(*item);
                 else if (type != "camera")
                     for (const json::Value* item : items) cue(type, *item);
             }
@@ -283,7 +299,7 @@ namespace mge::narrative {
                         narrative_detail::readShot(m_r, shot, path + "/shot", m_cutscene.shots);
                 } else {
                     key.shot = shot.asString();
-                    if (!shot.isNull() && !m_cutscene.shots.shots.count(key.shot))
+                    if (!shot.isNull() && key.shot != "speaker" && !m_cutscene.shots.shots.count(key.shot))
                         m_r.error(path + "/shot", "unknown shot \"" + key.shot + "\"");
                 }
                 until(key.time + key.blend);
@@ -403,6 +419,33 @@ namespace mge::narrative {
                 for (const json::Value* item : items)
                     track.cues.push_back({time(*item), item->string("name"), number(*item, "weight", 1.0f)});
                 m_section.gestures.push_back(std::move(track));
+            }
+
+            void focus(const std::vector<const json::Value*>& items, const std::string& path) {
+                for (const json::Value* item : items) {
+                    CutsceneFocus key;
+                    key.time = time(*item);
+                    key.focus.on = item->string("on");
+                    key.focus.distance = number(*item, "distance", 0.0f);
+                    key.focus.region = number(*item, "region", key.focus.region);
+                    key.focus.falloff = number(*item, "falloff", key.focus.falloff);
+                    key.focus.blur = key.focus.on == "none" ? 0.0f : number(*item, "blur", key.focus.blur);
+                    key.fadeIn = number(*item, "in", key.fadeIn);
+                    key.ease = curveOf(*item, key.ease);
+                    if (key.focus.on == "target" || (key.focus.on.empty() && key.focus.distance <= 0.0f))
+                        m_r.error(path, "a focus is \"on\" somebody, or at a \"distance\"");
+                    until(key.time + key.fadeIn);
+                    m_section.focus.push_back(std::move(key));
+                }
+            }
+
+            void shake(const json::Value& item) {
+                CutsceneShake cue;
+                cue.time = time(item);
+                cue.strength = number(item, "strength", cue.strength);
+                cue.seconds = number(item, "seconds", cue.seconds);
+                until(cue.time + cue.seconds);
+                m_section.shakes.push_back(cue);
             }
 
             void look(const json::Value& value, const std::vector<const json::Value*>& items,
@@ -564,7 +607,20 @@ namespace mge::narrative {
 
     std::vector<std::string> Cutscene::actors() const {
         std::set<std::string> names;
+        const auto focused = [&](const ShotFocus& focus) {
+            if (!focus.on.empty() && focus.on != "target" && focus.on != "shot" && focus.on != "none")
+                names.insert(focus.on);
+        };
+        for (const auto& entry : shots.shots) {
+            const ShotDef& shot = entry.second;
+            if (!shot.subject.empty()) names.insert(shot.subject);
+            if (shot.focus) focused(*shot.focus);
+            if (!shot.framing) continue;
+            names.insert(shot.framing->of);
+            if (!shot.framing->with.empty()) names.insert(shot.framing->with);
+        }
         for (const auto& entry : sections) {
+            for (const CutsceneFocus& key : entry.second.focus) focused(key.focus);
             for (const auto& track : entry.second.animations) names.insert(track.actor);
             for (const auto& track : entry.second.transforms) names.insert(track.actor);
             for (const auto& track : entry.second.morphs) names.insert(track.actor);

@@ -27,12 +27,15 @@ namespace mge::narrative::narrative_detail {
 
     // `manifest`: for the names of its grades
     ShotDef readShot(Reader& r, const json::Value& v, const std::string& path, const ShotManifest& manifest);
+    // Somebody, metres, or an object with all of it
+    ShotFocus readFocus(Reader& r, const json::Value& v, const std::string& path);
     // "grades" and "shots" of a file
     void readShots(Reader& r, const json::Value& value, ShotManifest& manifest);
 
     json::Value vec3Schema();
     json::Value easeSchema();
     json::Value shotSchema();
+    json::Value focusSchema();
     json::Value gradeSchema();
 
 } // namespace mge::narrative::narrative_detail

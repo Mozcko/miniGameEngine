@@ -7,6 +7,7 @@
 #include <mge/core/dialogue/Dialogue.h>
 #include <mge/core/ecs/Entity.h>
 #include <mge/core/math/Easing.h>
+#include <mge/narrative/ShotCamera.h>
 
 #include <glm/glm.hpp>
 #include <glm/gtc/quaternion.hpp>
@@ -47,13 +48,20 @@ namespace mge::narrative {
     struct ShotDef {
         glm::vec3 position{0.0f};
         glm::vec3 target{0.0f, 0.0f, -1.0f};
-        float fovY = 0.7853982f; // Radians (JSON: "fov" in degrees)
-        float duration = 0.0f;   // Transition seconds for <<shot>>; 0 = cut
+        std::string subject;                // It follows the face of somebody (JSON: a name as "target")
+        std::optional<ShotFraming> framing; // From where people are, instead of all that (JSON: "frame")
+        float fovY = 0.7853982f;            // Radians (JSON: "fov" in degrees)
+        float roll = 0.0f;                  // Radians (JSON: degrees), clockwise
+        float duration = 0.0f;              // Transition seconds for <<shot>>; 0 = cut
         ease::Ease ease = ease::Ease::InOutSine;
         float letterbox = 0.0f;     // Target aspect of the visible band (2.39 = scope); 0 = no bars
         std::string grade;          // Grade preset name (empty = keep)
         float gradeSeconds = -1.0f; // < 0 = the shot's duration
         std::vector<LightCue> lights;
+        // While it lasts (#547)
+        ShotMove move;
+        CameraNoise handheld; // Seed 0: another one for each shot
+        std::optional<ShotFocus> focus;
     };
 
     // A timeline step: a director verb and its arguments, the same as a Yarn command
@@ -71,7 +79,8 @@ namespace mge::narrative {
                                                   std::vector<std::string>* errors = nullptr);
     // The JSON Schema of the format (`mge validate --print-schema shots`)
     json::Value shotManifestSchema();
-    // Verbs the director handles: shot, cut, grade, wait, sfx, voice, timeline, letterbox, light
+    // Verbs the director handles: shot, cut, grade, wait, sfx, voice, timeline, letterbox, light,
+    // focus, shake
     bool isDirectorVerb(const std::string& verb);
 
     // Shot manifest as an asset (hot reload through AssetManager, #362)
@@ -101,11 +110,15 @@ namespace mge::narrative {
         float fovY = 0.7853982f;
         float letterbox = 0.0f; // Target aspect (0 = none); see letterboxBars
         ShotGrade grade;
+        ShotLens lens;    // What is in focus; ShotLook.h has it and the grade for a PostProcess
         std::string shot; // Name of the last shot asked for
     };
     ShotState mixShots(const ShotState& a, const ShotState& b, float t);
-    // The framing of a shot by itself; its grade is only a name (manifest.grades)
-    ShotState shotState(const ShotDef& def, const std::string& name = {});
+    // The framing of a shot by itself, `seconds` after it started; its grade is only a name
+    // (manifest.grades). Without those it shows, it is where `position` and `target` say
+    ShotState shotState(const ShotDef& def, const std::string& name = {}, float seconds = 0.0f,
+                        const ShotSubjects& subjects = {});
+    void sway(ShotState& state, const CameraSway& sway); // Moves its camera, in its own axes
     // Height of each bar as a fraction of the screen for a letterbox aspect on a screen aspect (0 when wider)
     float letterboxBars(float letterboxAspect, float screenAspect);
 
@@ -128,14 +141,20 @@ namespace mge::narrative {
         bool refresh();
         std::uint32_t manifestVersion() const { return m_appliedVersion; }
 
+        // Where those that the shots name are, such as DialogueStage::subjects(registry)
+        void setSubjects(ShotSubjects subjects) { m_subjects = std::move(subjects); }
+
         // Verbs: shot/cut name, grade preset [seconds], wait seconds, sfx id, voice line_id, timeline name,
-        // letterbox aspect [seconds], light name. Returns false for other commands (left to the game).
+        // letterbox aspect [seconds], light name, focus name|metres|target|none [seconds],
+        // shake strength [seconds]. Returns false for other commands (left to the game).
         bool handleCommand(const DialogueCommand& command);
         bool shot(const std::string& name);
         bool cut(const std::string& name);
         bool grade(const std::string& preset, float seconds = 0.0f);
         bool playTimeline(const std::string& name);
         void stopTimeline();
+        void focus(const ShotFocus& on, float seconds = 0.0f); // Until the next shot
+        void shake(float strength, float seconds = 0.6f);      // 1: an explosion near by
         void wait(float seconds);
 
         void update(float dt);
@@ -154,13 +173,24 @@ namespace mge::narrative {
         void startGrade(const ShotGrade& target, float seconds);
         void startLetterbox(float aspect, float seconds);
 
+        ShotState viewOf(const ShotDef& def, const std::string& name, float seconds) const;
+        void moveCamera(float dt);
+
+        ShotSubjects m_subjects;
         Handle<ShotManifestAsset> m_asset;
         std::uint32_t m_appliedVersion = 0;
         ShotManifest m_manifest;
         ShotState m_state;
         ShotState m_from;
-        ShotDef m_toShot;
-        glm::quat m_toRotation{1.0f, 0.0f, 0.0f, 0.0f};
+        ShotDef m_toShot, m_fromShot;
+        std::string m_fromName;
+        bool m_hasShot = false, m_fromMoves = false;  // It goes on while it blends: not m_from
+        float m_seconds = 0.0f, m_fromSeconds = 0.0f; // Since they started
+        ShotLens m_lensFrom;
+        Tween<float> m_focusing;
+        bool m_focusActive = false;
+        float m_shake = 0.0f, m_shakeSeconds = 0.0f, m_sinceShake = 0.0f;
+        std::uint32_t m_shakes = 0;
         Tween<float> m_camera;
         bool m_cameraActive = false;
         bool m_gradeActive = false;

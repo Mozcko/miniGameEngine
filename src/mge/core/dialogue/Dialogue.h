@@ -133,6 +133,8 @@ namespace mge {
         const std::vector<DialogueOption>& options() const { return m_options; }
         const DialogueCommand& command() const { return m_command; }
         const std::string& currentNode() const { return m_node; }
+        // Who has lines in the current node, in script order (#547): before the second one opens the mouth
+        std::vector<std::string> nodeSpeakers() const;
         // Grows by one every time a line, option set or command is presented: tells two identical lines apart
         std::uint64_t stepCount() const { return m_stepCount; }
 

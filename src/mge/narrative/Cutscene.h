@@ -47,9 +47,25 @@ namespace mge::narrative {
 
     struct CutsceneCameraKey {
         float time = 0.0f;
-        std::string shot;   // The name; of one that is written here, a name of its own
+        // The name; of one that is written here, a name of its own. "speaker", unless there is a shot with
+        // that name: from here on, while a dialogue goes on, whoever speaks (DialogueCamera)
+        std::string shot;
         float blend = 0.0f; // Seconds from what the camera had before; 0: a cut
         ease::Ease ease = ease::Ease::InOutSine;
+    };
+
+    // What is in focus from here on (#547), instead of what the shots say
+    struct CutsceneFocus {
+        float time = 0.0f;
+        ShotFocus focus; // `on` can also be "shot": what they say, again
+        float fadeIn = 0.0f;
+        ease::Ease ease = ease::Ease::InOutSine;
+    };
+
+    struct CutsceneShake {
+        float time = 0.0f;
+        float strength = 0.5f; // 1: an explosion near by
+        float seconds = 0.6f;
     };
 
     // What the key doesn't say is as in the one before; as when the section started, for the first one
@@ -182,6 +198,8 @@ namespace mge::narrative {
         std::string next;      // Empty: the cutscene ends
         // By time
         std::vector<CutsceneCameraKey> camera;
+        std::vector<CutsceneFocus> focus;
+        std::vector<CutsceneShake> shakes;
         std::vector<CutsceneCue> cues;
         std::vector<AnimationTrack> animations;
         std::vector<TransformTrack> transforms;
@@ -202,7 +220,8 @@ namespace mge::narrative {
         float blendOut = 0.0f; // Seconds at the end in which the camera goes back to the game
 
         const CutsceneSection* find(std::string_view section) const;
-        std::vector<std::string> actors() const; // Those of its tracks and who they look at, sorted
+        std::vector<std::string>
+        actors() const; // Those of its tracks and shots, and who they look at, sorted
     };
 
     float sampleCurve(const std::vector<CutsceneCurveKey>& keys, float time);

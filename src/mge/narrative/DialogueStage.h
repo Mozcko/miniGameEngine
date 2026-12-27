@@ -4,6 +4,7 @@
 #include <mge/core/anim/Staging.h>
 #include <mge/core/dialogue/Dialogue.h>
 #include <mge/core/ecs/Entity.h>
+#include <mge/narrative/ShotCamera.h>
 
 #include <cstdint>
 #include <functional>
@@ -59,6 +60,9 @@ namespace mge::narrative {
 
         void bind(const std::string& name, Entity entity) { m_actors[name] = entity; }
         Entity actor(std::string_view name) const; // kNullEntity: not bound
+        // For the shots of a ShotDirector or a DialogueCamera (#547). As long as this and the registry are
+        // there
+        ShotSubjects subjects(Registry& registry) const;
 
         // Does what the line of now says, once. The others stop talking
         void update(Registry& registry, const DialogueRunner& runner);

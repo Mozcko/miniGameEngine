@@ -6,14 +6,18 @@
     "warm": {"contrast": 1.04, "saturation": 0.88, "temperature": 0.08}
   },
   "shots": {
-    "platform": {"position": [-6.4, 1.5, 0.9], "target": [0.6, 1.2, -1.3], "fov": 38, "letterbox": 2.2, "grade": "night"},
-    "platform_in": {"position": [-5.0, 1.45, 0.75], "target": [0.6, 1.2, -1.3], "fov": 36, "letterbox": 2.2, "grade": "night"},
-    "ana_waits": {"position": [-0.85, 1.2, -0.62], "target": [0.3, 1.1, -1.95], "fov": 32, "letterbox": 2.2, "grade": "night"},
-    "two": {"position": [-0.32, 1.42, 1.5], "target": [-0.3, 1.3, -1.4], "fov": 38, "letterbox": 2.2, "grade": "night"},
-    "ana": {"position": [-1.35, 1.63, -0.62], "target": [0.12, 1.55, -1.5], "fov": 27, "letterbox": 2.2, "grade": "night"},
-    "ben": {"position": [0.75, 1.62, -0.75], "target": [-0.86, 1.6, -1.42], "fov": 27, "letterbox": 2.2, "grade": "night"},
-    "train": {"position": [-5.4, 2.1, -0.45], "target": [4.0, 1.3, 0.75], "fov": 48, "letterbox": 2.2, "grade": "night"},
-    "end": {"position": [-0.95, 1.5, 1.45], "target": [-0.2, 1.33, -1.5], "fov": 36, "letterbox": 2.2, "grade": "warm"}
+    "platform": {"position": [-6.4, 1.5, 0.9], "target": [0.6, 1.2, -1.3], "fov": 38, "letterbox": 2.2, "grade": "night",
+                 "move": {"dolly": 1.5, "truck": 0.2, "seconds": 5}, "handheld": 0.3},
+    "ana_waits": {"position": [1.55, 1.3, -1.05], "target": [-1.2, 1.15, -2.15], "fov": 34, "letterbox": 2.2, "grade": "night",
+                  "move": {"dolly": 0.15, "seconds": 4}, "handheld": 0.5, "focus": {"on": "Ana", "blur": 9}},
+    "two": {"frame": {"size": "two", "of": "Ana", "with": "Ben", "left": true}, "letterbox": 2.2, "grade": "night",
+            "move": {"dolly": 0.3, "seconds": 5}, "handheld": 0.3},
+    "ana": {"frame": {"size": "close", "of": "Ana", "with": "Ben", "left": true}, "letterbox": 2.2, "grade": "night",
+            "handheld": 0.4, "focus": "Ana"},
+    "train": {"position": [-5.4, 2.1, -0.45], "target": [4.0, 1.3, 0.75], "fov": 48, "letterbox": 2.2, "grade": "night",
+              "handheld": 0.6},
+    "end": {"position": [-0.95, 1.5, 1.45], "target": [-0.2, 1.33, -1.5], "fov": 36, "letterbox": 2.2, "grade": "warm",
+            "move": {"dolly": 0.25, "crane": 0.12, "seconds": 9}, "handheld": 0.3}
   },
   "sections": {
     "arrival": {
@@ -22,9 +26,12 @@
       "tracks": [
         {"type": "camera", "keys": [
           {"time": 0, "shot": "platform"},
-          {"time": 5, "shot": "platform_in", "blend": 5},
-          {"time": 5, "shot": "ana_waits"},
+          {"time": 4.6, "shot": "ana_waits"},
           {"time": 8, "shot": "two"}
+        ]},
+        {"type": "focus", "keys": [
+          {"time": 6, "on": "Ben", "blur": 9, "in": 0.9},
+          {"time": 8, "on": "shot"}
         ]},
         {"type": "sound", "cues": [{"time": 0, "id": "night"}]},
         {"type": "stage", "actor": "Ana", "keys": [
@@ -56,7 +63,7 @@
       "next": "leave",
       "duration": 1,
       "tracks": [
-        {"type": "camera", "keys": [{"time": 0, "shot": "ana"}]},
+        {"type": "camera", "keys": [{"time": 0, "shot": "ana"}, {"time": 0.5, "shot": "speaker"}]},
         {"type": "dialogue", "cues": [{"time": 0.5, "node": "Platform"}]}
       ]
     },
@@ -66,6 +73,7 @@
       "tracks": [
         {"type": "camera", "keys": [{"time": 0, "shot": "train"}, {"time": 10, "shot": "end"}]},
         {"type": "sound", "cues": [{"time": 0, "id": "train"}, {"time": 9.5, "id": "doors"}]},
+        {"type": "shake", "cues": [{"time": 2.6, "strength": 0.35, "seconds": 2.2}]},
         {"type": "transform", "actor": "Train", "keys": [
           {"time": 0, "position": [46, 0, 0]},
           {"time": 5, "position": [0, 0, 0], "ease": "outCubic"}
@@ -103,6 +111,7 @@
       "tracks": [
         {"type": "camera", "keys": [{"time": 0, "shot": "ana"}, {"time": 3.5, "shot": "train"}, {"time": 9.5, "shot": "end"}]},
         {"type": "sound", "cues": [{"time": 2.5, "id": "train"}]},
+        {"type": "shake", "cues": [{"time": 6.4, "strength": 0.5, "seconds": 3}]},
         {"type": "transform", "actor": "Train", "keys": [
           {"time": 2.5, "position": [70, 0, 0]},
           {"time": 11, "position": [-90, 0, 0]}

@@ -24,6 +24,7 @@
 #include <mge/core/ReflectionProbe.h>
 #include <mge/core/Water.h>
 #include <mge/core/EventBus.h>
+#include <mge/core/CameraMotion.h>
 #include <mge/core/ChaseCamera.h>
 #include <mge/core/FlyController.h>
 #include <mge/core/Input.h>
@@ -81,6 +82,7 @@
 #include <mge/core/math/OcclusionBuffer.h>
 #include <mge/core/math/ShadowCascades.h>
 #include <mge/core/math/Smoothing.h>
+#include <mge/core/math/Spline.h>
 #include <mge/core/nav/FlowField.h>
 #include <mge/core/nav/GridHierarchy.h>
 #include <mge/core/nav/GridPath.h>
@@ -206,6 +208,7 @@
 #include <mge/narrative/Cutscene.h>
 #include <mge/narrative/CutscenePlayer.h>
 #include <mge/narrative/DevShotDumper.h>
+#include <mge/narrative/DialogueCamera.h>
 #include <mge/narrative/DialogueStage.h>
 #include <mge/narrative/Hotspot.h>
 #include <mge/narrative/MovementLatch.h>
@@ -213,6 +216,7 @@
 #include <mge/narrative/NarrativeTrace.h>
 #include <mge/narrative/PropInspect.h>
 #include <mge/narrative/SceneConvention.h>
+#include <mge/narrative/ShotCamera.h>
 #include <mge/narrative/ShotDirector.h>
 #include <mge/narrative/StorySave.h>
 #endif

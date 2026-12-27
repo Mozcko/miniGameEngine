@@ -5719,6 +5719,79 @@ class ChaseCamera:
     @config.setter
     def config(self, arg: ChaseConfig, /) -> None: ...
 
+class Spline:
+    """
+    A smooth way through points, for cameras, trains or patrols, measured in metres: whatever goes along it has the speed that it wants.
+    """
+
+    def __init__(self, points: _Sequence[Vec3], closed: bool = False) -> None: ...
+
+    @property
+    def length(self) -> float: ...
+
+    @property
+    def closed(self) -> bool: ...
+
+    def at(self, distance: float) -> Vec3:
+        """
+        `distance` from the start: beyond the ends, the ends; if it's closed, round and round.
+        """
+
+    def direction(self, distance: float) -> Vec3:
+        """Where it goes there, of length 1."""
+
+    def nearest(self, point: Vec3) -> float:
+        """The distance of its place closest to a point."""
+
+class CameraNoise:
+    """
+    A camera in the hands of somebody. A function of the time: a replay gives the same picture.
+    """
+
+    def __init__(self, degrees: float = 0.0, metres: float = 0.0, hertz: float = 0.5, seed: int = 0) -> None: ...
+
+    @staticmethod
+    def handheld(strength: float = 1.0, seed: int = 0) -> CameraNoise:
+        """strength 1: a calm person. 3: somebody who runs."""
+
+    @property
+    def degrees(self) -> float:
+        """As far as it turns, more or less."""
+
+    @degrees.setter
+    def degrees(self, arg: float, /) -> None: ...
+
+    @property
+    def metres(self) -> float:
+        """As far as it moves."""
+
+    @metres.setter
+    def metres(self, arg: float, /) -> None: ...
+
+    @property
+    def hertz(self) -> float:
+        """How often it goes from one side to the other."""
+
+    @hertz.setter
+    def hertz(self, arg: float, /) -> None: ...
+
+    @property
+    def seed(self) -> int:
+        """Each one moves in its own way."""
+
+    @seed.setter
+    def seed(self, arg: int, /) -> None: ...
+
+    def apply(self, seconds: float, position: Vec3, rotation: Quat) -> tuple[Vec3, Quat]:
+        """
+        The position and the rotation of a camera with it, to draw: don't keep them for the next frame.
+        """
+
+def apply_camera_shake(position: Vec3, rotation: Quat, strength: float, seconds: float, duration: float = 0.6000000238418579, seed: int = 0) -> tuple[Vec3, Quat]:
+    """
+    The position and the rotation of a camera after a blow. strength 1: an explosion near by. seconds: since it; it's over after `duration`.
+    """
+
 class Camera2D:
     def __init__(self, viewport_width: float = 1280.0, viewport_height: float = 720.0) -> None:
         """

@@ -12,6 +12,8 @@
 #include <cctype>
 #include <cmath>
 #include <cstdlib>
+#include <string_view>
+#include <utility>
 
 namespace mge::narrative {
 
@@ -20,8 +22,9 @@ namespace mge::narrative {
             "linear",  "inQuad",    "outQuad",   "inOutQuad",  "inCubic",  "outCubic",  "inOutCubic",
             "inSine",  "outSine",   "inOutSine", "inExpo",     "outExpo",  "inOutExpo", "inBack",
             "outBack", "inOutBack", "inElastic", "outElastic", "inBounce", "outBounce", "inOutBounce"};
-        constexpr std::array<const char*, 9> kVerbs = {"shot",  "cut",      "grade",     "wait", "sfx",
-                                                       "voice", "timeline", "letterbox", "light"};
+        constexpr std::array<const char*, 11> kVerbs = {"shot",  "cut",   "grade",    "wait",
+                                                        "sfx",   "voice", "timeline", "letterbox",
+                                                        "light", "focus", "shake"};
 
         glm::quat lookAt(const glm::vec3& eye, const glm::vec3& target) {
             glm::vec3 forward = target - eye;
@@ -60,6 +63,76 @@ namespace mge::narrative {
             const float a = letterboxBars(from, ref), b = letterboxBars(to, ref);
             const float bars = a + (b - a) * t;
             return bars > 0.0f ? ref / (1.0f - 2.0f * bars) : 0.0f;
+        }
+
+        std::uint32_t seedOf(std::string_view name) { // FNV-1a
+            std::uint32_t hash = 2166136261u;
+            for (const char c : name) hash = (hash ^ static_cast<unsigned char>(c)) * 16777619u;
+            return hash;
+        }
+
+        ShotFraming readFraming(narrative_detail::Reader& r, const json::Value& v, const std::string& path) {
+            ShotFraming out;
+            if (!v.isObject()) {
+                r.error(path, "expected an object");
+                return out;
+            }
+            const std::string size = v.string("size", "medium");
+            if (const std::optional<ShotSize> known = shotSizeByName(size))
+                out.size = *known;
+            else
+                r.error(path + "/size", "unknown size \"" + size + "\"");
+            out.of = v.string("of");
+            out.with = v.string("with");
+            out.left = v["left"].asBool();
+            out.scale = r.number(v, "scale", path, out.scale);
+            if (out.of.empty()) r.error(path + "/of", "it needs somebody");
+            if (out.with.empty() && (out.size == ShotSize::Two || out.size == ShotSize::Over))
+                r.error(path + "/with", "a shot like this needs two of them");
+            if (!(out.scale > 0.0f)) r.error(path + "/scale", "it has to be more than 0");
+            return out;
+        }
+
+        ShotMove readMove(narrative_detail::Reader& r, const json::Value& v, const std::string& path,
+                          const ShotDef& def) {
+            ShotMove out;
+            if (!v.isObject()) {
+                r.error(path, "expected an object");
+                return out;
+            }
+            out.seconds = r.number(v, "seconds", path, 4.0f);
+            if (!(out.seconds > 0.0f)) r.error(path + "/seconds", "it has to be more than 0");
+            out.ease = r.ease(v, path, out.ease);
+            out.dolly = r.number(v, "dolly", path, 0.0f);
+            out.truck = r.number(v, "truck", path, 0.0f);
+            out.crane = r.number(v, "crane", path, 0.0f);
+            out.orbit = glm::radians(r.number(v, "orbit", path, 0.0f));
+            if (!v["fov"].isNull()) out.fovY = glm::radians(r.number(v, "fov", path, 45.0f));
+            if (!v["target"].isNull()) out.target = r.vec3(v["target"], path + "/target", def.target);
+            const json::Value& points = v["path"];
+            if (points.isNull()) return out;
+            if (!points.isArray() || points.size() == 0)
+                r.error(path + "/path", "expected a list of positions");
+            if (def.framing) r.error(path + "/path", "it can't go with a \"frame\"");
+            std::vector<glm::vec3> way{def.position};
+            for (std::size_t i = 0; i < points.size(); ++i)
+                way.push_back(r.vec3(points[i], path + "/path/" + std::to_string(i), def.position));
+            out.path = Spline(way);
+            return out;
+        }
+
+        CameraNoise readHandheld(narrative_detail::Reader& r, const json::Value& v, const std::string& path) {
+            if (v.isNumber()) return CameraNoise::handheld(float(v.asNumber()));
+            CameraNoise out = CameraNoise::handheld();
+            if (!v.isObject()) {
+                r.error(path, "expected how much, or an object");
+                return out;
+            }
+            out.degrees = r.number(v, "degrees", path, out.degrees);
+            out.metres = r.number(v, "metres", path, out.metres);
+            out.hertz = r.number(v, "hertz", path, out.hertz);
+            out.seed = std::uint32_t(v.integer("seed", 0));
+            return out;
         }
 
         std::string argText(const json::Value& v) {
@@ -113,6 +186,29 @@ namespace mge::narrative {
             return fallback;
         }
 
+        ShotFocus readFocus(Reader& r, const json::Value& v, const std::string& path) {
+            ShotFocus out;
+            if (v.isString()) {
+                out.on = v.asString();
+            } else if (v.isNumber()) {
+                out.distance = float(v.asNumber());
+            } else if (v.isObject()) {
+                out.on = v.string("on");
+                out.distance = r.number(v, "distance", path, out.distance);
+                out.region = r.number(v, "region", path, out.region);
+                out.falloff = r.number(v, "falloff", path, out.falloff);
+                out.blur = r.number(v, "blur", path, out.blur);
+            } else {
+                r.error(path, "expected somebody, metres or an object");
+                return out;
+            }
+            if (out.on == "none")
+                out = {{}, 0.0f, -1.0f, -1.0f, 0.0f};
+            else if (out.on.empty() && !(out.distance > 0.0f))
+                r.error(path, "it needs somebody, \"target\" or a distance");
+            return out;
+        }
+
         ShotDef readShot(Reader& r, const json::Value& v, const std::string& path, const ShotManifest& m) {
             ShotDef def;
             if (!v.isObject()) {
@@ -120,8 +216,19 @@ namespace mge::narrative {
                 return def;
             }
             def.position = r.vec3(v["position"], path + "/position", def.position);
-            def.target = r.vec3(v["target"], path + "/target", def.target);
-            def.fovY = glm::radians(r.number(v, "fov", path, glm::degrees(def.fovY)));
+            if (v["target"].isString())
+                def.subject = v["target"].asString();
+            else
+                def.target = r.vec3(v["target"], path + "/target", def.target);
+            if (!v["frame"].isNull()) {
+                def.framing = readFraming(r, v["frame"], path + "/frame");
+                def.fovY = usualFov(def.framing->size);
+            }
+            if (!v["fov"].isNull()) def.fovY = glm::radians(r.number(v, "fov", path, 45.0f));
+            def.roll = glm::radians(r.number(v, "roll", path, 0.0f));
+            if (!v["move"].isNull()) def.move = readMove(r, v["move"], path + "/move", def);
+            if (!v["handheld"].isNull()) def.handheld = readHandheld(r, v["handheld"], path + "/handheld");
+            if (!v["focus"].isNull()) def.focus = readFocus(r, v["focus"], path + "/focus");
             def.duration = std::max(r.number(v, "duration", path, def.duration), 0.0f);
             def.letterbox = std::max(r.number(v, "letterbox", path, def.letterbox), 0.0f);
             def.gradeSeconds = r.number(v, "gradeSeconds", path, def.gradeSeconds);
@@ -179,6 +286,22 @@ namespace mge::narrative {
             return grade;
         }
 
+        json::Value focusSchema() {
+            using Object = json::Value::Object;
+            using Array = json::Value::Array;
+            const auto number = [] { return json::Value(Object{{"type", "number"}}); };
+            const Object text{{"type", "string"}};
+            const Object lens{{"type", "object"},
+                              {"additionalProperties", false},
+                              {"properties", Object{{"on", text},
+                                                    {"distance", number()},
+                                                    {"region", number()},
+                                                    {"falloff", number()},
+                                                    {"blur", number()}}}};
+            return Object{{"description", "What is sharp: somebody, \"target\", \"none\" or metres"},
+                          {"anyOf", Array{text, number(), lens}}};
+        }
+
         json::Value shotSchema() {
             using Object = json::Value::Object;
             using Array = json::Value::Array;
@@ -190,19 +313,62 @@ namespace mge::narrative {
                 {"additionalProperties", false},
                 {"properties",
                  Object{{"name", Object{{"type", "string"}}}, {"color", vec3}, {"intensity", number()}}}};
+            const auto text = [] { return json::Value(Object{{"type", "string"}}); };
+            const auto about = [](Object schema, const char* what) {
+                schema["description"] = what;
+                return json::Value(std::move(schema));
+            };
+            const auto object = [&](Object properties, const char* what) {
+                return about(Object{{"type", "object"},
+                                    {"additionalProperties", false},
+                                    {"properties", std::move(properties)}},
+                             what);
+            };
+            const json::Value frame =
+                object(Object{{"size", Object{{"type", "string"},
+                                              {"enum", Array{"wide", "two", "medium", "over", "close"}}}},
+                              {"of", text()},
+                              {"with", text()},
+                              {"left", Object{{"type", "boolean"}}},
+                              {"scale", number()}},
+                       "The camera from where people are, instead of position and target");
+            const json::Value move =
+                object(Object{{"seconds", number()},
+                              {"ease", easeSchema()},
+                              {"path", Object{{"type", "array"}, {"minItems", 1}, {"items", vec3}}},
+                              {"target", vec3},
+                              {"dolly", number()},
+                              {"truck", number()},
+                              {"crane", number()},
+                              {"orbit", number()},
+                              {"fov", number()}},
+                       "What the camera does during the shot: metres, and degrees");
+            const json::Value handheld =
+                about(Object{{"anyOf", Array{number(), object(Object{{"degrees", number()},
+                                                                     {"metres", number()},
+                                                                     {"hertz", number()},
+                                                                     {"seed", Object{{"type", "integer"}}}},
+                                                              "How much, and how often")}}},
+                      "How much the camera moves in the hands of somebody: 1, a calm person");
             Object shot{
                 {"type", "object"},
                 {"additionalProperties", false},
-                {"properties", Object{{"position", vec3},
-                                      {"target", vec3},
-                                      {"fov", Object{{"type", "number"},
-                                                     {"description", "Vertical field of view in degrees"}}},
-                                      {"duration", number()},
-                                      {"ease", easeSchema()},
-                                      {"letterbox", number()},
-                                      {"grade", Object{{"type", "string"}}},
-                                      {"gradeSeconds", number()},
-                                      {"lights", Object{{"type", "array"}, {"items", json::Value(light)}}}}}};
+                {"properties",
+                 Object{{"position", vec3},
+                        {"target", about(Object{{"anyOf", Array{vec3, text()}}}, "A point, or somebody")},
+                        {"frame", frame},
+                        {"roll", number()},
+                        {"move", move},
+                        {"handheld", handheld},
+                        {"focus", focusSchema()},
+                        {"fov",
+                         Object{{"type", "number"}, {"description", "Vertical field of view in degrees"}}},
+                        {"duration", number()},
+                        {"ease", easeSchema()},
+                        {"letterbox", number()},
+                        {"grade", Object{{"type", "string"}}},
+                        {"gradeSeconds", number()},
+                        {"lights", Object{{"type", "array"}, {"items", json::Value(light)}}}}}};
             return shot;
         }
     } // namespace narrative_detail
@@ -240,14 +406,54 @@ namespace mge::narrative {
         s.fovY = a.fovY + (b.fovY - a.fovY) * t;
         s.grade = mixGrades(a.grade, b.grade, t);
         s.letterbox = mixLetterbox(a.letterbox, b.letterbox, t);
+        s.lens = mixLenses(a.lens, b.lens, t);
         return s;
     }
 
-    ShotState shotState(const ShotDef& def, const std::string& name) {
+    void sway(ShotState& state, const CameraSway& sway) {
+        state.position += state.rotation * sway.position;
+        state.rotation = glm::normalize(state.rotation * sway.rotation);
+    }
+
+    ShotState shotState(const ShotDef& def, const std::string& name, float seconds,
+                        const ShotSubjects& subjects) {
         ShotState s;
         s.position = def.position;
-        s.rotation = lookAt(def.position, def.target);
+        glm::vec3 target = def.target;
+        if (!def.subject.empty() && subjects)
+            if (const std::optional<ShotSubject> subject = subjects(def.subject)) target = subject->eyes;
+        if (def.framing)
+            if (const std::optional<ShotPlace> place = framePlace(*def.framing, def.fovY, subjects)) {
+                s.position = place->position;
+                target = place->target;
+            }
         s.fovY = def.fovY;
+
+        if (const ShotMove& move = def.move; move.seconds > 0.0f) {
+            const float t = ease::apply(move.ease, std::clamp(seconds / move.seconds, 0.0f, 1.0f));
+            if (!move.path.empty()) s.position = move.path.at(t * move.path.length());
+            if (move.target) target = glm::mix(target, *move.target, t);
+            const glm::vec3 right = lookAt(s.position, target) * glm::vec3(1.0f, 0.0f, 0.0f);
+            if (move.orbit != 0.0f)
+                s.position = target + glm::angleAxis(move.orbit * t, glm::vec3(0.0f, 1.0f, 0.0f)) *
+                                          (s.position - target);
+            s.position.y += move.crane * t;
+            if (const float away = glm::distance(s.position, target); move.dolly != 0.0f && away > 1e-4f)
+                s.position += (target - s.position) * (std::min(move.dolly * t, away - 0.05f) / away);
+            s.position += right * (move.truck * t);
+            target += right * (move.truck * t);
+            if (move.fovY) s.fovY += (*move.fovY - s.fovY) * t;
+        }
+        s.rotation = lookAt(s.position, target);
+        if (def.roll != 0.0f)
+            s.rotation = s.rotation * glm::angleAxis(-def.roll, glm::vec3(0.0f, 0.0f, 1.0f));
+        if (def.focus)
+            s.lens = lensOf(*def.focus, s.position, s.rotation, glm::distance(s.position, target), subjects);
+        if (!def.handheld.still()) {
+            CameraNoise noise = def.handheld;
+            if (noise.seed == 0) noise.seed = seedOf(name);
+            sway(s, cameraNoise(noise, seconds));
+        }
         s.letterbox = def.letterbox;
         s.shot = name;
         return s;
@@ -367,20 +573,26 @@ namespace mge::narrative {
     }
 
     void ShotDirector::startShot(const ShotDef& def, const std::string& name, bool cut) {
+        const float duration = cut ? 0.0f : def.duration;
+        if (duration > 0.0f) {
+            m_from = m_state;
+            // What moves goes on moving while the other one comes
+            m_fromMoves =
+                m_hasShot && !m_cameraActive && (m_toShot.move.seconds > 0.0f || !m_toShot.handheld.still());
+            if (m_fromMoves) {
+                m_fromShot = std::move(m_toShot);
+                m_fromName = m_state.shot;
+                m_fromSeconds = m_seconds;
+            }
+            m_camera = Tween<float>(0.0f, 1.0f, duration, def.ease);
+        }
+        m_cameraActive = duration > 0.0f;
         m_state.shot = name;
         m_toShot = def;
-        m_toRotation = lookAt(def.position, def.target);
-        const float duration = cut ? 0.0f : def.duration;
-        if (duration <= 0.0f) {
-            m_state.position = def.position;
-            m_state.rotation = m_toRotation;
-            m_state.fovY = def.fovY;
-            m_cameraActive = false;
-        } else {
-            m_from = m_state;
-            m_camera = Tween<float>(0.0f, 1.0f, duration, def.ease);
-            m_cameraActive = true;
-        }
+        m_seconds = 0.0f;
+        m_hasShot = true;
+        m_focusActive = false;
+        if (!m_cameraActive) moveCamera(0.0f);
         startLetterbox(def.letterbox, duration);
         if (!def.grade.empty())
             if (auto g = m_manifest.grades.find(def.grade); g != m_manifest.grades.end())
@@ -392,6 +604,56 @@ namespace mge::narrative {
             e.light = cue;
             m_events.push_back(std::move(e));
         }
+    }
+
+    ShotState ShotDirector::viewOf(const ShotDef& def, const std::string& name, float seconds) const {
+        return shotState(def, name, seconds, m_subjects);
+    }
+
+    void ShotDirector::moveCamera(float dt) {
+        if (!m_hasShot) return;
+        m_seconds += dt;
+        ShotState view = viewOf(m_toShot, m_state.shot, m_seconds);
+        if (m_focusActive) {
+            m_focusActive = m_focusing.update(dt);
+            view.lens = mixLenses(m_lensFrom, view.lens, m_focusing.value());
+        }
+        if (m_cameraActive) {
+            m_cameraActive = m_camera.update(dt);
+            const float t = m_camera.value();
+            m_fromSeconds += dt;
+            const ShotState from = m_fromMoves ? viewOf(m_fromShot, m_fromName, m_fromSeconds) : m_from;
+            view.position = glm::mix(from.position, view.position, t);
+            view.rotation = glm::slerp(from.rotation, view.rotation, t);
+            view.fovY = from.fovY + (view.fovY - from.fovY) * t;
+            view.lens = mixLenses(from.lens, view.lens, t);
+        }
+        if (m_shake > 0.0f) {
+            m_sinceShake += dt;
+            sway(view, cameraShake(m_shake, m_sinceShake, m_shakeSeconds, m_shakes));
+            if (m_sinceShake >= m_shakeSeconds) m_shake = 0.0f;
+        }
+        m_state.position = view.position;
+        m_state.rotation = view.rotation;
+        m_state.fovY = view.fovY;
+        m_state.lens = view.lens;
+    }
+
+    void ShotDirector::focus(const ShotFocus& on, float seconds) {
+        m_toShot.focus = on;
+        m_lensFrom = m_state.lens;
+        m_focusActive = seconds > 0.0f;
+        if (m_focusActive)
+            m_focusing = Tween<float>(0.0f, 1.0f, seconds, ease::Ease::InOutSine);
+        else
+            moveCamera(0.0f);
+    }
+
+    void ShotDirector::shake(float strength, float seconds) {
+        m_shake = std::max(strength, 0.0f);
+        m_shakeSeconds = seconds;
+        m_sinceShake = 0.0f;
+        ++m_shakes; // Each one in its own way
     }
 
     void ShotDirector::startGrade(const ShotGrade& target, float seconds) {
@@ -499,6 +761,18 @@ namespace mge::narrative {
             playTimeline(first);
         } else if (verb == "letterbox") {
             startLetterbox(parseSeconds(command.args, 0, 0.0f), parseSeconds(command.args, 1, 0.0f));
+        } else if (verb == "focus") {
+            ShotFocus on;
+            const float metres = parseSeconds(command.args, 0, 0.0f);
+            if (first == "none" || first.empty())
+                on.blur = 0.0f;
+            else if (metres > 0.0f)
+                on.distance = metres;
+            else
+                on.on = first;
+            focus(on, parseSeconds(command.args, 1, 0.0f));
+        } else if (verb == "shake") {
+            shake(parseSeconds(command.args, 0, 0.5f), parseSeconds(command.args, 1, 0.6f));
         } else if (verb != "sfx" && verb != "voice" && verb != "light") {
             return false;
         } else {
@@ -516,13 +790,7 @@ namespace mge::narrative {
 
     void ShotDirector::update(float dt) {
         refresh();
-        if (m_cameraActive) {
-            m_cameraActive = m_camera.update(dt);
-            const float t = m_camera.value();
-            m_state.position = glm::mix(m_from.position, m_toShot.position, t);
-            m_state.rotation = glm::slerp(m_from.rotation, m_toRotation, t);
-            m_state.fovY = m_from.fovY + (m_toShot.fovY - m_from.fovY) * t;
-        }
+        moveCamera(dt);
         if (m_gradeActive) {
             m_gradeActive = m_grade.update(dt);
             m_state.grade = mixGrades(m_gradeFrom, m_gradeTo, m_grade.value());

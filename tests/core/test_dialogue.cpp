@@ -63,6 +63,7 @@ TEST_CASE("Dialogue: lines, speakers, tags, options and the first branch") {
     CHECK(r.line().speaker == "Guard");
     CHECK(r.line().text == "Halt! Who goes there?");
     CHECK(r.line().id == "gate_1");
+    CHECK(r.nodeSpeakers() == std::vector<std::string>{"Guard"});
     REQUIRE(r.advance() == DialogueRunner::Step::Options);
     REQUIRE(r.options().size() == 3);
     CHECK(r.options()[0].text == "A traveller.");
@@ -80,6 +81,7 @@ TEST_CASE("Dialogue: lines, speakers, tags, options and the first branch") {
     CHECK(r.get("friendly").truthy());
     REQUIRE(r.advance() == DialogueRunner::Step::Line); // Jumped to Inside
     CHECK(r.currentNode() == "Inside");
+    CHECK(r.nodeSpeakers().empty());
     CHECK(r.line().speaker.empty());
     CHECK(r.line().text == "You have 5 gold.");
     REQUIRE(r.advance() == DialogueRunner::Step::Line);
