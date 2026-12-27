@@ -5,6 +5,7 @@
 #include <mge/core/anim/BodyGesture.h>
 #include <mge/core/anim/Face.h>
 #include <mge/core/anim/LipSync.h>
+#include <mge/core/anim/SpringBones.h>
 
 namespace mge::python {
 
@@ -349,6 +350,108 @@ namespace mge::python {
                     "A copy: change it and assign it. Raises EngineError before set_attention or look_at.");
         }
 
+        const mge::Skeleton& skeletonWith(const PyModelInstance& self, const std::string& joint) {
+            const mge::Skeleton* skeleton = mge::skeletonBelow(self.liveRegistry(), self.root());
+            if (!skeleton || skeleton->find(joint) < 0)
+                throw nb::key_error(("Unknown joint: " + joint).c_str());
+            return *skeleton;
+        }
+
+        void bindSprings(nb::module_& m, nb::class_<PyModelInstance>& instance) {
+            nb::class_<mge::SpringChain>(m, "SpringChain",
+                                         "How hair or cloth moves; see ModelInstance.add_spring.")
+                .def(nb::init<>())
+                .def_rw("stiffness", &mge::SpringChain::stiffness,
+                        "Swings per second: less is softer, and comes later.")
+                .def_rw("damping", &mge::SpringChain::damping,
+                        "0: it goes on swinging; 1: it goes back without that.")
+                .def_rw("gravity", &mge::SpringChain::gravity,
+                        "Of 9.81. The pose in the file of the model is how it hangs.")
+                .def_rw("air", &mge::SpringChain::air,
+                        "How much it is held back when the character runs, and moved by the wind.")
+                .def_rw("radius", &mge::SpringChain::radius, "Against the colliders, in units of the model.")
+                .def_rw("max_degrees", &mge::SpringChain::maxDegrees,
+                        "Of each joint, from where the animation has it.");
+            instance
+                .def(
+                    "add_spring",
+                    [](const PyModelInstance& self, const std::string& joint, mge::SpringChain chain) {
+                        skeletonWith(self, joint);
+                        chain.joint = joint;
+                        obtain<mge::SpringBones>(self).setChain(std::move(chain));
+                    },
+                    nb::arg("joint"), nb::arg("chain") = mge::SpringChain(),
+                    "This joint and all those below it move by themselves: hair, tails, ears, skirts. Again: "
+                    "changes it. Raises KeyError.")
+                .def(
+                    "add_springs",
+                    [](const PyModelInstance& self, const std::string& name, const mge::SpringChain& chain) {
+                        const mge::Skeleton* skeleton = mge::skeletonBelow(self.liveRegistry(), self.root());
+                        if (!skeleton || name.empty()) return 0;
+                        return obtain<mge::SpringBones>(self).addChains(*skeleton, name, chain);
+                    },
+                    nb::arg("name"), nb::arg("chain") = mge::SpringChain(),
+                    "One for each of the highest joints whose names have this in them, such as 'hair'. "
+                    "Returns how many.")
+                .def(
+                    "add_spring_collider",
+                    [](const PyModelInstance& self, const glm::vec3& a, float radius,
+                       std::optional<glm::vec3> b, const std::string& joint) {
+                        if (radius < 0.0f)
+                            throw nb::value_error("add_spring_collider: the radius is negative");
+                        if (!joint.empty()) skeletonWith(self, joint);
+                        obtain<mge::SpringBones>(self).colliders.push_back({joint, a, b.value_or(a), radius});
+                    },
+                    nb::arg("a"), nb::arg("radius"), nb::arg("b") = nb::none(), nb::arg("joint") = "",
+                    "A part of the body that they don't go through: a sphere at a, or a capsule from a to b, "
+                    "in the axes of the joint, or of the model. Raises KeyError.")
+                .def(
+                    "add_spring_bone_collider",
+                    [](const PyModelInstance& self, const std::string& start, const std::string& end,
+                       float radius) {
+                        if (radius < 0.0f)
+                            throw nb::value_error("add_spring_bone_collider: the radius is negative");
+                        skeletonWith(self, start);
+                        const mge::Skeleton& skeleton = skeletonWith(self, end);
+                        obtain<mge::SpringBones>(self).colliders.push_back(
+                            mge::SpringCollider::between(skeleton, start, end, radius));
+                    },
+                    nb::arg("start"), nb::arg("end"), nb::arg("radius"),
+                    "The same from a joint to another, such as 'neck' and 'head'. Raises KeyError.")
+                .def(
+                    "set_springs",
+                    [](const PyModelInstance& self, const glm::vec3& wind, float strength) {
+                        auto* springs = find<mge::SpringBones>(self);
+                        if (!springs) throw EngineError("It has no springs: call add_spring");
+                        springs->wind = wind;
+                        springs->strength = std::clamp(strength, 0.0f, 1.0f);
+                    },
+                    nb::arg("wind") = glm::vec3(0.0f), nb::arg("strength") = 1.0f,
+                    "wind: metres per second, in the world. strength 0: what the animation says. Raises "
+                    "EngineError.")
+                .def(
+                    "reset_springs",
+                    [](const PyModelInstance& self) {
+                        if (auto* springs = find<mge::SpringBones>(self)) springs->reset();
+                    },
+                    "Again from the animation: at a cut.")
+                .def(
+                    "clear_springs",
+                    [](const PyModelInstance& self) {
+                        if (find<mge::SpringBones>(self))
+                            self.liveRegistry().remove<mge::SpringBones>(self.root());
+                    },
+                    "No springs anymore.")
+                .def(
+                    "joint",
+                    [](const PyModelInstance& self, const std::string& name) {
+                        return mge::jointPlace(self.liveRegistry(), self.root(), name);
+                    },
+                    nb::arg("name"),
+                    "Where it is in the world, as it was last drawn: for what it holds. None: it has no such "
+                    "joint, or hasn't moved yet.");
+        }
+
         void bindMouth(nb::class_<PyModelInstance>& instance) {
             instance
                 .def(
@@ -444,6 +547,7 @@ namespace mge::python {
         bindGestures(instance);
         bindFace(instance);
         bindAttention(m, instance);
+        bindSprings(m, instance);
         bindMouth(instance);
     }
 

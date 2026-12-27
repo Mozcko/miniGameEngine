@@ -41,6 +41,21 @@ public static unsafe partial class Native
     [LibraryImport(Library, EntryPoint = "mge_attention_set_joint", StringMarshalling = StringMarshalling.Utf8)] public static partial int AttentionSetJoint(nint app, ulong entity, string joint, float share, float sides, float up);
     [LibraryImport(Library, EntryPoint = "mge_attention_get_settings")] public static partial int AttentionGetSettings(nint app, ulong entity, ref AttentionSettingsData settings);
     [LibraryImport(Library, EntryPoint = "mge_attention_set_settings")] public static partial int AttentionSetSettings(nint app, ulong entity, in AttentionSettingsData settings);
+    [StructLayout(LayoutKind.Sequential)]
+    public struct SpringChainData
+    {
+        public nuint StructSize;
+        public float Stiffness, Damping, Gravity, Air, Radius, MaxDegrees;
+    }
+    [LibraryImport(Library, EntryPoint = "mge_spring_chain_default")] public static partial void SpringChainDefault(out SpringChainData chain);
+    [LibraryImport(Library, EntryPoint = "mge_springs_add_chain", StringMarshalling = StringMarshalling.Utf8)] public static partial int SpringsAddChain(nint app, ulong entity, string joint, in SpringChainData chain);
+    [LibraryImport(Library, EntryPoint = "mge_springs_add_chains", StringMarshalling = StringMarshalling.Utf8)] public static partial int SpringsAddChains(nint app, ulong entity, string name, in SpringChainData chain);
+    [LibraryImport(Library, EntryPoint = "mge_springs_add_collider", StringMarshalling = StringMarshalling.Utf8)] public static partial int SpringsAddCollider(nint app, ulong entity, string? joint, float* a, float* b, float radius);
+    [LibraryImport(Library, EntryPoint = "mge_springs_add_bone_collider", StringMarshalling = StringMarshalling.Utf8)] public static partial int SpringsAddBoneCollider(nint app, ulong entity, string from, string to, float radius);
+    [LibraryImport(Library, EntryPoint = "mge_springs_set")] public static partial int SpringsSet(nint app, ulong entity, float* wind, float strength);
+    [LibraryImport(Library, EntryPoint = "mge_springs_reset")] public static partial void SpringsReset(nint app, ulong entity);
+    [LibraryImport(Library, EntryPoint = "mge_springs_clear")] public static partial void SpringsClear(nint app, ulong entity);
+    [LibraryImport(Library, EntryPoint = "mge_model_joint", StringMarshalling = StringMarshalling.Utf8)][return: MarshalAs(UnmanagedType.U1)] public static partial bool ModelJoint(nint app, ulong entity, string joint, NativeTransform* place);
     [LibraryImport(Library, EntryPoint = "mge_viseme_track_load", StringMarshalling = StringMarshalling.Utf8)] public static partial nint VisemeTrackLoad(string path);
     [LibraryImport(Library, EntryPoint = "mge_viseme_track_parse", StringMarshalling = StringMarshalling.Utf8)] public static partial nint VisemeTrackParse(string text);
     [LibraryImport(Library, EntryPoint = "mge_viseme_track_from_text", StringMarshalling = StringMarshalling.Utf8)] public static partial nint VisemeTrackFromText(string text, float seconds, string? language);

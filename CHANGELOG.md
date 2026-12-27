@@ -38,6 +38,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   one; in a cutscene it is the shot `"speaker"`. `ShotLook.h` takes grade, focus and black bars to the screen. In the core,
   `Spline` (through points, by metres), `cameraNoise` and `cameraShake`, also in C (`mge_spline_*`, `mge_camera_noise_*`,
   `mge_camera_shake_apply`), Python, Rust and C# (#547).
+- Hair, tails, ears and skirts that move by themselves: the core component `SpringBones` puts chains of joints on springs
+  (stiffness, damping, gravity, air, wind) that go around spheres and capsules of the body, after the animation. They don't explode
+  at any frame rate, and take about 3 µs per character. `jointPlace` says where a joint of a model is in the world, for what a hand
+  holds. In C `mge_springs_*` and `mge_model_joint`, and in Python, Rust and C# (#550).
 - Quick time events (#548): `narrative::QuickTime` plays presses, holds, mashing, directions (stick, D-pad, arrows) and sequences of
   them, with retries and strict ones. In a cutscene they are the `"qtes"` of the file and a track `qte`, with slow motion and a
   section for each result; in a dialogue, `<<qte dodge>>` and `$qte`. Options for the player: more time or no limit, fewer

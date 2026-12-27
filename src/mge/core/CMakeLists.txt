@@ -18,6 +18,7 @@ add_library(mge_core STATIC
     anim/Face.h anim/Face.cpp
     anim/BodyGesture.h anim/BodyGesture.cpp anim/AnimJson.h
     anim/Attention.h anim/Attention.cpp
+    anim/SpringBones.h anim/SpringBones.cpp
     anim/LipSync.h anim/LipSync.cpp
     anim/Overlay.h anim/Overlay.cpp
     anim/Staging.h anim/Staging.cpp
@@ -177,6 +178,7 @@ mge_install_headers(core
     anim/Face.h
     anim/BodyGesture.h
     anim/Attention.h
+    anim/SpringBones.h
     anim/LipSync.h
     anim/Overlay.h
     anim/Staging.h

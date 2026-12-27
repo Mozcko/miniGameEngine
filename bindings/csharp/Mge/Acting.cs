@@ -29,6 +29,39 @@ public record struct AttentionSettings
     public float Strength;
 }
 
+/// <summary>How hair or cloth moves; see Actor.AddSpring.</summary>
+public record struct SpringChain
+{
+    /// <summary>Swings per second: less is softer, and comes later.</summary>
+    public float Stiffness;
+    /// <summary>0: it goes on swinging; 1: it goes back without that.</summary>
+    public float Damping;
+    /// <summary>Of 9.81. The pose in the file of the model is how it hangs.</summary>
+    public float Gravity;
+    /// <summary>How much it is held back when the character runs, and moved by the wind.</summary>
+    public float Air;
+    /// <summary>Against the colliders, in units of the model.</summary>
+    public float Radius;
+    /// <summary>Of each joint, from where the animation has it.</summary>
+    public float MaxDegrees;
+
+    public SpringChain()
+    {
+        Native.SpringChainDefault(out var c);
+        (Stiffness, Damping, Gravity, Air, Radius, MaxDegrees) = (c.Stiffness, c.Damping, c.Gravity, c.Air, c.Radius, c.MaxDegrees);
+    }
+    internal readonly unsafe Native.SpringChainData Data => new()
+    {
+        StructSize = (nuint)sizeof(Native.SpringChainData),
+        Stiffness = Stiffness,
+        Damping = Damping,
+        Gravity = Gravity,
+        Air = Air,
+        Radius = Radius,
+        MaxDegrees = MaxDegrees,
+    };
+}
+
 /// <summary>What a mouth does during a voice, released by Dispose (or the finalizer); the mouths that say it go on.</summary>
 public sealed class VisemeTrack : SafeHandle
 {
@@ -191,6 +224,43 @@ public readonly partial record struct Actor(App App, Entity Entity)
         (s.Reach[0], s.Reach[1]) = settings.Reach;
         (s.EyesLimit[0], s.EyesLimit[1]) = settings.EyesLimit;
         App.Check(Native.AttentionSetSettings(Raw, Id, in s));
+    }
+
+    /// <summary>This joint and all those below it move by themselves: hair, tails, ears, skirts. Again: changes it. chain null: the
+    /// default.</summary>
+    public void AddSpring(string joint, SpringChain? chain = null) =>
+        App.Check(Native.SpringsAddChain(Raw, Id, joint, (chain ?? new SpringChain()).Data));
+    /// <summary>One for each of the highest joints whose names have this in them, such as "hair". Returns how many.</summary>
+    public int AddSprings(string name, SpringChain? chain = null) =>
+        Native.SpringsAddChains(Raw, Id, name, (chain ?? new SpringChain()).Data);
+    /// <summary>A part of the body that they don't go through: a sphere at a, or a capsule from a to b, in the axes of the joint
+    /// (null: of the model).</summary>
+    public unsafe void AddSpringCollider((float X, float Y, float Z) a, float radius, (float X, float Y, float Z)? b = null, string? joint = null)
+    {
+        var (x, y, z) = b ?? a;
+        var from = stackalloc float[] { a.X, a.Y, a.Z };
+        var to = stackalloc float[] { x, y, z };
+        App.Check(Native.SpringsAddCollider(Raw, Id, joint, from, to, radius));
+    }
+    /// <summary>The same from a joint to another, such as "neck" and "head".</summary>
+    public void AddSpringCollider(string from, string to, float radius) =>
+        App.Check(Native.SpringsAddBoneCollider(Raw, Id, from, to, radius));
+    /// <summary>wind: metres per second, in the world. strength 0: what the animation says. Throws without springs.</summary>
+    public unsafe void SetSprings((float X, float Y, float Z) wind = default, float strength = 1)
+    {
+        var w = stackalloc float[] { wind.X, wind.Y, wind.Z };
+        App.Check(Native.SpringsSet(Raw, Id, w, strength));
+    }
+    /// <summary>Again from the animation: at a cut.</summary>
+    public void ResetSprings() => Native.SpringsReset(Raw, Id);
+    /// <summary>No springs anymore.</summary>
+    public void ClearSprings() => Native.SpringsClear(Raw, Id);
+    /// <summary>Where a joint is in the world, as it was last drawn: for what it holds. null: it has no such joint, or hasn't moved
+    /// yet.</summary>
+    public unsafe Transform? Joint(string name)
+    {
+        NativeTransform n;
+        return Native.ModelJoint(Raw, Id, name, &n) ? App.From(n) : null;
     }
 
     /// <summary>Moves the mouth. offset: seconds of it that have passed.</summary>

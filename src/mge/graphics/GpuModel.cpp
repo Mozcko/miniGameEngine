@@ -5,6 +5,7 @@
 #include <mge/core/ScratchVector.h>
 #include <mge/core/anim/AnimatorPose.h>
 #include <mge/core/anim/Attention.h>
+#include <mge/core/anim/SpringBones.h>
 #include <mge/core/anim/Ik.h>
 #include <mge/core/anim/RootMotion.h>
 #include <mge/core/math/Lod.h>
@@ -561,6 +562,12 @@ namespace mge {
                 applyAttention(*attention, skin.skeleton, comp.pose,
                                (world ? world->matrix : glm::mat4(1.0f)) * comp.inverseNodeMatrix);
             }
+            if (const SpringBones* springs = findSprings(registry, e)) { // Hair, tails, clothes (#550)
+                const WorldTransform* world = registry.tryGet<WorldTransform>(e);
+                applySprings(*springs, skin.skeleton, comp.pose,
+                             (world ? world->matrix : glm::mat4(1.0f)) * comp.inverseNodeMatrix, dt,
+                             comp.springs);
+            }
             computeSkinMatrices(skin.skeleton, comp.pose, comp.skin);
         }
 
@@ -711,6 +718,44 @@ namespace mge {
                 skeleton = &skinned.model->skins[skin].skeleton;
         });
         return skeleton;
+    }
+
+    namespace {
+        Transform transformOf(const glm::mat4& matrix) {
+            Transform transform;
+            transform.position = glm::vec3(matrix[3]);
+            glm::mat3 turn(matrix);
+            for (int axis = 0; axis < 3; ++axis) {
+                transform.scale[axis] = glm::length(turn[axis]);
+                if (transform.scale[axis] > 1e-8f) turn[axis] /= transform.scale[axis];
+            }
+            if (glm::determinant(turn) < 0.0f) { // Mirrored
+                transform.scale.x = -transform.scale.x;
+                turn[0] = -turn[0];
+            }
+            transform.rotation = glm::normalize(glm::quat_cast(turn));
+            return transform;
+        }
+    } // namespace
+
+    std::optional<Transform> jointPlace(Registry& registry, Entity root, std::string_view joint) {
+        std::optional<Transform> place;
+        registry.each<SkinnedModelComponent>([&](Entity entity, SkinnedModelComponent& skinned) {
+            if (place || !skinned.model || !isBelow(registry, entity, root)) return;
+            const auto skin = static_cast<std::size_t>(skinned.skinIndex);
+            if (skinned.skinIndex < 0 || skin >= skinned.model->skins.size()) return;
+            const Skeleton& skeleton = skinned.model->skins[skin].skeleton;
+            int at = skeleton.find(joint);
+            if (at < 0 || skinned.pose.local.size() != static_cast<std::size_t>(skeleton.jointCount()))
+                return;
+            glm::mat4 matrix(1.0f);
+            for (; at >= 0; at = skeleton.joint(at).parent)
+                matrix = skinned.pose.local[static_cast<std::size_t>(at)].localMatrix() * matrix;
+            const WorldTransform* world = registry.tryGet<WorldTransform>(entity);
+            place = transformOf((world ? world->matrix : glm::mat4(1.0f)) * skinned.inverseNodeMatrix *
+                                skeleton.rootTransform * matrix);
+        });
+        return place;
     }
 
     const std::vector<AnimationClip>* clipsBelow(Registry& registry, Entity root) {

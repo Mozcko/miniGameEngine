@@ -68,6 +68,7 @@
 #include <mge/core/anim/AnimatorPose.h>
 #include <mge/core/anim/RootMotion.h>
 #include <mge/core/anim/Skeleton.h>
+#include <mge/core/anim/SpringBones.h>
 #include <mge/core/anim/Staging.h>
 #include <mge/core/dialogue/Dialogue.h>
 #include <mge/core/dialogue/DialogueAsset.h>

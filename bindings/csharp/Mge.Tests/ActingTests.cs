@@ -1,4 +1,4 @@
-// Overlays, gestures, faces and mouths (#541-#545); mirrors tests/c/test_c_acting.c
+// Overlays, gestures, faces, mouths and springs (#541-#550); mirrors tests/c/test_c_acting.c
 using Xunit;
 
 namespace Mge.Tests;
@@ -105,6 +105,56 @@ public class ActingTests
             _body?.Dispose();
             _head?.Dispose();
         }
+    }
+
+    private sealed class Cat : Game
+    {
+        private Model? _model;
+        private Entity _cat;
+        private float _elapsed;
+        public bool Blown;
+
+        public override bool Init(App app)
+        {
+            _model = Model.Load(app, Path.Combine(AppContext.BaseDirectory, "data", "tail.gltf"))!;
+            _cat = _model.Instantiate(app)!.Value;
+            var cat = new Actor(app, _cat);
+            Assert.Throws<MgeException>(() => cat.AddSpring("Ear"));
+            Assert.Throws<MgeException>(() => cat.SetSprings()); // None yet
+            Assert.Equal(1, cat.AddSprings("TAIL"));
+            var chain = new SpringChain();
+            Assert.True(chain.Stiffness > 0 && chain.MaxDegrees > 0);
+            cat.AddSpring("Tail_1", chain with { Stiffness = 1.5f }); // The same one
+            cat.AddSpringCollider((0, -0.5f, 0), 0.05f, joint: "Head");
+            cat.AddSpringCollider("Head", "Tail_1", 0.01f);
+            Assert.Throws<MgeException>(() => cat.AddSpringCollider((0, 0, 0), -1));
+            cat.SetSprings(wind: (-9, 0, 0));
+            cat.ResetSprings();
+            Assert.Null(cat.Joint("Ear"));
+            return true;
+        }
+
+        public override void Update(App app, float dt)
+        {
+            _elapsed += dt;
+            var cat = new Actor(app, _cat);
+            if (cat.Joint("Head") is not { } head || cat.Joint("Tail_3") is not { } end) return;
+            Blown = head.Position.X - end.Position.X > 0.03f;
+            if (!Blown && _elapsed < 5) return;
+            Assert.Equal(1, head.Position.Y, 0.001f);
+            cat.ClearSprings();
+            app.RequestStop();
+        }
+
+        public override void Shutdown(App app) => _model?.Dispose();
+    }
+
+    [Fact]
+    public void Springs()
+    {
+        var cat = new Cat();
+        Assert.Equal(0, App.Run(Config.HeadlessFrames(0), cat));
+        Assert.True(cat.Blown);
     }
 
     [Fact]

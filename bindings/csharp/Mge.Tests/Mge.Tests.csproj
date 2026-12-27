@@ -16,5 +16,6 @@
     <Content Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../testdata/skinned.gltf" Link="data/skinned.gltf" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../testdata/face.gltf" Link="data/face.gltf" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../testdata/tail.gltf" Link="data/tail.gltf" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

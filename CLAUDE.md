@@ -407,6 +407,8 @@ Gestures (#544): `AnimatorLayer::blend`/`ClipPlay::blend` = `LayerBlend` (`Addit
 Attention (#545): core `anim/Attention.h`, component `Attention` on the root (`forSkeleton`, `look(name, entity | point, priority)`, `forget`, `hold/release`) + `updateAttention` (before
 `updateFaces`); `updateSkinnedModels` applies it after IK. Cutscenes: track `look` (a dialogue takes it over until the next key); `DialogueStage`: they look at the speaker, `#look:door`,
 `<<look Ana door>>`. Eyes without joints: `FaceRig::look` targets. C: `mge_attention_*`.
+Springs (#550): core `anim/SpringBones.h`, component `SpringBones` on the root (`chains`, `addChains(skeleton, "hair")`, `colliders`, `wind`, `reset()`); `updateSkinnedModels` applies it last (`applySprings`; state in
+`SkinnedModelComponent::springs`). `jointPlace(registry, root, "hand_r")` = where a joint is in the world. C: `mge_springs_*`, `mge_model_joint`.
 Staging (#546): core `anim/Staging.h`: `StageSet` (marks, `NavMesh` floor), `StageMoves` (gaits, poses; `useClips`), component `Staging` (`walk/turn/stand/place`, functions of the time since
 the order) + `updateStaging` (first of all the acting); writes the root's `Transform` and `OverlaySource::Staging`. glTF `MARK_<name>`. Cutscenes: track `stage` + `setStage`; `DialogueStage::place`:
 `<<walk Ana door>>`, `<<turn Ana Ben>>`, `<<stand Ana>>`, `<<place Ben bench>>`, `<<wait>>`, `#walk:door`. C: `mge_stage_*`, `mge_staging_*`.

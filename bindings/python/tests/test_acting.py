@@ -1,4 +1,4 @@
-"""Overlays, gestures, faces and mouths (#541-#544); mirrors tests/c/test_c_acting.c."""
+"""Overlays, gestures, faces, mouths and springs (#541-#550); mirrors tests/c/test_c_acting.c."""
 
 import json
 from pathlib import Path
@@ -180,3 +180,50 @@ def test_attention():
 
     watch = Watch()
     assert watch.run() == 0 and watch.done
+
+
+def test_springs():
+    class Cat(mge.Application):
+        def on_init(self):
+            self.set_manual_clock(1.0 / 60.0)
+            self.cat = cat = mge.Model.load(str(DATA / "tail.gltf"), self).instantiate()
+            with pytest.raises(KeyError):
+                cat.add_spring("Ear")
+            with pytest.raises(mge.EngineError):
+                cat.set_springs()
+            assert cat.add_springs("TAIL") == 1 and cat.add_springs("ear") == 0
+            chain = mge.SpringChain()
+            assert chain.stiffness > 0 and chain.max_degrees > 0
+            chain.stiffness = 1.5
+            cat.add_spring("Tail_1", chain)  # The same one
+            cat.add_spring_collider(mge.Vec3(0, -0.5, 0), 0.05, joint="Head")
+            cat.add_spring_bone_collider("Head", "Tail_1", 0.01)
+            with pytest.raises(KeyError):
+                cat.add_spring_bone_collider("Head", "Ear", 0.01)
+            with pytest.raises(ValueError):
+                cat.add_spring_collider(mge.Vec3(0, 0, 0), -1)
+            assert cat.joint("Ear") is None
+
+        def behind(self):  # How far the end of the tail is
+            return self.cat.joint("Head").position.x - self.cat.joint("Tail_3").position.x
+
+        def on_update(self, dt):
+            frame = self.time.frame_count
+            if 10 <= frame < 30:  # 3 m/s, all of a sudden
+                self.world.get(self.cat.entity, mge.Transform).position += mge.Vec3(0.05, 0, 0)
+            if frame == 9:
+                assert abs(self.behind()) < 1e-3
+            elif frame == 15:
+                assert self.behind() > 0.05
+                self.cat.reset_springs()
+            elif frame == 40:
+                self.cat.set_springs(wind=mge.Vec3(-9, 0, 0))
+            elif frame == 98:
+                assert self.behind() > 0.03
+                self.cat.clear_springs()
+            elif frame == 100:
+                assert abs(self.behind()) < 1e-3
+                self.done = True
+
+    cat = Cat(headless=True, max_frames=101)
+    assert cat.run() == 0 and cat.done

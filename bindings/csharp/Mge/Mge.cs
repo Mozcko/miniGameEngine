@@ -320,14 +320,15 @@ public sealed unsafe class App
     public Transform? GetTransform(Entity e)
     {
         NativeTransform n;
-        if (Native.TransformGet(Live, e.Value, &n) != 0) return null;
-        return new Transform
-        {
-            Position = (n.Position[0], n.Position[1], n.Position[2]),
-            Rotation = (n.Rotation[0], n.Rotation[1], n.Rotation[2], n.Rotation[3]),
-            Scale = (n.Scale[0], n.Scale[1], n.Scale[2]),
-        };
+        return Native.TransformGet(Live, e.Value, &n) == 0 ? From(n) : null;
     }
+
+    internal static Transform From(in NativeTransform n) => new()
+    {
+        Position = (n.Position[0], n.Position[1], n.Position[2]),
+        Rotation = (n.Rotation[0], n.Rotation[1], n.Rotation[2], n.Rotation[3]),
+        Scale = (n.Scale[0], n.Scale[1], n.Scale[2]),
+    };
 
     public ComponentId<T> RegisterComponent<T>(string name) where T : unmanaged
     {

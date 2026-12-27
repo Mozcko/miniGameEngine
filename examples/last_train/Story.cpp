@@ -5,6 +5,7 @@
 #include <mge/core/anim/Attention.h>
 #include <mge/core/anim/BodyGesture.h>
 #include <mge/core/anim/Face.h>
+#include <mge/core/anim/SpringBones.h>
 #include <mge/core/anim/Staging.h>
 #include <mge/core/ecs/Camera.h>
 #include <mge/core/ecs/Transform.h>
@@ -94,6 +95,14 @@ namespace last_train {
             registry.add<mge::Attention>(person); // LastTrainApp says with which joints
             registry.add<mge::LipSync>(person).shapes = own.rig.visemes;
         }
+        // Her ponytail (#550), over her neck and her back
+        mge::SpringBones& hair = registry.add<mge::SpringBones>(m_ana);
+        mge::SpringChain ponytail;
+        ponytail.joint = "hair1";
+        ponytail.radius = 0.03f;
+        hair.chains.push_back(ponytail);
+        hair.colliders.push_back({"neck", {0.0f, 0.0f, 0.0f}, {0.0f, 0.08f, 0.005f}, 0.06f});
+        hair.colliders.push_back({"chest", {0.0f, -0.05f, 0.0f}, {0.0f, 0.16f, -0.01f}, 0.1f});
         setTheStage();
         m_stage.bind("Ana", m_ana);
         m_stage.bind("Ben", m_ben);

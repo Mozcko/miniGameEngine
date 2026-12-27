@@ -36,6 +36,7 @@ add_executable(mge_core_tests
     core/test_rig2d.cpp
     core/test_dragon_bones.cpp
     core/test_animation.cpp
+    core/test_spring_bones.cpp
     core/test_animator.cpp
     core/test_ik.cpp
     core/test_easing.cpp

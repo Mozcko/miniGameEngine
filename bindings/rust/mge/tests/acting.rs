@@ -1,9 +1,10 @@
-//! Overlays, gestures, faces and mouths (mirrors tests/c/test_c_acting.c)
-use mge::acting::{LayerBlend, VisemeTrack};
+//! Overlays, gestures, faces, mouths and springs (mirrors tests/c/test_c_acting.c)
+use mge::acting::{LayerBlend, SpringChain, VisemeTrack};
 use mge::{App, Config, Entity, Game, Model};
 
 const SKINNED: &[u8] = include_bytes!("../../../testdata/skinned.gltf");
 const FACE: &[u8] = include_bytes!("../../../testdata/face.gltf");
+const TAIL: &[u8] = include_bytes!("../../../testdata/tail.gltf");
 const GESTURES: &str = r#"{"format":"mge-gestures","gestures":{
     "wave":{"clip":"Spin","blend":"additive"},"fly":{"clip":"Fly"}}}"#;
 const PROUD: &str = r#"{"format":"mge-face","emotions":{"proud":{"turns":{"Bone":[-10,0,0]}}}}"#;
@@ -135,5 +136,61 @@ fn acting() {
     let stage = Stage::default();
     let done = stage.done.clone();
     assert_eq!(mge::run(&Config::headless(0), stage), 0);
+    assert!(done.get());
+}
+
+#[derive(Default)]
+struct Cat {
+    model: Option<Model>,
+    cat: Option<Entity>,
+    time: f32,
+    done: std::rc::Rc<std::cell::Cell<bool>>,
+}
+
+impl Game for Cat {
+    fn init(&mut self, app: &mut App) -> bool {
+        let mut model = Model::load_memory(app, TAIL).unwrap();
+        let entity = model.instantiate(app).unwrap();
+        self.model = Some(model);
+        self.cat = Some(entity);
+        let mut cat = app.actor(entity);
+        let mut chain = SpringChain::default();
+        assert!(chain.stiffness > 0.0 && chain.max_degrees > 0.0);
+        assert!(cat.add_spring("Ear", &chain).is_err());
+        assert!(cat.set_springs([0.0; 3], 1.0).is_err()); // None yet
+        assert_eq!(cat.add_springs("TAIL", &chain), 1);
+        chain.stiffness = 1.5;
+        cat.add_spring("Tail_1", &chain).unwrap(); // The same one
+        cat.add_spring_collider(Some("Head"), [0.0, -0.5, 0.0], None, 0.05)
+            .unwrap();
+        cat.add_spring_bone_collider("Head", "Tail_1", 0.01)
+            .unwrap();
+        assert!(cat.add_spring_collider(None, [0.0; 3], None, -1.0).is_err());
+        cat.set_springs([-9.0, 0.0, 0.0], 1.0).unwrap();
+        cat.reset_springs();
+        assert!(cat.joint("Ear").is_none());
+        true
+    }
+    fn update(&mut self, app: &mut App, dt: f32) {
+        self.time += dt;
+        let mut cat = app.actor(self.cat.unwrap());
+        let (Some(head), Some(end)) = (cat.joint("Head"), cat.joint("Tail_3")) else {
+            return;
+        };
+        let blown = head.position[0] - end.position[0] > 0.03; // By the wind
+        if blown || self.time > 5.0 {
+            assert!((head.position[1] - 1.0).abs() < 1e-3);
+            cat.clear_springs();
+            self.done.set(blown);
+            app.request_stop();
+        }
+    }
+}
+
+#[test]
+fn springs() {
+    let cat = Cat::default();
+    let done = cat.done.clone();
+    assert_eq!(mge::run(&Config::headless(0), cat), 0);
     assert!(done.get());
 }
