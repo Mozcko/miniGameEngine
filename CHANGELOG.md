@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- WebAssembly for the headless part of the engine: presets `wasm` and `wasm-threads`, tests in Node.js (a CI job that only warns), and
+  `run.html` to try a program in a browser. `JobSystem` works without workers, which any platform can ask for with
+  `JobSystem::kNoThreads`. Graphics wait for SDL 3.6: [ADR 0016](docs/adr/0016-webassembly.md) (#386).
+
 ## [2.0.0] - 2026-12-27
 
 All of M20 (#540): tools for interactive films, in the style of adventures that are told in episodes.

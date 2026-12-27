@@ -2,7 +2,7 @@
 
 #include <mge/core/System.h>
 
-#if defined(__unix__) || defined(__APPLE__)
+#if (defined(__unix__) || defined(__APPLE__)) && !defined(__EMSCRIPTEN__)
 #include <sys/resource.h>
 
 TEST_CASE("raiseOpenFileLimit lifts the soft limit to the hard one") {

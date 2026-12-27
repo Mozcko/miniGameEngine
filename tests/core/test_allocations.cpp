@@ -1,3 +1,5 @@
+#include "../Threads.h"
+
 #include <doctest/doctest.h>
 
 #include <mge/core/Allocations.h>
@@ -29,7 +31,7 @@ namespace {
     }
 }
 
-TEST_CASE("Allocations: counted per thread and in total, or always 0 (#494)") {
+TEST_CASE("Allocations: counted per thread and in total, or always 0 (#494)" * mge::test::needsThreads()) {
     keep(nullptr); // Its list allocates now
     const AllocationStats thread = threadAllocations(), total = totalAllocations();
     keep(std::make_unique<int>(1));

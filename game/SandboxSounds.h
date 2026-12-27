@@ -10,10 +10,6 @@
 #include <string_view>
 #include <vector>
 
-namespace mge {
-    class AudioModule;
-}
-
 namespace sandbox {
 
     // Sound materials for footsteps and block interactions
@@ -92,8 +88,7 @@ namespace sandbox {
         mge::SampleId throwSound = mge::kInvalidSample;
     };
 
-    // Registers all sounds in the Mixer or AudioModule without loading files
+    // Registers all sounds in the mixer without loading files
     RegisteredSounds registerSandboxSounds(mge::Mixer& mixer, const SandboxSounds& sounds);
-    RegisteredSounds registerSandboxSounds(mge::AudioModule& audio, const SandboxSounds& sounds);
 
 } // namespace sandbox

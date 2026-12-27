@@ -1,5 +1,7 @@
 // AssetManager (#219): handles, de-duplication, reference counting, asynchronous loading in request order
 // with a frame budget, progress, hot reload
+#include "../Threads.h"
+
 #include <doctest/doctest.h>
 #include <mge/core/Application.h>
 #include <mge/core/AssetManager.h>
@@ -134,7 +136,8 @@ TEST_CASE("AssetManager: failures – missing file, loader error, no loader") {
     CHECK(progress.done());
 }
 
-TEST_CASE("AssetManager: asynchronous loads finish in request order, within the frame budget") {
+TEST_CASE("AssetManager: asynchronous loads finish in request order, within the frame budget" *
+          mge::test::needsThreads()) {
     TempDir dir;
     const fs::path slow = dir.write("slow.txt", "slow one");
     const fs::path fast = dir.write("fast.txt", "fast one");

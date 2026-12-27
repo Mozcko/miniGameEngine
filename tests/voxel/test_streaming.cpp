@@ -1,4 +1,5 @@
 // ChunkStreamer (#57): rings with hysteresis, memory budget, pool, stale results, with and without threads
+#include "../Threads.h"
 #include "VoxelTestWorld.h"
 
 #include <doctest/doctest.h>
@@ -562,7 +563,8 @@ TEST_CASE("Streamer: generates and meshes from the center outwards (#503)") {
     CHECK(generatedBeforeFirstMesh < 13 * 13 / 4);
 }
 
-TEST_CASE("Streamer: moving drops the chunks that no job has started and sorts the rest again (#503)") {
+TEST_CASE("Streamer: moving drops the chunks that no job has started and sorts the rest again (#503)" *
+          mge::test::needsThreads()) {
     TestBlocks b;
     Gate gate;
     VoxelWorld world(b.registry, std::make_unique<GatedGenerator>(b.stone, gate));
@@ -619,7 +621,8 @@ TEST_CASE("Streamer: the same results in the same order, whichever thread ends f
     }
 }
 
-TEST_CASE("Streamer: a job of another system waits for one chunk at most (#503)") {
+TEST_CASE("Streamer: a job of another system waits for one chunk at most (#503)" *
+          mge::test::needsThreads()) {
     TestBlocks b;
     Gate gate;
     VoxelWorld world(b.registry, std::make_unique<GatedGenerator>(b.stone, gate));
@@ -678,7 +681,8 @@ TEST_CASE("Streamer: notices the chunks that the game itself loads and unloads (
     }
 }
 
-TEST_CASE("Streamer: can go before its jobs get their turn, and after the JobSystem (#503)") {
+TEST_CASE("Streamer: can go before its jobs get their turn, and after the JobSystem (#503)" *
+          mge::test::needsThreads()) {
     TestBlocks b;
     Gate gate;
     std::atomic<int> generated{0};

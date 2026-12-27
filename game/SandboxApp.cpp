@@ -72,7 +72,7 @@ public:
         m_nightSongId = m_audio->addSong(songs::sandboxNight());
         m_isNightMusic = (m_dayNight.hour >= 19.5f || m_dayNight.hour < 5.5f);
         m_audio->playSong(m_isNightMusic ? m_nightSongId : m_daySongId, 3.0f);
-        m_soundIds = sandbox::registerSandboxSounds(*m_audio, m_sounds);
+        m_soundIds = sandbox::registerSandboxSounds(m_audio->mixer(), m_sounds);
         m_renderer = std::make_unique<MeshRenderer>(m_gpu->device(), m_gpu->swapchainFormat());
         if (!m_renderer->valid()) return false;
         // MGE_INSPECT (#360)

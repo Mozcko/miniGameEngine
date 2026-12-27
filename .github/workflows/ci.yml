@@ -369,6 +369,32 @@ jobs:
       - name: Report binary sizes against the budget
         run: cmake --preset minsize && cmake --build --preset minsize && scripts/check-size.sh build-minsize
 
+  # WebAssembly (#386, ADR 0016): the headless part of the engine, tested in Node.js. It only warns, like the job
+  # above: the web isn't a platform that holds up a change.
+  wasm:
+    name: webassembly (headless)
+    runs-on: ubuntu-24.04
+    env:
+      EMSDK_VERSION: 7.0.5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache Emscripten
+        uses: actions/cache@v4
+        with:
+          path: ~/emsdk
+          key: ${{ runner.os }}-emsdk-${{ env.EMSDK_VERSION }}
+
+      - name: Install Emscripten and Ninja
+        run: |
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build
+          [ -d ~/emsdk/upstream ] || git clone --depth 1 --branch "$EMSDK_VERSION" https://github.com/emscripten-core/emsdk.git ~/emsdk
+          ~/emsdk/emsdk install "$EMSDK_VERSION"
+          ~/emsdk/emsdk activate "$EMSDK_VERSION"
+
+      - name: Build and test, without threads and with them
+        run: scripts/wasm.sh || echo "::warning title=WebAssembly::The WebAssembly build doesn't work, see the log of this job"
+
   # Verificación de compilación y ejecución sin assets (ADR 0004, #65)
   zero-asset:
     name: zero-asset build check

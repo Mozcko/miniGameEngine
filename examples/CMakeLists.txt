@@ -3,12 +3,14 @@
 # Headless: always built (even with MGE_BUILD_MODULES=OFF)
 add_subdirectory(procgen_gallery)
 add_subdirectory(audio_gallery)
+if(TARGET sandbox_world)
+    add_subdirectory(headless_smoke)
+endif()
 
 # The rest require the SDL/GPU modules
 if(NOT MGE_BUILD_MODULES)
     return()
 endif()
-add_subdirectory(headless_smoke)
 add_subdirectory(gpu_triangle)
 add_subdirectory(platformer2d)
 add_subdirectory(tone)

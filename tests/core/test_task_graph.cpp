@@ -1,3 +1,4 @@
+#include "../Threads.h"
 #include "ThreadChecks.h"
 
 #include <doctest/doctest.h>
@@ -54,7 +55,7 @@ TEST_CASE("TaskGraph: every task runs once, after those that it waits for (#495)
     }
 }
 
-TEST_CASE("TaskGraph: independent tasks run at the same time (#495)") {
+TEST_CASE("TaskGraph: independent tasks run at the same time (#495)" * mge::test::needsThreads()) {
     JobSystem jobs(2);
     TaskGraph graph;
     std::atomic<int> running{0}, most{0};

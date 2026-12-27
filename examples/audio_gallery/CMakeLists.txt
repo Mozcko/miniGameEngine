@@ -5,3 +5,6 @@ mge_add_game(audio_gallery
     LIBRARIES mge_synth mge_procgen
     HEADLESS
     SMOKE_FRAMES 1)
+if(EMSCRIPTEN)
+    mge_wasm_node_files(audio_gallery)
+endif()

@@ -16,7 +16,7 @@ and a `README.md` inside every folder of `src/` and `assets/`.
 - **GPU API: SDL3 GPU API (Vulkan/Metal/D3D12). Never add OpenGL** – the GL renderer was deleted in #40. Platform is SDL3.
 - Workflow & conventions: `CONTRIBUTING.md` (branch `type/<issue>-slug`, conventional commits, one issue
   per PR with "Closes #N", merge only when CI is green). Decisions: `docs/adr/` (0001 SDL3 GPU,
-  0003 headless core, 0004 procedural‑first/assets optional – supersedes 0002, 0005 wizard TUI, 0006 language bindings, 0007 scene/save formats, 0008 immediate-mode UI, 0009 dialogue, 0013 PBR materials, 0014 narrative module, 0015 own rigid-body solver) – supersede with a new ADR, never edit accepted ones.
+  0003 headless core, 0004 procedural‑first/assets optional – supersedes 0002, 0005 wizard TUI, 0006 language bindings, 0007 scene/save formats, 0008 immediate-mode UI, 0009 dialogue, 0013 PBR materials, 0014 narrative module, 0015 own rigid-body solver, 0016 WebAssembly) – supersede with a new ADR, never edit accepted ones.
 
 ## What this is (current state)
 - C++17 mini game engine: **SDL3** (window/input/events/audio), **SDL3 GPU API** (Vulkan today; Metal/D3D12 later) for
@@ -39,11 +39,14 @@ Faster than `release` (#504, `docs/BUILDING.md`): `release-lto` preset, `scripts
 flags in `cmake/MgeSpeed.cmake`.
 Must build **warning‑free** (`-Wall -Wextra -Wshadow`; CI uses `-Werror` via the `ci` preset). Default build type is Release. CI: GitHub Actions (`.github/workflows/ci.yml`, GCC + Clang, `ci` preset) must be green before merging.
 Sanitizers: `asan` preset (ASan+UBSan; locally use Clang – GCC's libasan isn't installed here); `tsan` preset (ThreadSanitizer, clang, headless modules).
+WebAssembly (#386, ADR 0016): `wasm`/`wasm-threads` presets, `scripts/wasm.sh` (needs emsdk; headless modules only, tests in Node.js; `cmake/MgeWasm.cmake`). Its
+libc++ is that of macOS: finds missing includes from Linux. Without threads `JobSystem` runs jobs where they are added (`kNoThreads`, `kHasThreads`); tests of two threads
+at once: `TEST_CASE("…" * mge::test::needsThreads())` (`tests/Threads.h`).
 Smoke tests (CTest): `examples/headless_smoke` (no modules, 1000 frames), `examples/platformer2d` (the 2D path, #45), `sdf_scene`,
 `sdf_glide`, `guide_game` and the sandbox 120 frames offscreen (label `gpu`, uses `MGE_MAX_FRAMES`).
 CI jobs: gcc, clang, sanitizers, tsan, core-only, lint, **bench** (warns on regressions vs main), **size** (report only: warns above
 `cmake/size-budget.txt`, never fails), **zero-asset** (games run from an empty dir, `strace` proves no `assets/` access), **package** (install +
-find_package and FetchContent consumers), **templates**, **cli**. Packaging jobs install SDL3 with `scripts/ci-install-sdl3.sh`.
+find_package and FetchContent consumers), **templates**, **cli**, **wasm** (only warns). Packaging jobs install SDL3 with `scripts/ci-install-sdl3.sh`.
 Tests: doctest + CTest in `tests/` (`ctest --preset dev`), headless – no GPU/display needed.
 No globbing: every target lists its sources explicitly – add new files to that target's CMakeLists.txt.
 

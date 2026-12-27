@@ -1,0 +1,45 @@
+<!doctype html>
+<!-- Runs a headless program of a WebAssembly build in a browser (#386, docs/BUILDING.md "WebAssembly"). Serve the build
+     folder, for example with `python3 -m http.server -d build-wasm`, and open /run.html?headless_smoke. What comes after an
+     & are environment variables: /run.html?headless_smoke&MGE_PROFILE=0 -->
+<html lang="en">
+<meta charset="utf-8">
+<title>miniGameEngine in WebAssembly</title>
+<style>
+  body { background: #14161a; color: #d8dee9; font: 14px/1.5 monospace; margin: 2em; }
+  #log { white-space: pre-wrap; }
+</style>
+<h1 id="state">Running…</h1>
+<div id="log"></div>
+<script>
+  const [program = "headless_smoke", ...variables] = location.search.slice(1).split("&").map(decodeURIComponent);
+  const environment = Object.fromEntries(variables.map((variable) => variable.split(/=(.*)/s, 2)));
+  const log = document.getElementById("log");
+  const state = document.getElementById("state");
+  document.title = program;
+  if (!/^\w+$/.test(program)) throw new Error("Not the name of a program");
+
+  // In a worker, because Application::run() only returns at the end: the page would not answer meanwhile. With
+  // MGE_WASM_THREADS, the threads start with this same script.
+  const url = new URL(`${program}.js`, location.href).href;
+  const script = `
+    const url = ${JSON.stringify(url)};
+    if (!self.name.startsWith("em-pthread")) {
+      self.onunhandledrejection = (event) => postMessage({line: String(event.reason), result: 1});
+      self.Module = {
+        mgeEnvironment: ${JSON.stringify(environment)},
+        locateFile: (file) => new URL(file, url).href,
+        print: (line) => postMessage({line}),
+        printErr: (line) => postMessage({line}),
+        onExit: (result) => postMessage({result}),
+      };
+    }
+    importScripts(url);`;
+  const worker = new Worker(URL.createObjectURL(new Blob([script], { type: "text/javascript" })));
+  worker.onmessage = ({ data }) => {
+    if ("line" in data) log.append(data.line + "\n");
+    if ("result" in data) state.textContent = data.result === 0 ? "Finished" : `Failed: ${data.result}`;
+  };
+  worker.onerror = (event) => { state.textContent = `Failed: ${event.message}`; };
+</script>
+</html>

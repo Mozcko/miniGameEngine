@@ -28,6 +28,17 @@ namespace mge {
     // Any thread can use it, jobs included. Jobs must not touch main-thread state without synchronization.
     class JobSystem {
     public:
+        // False in a WebAssembly build without threads: then every pool is one without workers (#386)
+#if defined(__EMSCRIPTEN__) && !defined(__EMSCRIPTEN_PTHREADS__)
+        static constexpr bool kHasThreads = false;
+#else
+        static constexpr bool kHasThreads = true;
+#endif
+        // For the constructor: no workers. A background job runs at once, where it is added (after the one
+        // that adds it, if that is a job too), and the rest, on the thread that waits for it. Slower, but the
+        // same results: also a way to find out whether a bug comes from the threads.
+        static constexpr unsigned kNoThreads = ~0u;
+
         // threads = 0 → hardware_concurrency − 1 (at least 1): keeps the main thread free for the game
         explicit JobSystem(unsigned threads = 0);
         // Finishes running jobs, discards queued ones that haven't started, and joins all threads
@@ -134,6 +145,7 @@ namespace mge {
         Job* findJob(const JobGroup* group);
         bool hasJobs() const;
         void execute(Job* job);
+        void executeQueued();
         void runLoop(std::size_t count, std::size_t grain, LoopFunction call, const void* fn,
                      std::atomic<Nanoseconds>& itemTime);
         // Runs what findJob(group) finds until `unfinished`, which counts its jobs, is 0
@@ -149,6 +161,8 @@ namespace mge {
         // One for the threads that aren't workers, one for each worker, and that of the background jobs
         std::unique_ptr<Queue[]> m_queues;
         std::atomic<std::size_t> m_pending{0}; // Background jobs that haven't finished
+
+        std::atomic<bool> m_executingQueued{false}; // Without workers
 
         std::atomic<bool> m_stopping{false};
         std::atomic<std::size_t> m_searching{0}; // Workers that are awake and looking for a job

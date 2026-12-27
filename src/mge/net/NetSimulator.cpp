@@ -1,6 +1,7 @@
 #include <mge/net/NetSimulator.h>
 
 #include <algorithm>
+#include <iterator>
 
 namespace mge::net {
 

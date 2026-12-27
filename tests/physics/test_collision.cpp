@@ -1,3 +1,5 @@
+#include "../Threads.h"
+
 #include <doctest/doctest.h>
 #include <mge/physics/GridQuery.h>
 #include <mge/physics/VoxelCollision.h>
@@ -226,7 +228,8 @@ TEST_CASE("moveAabb: VoxelWorld overload (crosses chunk border and unloaded chun
     }
 }
 
-TEST_CASE("moveAabb: concurrent delta clamping is thread-safe (atomic warnedClamp)") {
+TEST_CASE("moveAabb: concurrent delta clamping is thread-safe (atomic warnedClamp)" *
+          mge::test::needsThreads()) {
     auto isSolid = [](const glm::ivec3& b) { return b.y <= 0; };
     Aabb box({0.0f, 10.0f, 0.0f}, {1.0f, 11.0f, 1.0f});
 

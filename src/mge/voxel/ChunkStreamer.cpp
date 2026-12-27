@@ -476,7 +476,7 @@ namespace mge {
                 m_work->waiting.push_back(std::move(task));
                 std::push_heap(m_work->waiting.begin(), m_work->waiting.end(), Work::later);
             }
-            const unsigned threads = m_jobs->threadCount();
+            const unsigned threads = std::max(m_jobs->threadCount(), 1u);
             if (m_work->workers < threads) {
                 newWorkers = static_cast<unsigned>(
                     std::min<std::size_t>(threads - m_work->workers, m_work->waiting.size()));

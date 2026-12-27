@@ -1,3 +1,5 @@
+#include "../Threads.h"
+
 #include <doctest/doctest.h>
 #include <mge/synth/Mixer.h>
 
@@ -114,7 +116,7 @@ TEST_CASE("Mixer: stopAll cuts everything, full queue and excess voices break no
     CHECK(peak(out, 0, 0, 256) <= 1.0f); // Clamped to [-1, 1]
 }
 
-TEST_CASE("Mixer: game enqueues from another thread while audio renders") {
+TEST_CASE("Mixer: game enqueues from another thread while audio renders" * mge::test::needsThreads()) {
     Mixer mixer(kRate);
     std::atomic<bool> done{false};
     std::thread audio([&] {
