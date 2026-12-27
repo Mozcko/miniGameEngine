@@ -90,7 +90,7 @@ namespace {
         mge_spring_chain_default(&s);
         if (!mge::c_impl::readStruct(*in, s, "mge_spring_chain")) return false;
         for (const float value : {s.stiffness, s.damping, s.gravity, s.air, s.radius, s.max_degrees})
-            if (!finite(value)) {
+            if (!std::isfinite(value)) {
                 fail(MGE_ERROR_INVALID_ARGUMENT, std::string(function) + ": a value isn't a number");
                 return false;
             }
