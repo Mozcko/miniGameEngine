@@ -7,32 +7,83 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-27
+
+All of M18 (#519):
+- **Large scenes:** any number of local lights, GPU-driven drawing, terrain of 4 km², and particles on the GPU.
+- **Image:** temporal antialiasing and motion blur, decals, water and reflections, and volumetric fog.
+- **Cameras and 2D:** split screen, mirrors and render textures, and lights with soft shadows for 2D games.
+- **Tools:** GPU times for each pass with `mge inspect --gpu`.
+
 ### Added
-- Python bindings: `Localization` (CSV tables, plurals) and `Dialogue` (Yarn subset runner with options, commands,
-  variables, localization, save/restore), with pytest tests; parity 96 → 131 of 367 (#383).
-- Python bindings: tweens (`Application.tween`, `cancel_tween`, …), `Ease` + `ease()`, `Sequence`, and the event bus
-  (`subscribe`/`emit`/`publish`); callback exceptions stop the app and are raised by `run()`; parity 131 → 150 of 367 (#383).
-- Python bindings: `ThirdPersonCamera` + `ThirdPersonConfig` (with `apply(app, entity)`) and `Camera2D` (follow deadzone,
-  bounds, shake, screen/world conversions); parity 150 → 173 of 367 (#383).
-- Python bindings: navigation (`NavMesh` with off-mesh links, raycast and nearest point; `find_grid_path`; `FlowField`);
-  parity 173 → 190 of 367 (#383).
-- Python bindings: scenes (`World.save_scene`/`load_scene`, `scene_to_json`/`scene_from_json`, and
-  `register_component` to save Python component classes), `FloatingOrigin` and `CellStreamer`; core
-  `Reflection::reflectCustom` for components stored outside the registry; parity 190 → 210 of 367 (#383).
-- `examples/noir_room`: zero-asset detective vertical slice for the narrative module – hotspots with framed camera cuts,
-  ShotDirector cutscenes (grade + letterbox), a lamp bug found by close-up inspection while the holoscreen masks the
-  search (acoustic stealth), a notebook page clue, a deduction and a timed choice, StorySave checkpoints; headless
-  ManualClock walkthrough tests and 16:9 / 16:10 snapshots (#417).
-- Python bindings: rendering setup – `PointLight`/`SpotLight` components, `set_shadows`, `set_post`, sky and day/night
-  properties, `Texture2D.load`/`load_async`, textured `draw_mesh`, asset packs and load progress; parity 210 → 241 of
-  367 (#383). `draw_mesh`'s `tint` now works, and `advance_time` takes hours as documented.
-- Python bindings: glTF models (`Model`, `ModelInstance` with clips and node lookup) and `AnimatorController`; parity
-  241 → 272 of 367 (#383).
-- Python bindings: particles (`ParticleEmitter`, `ParticleEmitterDesc`, presets) and the UI toolkit (`Application.ui`, with
-  `with ui.frame()/panel()/row()/column()`); parity 272 → 304 of 367 (#383).
-- Python bindings: networking (`NetServer`/`NetClient` over UDP or a `NetSimulator`, `ReplicationServer`/`ReplicationClient`
-  with prediction and interpolation) and Jolt Physics (`JoltWorld`, joints, raycast; `mge.jolt_available()`); parity
-  304 → 367 of 367, now enforced in CI like Rust and C# (#383).
+- GPU times for each pass: `mge inspect --gpu` or `MGE_GPU_TIMING=1` adds `gpu.shadows`, `gpu.scene`, `gpu.post.bloom`… to the
+  profiler and the performance overlay, in every language; `GpuModule::setTiming` does it while playing. `GpuScope` names a
+  game's own passes, here and in RenderDoc, Nsight and the like (#530).
+- Several cameras in one frame: `SceneViews` draws a scene for split screen, minimaps, mirrors and security cameras, with
+  shadows for each; `RenderTexture` is a texture to draw into, for meshes and the UI; `splitScreen`, `mirrorCamera` and
+  `viewCamera` (core). In C (`mge_view_*`, `mge_render_texture_create`), Python (`View`), Rust, C# and Odin, and in
+  `examples/split_screen`, for up to four players (#528).
+- GPU-driven drawing for scenes with thousands of meshes: `GpuScene` keeps them on the GPU, where compute shaders leave out
+  what a camera doesn't see or what is behind other objects, and write the draw commands. `renderer.setGpuScene(&scene)` and
+  a `RenderQueue` goes through it, for shadows too, with the same image: a fifth of the CPU time with 10,000 meshes. In C
+  `mge_renderer_set_gpu_driven`, and in Python, Rust, C# and Odin (#521).
+- Particles on the GPU (`GpuParticleEmitter`, `GpuParticleRenderer`), for effects of hundreds of thousands. They take the
+  settings of `ParticleEmitter`, are sorted for each camera, and can bounce off, slide along or end at what the camera sees
+  (`ParticleCollision`). In C with `mge_particle_params.gpu` and `.collide`, also in Python, Rust and C#. Example
+  `examples/blizzard` (#522).
+- Any number of local lights: the view is cut into clusters and a compute shader lists the point and spot lights that reach
+  each one, so a pixel only adds up its neighbours. A mesh or an instanced batch is no longer limited to 32 lights, the CPU
+  doesn't pick lights per draw, and pictures with few lights stay the same. `LightGrid` (core), `LightClusters`,
+  `stats().localLights`, `CommandBuffer::submitBefore` (#520).
+- Temporal antialiasing (`Antialiasing::Taa`), which averages the last frames and so also quiets what flickers, and motion
+  blur (`PostSettings::motionBlur`). Both follow the camera and the meshes that move, are skinned or morph
+  (`MotionVectors`, filled by `renderer.setMotion(post.motion())`); `SceneFrame::post` does all of it for `SceneViews`. In
+  C with `MGE_AA_TAA`, `motion_blur` and `mge_renderer_reset_history` for cuts, also in Python, Rust and C#. Key 5 in
+  `examples/postfx` (#523).
+- Decals: pictures on whatever surfaces are inside a box, such as bullet holes, blood or signs. They change the colour, the
+  normal and the roughness before the lighting, on meshes that rest or move, and thousands are fine. `Decal` component,
+  `placeDecal`, `addDecalSystem` (lifetimes), `DecalSet` (materials), `renderer.setDecals`, `MeshMaterial::receivesDecals`.
+  In C with `mge_decal_*`, also in Python, Rust and C#. Example `examples/target_range` (#524).
+- Terrain from a grid of heights: 4 km² with a sample every metre in one or two draw calls, with less detail in the distance and
+  without cracks or jumps. `Heightfield` (from noise, a function or a picture; `raise`, `flatten` and `smooth` while the game
+  runs), `SplatMap` with rules by height and slope, `Terrain` with 8 blended materials (`renderer.draw(terrain)`), and
+  `MeshCollider::setHeightfield` for bodies, vehicles and characters. In C with `mge_terrain_*`, also in Python, Rust and C#.
+  Example `examples/highlands` (#525).
+- Water and reflections. `renderer.drawWater(mesh, model, WaterMaterial, time)` bends and dims what is under it, with waves that
+  `waterHeight` knows for what floats on them, and foam at the shore. A `ReflectionProbe` component gives PBR materials, terrain
+  and water the reflections of the room they are in (`ReflectionProbes`), and `setScreenReflections` those of what is in view.
+  In C with `mge_renderer_draw_water`, `mge_reflection_probe_*` and `mge_renderer_set_screen_reflections`, also in Python, Rust
+  and C#. Example `examples/lagoon_hall` (#526).
+- Volumetric fog: the sun, through its shadows, and the local lights are seen in it as shafts and halos, on everything that is
+  drawn in 3D: meshes, terrain, water, particles, SDF scenes and the sky. Even, on the ground or in banks that the wind moves
+  (`renderer.setVolumetricFog`). In C with `mge_renderer_set_volumetric_fog`, also in Python, Rust and C#. Example
+  `examples/misty_chapel` (#527).
+- Lights for 2D games: point and spot lights over the ambient light, soft shadows of shapes and tiles, and normal maps for
+  sprites and tilemaps, also made of a picture by code (`Lighting2D`, `renderer2D.setLighting`, `texgen::normalMap`; components
+  `Light2D` and `Occluder2D`). `lightAt` tells the game if somebody is in the dark. In C with `mge_lighting2d_*` and
+  `mge_ui_sprite`, also in Python, Rust and C#. In `examples/platformer2d`, L makes it night (#529).
+
+### Fixed
+- Python: a mesh, texture or terrain made after `Application.run()` returned no longer crashes; it is inert (#526).
+- `CapsuleCharacterController` and `moveCapsule` no longer get stuck between two slopes that can be walked on (#525).
+- `Frustum::fromViewProjection` culled everything for a projection without a far plane (#520).
+- `mge_ui_image` (C, Rust, C#) and `draw_image` (Python) took the colour for a part of the image, so that a white one showed a
+  single pixel all over (#528).
+- Meshes, debug lines and particles are cut off at the near and far planes of the camera. They were drawn at their depth instead,
+  so that what is behind a mirror covered its image (#528).
+- Shaders on Metal got their uniforms and textures in the order of first use, not in SDL GPU's: a mesh was drawn with the
+  shadow map as its texture. The slots now follow the bindings of the GLSL, with a test that needs no Mac.
+- The scene's depth is kept after its pass, as SSAO and depth of field read it: on GPUs that render in tiles (Apple, mobile) it
+  could be lost (#530).
+
+## [1.7.0] - 2026-12-27
+
+All of M17 (#505):
+- **Physics:** rigid bodies that rotate on the engine's own solver, in 3D and 2D, with sleeping, joints, vehicles, ropes and cloths.
+- **Gameplay as data:** the module `mge_gameplay` with attributes, abilities and effects, items and inventories, and quests.
+- **Strategy and navigation:** fog of war, selection and group orders, hierarchical paths on large grids, and flying agents.
+
+### Added
 - Rigid bodies that rotate, on the engine's own solver: `RigidBody::box`, `sphere`, `capsule` and `staticMesh` stack, roll and
   topple against voxels, triangle meshes and each other, deterministically and without going through walls. Also
   `applyImpulse` at a point, moving platforms and `PhysicsSettings::substeps`. Bodies made as before don't rotate and
@@ -82,6 +133,50 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Attributes and modifiers in the new headless module `mge_gameplay`: an `Attributes` component with health, strength, speed…,
   their limits, and modifiers that add, multiply or override for a while or until their source is removed, in a documented
   order. `AttributeChanged` events, scenes and saves, and C (`mge_attributes_*`), Python, Rust and C# (#513).
+
+### Changed
+- ADR 0015: rigid bodies that rotate and joints go in the engine's own `mge_physics`; Jolt stays optional (#506).
+
+### Fixed
+- Bodies that rotate: fast boxes no longer stop dead at the seams of a mesh or at edges that they pass over, and two hinges
+  between the same two bodies hold as one instead of fighting each other (#511).
+- `mge_mesh_upload` and `Mesh.upload` (Python, Rust, C#) crashed with a GPU: they now make a white mesh with smooth normals. A
+  `MeshData` that lacks attributes is refused with an error instead of read out of bounds (#512).
+
+## [1.6.0] - 2026-12-27
+
+All of M16 (#492), with what M14 (#341) had ready and all of M15 (#405):
+- **Performance (M16):** benchmarks of whole frames, a counter of heap allocations, a job system with a queue for each thread, systems and engine loops in parallel, ECS groups, noise four times as fast, block meshes ten times as fast, grid paths five times as fast, and builds with LTO and profile-guided optimization.
+- **C API and bindings (M14):** models, animation, UI, dialogue, navigation, cameras, particles, physics, networking and large worlds in C, Python, Rust and C#.
+- **Asset pipeline (M14):** KTX2 textures and `mge mesh optimize` / `mge mesh lod`.
+- **Narrative games (M15):** the module `mge_narrative`, depth of field, texture samplers and mipmaps, streamed voice-over, and the example `noir_room`.
+
+### Added
+- Python bindings: `Localization` (CSV tables, plurals) and `Dialogue` (Yarn subset runner with options, commands,
+  variables, localization, save/restore), with pytest tests; parity 96 → 131 of 367 (#383).
+- Python bindings: tweens (`Application.tween`, `cancel_tween`, …), `Ease` + `ease()`, `Sequence`, and the event bus
+  (`subscribe`/`emit`/`publish`); callback exceptions stop the app and are raised by `run()`; parity 131 → 150 of 367 (#383).
+- Python bindings: `ThirdPersonCamera` + `ThirdPersonConfig` (with `apply(app, entity)`) and `Camera2D` (follow deadzone,
+  bounds, shake, screen/world conversions); parity 150 → 173 of 367 (#383).
+- Python bindings: navigation (`NavMesh` with off-mesh links, raycast and nearest point; `find_grid_path`; `FlowField`);
+  parity 173 → 190 of 367 (#383).
+- Python bindings: scenes (`World.save_scene`/`load_scene`, `scene_to_json`/`scene_from_json`, and
+  `register_component` to save Python component classes), `FloatingOrigin` and `CellStreamer`; core
+  `Reflection::reflectCustom` for components stored outside the registry; parity 190 → 210 of 367 (#383).
+- `examples/noir_room`: zero-asset detective vertical slice for the narrative module – hotspots with framed camera cuts,
+  ShotDirector cutscenes (grade + letterbox), a lamp bug found by close-up inspection while the holoscreen masks the
+  search (acoustic stealth), a notebook page clue, a deduction and a timed choice, StorySave checkpoints; headless
+  ManualClock walkthrough tests and 16:9 / 16:10 snapshots (#417).
+- Python bindings: rendering setup – `PointLight`/`SpotLight` components, `set_shadows`, `set_post`, sky and day/night
+  properties, `Texture2D.load`/`load_async`, textured `draw_mesh`, asset packs and load progress; parity 210 → 241 of
+  367 (#383). `draw_mesh`'s `tint` now works, and `advance_time` takes hours as documented.
+- Python bindings: glTF models (`Model`, `ModelInstance` with clips and node lookup) and `AnimatorController`; parity
+  241 → 272 of 367 (#383).
+- Python bindings: particles (`ParticleEmitter`, `ParticleEmitterDesc`, presets) and the UI toolkit (`Application.ui`, with
+  `with ui.frame()/panel()/row()/column()`); parity 272 → 304 of 367 (#383).
+- Python bindings: networking (`NetServer`/`NetClient` over UDP or a `NetSimulator`, `ReplicationServer`/`ReplicationClient`
+  with prediction and interpolation) and Jolt Physics (`JoltWorld`, joints, raycast; `mge.jolt_available()`); parity
+  304 → 367 of 367, now enforced in CI like Rust and C# (#383).
 - `PointLight` and `SpotLight` are saved in scenes and prefabs (`registerCoreComponents`, scene schema) (#383).
 - Heap allocation counter: `-DMGE_COUNT_ALLOCATIONS=ON` (on in the `dev` and `ci` presets, free when off) counts them per
   frame and per profiler scope, shown by the overlay and `mge inspect`. A frame of core systems, physics (3D and 2D),
@@ -189,55 +284,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   node tree, skins and clips without GPU data: `modelStructure(gltf)` (mge_graphics) and `GpuModelMesh::skinned`.
 - Zig and Odin examples use a feature from the new C API groups: the Zig cube pops with a tween on `Space`, and the
   Odin example solves a maze with grid A* (`mge.grid_find_path`, new foreign declarations) (#383).
-- GPU times for each pass: `mge inspect --gpu` or `MGE_GPU_TIMING=1` adds `gpu.shadows`, `gpu.scene`, `gpu.post.bloom`… to the
-  profiler and the performance overlay, in every language; `GpuModule::setTiming` does it while playing. `GpuScope` names a
-  game's own passes, here and in RenderDoc, Nsight and the like (#530).
-- Several cameras in one frame: `SceneViews` draws a scene for split screen, minimaps, mirrors and security cameras, with
-  shadows for each; `RenderTexture` is a texture to draw into, for meshes and the UI; `splitScreen`, `mirrorCamera` and
-  `viewCamera` (core). In C (`mge_view_*`, `mge_render_texture_create`), Python (`View`), Rust, C# and Odin, and in
-  `examples/split_screen`, for up to four players (#528).
-- GPU-driven drawing for scenes with thousands of meshes: `GpuScene` keeps them on the GPU, where compute shaders leave out
-  what a camera doesn't see or what is behind other objects, and write the draw commands. `renderer.setGpuScene(&scene)` and
-  a `RenderQueue` goes through it, for shadows too, with the same image: a fifth of the CPU time with 10,000 meshes. In C
-  `mge_renderer_set_gpu_driven`, and in Python, Rust, C# and Odin (#521).
-- Particles on the GPU (`GpuParticleEmitter`, `GpuParticleRenderer`), for effects of hundreds of thousands. They take the
-  settings of `ParticleEmitter`, are sorted for each camera, and can bounce off, slide along or end at what the camera sees
-  (`ParticleCollision`). In C with `mge_particle_params.gpu` and `.collide`, also in Python, Rust and C#. Example
-  `examples/blizzard` (#522).
-- Any number of local lights: the view is cut into clusters and a compute shader lists the point and spot lights that reach
-  each one, so a pixel only adds up its neighbours. A mesh or an instanced batch is no longer limited to 32 lights, the CPU
-  doesn't pick lights per draw, and pictures with few lights stay the same. `LightGrid` (core), `LightClusters`,
-  `stats().localLights`, `CommandBuffer::submitBefore` (#520).
-- Temporal antialiasing (`Antialiasing::Taa`), which averages the last frames and so also quiets what flickers, and motion
-  blur (`PostSettings::motionBlur`). Both follow the camera and the meshes that move, are skinned or morph
-  (`MotionVectors`, filled by `renderer.setMotion(post.motion())`); `SceneFrame::post` does all of it for `SceneViews`. In
-  C with `MGE_AA_TAA`, `motion_blur` and `mge_renderer_reset_history` for cuts, also in Python, Rust and C#. Key 5 in
-  `examples/postfx` (#523).
-- Decals: pictures on whatever surfaces are inside a box, such as bullet holes, blood or signs. They change the colour, the
-  normal and the roughness before the lighting, on meshes that rest or move, and thousands are fine. `Decal` component,
-  `placeDecal`, `addDecalSystem` (lifetimes), `DecalSet` (materials), `renderer.setDecals`, `MeshMaterial::receivesDecals`.
-  In C with `mge_decal_*`, also in Python, Rust and C#. Example `examples/target_range` (#524).
-- Terrain from a grid of heights: 4 km² with a sample every metre in one or two draw calls, with less detail in the distance and
-  without cracks or jumps. `Heightfield` (from noise, a function or a picture; `raise`, `flatten` and `smooth` while the game
-  runs), `SplatMap` with rules by height and slope, `Terrain` with 8 blended materials (`renderer.draw(terrain)`), and
-  `MeshCollider::setHeightfield` for bodies, vehicles and characters. In C with `mge_terrain_*`, also in Python, Rust and C#.
-  Example `examples/highlands` (#525).
-- Water and reflections. `renderer.drawWater(mesh, model, WaterMaterial, time)` bends and dims what is under it, with waves that
-  `waterHeight` knows for what floats on them, and foam at the shore. A `ReflectionProbe` component gives PBR materials, terrain
-  and water the reflections of the room they are in (`ReflectionProbes`), and `setScreenReflections` those of what is in view.
-  In C with `mge_renderer_draw_water`, `mge_reflection_probe_*` and `mge_renderer_set_screen_reflections`, also in Python, Rust
-  and C#. Example `examples/lagoon_hall` (#526).
-- Volumetric fog: the sun, through its shadows, and the local lights are seen in it as shafts and halos, on everything that is
-  drawn in 3D: meshes, terrain, water, particles, SDF scenes and the sky. Even, on the ground or in banks that the wind moves
-  (`renderer.setVolumetricFog`). In C with `mge_renderer_set_volumetric_fog`, also in Python, Rust and C#. Example
-  `examples/misty_chapel` (#527).
-- Lights for 2D games: point and spot lights over the ambient light, soft shadows of shapes and tiles, and normal maps for
-  sprites and tilemaps, also made of a picture by code (`Lighting2D`, `renderer2D.setLighting`, `texgen::normalMap`; components
-  `Light2D` and `Occluder2D`). `lightAt` tells the game if somebody is in the dark. In C with `mge_lighting2d_*` and
-  `mge_ui_sprite`, also in Python, Rust and C#. In `examples/platformer2d`, L makes it night (#529).
 
 ### Changed
-- ADR 0015: rigid bodies that rotate and joints go in the engine's own `mge_physics`; Jolt stays optional (#506).
 - Noise for many points at once is about four times as fast with the same results bit by bit: `Noise::sample` for arrays uses
   the SIMD instructions of the CPU (SSE2, NEON; AVX2 where the build allows it; `-DMGE_SIMD=OFF` for none), and so do the
   new `fbmBatch`, `ridgedBatch` and `billowBatch`. The sandbox's chunks take half the time, with the same world (#501).
@@ -266,19 +314,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `VoxelWorld::revision` and `eachDirty`; `ChunkSnapshot::capture` is four times as fast and can reuse memory (#503).
 
 ### Fixed
-- Python: a mesh, texture or terrain made after `Application.run()` returned no longer crashes; it is inert (#526).
-- `CapsuleCharacterController` and `moveCapsule` no longer get stuck between two slopes that can be walked on (#525).
-- `Frustum::fromViewProjection` culled everything for a projection without a far plane (#520).
-- `mge_ui_image` (C, Rust, C#) and `draw_image` (Python) took the colour for a part of the image, so that a white one showed a
-  single pixel all over (#528).
-- Meshes, debug lines and particles are cut off at the near and far planes of the camera. They were drawn at their depth instead,
-  so that what is behind a mirror covered its image (#528).
-- Shaders on Metal got their uniforms and textures in the order of first use, not in SDL GPU's: a mesh was drawn with the
-  shadow map as its texture. The slots now follow the bindings of the GLSL, with a test that needs no Mac.
-- Bodies that rotate: fast boxes no longer stop dead at the seams of a mesh or at edges that they pass over, and two hinges
-  between the same two bodies hold as one instead of fighting each other (#511).
-- `mge_mesh_upload` and `Mesh.upload` (Python, Rust, C#) crashed with a GPU: they now make a white mesh with smooth normals. A
-  `MeshData` that lacks attributes is refused with an error instead of read out of bounds (#512).
 - `-DMGE_TRACY=ON` didn't compile: the names of World systems aren't literals. CI builds it now (#500).
 - C API: `mge_renderer_draw_mesh` ignored its `color`, so every mesh drew in its vertex colours (grey for the
   procedural cubes of the C, Zig and Odin examples); the colour now tints the draw through a cached 1×1 texture.
@@ -315,8 +350,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   destructor after it, which corrupted the heap at exit (#449).
 - C games never showed their 2D layer (`mge_ui_rect/text/image`): the flush was gated on the previous flush's vertex count,
   which starts at 0. `examples/c_hello` now shows its text and a UI slider.
-- The scene's depth is kept after its pass, as SSAO and depth of field read it: on GPUs that render in tiles (Apple, mobile) it
-  could be lost (#530).
 
 ## [1.5.0] - 2026-12-21
 
