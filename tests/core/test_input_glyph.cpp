@@ -16,8 +16,8 @@ TEST_CASE("input glyph: every control has a shape and a text") {
     for (const mge::GamepadStyle style :
          {mge::GamepadStyle::Xbox, mge::GamepadStyle::PlayStation, mge::GamepadStyle::Nintendo})
         for (int i = 0; i < int(mge::GamepadButton::Count); ++i) {
-            const InputGlyph glyph = mge::inputGlyph(
-                mge::InputBinding::fromGamepad(static_cast<mge::GamepadButton>(i)), style);
+            const InputGlyph glyph =
+                mge::inputGlyph(mge::InputBinding::fromGamepad(static_cast<mge::GamepadButton>(i)), style);
             CAPTURE(i);
             CHECK(glyph.shape != Shape::None);
             CHECK_FALSE(glyph.text.empty());
