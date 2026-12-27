@@ -205,6 +205,7 @@
 #include <mge/narrative/ActionPrompt.h>
 #include <mge/narrative/CameraZone.h>
 #include <mge/narrative/ChapterManifest.h>
+#include <mge/narrative/ChoiceLog.h>
 #include <mge/narrative/ClueJournal.h>
 #include <mge/narrative/Cutscene.h>
 #include <mge/narrative/CutscenePlayer.h>

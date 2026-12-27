@@ -446,6 +446,7 @@ add_executable(mge_narrative_tests test_main.cpp
     narrative/test_quick_time.cpp
     narrative/test_camera_zones.cpp
     narrative/test_chapter_continuity.cpp
+    narrative/test_choices.cpp
     narrative/test_gameplay_systems.cpp
     narrative/test_scene_convention.cpp
 )

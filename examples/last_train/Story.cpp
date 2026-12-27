@@ -137,6 +137,19 @@ namespace last_train {
             errors.push_back(json.error);
         for (const std::string& line : errors) MGE_LOG_ERROR("LastTrain", "last_train.cutscene.json: ", line);
         if (!cutscene) return false;
+        const mge::json::ParseResult about =
+            mge::json::parse(read(folder, "last_train.chapter.json", kChapter));
+        const std::optional<mge::narrative::ChapterManifest> chapter =
+            mge::narrative::parseChapterManifest(about.value.value_or(nullptr));
+        const mge::json::ParseResult others = mge::json::parse(read(folder, "last_train.stats.json", kStats));
+        const std::optional<mge::narrative::ChoiceStats> stats =
+            mge::narrative::ChoiceStats::parse(others.value.value_or(nullptr));
+        if (!chapter || !stats) {
+            MGE_LOG_ERROR("LastTrain", "last_train.chapter.json or last_train.stats.json: see mge validate");
+            return false;
+        }
+        m_chapter = *chapter;
+        m_stats = *stats;
         m_program = std::move(program);
         m_player.stop(m_registry);
         m_player.setCutscene(std::make_shared<const mge::narrative::Cutscene>(std::move(*cutscene)));
@@ -151,6 +164,8 @@ namespace last_train {
 
     void Story::start() {
         m_ending.clear();
+        m_choices.forgetChapter(m_chapter.chapterId);
+        m_choices.beginChapter(m_chapter.chapterId);
         m_runner = mge::DialogueRunner(m_program);
         m_registry.get<mge::Transform>(m_train).position = {80.0f, 0.0f, 0.0f};
         m_player.play();
@@ -177,7 +192,8 @@ namespace last_train {
     void Story::handleCommands() {
         while (m_runner.running() && m_runner.step() == mge::DialogueRunner::Step::Command &&
                !m_stage.waiting(m_registry)) {
-            if (!m_player.handleCommand(m_runner.command()) &&
+            if (!mge::narrative::runChoiceCommand(m_choices, m_runner) &&
+                !m_player.handleCommand(m_runner.command()) &&
                 !m_stage.handleCommand(m_registry, m_runner.command()))
                 MGE_LOG_WARN("LastTrain", "Unknown command: ", m_runner.command().name);
             if (m_stage.waiting(m_registry)) break;
@@ -191,7 +207,8 @@ namespace last_train {
             if (event.type == Type::Sound) m_sounds.push_back(event.id);
             if (event.type == Type::Event && event.id == "ending" && !event.args.empty())
                 m_ending = event.args[0];
-            else if (event.type == Type::Event && event.skipped) // A command of the dialogue, maybe
+            else if (event.type == Type::Event && event.skipped && // A command of the dialogue, maybe
+                     !m_choices.handleCommand({event.id, event.args}, true))
                 m_stage.handleCommand(m_registry, {event.id, event.args}, true);
         }
     }

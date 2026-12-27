@@ -8,13 +8,30 @@
 
 namespace mge::narrative {
 
+    // A choice of the player that matters later
+    struct ChoiceDef {
+        struct Option {
+            std::string id{};
+            std::string text{}; // May be a key of the Localization; empty: the id
+            // The flags that saves have from before the choice was recorded, if this was the answer
+            json::Value::Object when{};
+        };
+        std::string id{};
+        std::string text{};
+        std::vector<Option> options{};
+    };
+
     // Per-chapter contract (#415), `*.chapter.json` with "format": "mge-chapter":
     //     {"format": "mge-chapter", "version": 1, "chapterId": "ch2", "order": 2, "protagonistId": "rivas",
     //      "entryRequires": ["met_david"], "exitProvides": ["found_badge"],
     //      "canonicalDefaults": {"met_david": true, "trust": 2}, "beats": ["precinct", "alley"],
-    //      "yarnPath": "dialogue/ch2.yarn", "scenePath": "levels/ch2.scene.json"}
+    //      "yarnPath": "dialogue/ch2.yarn", "scenePath": "levels/ch2.scene.json",
+    //      "choices": [{"id": "tell_ana", "text": "What did you tell Ana?",
+    //                   "options": [{"id": "truth", "text": "The truth", "if": {"ana_knows": true}},
+    //                               {"id": "lie", "text": "A lie"}]}]}
     // entryRequires / exitProvides are story flags. canonicalDefaults is the state a player has at the start
-    // of the chapter on the canonical path: saves missing a flag get it from here.
+    // of the chapter on the canonical path: saves missing a flag get it from here. choices are those that the
+    // end of the chapter tells (#549, ChoiceLog.h).
     struct ChapterManifest {
         std::string chapterId;
         int order = 0;
@@ -25,6 +42,7 @@ namespace mge::narrative {
         std::vector<std::string> beats; // Checkpoint names in play order
         std::string yarnPath;
         std::string scenePath;
+        std::vector<ChoiceDef> choices; // In the order of the summary
     };
 
     // Parses a manifest; on error returns nothing and appends "path: message" lines to `errors`

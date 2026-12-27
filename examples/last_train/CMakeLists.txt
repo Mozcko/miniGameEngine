@@ -2,7 +2,10 @@
 # cutscene and the dialogue are files, embedded; LAST_TRAIN_DATA=<this folder> reads them, with hot reload.
 file(READ last_train.cutscene.json CUTSCENE_DATA)
 file(READ last_train.yarn SCRIPT_DATA)
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS last_train.cutscene.json last_train.yarn)
+file(READ last_train.chapter.json CHAPTER_DATA)
+file(READ last_train.stats.json STATS_DATA)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS last_train.cutscene.json last_train.yarn
+    last_train.chapter.json last_train.stats.json)
 configure_file(SceneData.h.in ${CMAKE_CURRENT_BINARY_DIR}/generated/SceneData.h @ONLY)
 
 add_library(last_train_logic STATIC People.h People.cpp Station.h Station.cpp Story.h Story.cpp)

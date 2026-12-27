@@ -250,6 +250,38 @@ TEST_CASE("validate: chapter continuity and #line:id parity across files (#415)"
     fs::remove_all(dir);
 }
 
+TEST_CASE("validate: choices of the scripts, the chapters and the players (#549)") {
+    const fs::path dir = fs::temp_directory_path() / "mge_validate_choices";
+    fs::create_directories(dir);
+    auto write = [&](const char* name, const std::string& text) {
+        std::ofstream(dir / name, std::ios::binary | std::ios::trunc) << text;
+        return dir / name;
+    };
+    const fs::path yarn = write("ch1.yarn", "title: Start\n---\n<<choice tell_ana truth>>\n"
+                                            "<<choice tell_ana silence>>\n<<choice ticket {$who}>>\n"
+                                            "    <<choice door open>>\n// <<choice old one>>\n===\n");
+    const fs::path chapter = write(
+        "ch1.chapter.json", R"({"format": "mge-chapter", "chapterId": "ch1", "choices": [{"id": "tell_ana",
+        "options": [{"id": "truth"}, {"id": "lie"}]}]})");
+    CHECK(validateFile(chapter).empty());
+    const std::vector<Diagnostic> across = validateAcrossFiles({yarn, chapter});
+    REQUIRE(across.size() == 2);
+    CHECK(across[0].code == "choices.unknown");
+    CHECK(across[0].line == 4);
+    CHECK(across[0].message.find("silence") != std::string::npos);
+    CHECK(across[1].line == 6);
+    CHECK(validateAcrossFiles({yarn}).empty()); // Without chapters nothing is known
+
+    const fs::path stats =
+        write("all.json", R"({"format": "mge-choice-stats", "choices": {"a": {"x": -1}}})");
+    CHECK(detectFileKind(stats, R"("mge-choice-stats")") == FileKind::ChoiceStats);
+    const std::vector<Diagnostic> bad = validateFile(stats);
+    REQUIRE(bad.size() == 1);
+    CHECK(bad[0].code == "choices.invalid");
+    CHECK(bad[0].path == "/choices/a/x");
+    fs::remove_all(dir);
+}
+
 TEST_CASE("validate: visemes (#542)") {
     CHECK(detectFileKind("vo/ana_1.visemes.json", "{}") == FileKind::Visemes);
     CHECK(detectFileKind("x.json", R"({"format": "mge-visemes"})") == FileKind::Visemes);

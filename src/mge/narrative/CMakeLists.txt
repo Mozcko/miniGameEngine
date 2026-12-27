@@ -6,6 +6,8 @@ add_library(mge_narrative STATIC
     PropInspect.h PropInspect.cpp
     QuickTime.h QuickTime.cpp
     QteUi.h
+    ChoiceLog.h ChoiceLog.cpp
+    ChoiceUi.h
     ShotCamera.h ShotCamera.cpp
     ShotDirector.h ShotDirector.cpp
     ShotLook.h
@@ -51,6 +53,8 @@ mge_install_headers(narrative
     ActionPrompt.h
     QuickTime.h
     QteUi.h
+    ChoiceLog.h
+    ChoiceUi.h
     Cutscene.h
     CutscenePlayer.h
     DialogueCamera.h

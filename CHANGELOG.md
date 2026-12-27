@@ -42,6 +42,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   them, with retries and strict ones. In a cutscene they are the `"qtes"` of the file and a track `qte`, with slow motion and a
   section for each result; in a dialogue, `<<qte dodge>>` and `$qte`. Options for the player: more time or no limit, fewer
   presses, hold instead of mash, press instead of hold, or automatic. `QteUi.h` draws them, also for the fingers.
+- Choices that matter (#549): `<<choice tell_ana truth>>` in a dialogue records them in `narrative::ChoiceLog`, part of the saves
+  (`ChapterState::choices`), and `<<remember Ana>>` shows "Ana will remember that.". Chapters list theirs (`"choices"` in
+  `*.chapter.json`), and `ChoiceUi.h` draws the end of a chapter with what the other players chose (`ChoiceStats`). Older saves
+  get them from their flags. `mge validate` finds choices that no chapter has.
 - Which control to press (#548): `inputGlyph(actions, input, "Jump")` gives its name and shape on the device in use (keys, mouse,
   Xbox, PlayStation, Nintendo), and `ui.glyph(…)` draws it. In C `mge_input_action_label`, `mge_ui_action_glyph` and
   `mge_ui_draw_action_glyph`, also in Python, Rust and C#.

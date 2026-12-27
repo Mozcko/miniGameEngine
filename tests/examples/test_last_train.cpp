@@ -65,6 +65,13 @@ TEST_CASE("both choices end as they should, also when they are skipped (#541)") 
             for (std::string& sound : story.takeSounds()) sounds.push_back(std::move(sound));
         }
         CHECK(story.ending() == (answer == 0 ? "leave" : "stay"));
+        // Ana remembers it (#549), and the end says what the others did
+        CHECK(story.choices().option("last_word") == (answer == 0 ? "go" : "stay"));
+        CHECK(story.choices().takeNotices().size() == 1);
+        const std::vector<mge::narrative::ChoiceSummary> summary = story.summary();
+        REQUIRE(summary.size() == 1);
+        CHECK(summary[0].options.at(answer).chosen);
+        CHECK(*summary[0].options.at(answer).share == doctest::Approx(answer == 0 ? 0.38f : 0.62f));
         CHECK(sounds == (answer == 0 ? std::vector<std::string>{"night", "train", "doors"}
                                      : std::vector<std::string>{"night", "train"}));
 

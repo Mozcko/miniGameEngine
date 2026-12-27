@@ -3,6 +3,7 @@
 #include <mge/core/Json.h>
 #include <mge/core/serial/SaveFile.h>
 #include <mge/narrative/ChapterManifest.h>
+#include <mge/narrative/ChoiceLog.h>
 
 #include <cstdint>
 #include <filesystem>
@@ -20,6 +21,7 @@ namespace mge::narrative {
         std::string protagonistId;
         json::Value::Object flags; // Story flags / Yarn variables
         json::Value extra;         // Game data (clue journal progress, inventory…), stored as is
+        ChoiceLog choices{};       // Those of the earlier chapters, too (#549)
     };
 
     // A quicksave: the checkpoint plus exact mid-beat state that only makes sense with the same content
@@ -48,6 +50,7 @@ namespace mge::narrative {
         bool fellBack = false;      // A quicksave whose content changed: back to its checkpoint
         bool migrated = false;      // SaveMigrations ran
         int backfilled = 0;         // Flags added from canonicalDefaults
+        int choicesBackfilled = 0;  // Choices that the flags of the save told (ChoiceDef::Option::when)
         std::string error;
         explicit operator bool() const { return state.has_value(); }
     };

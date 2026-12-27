@@ -363,7 +363,7 @@ mge validate --print-schema quests > docs/schemas/quests.schema.json
 
 Exit code 1 if there is any error, 0 with warnings only, 2 for bad arguments. The type comes from the name
 (`.scene.json`, `.prefab.json`, `.shots.json`, `.cutscene.json`, `.visemes.json`, `.face.json`, `.gestures.json`, `.chapter.json`, `.vo.json`, `.abilities.json`, `.items.json`, `.quests.json`, `.yarn`, `.csv`, `.pak`)
-or, for other `.json` files, from their `"format"`: `"mge-scene"`, `"mge-shots"`, `"mge-cutscene"`, `"mge-visemes"`, `"mge-face"`, `"mge-gestures"`, `"mge-chapter"`, `"mge-vo"`, `"mge-abilities"`, `"mge-items"`, `"mge-quests"`.
+or, for other `.json` files, from their `"format"`: `"mge-scene"`, `"mge-shots"`, `"mge-cutscene"`, `"mge-visemes"`, `"mge-face"`, `"mge-gestures"`, `"mge-chapter"`, `"mge-choice-stats"`, `"mge-vo"`, `"mge-abilities"`, `"mge-items"`, `"mge-quests"`.
 
 | Kind | Checks (codes) |
 |------|----------------|
@@ -375,7 +375,8 @@ or, for other `.json` files, from their `"format"`: `"mge-scene"`, `"mge-shots"`
 | Visemes | JSON syntax, the names of the visemes and their times (`visemes.invalid`) (#542) |
 | Face | JSON syntax, unknown members, what is missing in emotions, visemes, jaw, blink and eyes (`face.invalid`) (#543) |
 | Gestures | JSON syntax, unknown members, gestures without a clip or turns, keys out of order (`gestures.invalid`) (#544) |
-| Chapter manifest | `narrative::parseChapterManifest` errors (`chapter.invalid`); across the chapters given: every `entryRequires` flag provided by an earlier chapter's `exitProvides`, unique ids and orders (`chapter.continuity`) (#415) |
+| Chapter manifest | `narrative::parseChapterManifest` errors (`chapter.invalid`); across the chapters given: every `entryRequires` flag provided by an earlier chapter's `exitProvides`, unique ids and orders (`chapter.continuity`) (#415); every `<<choice id option>>` of the scripts given is one of their `choices` (`choices.unknown`, with the line) (#549) |
+| Choices of the players | `"format": "mge-choice-stats"`: the shape, and counts that are numbers (`choices.invalid`) (#549) |
 | Abilities and effects | JSON syntax; the JSON Schema `docs/schemas/abilities.schema.json` (`schema.*`); what a schema can't say: effects that don't exist, modifiers or tags on an instant effect… (`abilities.invalid`) (#514) |
 | Items | JSON syntax; the JSON Schema `docs/schemas/items.schema.json` (`schema.*`); what a schema can't say: equipment that stacks (`items.invalid`) (#515) |
 | Quests | JSON syntax; the JSON Schema `docs/schemas/quests.schema.json` (`schema.*`); what a schema can't say: names that don't exist or are there twice, objectives and quests that can never start, a quest where everything is optional (`quests.invalid`) (#516) |

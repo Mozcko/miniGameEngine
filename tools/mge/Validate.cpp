@@ -1,6 +1,7 @@
 #include "Validate.h"
 
 #include <mge/narrative/ChapterManifest.h>
+#include <mge/narrative/ChoiceLog.h>
 #include <mge/narrative/Cutscene.h>
 #include <mge/narrative/ShotDirector.h>
 #include <mge/core/AssetPack.h>
@@ -607,6 +608,8 @@ namespace mge::cli {
         if (endsWith(name, ".chapter.json") ||
             (endsWith(name, ".json") && text.find("\"mge-chapter\"") != std::string_view::npos))
             return FileKind::Chapter;
+        if (endsWith(name, ".json") && text.find("\"mge-choice-stats\"") != std::string_view::npos)
+            return FileKind::ChoiceStats;
         if (endsWith(name, ".vo.json") ||
             (endsWith(name, ".json") && text.find("\"mge-vo\"") != std::string_view::npos))
             return FileKind::VoManifest;
@@ -782,6 +785,16 @@ namespace mge::cli {
         return out;
     }
 
+    std::vector<Diagnostic> validateChoiceStatsText(std::string_view text, const std::string& file) {
+        std::vector<Diagnostic> out;
+        const std::optional<json::Value> value = parseJsonFile(text, file, out);
+        if (!value) return out;
+        std::vector<std::string> errors;
+        narrative::ChoiceStats::parse(*value, &errors);
+        addPathErrors(errors, file, "choices.invalid", out);
+        return out;
+    }
+
     std::vector<Diagnostic> validateVoManifestText(std::string_view text, const std::string& file) {
         std::vector<Diagnostic> out;
         const std::optional<json::Value> value = parseJsonFile(text, file, out);
@@ -801,6 +814,53 @@ namespace mge::cli {
         return out;
     }
 
+    namespace {
+        // <<choice id option>> of a script (#549)
+        struct ScriptChoice {
+            std::string file, id, option;
+            int line = 0;
+        };
+        void findChoices(const std::string& text, const std::string& file, std::vector<ScriptChoice>& out) {
+            std::istringstream lines(text);
+            std::string line;
+            for (int number = 1; std::getline(lines, line); ++number) {
+                const std::size_t at = line.find("<<choice ");
+                if (at == std::string::npos || line.find("//") < at) continue;
+                const std::size_t from = at + 9, end = line.find(">>", from);
+                if (end == std::string::npos) continue;
+                std::istringstream words(line.substr(from, end - from));
+                ScriptChoice choice;
+                choice.file = file;
+                choice.line = number;
+                words >> choice.id >> choice.option;
+                // Those that the script works out as it runs can't be known
+                if (line.substr(from, end - from).find_first_of("{\"") == std::string::npos)
+                    out.push_back(std::move(choice));
+            }
+        }
+        // Only when some chapter says which choices there are
+        void checkChoices(const std::vector<narrative::ChapterManifest>& chapters,
+                          const std::vector<ScriptChoice>& choices, std::vector<Diagnostic>& out) {
+            std::map<std::string, std::set<std::string>> known;
+            for (const narrative::ChapterManifest& chapter : chapters)
+                for (const narrative::ChoiceDef& choice : chapter.choices)
+                    for (const narrative::ChoiceDef::Option& option : choice.options)
+                        known[choice.id].insert(option.id);
+            if (known.empty()) return;
+            for (const ScriptChoice& choice : choices) {
+                const auto found = known.find(choice.id);
+                if (found == known.end())
+                    out.push_back(make(choice.file, "choices.unknown",
+                                       "no chapter has the choice \"" + choice.id + "\"", choice.line));
+                else if (!found->second.count(choice.option))
+                    out.push_back(
+                        make(choice.file, "choices.unknown",
+                             "the choice \"" + choice.id + "\" has no option \"" + choice.option + "\"",
+                             choice.line));
+            }
+        }
+    } // namespace
+
     std::vector<Diagnostic> validateAcrossFiles(const std::vector<std::filesystem::path>& files) {
         std::vector<Diagnostic> out;
         std::vector<narrative::ChapterManifest> chapters;
@@ -808,6 +868,7 @@ namespace mge::cli {
         std::vector<std::pair<std::string, std::vector<std::pair<std::string, int>>>>
             yarnLines;                                                      // file → (id, line)
         std::vector<std::pair<std::string, std::set<std::string>>> keySets; // CSV / VO keys
+        std::vector<ScriptChoice> scriptChoices;
         for (const std::filesystem::path& file : files) {
             std::string text;
             if (!readText(file, text)) continue;
@@ -837,6 +898,7 @@ namespace mge::cli {
                     ids.emplace_back(entry.first, line);
                 }
                 yarnLines.emplace_back(name, std::move(ids));
+                findChoices(text, name, scriptChoices);
                 break;
             }
             case FileKind::Localization: {
@@ -866,6 +928,7 @@ namespace mge::cli {
             d.path = error.flag.empty() ? "/order" : "/entryRequires";
             out.push_back(std::move(d));
         }
+        checkChoices(chapters, scriptChoices, out);
         for (const auto& [yarnFile, ids] : yarnLines)
             for (const auto& [keysFile, keys] : keySets)
                 for (const auto& [id, line] : ids)
@@ -1069,6 +1132,7 @@ namespace mge::cli {
         case FileKind::Gestures: return validateGesturesText(text, name);
         case FileKind::Cutscene: return validateCutsceneText(text, name);
         case FileKind::Chapter: return validateChapterText(text, name);
+        case FileKind::ChoiceStats: return validateChoiceStatsText(text, name);
         case FileKind::VoManifest: return validateVoManifestText(text, name);
         case FileKind::Abilities: return validateGameplayText(text, name, FileKind::Abilities);
         case FileKind::Items: return validateGameplayText(text, name, FileKind::Items);

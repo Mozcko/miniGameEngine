@@ -1,0 +1,13 @@
+{
+  "format": "mge-chapter",
+  "chapterId": "last_train",
+  "order": 1,
+  "protagonistId": "Ben",
+  "yarnPath": "last_train.yarn",
+  "choices": [
+    {"id": "last_word", "text": "What did you tell Ana?", "options": [
+      {"id": "go", "text": "That you would be fine"},
+      {"id": "stay", "text": "That you don't want her to go"}
+    ]}
+  ]
+}

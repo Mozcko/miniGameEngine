@@ -2,6 +2,8 @@
 
 #include <mge/core/dialogue/Dialogue.h>
 #include <mge/core/ecs/Registry.h>
+#include <mge/narrative/ChapterManifest.h>
+#include <mge/narrative/ChoiceLog.h>
 #include <mge/narrative/CutscenePlayer.h>
 #include <mge/narrative/DialogueStage.h>
 
@@ -33,6 +35,11 @@ namespace last_train {
         mge::DialogueRunner& dialogue() { return m_runner; }
         const std::string& ending() const { return m_ending; } // "leave" or "stay", at the end
         std::vector<std::string> takeSounds();                 // Of the cutscene, since the last call
+        mge::narrative::ChoiceLog& choices() { return m_choices; }
+        // What was chosen, and what others did (#549)
+        std::vector<mge::narrative::ChoiceSummary> summary() const {
+            return mge::narrative::summarizeChapter(m_chapter, m_choices, &m_stats);
+        }
 
     private:
         bool load(const std::filesystem::path& folder);
@@ -46,6 +53,9 @@ namespace last_train {
         mge::narrative::CutscenePlayer m_player;
         mge::narrative::DialogueStage m_stage; // What they do during the dialogue
         mge::Entity m_ana, m_ben, m_train, m_camera;
+        mge::narrative::ChapterManifest m_chapter;
+        mge::narrative::ChoiceLog m_choices;
+        mge::narrative::ChoiceStats m_stats; // Invented: a game would ask its server
         std::string m_ending;
         std::vector<std::string> m_sounds;
         bool m_valid = false;
