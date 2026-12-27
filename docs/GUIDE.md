@@ -1547,6 +1547,29 @@ In a cutscene they are a track, `{"type": "gesture", "actor": "Ana", "cues": [{"
 `Ana: Of course. #gesture:nod`, or `<<gesture Ben shrug>>`. The layers of an `Animator` can be added in the same way, for a
 character that breathes or limps whatever it does: `layer.blend = mge::LayerBlend::Additive`.
 
+Where they look says as much as what they say. The component `Attention` (#545) has targets, and looks at the most important one
+that it can see without turning around: the eyes first, then the head, and the back a little.
+```cpp
+mge::Attention& eyes = registry.add<mge::Attention>(ana, mge::Attention::forSkeleton(skeleton));  // Finds the head and the eyes
+eyes.look("door", door, mge::attention::kHotspot);                // An entity, also one that moves
+eyes.look("noise", glm::vec3(4, 1, 0), mge::attention::kHotspot);  // Or a point
+eyes.look("player", player, mge::attention::kIdle);               // When there is nothing better
+eyes.forget("door");
+
+// Each frame, before updateFaces and updateSkinnedModels
+mge::updateAttention(registry, dt);
+```
+`mge::skeletonBelow(registry, ana)` is the skeleton of a glTF model. With a `narrative::DialogueStage`, characters look at whoever
+speaks without a word from you; `Ben: Did you hear that? #look:door` and `<<look Ana door>>` send them elsewhere, with the names of
+`stage.bind`. In a cutscene it is a track:
+```json
+{"type": "look", "actor": "Ana", "keys": [
+  {"time": 0, "target": "Ben"},
+  {"time": 2, "target": "Train", "position": [0, 1.5, 0], "in": 0.8},
+  {"time": 4, "target": "camera", "weight": 0.5},
+  {"time": 5, "target": "none"}]}
+```
+
 `examples/last_train` is a scene with two characters and two endings. To see one moment of it without a window:
 ```bash
 LAST_TRAIN_START=leave:7 mge capture --binary build/last_train --frames 5 --out shots/

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <mge/core/AssetManager.h>
+#include <mge/core/anim/Attention.h>
 #include <mge/core/anim/Face.h>
 #include <mge/core/anim/Overlay.h>
 #include <mge/core/dialogue/Dialogue.h>
@@ -68,7 +69,9 @@ namespace mge::narrative {
     // updateSkinnedModels. What the game gives them to say meanwhile, such as the lines of the dialogue, goes
     // first. In the same way, those with a Face feel what the "emotion" tracks say (#543), with updateFaces
     // after this; what the game makes them feel meanwhile lasts until the next key. And those with
-    // BodyGestures make the ones of the "gesture" tracks (#544). At the end of a section, one that isn't over
+    // BodyGestures make the ones of the "gesture" tracks (#544), and those with an Attention look where the
+    // "look" tracks say (#545), with updateAttention after this. A dialogue moves the looks itself, until
+    // the next key. At the end of a section, one that isn't over
     // goes on by itself.
     class CutscenePlayer {
     public:
@@ -140,6 +143,13 @@ namespace mge::narrative {
             float last = -1.0f; // Of the section, when it was looked at
             bool held = false;  // By this
         };
+        struct Looking { // Of an actor with an Attention
+            std::string actor;
+            Entity entity = kNullEntity;
+            Gaze head, eyes;                   // Before the first key
+            std::optional<CutsceneLook> known; // The same, when it was a target of the section before
+            bool held = false;                 // By this
+        };
         enum class Firing : std::uint8_t {
             Play,
             Skip,
@@ -158,6 +168,11 @@ namespace mge::narrative {
         void moveMouths(Registry& registry);
         void closeMouths(Registry& registry);
         void moveFaces(Registry& registry);
+        void moveLooks(Registry& registry);
+        void looksGoOn(Registry& registry); // To the next section
+        Gaze gazeOf(Registry& registry, Entity entity, const CutsceneLook& look) const;
+        const std::vector<CutsceneLook>* looksOf(const std::string& name) const;
+        float lastDialogue() const; // When the last one that it has waited for was; -1: none
         void playedClips(const CutsceneSection& section, float time,
                          std::vector<std::pair<Entity, ClipPlay>>& out) const;
         void letGesturesGoOn(Registry& registry);
@@ -200,6 +215,7 @@ namespace mge::narrative {
         std::vector<Tail> m_tails;
         std::vector<std::pair<Entity, std::shared_ptr<const VisemeTrack>>> m_said; // What it gave to each one
         std::vector<Feeling> m_feelings;
+        std::vector<Looking> m_looks;
         std::optional<ShotState> m_from; // The view when the section started; none: that of the game
         ShotState m_view;
         Transform m_written; // What the camera was given, to see if the game moves it

@@ -151,6 +151,11 @@ namespace mge::narrative {
             if (Face* face = registry.valid(feeling.entity) ? registry.tryGet<Face>(feeling.entity) : nullptr)
                 face->release(kFaceSeconds);
         m_feelings.clear();
+        for (const Looking& looking : m_looks)
+            if (Attention* attention =
+                    registry.valid(looking.entity) ? registry.tryGet<Attention>(looking.entity) : nullptr)
+                attention->release();
+        m_looks.clear();
         if (m_wrote && registry.valid(m_camera)) {
             Transform* place = registry.tryGet<Transform>(m_camera);
             if (place && same(*place, m_written)) {
@@ -255,6 +260,7 @@ namespace mge::narrative {
         m_from = m_view;
         m_branch.clear();
         m_answered = false;
+        looksGoOn(registry);
 
         // What was playing stays below until something else has taken its place
         ScratchVector<std::pair<Entity, ClipPlay>> clips;
@@ -463,6 +469,7 @@ namespace mge::narrative {
         poseActors(registry);
         moveMouths(registry);
         moveFaces(registry);
+        moveLooks(registry);
     }
 
     void CutscenePlayer::evaluateView(Registry& registry) {
@@ -615,6 +622,12 @@ namespace mge::narrative {
             for (const CutsceneEmotion& key : track.keys)
                 if (face && !face->knows(key.emotion)) unknown("emotion", key.emotion, track.actor);
         }
+        for (const CutsceneSection::LookTrack& track : current()->looks)
+            for (const CutsceneLook& key : track.keys)
+                if (!key.target.empty() && key.target != "none" && key.target != "camera" &&
+                    !registry.valid(actor(key.target)))
+                    MGE_LOG_WARN("Narrative", "in the section \"", m_section, "\" of a cutscene, ",
+                                 track.actor, " looks at \"", key.target, "\", which isn't there");
     }
 
     void CutscenePlayer::moveMouths(Registry& registry) {
@@ -688,6 +701,108 @@ namespace mge::narrative {
             }
             face->hold(std::move(mix));
             feeling->held = true;
+        }
+    }
+
+    // ---- Looks ----
+
+    const std::vector<CutsceneLook>* CutscenePlayer::looksOf(const std::string& name) const {
+        for (const CutsceneSection::LookTrack& track : current()->looks)
+            if (track.actor == name) return &track.keys;
+        return nullptr;
+    }
+
+    float CutscenePlayer::lastDialogue() const {
+        const std::vector<CutsceneCue>& cues = current()->cues;
+        for (std::size_t i = std::min(m_nextCue, cues.size()); i > 0; --i)
+            if (cues[i - 1].type == CutsceneCue::Type::Dialogue && cues[i - 1].hold) return cues[i - 1].time;
+        return -1.0f;
+    }
+
+    Gaze CutscenePlayer::gazeOf(Registry& registry, Entity entity, const CutsceneLook& look) const {
+        if (look.none()) return {};
+        AttentionTarget target;
+        target.weight = look.weight;
+        target.point = look.position;
+        if (!look.target.empty() && look.target != "none") {
+            target.entity = actor(look.target);
+            if (target.entity.isNull()) {
+                if (look.target != "camera") return {};
+                target.point = m_view.position + m_view.rotation * look.position.value_or(glm::vec3(0.0f));
+            }
+        }
+        Gaze gaze = gazeAt(registry, entity, target);
+        const Attention& attention = registry.get<Attention>(entity);
+        gaze.degrees = glm::clamp(gaze.degrees, -attention.reach, attention.reach); // As far as it goes
+        return gaze;
+    }
+
+    void CutscenePlayer::moveLooks(Registry& registry) {
+        for (const CutsceneSection::LookTrack& track : current()->looks) {
+            const auto same = [&](const Looking& looking) { return looking.actor == track.actor; };
+            if (std::none_of(m_looks.begin(), m_looks.end(), same)) {
+                m_looks.emplace_back();
+                m_looks.back().actor = track.actor;
+            }
+        }
+        const float since = lastDialogue(); // It has moved the looks itself
+        for (Looking& looking : m_looks) {
+            looking.entity = actor(looking.actor);
+            Attention* attention =
+                registry.valid(looking.entity) ? registry.tryGet<Attention>(looking.entity) : nullptr;
+            if (!attention) continue;
+            const std::vector<CutsceneLook>* keys = looksOf(looking.actor);
+            const auto counts = [&](const CutsceneLook& key) {
+                return key.time > since && key.time <= m_time;
+            };
+            const bool any = keys && std::any_of(keys->begin(), keys->end(), counts);
+            if (!any && since >= 0.0f) {
+                if (looking.held) attention->release();
+                looking.held = false;
+                looking.known.reset();
+            }
+            if (!any && !looking.held) {
+                looking.head = attention->headGaze();
+                looking.eyes = attention->eyesGaze();
+                continue;
+            }
+            Gaze head = looking.head, eyes = looking.eyes;
+            if (looking.known) head = eyes = gazeOf(registry, looking.entity, *looking.known);
+            const float sooner =
+                std::clamp(attention->eyesSeconds / std::max(attention->headSeconds, 1e-3f), 0.0f, 1.0f);
+            for (std::size_t i = 0; any && i < keys->size(); ++i) {
+                const CutsceneLook& key = (*keys)[i];
+                if (!counts(key)) continue;
+                const float end = i + 1 < keys->size() ? std::min((*keys)[i + 1].time, m_time) : m_time;
+                const Gaze to = gazeOf(registry, looking.entity, key);
+                const auto way = [&](float seconds) {
+                    return seconds > 0.0f ? fade((end - key.time) / seconds) : 1.0f;
+                };
+                head = mixGaze(head, to, way(key.fadeIn));
+                eyes = mixGaze(eyes, to, way(key.fadeIn * sooner));
+            }
+            attention->hold(head, eyes);
+            looking.held = true;
+        }
+    }
+
+    void CutscenePlayer::looksGoOn(Registry& registry) {
+        const float since = lastDialogue();
+        for (Looking& looking : m_looks) {
+            const Attention* attention =
+                registry.valid(looking.entity) ? registry.tryGet<Attention>(looking.entity) : nullptr;
+            if (!attention || !looking.held) continue;
+            looking.head = attention->headGaze();
+            looking.eyes = attention->eyesGaze();
+            const CutsceneLook* last = nullptr;
+            if (const std::vector<CutsceneLook>* keys = looksOf(looking.actor))
+                for (const CutsceneLook& key : *keys)
+                    if (key.time > since && key.time <= m_time) last = &key;
+            if (!last) continue; // What there was goes on
+            if (m_time >= last->time + last->fadeIn)
+                looking.known = *last; // It follows what moves
+            else
+                looking.known.reset();
         }
     }
 

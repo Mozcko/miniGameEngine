@@ -692,7 +692,7 @@ MGE_C_API float mge_animator_normalized_time(mge_app* app, mge_entity entity);
 MGE_C_API size_t mge_animator_event_count(mge_app* app, mge_entity entity);
 MGE_C_API const char* mge_animator_event_name(mge_app* app, mge_entity entity, size_t index);
 
-/* --- Acting (#541-#544) ---
+/* --- Acting (#541-#545) ---
  * What goes over the animation of a character. `entity` is the root of its model (mge_model_instantiate), or
  * any entity above its skinned and morphed nodes. On each joint or morph target the later ones win: clip or
  * animator, overlay, gestures, emotions, the mouth that speaks, blinks. They move each frame by themselves,
@@ -754,6 +754,44 @@ MGE_C_API void mge_face_look(mge_app* app, mge_entity entity, float left, float 
  * each character */
 MGE_C_API void mge_face_set_idle(mge_app* app, mge_entity entity, float blink_every, float glance_every,
                                  float glance_degrees, uint32_t seed);
+
+/* Attention: where a character looks. The eyes go first, then the head, and the back a little, as far as each
+ * one turns. Without joints for the eyes, those of its face move. head: the joint; NULL: the one whose name
+ * ends in "head", and if there is none only the eyes look. The joints below it, but not the hips, and those
+ * of the eyes come along. MGE_ERROR_NOT_FOUND: it has no such joint. */
+MGE_C_API mge_result mge_attention_setup(mge_app* app, mge_entity entity, const char* head);
+/* Of its targets, it looks at the one with the highest priority that it can see without turning around; of
+ * two that are the same, at the last one that was new. name: who wants it; each one has one target, so call
+ * it again to change it. target: what it looks at, in its eyes if it has an attention, too, or at `point`
+ * from it, in its axes; MGE_NULL_ENTITY: at `point` in the world. point can be NULL with a target. weight
+ * 0.5: only halfway there. */
+MGE_C_API mge_result mge_attention_look(mge_app* app, mge_entity entity, const char* name, mge_entity target,
+                                        const float point[3], float priority, float weight);
+MGE_C_API void mge_attention_forget(mge_app* app, mge_entity entity, const char* name); /* NULL: all */
+/* The name of the one that it looks at now, valid until the next call for this character. NULL: none */
+MGE_C_API const char* mge_attention_target(mge_app* app, mge_entity entity);
+/* Where the head and the eyes want to be now, in degrees to its left and up; NULL is allowed. Returns how
+ * much of the head's: 0 = it does what the animation says */
+MGE_C_API float mge_attention_gaze(mge_app* app, mge_entity entity, float head[2], float eyes[2]);
+/* How much a joint of those turns: its share of what is left to turn, against those after it, and its limit
+ * in degrees to the sides, and up or down. share 0: it doesn't. MGE_ERROR_NOT_FOUND: it isn't one of them */
+MGE_C_API mge_result mge_attention_set_joint(mge_app* app, mge_entity entity, const char* joint, float share,
+                                             float sides, float up);
+
+typedef struct mge_attention_settings {
+    size_t struct_size; /* sizeof(mge_attention_settings) */
+    float eyes[3];      /* From the origin of the character, where others look at, too */
+    float reach[2];     /* Degrees to the sides, and up or down; beyond, it doesn't look */
+    float eyes_limit[2];
+    float head_seconds; /* To get there, more or less */
+    float eyes_seconds;
+    float strength; /* Of all of it: 0 to 1 */
+} mge_attention_settings;
+/* Set struct_size first. MGE_ERROR_INVALID_HANDLE: it has no attention */
+MGE_C_API mge_result mge_attention_get_settings(mge_app* app, mge_entity entity,
+                                                mge_attention_settings* settings);
+MGE_C_API mge_result mge_attention_set_settings(mge_app* app, mge_entity entity,
+                                                const mge_attention_settings* settings);
 
 /* What a mouth does during a voice: made with `mge lipsync voice.ogg`, Rhubarb or Amazon Polly, or guessed
  * from a text in English ("en") or Spanish ("es"); seconds 0: as long as it takes to say it. */
