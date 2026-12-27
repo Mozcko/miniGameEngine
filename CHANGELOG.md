@@ -21,6 +21,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   have a track `gesture`; dialogues, the tag `#gesture:nod` and the command `<<gesture Ana nod>>`. `mge validate` checks
   `.gestures.json`. The overlay, gestures, faces and lip sync are also in C (`mge_overlay_*`, `mge_gesture_*`, `mge_face_*`,
   `mge_lip_sync_*`), Python, Rust and C# (#544).
+- Characters that look at things: the core component `Attention` has targets with priorities (a hotspot, who speaks, what a
+  dialogue or a cutscene says) and turns the eyes first, then the head, and the back a little, each joint up to its limit and
+  over any animation. `Attention::forSkeleton` finds the joints; faces without joints for the eyes use morph targets
+  (`FaceRig::look`). Characters of a dialogue look at whoever speaks (`narrative::DialogueStage`), with the tag `#look:door` and the
+  command `<<look Ana door>>`; cutscenes have a track `look`. In C `mge_attention_*`, and in Python, Rust and C# (#545).
 - Python bindings: tweens (`Application.tween`, `cancel_tween`, …), `Ease` + `ease()`, `Sequence`, and the event bus
   (`subscribe`/`emit`/`publish`); callback exceptions stop the app and are raised by `run()`; parity 131 → 150 of 367 (#383).
 - Python bindings: `ThirdPersonCamera` + `ThirdPersonConfig` (with `apply(app, entity)`) and `Camera2D` (follow deadzone,

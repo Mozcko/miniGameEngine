@@ -1,8 +1,9 @@
 // Characters that act what a dialogue says (#543)
 #include <doctest/doctest.h>
 
-#include <mge/core/anim/Face.h>
+#include <mge/core/anim/Attention.h>
 #include <mge/core/anim/BodyGesture.h>
+#include <mge/core/anim/Face.h>
 #include <mge/core/ecs/Registry.h>
 #include <mge/narrative/DialogueStage.h>
 
@@ -104,4 +105,63 @@ TEST_CASE("dialogue stage: tags and commands move the faces (#543)") {
     CHECK(stage.handleCommand(registry, {"gesture", {"Ana", "shrug"}})); // She doesn't know how
     CHECK_FALSE(does(ana, ""));
     CHECK(stage.handleCommand(registry, {"emotion", {"Ana", "sad", "much"}}));
+}
+
+TEST_CASE("dialogue stage: they look at whoever speaks (#545)") {
+    Registry registry;
+    const Entity ana = registry.create(), ben = registry.create(), eve = registry.create();
+    const Entity door = registry.create();
+    for (const Entity entity : {ana, ben, eve}) registry.add<Attention>(entity);
+    DialogueStage stage;
+    stage.bind("Ana", ana);
+    stage.bind("Ben", ben);
+    stage.bind("Eve", eve);
+    stage.bind("Door", door);
+    DialogueProgram program;
+    REQUIRE(
+        program.parse("title: Door\n---\nBen: Hello.\nEve: Hi.\nIt rains.\nAna: And that? #look:Door:0.5\n"
+                      "<<look Eve Door>>\nBen: Nothing. #look:Moon\n<<look Eve none>>\nAna: Fine.\n===\n"));
+    DialogueRunner runner(program);
+    REQUIRE(runner.start("Door"));
+    const auto next = [&] {
+        runner.advance();
+        for (; runner.step() == DialogueRunner::Step::Command; runner.advance())
+            CHECK(stage.handleCommand(registry, runner.command()));
+        stage.update(registry, runner);
+        updateAttention(registry, 0.0f);
+    };
+    // What each one would look at, whether it can see it or not
+    const auto at = [&](Entity who) {
+        Entity best = kNullEntity;
+        float priority = -1.0f;
+        for (const AttentionTarget& target : registry.get<Attention>(who).targets())
+            if (target.priority > priority) {
+                best = target.entity;
+                priority = target.priority;
+            }
+        return best;
+    };
+    next(); // Ben
+    CHECK(at(ana) == ben);
+    CHECK(at(eve) == ben);
+    CHECK(at(ben) == ana); // Nobody has spoken before
+    next();                // Eve
+    CHECK(at(ana) == eve);
+    CHECK(at(ben) == eve);
+    CHECK(at(eve) == ben);
+    next(); // A narrator changes nothing
+    CHECK(at(ana) == eve);
+    next(); // Ana
+    CHECK(at(ana) == door);
+    CHECK(registry.get<Attention>(ana).targets().size() == 2);
+    CHECK(at(ben) == ana);
+    next(); // Ben; there is no moon
+    CHECK(at(eve) == door);
+    CHECK(at(ben) == ana);
+    next(); // Ana
+    CHECK(at(eve) == ana);
+    CHECK(at(ana) == door); // Until it ends
+    next();
+    REQUIRE_FALSE(runner.running());
+    for (const Entity entity : {ana, ben, eve}) CHECK(registry.get<Attention>(entity).targets().empty());
 }

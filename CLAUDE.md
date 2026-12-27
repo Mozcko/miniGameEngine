@@ -404,6 +404,9 @@ Faces (#543): core `anim/Face.h`: `FaceRig` (`*.face.json`, `"mge-face"`; `arkit
 Gestures (#544): `AnimatorLayer::blend`/`ClipPlay::blend` = `LayerBlend` (`Additive`: from the first frame); core `anim/BodyGesture.h`: `GestureLibrary` (`*.gestures.json`, `"mge-gestures"`;
 `basic(head, shoulders)`, `useClips`), component `BodyGestures` (`play/stop/playing`) + `updateBodyGestures` (before `updateSkinnedModels`). Cutscenes: track `gesture`; dialogues: `#gesture:nod`,
 `<<gesture Ana nod>>`. C API of all the acting (overlay, gestures, face, lips; entity = root of a model): `mge_overlay_*`, `mge_gesture(s)_*`, `mge_face_*`, `mge_viseme_track_*`, `mge_lip_sync_*`.
+Attention (#545): core `anim/Attention.h`, component `Attention` on the root (`forSkeleton`, `look(name, entity | point, priority)`, `forget`, `hold/release`) + `updateAttention` (before
+`updateFaces`); `updateSkinnedModels` applies it after IK. Cutscenes: track `look` (a dialogue takes it over until the next key); `DialogueStage`: they look at the speaker, `#look:door`,
+`<<look Ana door>>`. Eyes without joints: `FaceRig::look` targets. C: `mge_attention_*`.
 Animator (#202): `AnimatorController` (parameters + layers of states/transitions) shared by `Animator` components; `setFloat/
 setBool/setTrigger`, `update(dt)` (Fixed phase via `addAnimatorSystem`) → `events()` (markers, once per crossing), crossfade
 `layer().weight()`; `AnimatorState::clip` maps a state to the game's clip/sprite animation; `rootMotionDelta(clip, joint, t0, t1, loop)`.

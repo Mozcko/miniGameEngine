@@ -2,6 +2,7 @@
 // API's mge_model_* / mge_animation_* / mge_animator_* functions.
 #include "ModelInstance.h"
 
+#include <mge/core/anim/Attention.h>
 #include <mge/core/anim/BodyGesture.h>
 #include <mge/core/anim/Face.h>
 #include <mge/core/anim/LipSync.h>
@@ -96,6 +97,7 @@ namespace mge::python {
         registry.each<mge::Animator>([&](mge::Entity, mge::Animator& animator) { animator.update(dt); });
         // What goes over them (Acting.cpp)
         mge::updateBodyGestures(registry, dt);
+        mge::updateAttention(registry, dt);
         mge::updateFaces(registry, dt);
         mge::updateLipSync(registry, dt);
         const std::size_t skinned = registry.count<mge::SkinnedModelComponent>();

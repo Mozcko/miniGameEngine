@@ -1,4 +1,4 @@
-//! Characters that act (#541-#544): overlays, gestures, faces and mouths, over the animation of a glTF model.
+//! Characters that act (#541-#545): overlays, gestures, faces and mouths, over the animation of a glTF model.
 //!
 //! ```no_run
 //! # fn f(app: &mut mge::App, ana: mge::Entity) -> mge::Result<()> {
@@ -26,6 +26,30 @@ pub enum LayerBlend {
     Additive,
     /// On top: what it changes from the rest pose of the skeleton
     AdditiveFromRest,
+}
+
+/// Where the head and the eyes of a character want to be, in degrees to its left and up.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct AttentionGaze {
+    pub head: [f32; 2],
+    pub eyes: [f32; 2],
+    /// How much of the head's; 0: it does what the animation says
+    pub weight: f32,
+}
+
+/// How a character looks at things. Angles in degrees: to the sides, and up or down.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct AttentionSettings {
+    /// From the origin of the character; where others look at, too
+    pub eyes: [f32; 3],
+    /// Beyond, it doesn't look
+    pub reach: [f32; 2],
+    pub eyes_limit: [f32; 2],
+    /// To get there, more or less
+    pub head_seconds: f32,
+    pub eyes_seconds: f32,
+    /// Of all of it: 0 to 1
+    pub strength: f32,
 }
 
 /// What a mouth does during a voice; released on drop, and the mouths that say it go on.
@@ -282,6 +306,118 @@ impl Actor<'_> {
                 seed,
             )
         }
+    }
+
+    /// It can look at things: the eyes first, then the head, and the back a little. `head`: the joint; `None`: the one
+    /// whose name ends in "head", and if there is none only the eyes look.
+    pub fn set_attention(&mut self, head: Option<&str>) -> Result<()> {
+        let head = head.map(cstring);
+        let raw = head.as_ref().map_or(null(), |n| n.as_ptr());
+        check(unsafe { sys::mge_attention_setup(self.raw, self.entity.0, raw) })
+    }
+    /// It looks at the target with the highest priority that it can see without turning around. `name`: who wants it;
+    /// each one has one target, so call it again to change it. In the eyes of `target`, if it has an attention, too, or at
+    /// `point` from it, in its axes. `weight` 0.5: only halfway there.
+    pub fn look_at(
+        &mut self,
+        name: &str,
+        target: Entity,
+        point: Option<[f32; 3]>,
+        priority: f32,
+        weight: f32,
+    ) -> Result<()> {
+        let name = cstring(name);
+        let point = point.as_ref().map_or(null(), |p| p.as_ptr());
+        check(unsafe {
+            sys::mge_attention_look(
+                self.raw,
+                self.entity.0,
+                name.as_ptr(),
+                target.0,
+                point,
+                priority,
+                weight,
+            )
+        })
+    }
+    /// The same, at a point in the world.
+    pub fn look_at_point(
+        &mut self,
+        name: &str,
+        point: [f32; 3],
+        priority: f32,
+        weight: f32,
+    ) -> Result<()> {
+        self.look_at(name, Entity::NULL, Some(point), priority, weight)
+    }
+    /// Forgets that target; `None`: all of them.
+    pub fn look_away(&mut self, name: Option<&str>) {
+        let name = name.map(cstring);
+        let raw = name.as_ref().map_or(null(), |n| n.as_ptr());
+        unsafe { sys::mge_attention_forget(self.raw, self.entity.0, raw) }
+    }
+    /// The name of the one that it looks at now.
+    pub fn attention_target(&self) -> Option<String> {
+        // SAFETY: NULL or a NUL-terminated string that is copied at once
+        let name = unsafe { sys::mge_attention_target(self.raw, self.entity.0) };
+        (!name.is_null()).then(|| {
+            unsafe { CStr::from_ptr(name) }
+                .to_string_lossy()
+                .into_owned()
+        })
+    }
+    /// Where the head and the eyes want to be now.
+    pub fn attention_gaze(&self) -> AttentionGaze {
+        let mut gaze = AttentionGaze::default();
+        gaze.weight = unsafe {
+            sys::mge_attention_gaze(
+                self.raw,
+                self.entity.0,
+                gaze.head.as_mut_ptr(),
+                gaze.eyes.as_mut_ptr(),
+            )
+        };
+        gaze
+    }
+    /// How much a joint turns: its share of what is left to turn, against those after it, and its limit in degrees to the
+    /// sides, and up or down. `share` 0: it doesn't.
+    pub fn set_attention_joint(
+        &mut self,
+        joint: &str,
+        share: f32,
+        sides: f32,
+        up: f32,
+    ) -> Result<()> {
+        let joint = cstring(joint);
+        check(unsafe {
+            sys::mge_attention_set_joint(self.raw, self.entity.0, joint.as_ptr(), share, sides, up)
+        })
+    }
+    /// An error before [`Actor::set_attention`] or [`Actor::look_at`].
+    pub fn attention_settings(&self) -> Result<AttentionSettings> {
+        let mut s = unsafe { std::mem::zeroed::<sys::mge_attention_settings>() };
+        s.struct_size = std::mem::size_of::<sys::mge_attention_settings>();
+        check(unsafe { sys::mge_attention_get_settings(self.raw, self.entity.0, &mut s) })?;
+        Ok(AttentionSettings {
+            eyes: s.eyes,
+            reach: s.reach,
+            eyes_limit: s.eyes_limit,
+            head_seconds: s.head_seconds,
+            eyes_seconds: s.eyes_seconds,
+            strength: s.strength,
+        })
+    }
+    pub fn set_attention_settings(&mut self, settings: &AttentionSettings) -> Result<()> {
+        let raw = sys::mge_attention_settings {
+            struct_size: std::mem::size_of::<sys::mge_attention_settings>(),
+            eyes: settings.eyes,
+            reach: settings.reach,
+            eyes_limit: settings.eyes_limit,
+            head_seconds: settings.head_seconds,
+            eyes_seconds: settings.eyes_seconds,
+            strength: settings.strength,
+        };
+        check(unsafe { sys::mge_attention_set_settings(self.raw, self.entity.0, &raw) })
     }
 
     /// Moves the mouth. `offset`: seconds of it that have passed.

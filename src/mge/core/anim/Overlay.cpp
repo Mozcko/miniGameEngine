@@ -31,16 +31,6 @@ namespace mge {
             }
             return false;
         }
-
-        // From the axes of a parent to those of the character, at rest
-        glm::quat restRotation(const Skeleton& skeleton, int joint) {
-            glm::quat rotation(1.0f, 0.0f, 0.0f, 0.0f);
-            for (int steps = 0; joint >= 0 && steps < skeleton.jointCount(); ++steps) {
-                rotation = skeleton.joint(joint).rest.rotation * rotation;
-                joint = skeleton.joint(joint).parent;
-            }
-            return glm::normalize(glm::quat_cast(glm::mat3(skeleton.rootTransform)) * rotation);
-        }
     } // namespace
 
     glm::quat turnFromDegrees(const glm::vec3& degrees) {

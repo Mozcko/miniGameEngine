@@ -11,7 +11,7 @@
 
 #include "test_c.h"
 
-/* Overlays, gestures, faces and mouths (#541-#544) in a headless app */
+/* Overlays, gestures, faces and mouths (#541-#545) in a headless app */
 
 /* A head with some of the morph targets of ARKit (also bindings/testdata/face.gltf) */
 static const char kFaceGltf[] =
@@ -87,7 +87,22 @@ static void bad_calls(mge_app* app, Acting* s) {
     ACT_CHECK(s, mge_lip_sync_speak(app, s->ana, NULL, 0) == MGE_ERROR_INVALID_ARGUMENT);
     ACT_CHECK(s, mge_lip_sync_speak(app, gone, s->track, 0) == MGE_ERROR_INVALID_HANDLE);
 
+    ACT_CHECK(s, mge_attention_setup(app, gone, NULL) == MGE_ERROR_INVALID_HANDLE);
+    ACT_CHECK(s, mge_attention_setup(app, s->ana, "Nose") == MGE_ERROR_NOT_FOUND);
+    ACT_CHECK(s, mge_attention_look(app, s->ana, "it", gone, NULL, 0, 1) == MGE_ERROR_INVALID_ARGUMENT);
+    ACT_CHECK(s, mge_attention_look(app, s->ana, "it", s->ana, NULL, 0, 1) == MGE_ERROR_INVALID_ARGUMENT);
+    ACT_CHECK(s, mge_attention_look(app, s->ana, NULL, gone, turn, 0, 1) == MGE_ERROR_INVALID_ARGUMENT);
+    ACT_CHECK(s, mge_attention_look(app, s->ana, "it", gone, turn, nan, 1) == MGE_ERROR_INVALID_ARGUMENT);
+    ACT_CHECK(s, mge_attention_set_joint(app, s->ana, "Bone", 1, 9, 9) == MGE_ERROR_INVALID_HANDLE);
+    mge_attention_settings settings;
+    memset(&settings, 0, sizeof(settings));
+    settings.struct_size = sizeof(settings);
+    ACT_CHECK(s, mge_attention_get_settings(app, s->ana, &settings) == MGE_ERROR_INVALID_HANDLE);
+    ACT_CHECK(s, mge_attention_target(app, s->ana) == NULL);
+    ACT_CHECK(s, mge_attention_gaze(app, s->ana, NULL, NULL) == 0.0f);
+
     /* Nobody there: nothing happens */
+    mge_attention_forget(app, gone, NULL);
     mge_overlay_clear(app, gone);
     mge_gesture_stop(app, gone, NULL);
     mge_face_blink(app, gone);
@@ -97,6 +112,37 @@ static void bad_calls(mge_app* app, Acting* s) {
     mge_lip_sync_set_level(app, gone, 1);
     mge_lip_sync_stop(app, gone);
     ACT_CHECK(s, !mge_gesture_playing(app, gone, NULL) && !mge_lip_sync_speaking(app, gone));
+}
+
+/* She looks at him, and he at a noise that is more important */
+static void set_attention(mge_app* app, Acting* s) {
+    const float noise[3] = {-3.0f, 0.5f, 3.0f};
+    mge_attention_settings settings;
+    ACT_CHECK(s, mge_attention_setup(app, s->ana, "Bone") == MGE_OK);
+    ACT_CHECK(s, mge_attention_setup(app, s->bea, NULL) == MGE_OK); /* Only a face */
+    ACT_CHECK(s, mge_attention_set_joint(app, s->ana, "Bone", 1.0f, 40.0f, 20.0f) == MGE_OK);
+    ACT_CHECK(s, mge_attention_set_joint(app, s->ana, "Body", 1.0f, 40.0f, 20.0f) == MGE_ERROR_NOT_FOUND);
+    ACT_CHECK(s, mge_attention_set_joint(app, s->ana, "Bone", -1.0f, 40.0f, 20.0f) ==
+                     MGE_ERROR_INVALID_ARGUMENT);
+    memset(&settings, 0, sizeof(settings));
+    ACT_CHECK(s, mge_attention_get_settings(app, s->bea, &settings) == MGE_ERROR_INVALID_ARGUMENT);
+    settings.struct_size = sizeof(settings);
+    ACT_CHECK(s, mge_attention_get_settings(app, s->bea, &settings) == MGE_OK);
+    ACT_CHECK(s, settings.strength == 1.0f && settings.reach[0] > 90.0f);
+    settings.eyes[1] = 0.5f;
+    settings.eyes_seconds = 0.1f;
+    ACT_CHECK(s, mge_attention_set_settings(app, s->bea, &settings) == MGE_OK);
+    settings.reach[0] = -1.0f;
+    ACT_CHECK(s, mge_attention_set_settings(app, s->bea, &settings) == MGE_ERROR_INVALID_ARGUMENT);
+    settings.reach[0] = nanf("");
+    ACT_CHECK(s, mge_attention_set_settings(app, s->bea, &settings) == MGE_ERROR_INVALID_ARGUMENT);
+    mge_transform place;
+    ACT_CHECK(s, mge_transform_get(app, s->bea, &place) == MGE_OK);
+    place.position[2] = 4.0f;
+    ACT_CHECK(s, mge_transform_set(app, s->bea, &place) == MGE_OK);
+    ACT_CHECK(s, mge_attention_look(app, s->ana, "bea", s->bea, NULL, 1.0f, 1.0f) == MGE_OK);
+    ACT_CHECK(s, mge_attention_look(app, s->ana, "noise", MGE_NULL_ENTITY, noise, 2.0f, 1.0f) == MGE_OK);
+    ACT_CHECK(s, mge_attention_look(app, s->bea, "ana", s->ana, noise, 1.0f, 1.0f) == MGE_OK);
 }
 
 static bool acting_init(mge_app* app, void* user_data) {
@@ -130,6 +176,7 @@ static bool acting_init(mge_app* app, void* user_data) {
     ACT_CHECK(s, mge_face_parse(app, s->ana, kFace) == MGE_OK);
     ACT_CHECK(s, mge_face_feel(app, s->ana, "proud", 0.8f, 0.0f) == MGE_OK);
 
+    set_attention(app, s);
     ACT_CHECK(s, mge_face_from_model(app, s->bea) == MGE_OK);
     mge_face_set_idle(app, s->bea, 0.0f, 0.0f, 0.0f, 7);
     ACT_CHECK(s, mge_face_feel(app, s->bea, "angry", 0.6f, 0.2f) == MGE_OK);
@@ -159,6 +206,17 @@ static void acting_update(mge_app* app, float dt, void* user_data) {
         ACT_CHECK(s, mge_gesture_playing(app, s->ana, "bow") && mge_gesture_playing(app, s->ana, "wave"));
         ACT_CHECK(s, fabsf(mge_face_emotion(app, s->ana, "proud") - 0.8f) < 1e-3f);
         break;
+    case 29: {
+        float head[2] = {0.0f, 0.0f};
+        float eyes[2] = {0.0f, 0.0f};
+        const char* target = mge_attention_target(app, s->ana);
+        ACT_CHECK(s, target && strcmp(target, "noise") == 0);
+        ACT_CHECK(s, mge_attention_gaze(app, s->ana, head, eyes) > 0.5f);
+        ACT_CHECK(s, fabsf(eyes[0] + 45.0f) < 3.0f && fabsf(head[0] + 45.0f) < 3.0f); /* To its right */
+        ACT_CHECK(s, mge_attention_target(app, s->bea) == NULL);                      /* It is behind her */
+        mge_attention_forget(app, s->ana, "noise");
+        break;
+    }
     case 30:
         ACT_CHECK(s, fabsf(mge_face_emotion(app, s->bea, "angry") - 0.6f) < 1e-3f);
         ACT_CHECK(s, !mge_gesture_playing(app, s->ana, "bow") && mge_gesture_playing(app, s->ana, "nod"));
@@ -170,6 +228,7 @@ static void acting_update(mge_app* app, float dt, void* user_data) {
         break;
     case 35: ACT_CHECK(s, mge_face_lids(app, s->bea) > 0.3f); break;
     case 60:
+        ACT_CHECK(s, strcmp(mge_attention_target(app, s->ana), "bea") == 0);
         ACT_CHECK(s, !mge_gesture_playing(app, s->ana, NULL));
         ACT_CHECK(s, mge_face_emotion(app, s->bea, "angry") < 1e-3f);
         ACT_CHECK(s, mge_face_lids(app, s->bea) == 0.0f);

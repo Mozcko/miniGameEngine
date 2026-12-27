@@ -1,4 +1,4 @@
-// Characters that act (#541-#544): overlays, gestures, faces and mouths, over the animation of a glTF model.
+// Characters that act (#541-#545): overlays, gestures, faces and mouths, over the animation of a glTF model.
 using System.Runtime.InteropServices;
 using Mge.Interop;
 
@@ -10,6 +10,24 @@ public enum LayerBlend { Replace = 0, Additive = 1, AdditiveFromRest = 2 }
 
 /// <summary>A moment of a VisemeTrack. Viseme: "sil", "PP", "aa"...</summary>
 public readonly record struct VisemeKey(float Time, string Viseme, float Weight);
+
+/// <summary>Where the head and the eyes of a character want to be, in degrees to its left and up. Weight: how much of the head's;
+/// 0: it does what the animation says.</summary>
+public readonly record struct AttentionGaze((float Left, float Up) Head, (float Left, float Up) Eyes, float Weight);
+
+/// <summary>How a character looks at things. Angles in degrees: to the sides, and up or down.</summary>
+public record struct AttentionSettings
+{
+    /// <summary>From the origin of the character; where others look at, too.</summary>
+    public (float X, float Y, float Z) Eyes;
+    /// <summary>Beyond, it doesn't look.</summary>
+    public (float Sides, float Up) Reach;
+    public (float Sides, float Up) EyesLimit;
+    /// <summary>To get there, more or less.</summary>
+    public float HeadSeconds, EyesSeconds;
+    /// <summary>Of all of it: 0 to 1.</summary>
+    public float Strength;
+}
 
 /// <summary>What a mouth does during a voice, released by Dispose (or the finalizer); the mouths that say it go on.</summary>
 public sealed class VisemeTrack : SafeHandle
@@ -105,6 +123,75 @@ public readonly record struct Actor(App App, Entity Entity)
     /// character. After giving it a face.</summary>
     public void SetIdleFace(float blinkEvery = 3.8f, float glanceEvery = 1.1f, float glanceDegrees = 2.5f, uint seed = 0) =>
         Native.FaceSetIdle(Raw, Id, blinkEvery, glanceEvery, glanceDegrees, seed);
+
+    /// <summary>It can look at things: the eyes first, then the head, and the back a little. head: the joint; null: the one whose
+    /// name ends in "head", and if there is none only the eyes look.</summary>
+    public void SetAttention(string? head = null) => App.Check(Native.AttentionSetup(Raw, Id, head));
+    /// <summary>It looks at the target with the highest priority that it can see without turning around. name: who wants it; each
+    /// one has one target, so call it again to change it. In the eyes of the target, if it has an attention, too, or at `point` from
+    /// it, in its axes. weight 0.5: only halfway there.</summary>
+    public void LookAt(string name, Entity target, (float X, float Y, float Z)? point = null, float priority = 0, float weight = 1) =>
+        LookAt(name, target.Value, point, priority, weight);
+    /// <summary>The same, at a point in the world.</summary>
+    public void LookAt(string name, (float X, float Y, float Z) point, float priority = 0, float weight = 1) =>
+        LookAt(name, ulong.MaxValue, point, priority, weight);
+    private unsafe void LookAt(string name, ulong target, (float X, float Y, float Z)? point, float priority, float weight)
+    {
+        var (x, y, z) = point ?? default;
+        var p = stackalloc float[] { x, y, z };
+        App.Check(Native.AttentionLook(Raw, Id, name, target, point is null ? null : p, priority, weight));
+    }
+    /// <summary>Forgets that target; null: all of them.</summary>
+    public void LookAway(string? name = null) => Native.AttentionForget(Raw, Id, name);
+    /// <summary>The name of the one that it looks at now, or null.</summary>
+    public string? AttentionTarget => Marshal.PtrToStringUTF8(Native.AttentionTarget(Raw, Id));
+    /// <summary>Where the head and the eyes want to be now.</summary>
+    public unsafe AttentionGaze AttentionGaze
+    {
+        get
+        {
+            var head = stackalloc float[2];
+            var eyes = stackalloc float[2];
+            var weight = Native.AttentionGaze(Raw, Id, head, eyes);
+            return new AttentionGaze((head[0], head[1]), (eyes[0], eyes[1]), weight);
+        }
+    }
+    /// <summary>How much a joint turns: its share of what is left to turn, against those after it, and its limit in degrees to the
+    /// sides, and up or down. share 0: it doesn't.</summary>
+    public void SetAttentionJoint(string joint, float share, float sides, float up) =>
+        App.Check(Native.AttentionSetJoint(Raw, Id, joint, share, sides, up));
+    /// <summary>A copy: change it and give it to SetAttentionSettings. Throws before SetAttention or LookAt.</summary>
+    public unsafe AttentionSettings AttentionSettings
+    {
+        get
+        {
+            var s = new Native.AttentionSettingsData { StructSize = (nuint)sizeof(Native.AttentionSettingsData) };
+            App.Check(Native.AttentionGetSettings(Raw, Id, ref s));
+            return new AttentionSettings
+            {
+                Eyes = (s.Eyes[0], s.Eyes[1], s.Eyes[2]),
+                Reach = (s.Reach[0], s.Reach[1]),
+                EyesLimit = (s.EyesLimit[0], s.EyesLimit[1]),
+                HeadSeconds = s.HeadSeconds,
+                EyesSeconds = s.EyesSeconds,
+                Strength = s.Strength,
+            };
+        }
+    }
+    public unsafe void SetAttentionSettings(AttentionSettings settings)
+    {
+        var s = new Native.AttentionSettingsData
+        {
+            StructSize = (nuint)sizeof(Native.AttentionSettingsData),
+            HeadSeconds = settings.HeadSeconds,
+            EyesSeconds = settings.EyesSeconds,
+            Strength = settings.Strength,
+        };
+        (s.Eyes[0], s.Eyes[1], s.Eyes[2]) = settings.Eyes;
+        (s.Reach[0], s.Reach[1]) = settings.Reach;
+        (s.EyesLimit[0], s.EyesLimit[1]) = settings.EyesLimit;
+        App.Check(Native.AttentionSetSettings(Raw, Id, in s));
+    }
 
     /// <summary>Moves the mouth. offset: seconds of it that have passed.</summary>
     public void Speak(VisemeTrack track, float offset = 0)

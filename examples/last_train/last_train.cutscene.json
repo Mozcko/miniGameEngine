@@ -8,7 +8,7 @@
   "shots": {
     "platform": {"position": [-6.4, 1.5, 0.9], "target": [0.6, 1.2, -1.3], "fov": 38, "letterbox": 2.2, "grade": "night"},
     "platform_in": {"position": [-5.0, 1.45, 0.75], "target": [0.6, 1.2, -1.3], "fov": 36, "letterbox": 2.2, "grade": "night"},
-    "ana_waits": {"position": [1.35, 1.12, -0.35], "target": [0.33, 1.1, -1.9], "fov": 32, "letterbox": 2.2, "grade": "night"},
+    "ana_waits": {"position": [-0.85, 1.2, -0.62], "target": [0.3, 1.1, -1.95], "fov": 32, "letterbox": 2.2, "grade": "night"},
     "two": {"position": [-0.32, 1.42, 1.5], "target": [-0.3, 1.3, -1.4], "fov": 38, "letterbox": 2.2, "grade": "night"},
     "ana": {"position": [-1.35, 1.63, -0.62], "target": [0.12, 1.55, -1.5], "fov": 27, "letterbox": 2.2, "grade": "night"},
     "ben": {"position": [0.75, 1.62, -0.75], "target": [-0.86, 1.6, -1.42], "fov": 27, "letterbox": 2.2, "grade": "night"},
@@ -39,6 +39,11 @@
           {"time": 9.2},
           {"time": 9.9, "rotation": [0, -72, 0], "ease": "inOutSine"}
         ]},
+        {"type": "look", "actor": "Ana", "keys": [
+          {"time": 0, "position": [2.2, 0, 0.6], "in": 0},
+          {"time": 3.4, "position": [7, 1.2, 1], "in": 0.8},
+          {"time": 5.4, "target": "Ben", "in": 0.6}
+        ]},
         {"type": "gesture", "actor": "Ana", "cues": [{"time": 2.2, "name": "shake", "weight": 0.5}, {"time": 10.2, "name": "nod"}]},
         {"type": "emotion", "actor": "Ana", "keys": [
           {"time": 0, "emotion": "sad", "intensity": 0.75, "in": 0},
@@ -54,6 +59,7 @@
           {"time": 0, "position": [-12.7, 0, -1.35], "rotation": [0, 90, 0]},
           {"time": 7.9, "position": [-0.85, 0, -1.35]}
         ]},
+        {"type": "look", "actor": "Ben", "keys": [{"time": 4, "target": "Ana", "in": 0.8}]},
         {"type": "event", "cues": [{"time": 7.9, "name": "met"}]}
       ]
     },
@@ -97,6 +103,17 @@
           {"time": 6.5}, {"time": 7.3, "rotation": [0, 25, 0], "ease": "inOutSine"},
           {"time": 11}, {"time": 14, "rotation": [0, -70, 0], "ease": "inOutSine"}
         ]},
+        {"type": "look", "actor": "Ana", "keys": [
+          {"time": 1.2, "target": "Train", "position": [-3, 1.5, 0]},
+          {"time": 4.6, "target": "Ben"},
+          {"time": 5.6, "target": "none", "in": 0.8},
+          {"time": 7.8, "target": "Ben"}
+        ]},
+        {"type": "look", "actor": "Ben", "keys": [
+          {"time": 1.7, "target": "Train", "position": [-3, 1.5, 0], "in": 0.7},
+          {"time": 4, "target": "Ana"},
+          {"time": 15.4, "position": [-1.2, 0, 1], "in": 1}
+        ]},
         {"type": "gesture", "actor": "Ben", "cues": [{"time": 11.6, "name": "nod", "weight": 0.7}]},
         {"type": "emotion", "actor": "Ben", "keys": [{"time": 0, "emotion": "sad", "in": 1}]},
         {"type": "emotion", "actor": "Ana", "keys": [{"time": 7.6, "emotion": "happy", "intensity": 0.6}]},
@@ -116,6 +133,16 @@
           {"time": 0, "clip": "idle", "in": 0.3, "loop": true},
           {"time": 1.2, "clip": "nod", "in": 0.2, "out": 0.2, "duration": 1},
           {"time": 2.2, "clip": "idle", "in": 0.2, "loop": true}
+        ]},
+        {"type": "look", "actor": "Ana", "keys": [
+          {"time": 0, "target": "Ben"},
+          {"time": 3.2, "target": "Train", "position": [0, 1.5, 0]},
+          {"time": 7.6, "target": "Ben", "in": 0.7}
+        ]},
+        {"type": "look", "actor": "Ben", "keys": [
+          {"time": 0, "target": "Ana"},
+          {"time": 3.8, "target": "Train", "position": [0, 1.5, 0]},
+          {"time": 8.2, "target": "Ana", "in": 0.7}
         ]},
         {"type": "emotion", "actor": "Ana", "keys": [{"time": 0.6, "emotion": "happy", "in": 1.4}]},
         {"type": "animation", "actor": "Ben", "clips": [{"time": 0, "clip": "idle", "in": 0.3, "loop": true}]},

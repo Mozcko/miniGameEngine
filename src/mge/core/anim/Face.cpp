@@ -135,6 +135,29 @@ namespace mge {
             return true;
         }
 
+        bool readLook(const json::Value& value, FaceRig::Look& out, std::string* error) {
+            if (!value.isObject()) return fail(error, "/look: expected an object");
+            for (const auto& [name, item] : value.asObject()) {
+                bool ok = true;
+                if (name == "left")
+                    ok = readNames(item, "/look/left", out.left, error);
+                else if (name == "right")
+                    ok = readNames(item, "/look/right", out.right, error);
+                else if (name == "up")
+                    ok = readNames(item, "/look/up", out.up, error);
+                else if (name == "down")
+                    ok = readNames(item, "/look/down", out.down, error);
+                else if (name != "degrees")
+                    ok = fail(error, "/look/" + name + ": unknown member");
+                else if (!finite(item) || item.asNumber() < 1.0 || item.asNumber() > 90.0)
+                    ok = fail(error, "/look/degrees: expected a number from 1 to 90");
+                else
+                    out.degrees = float(item.asNumber());
+                if (!ok) return false;
+            }
+            return true;
+        }
+
         bool readRig(const json::Value& value, FaceRig& rig, std::string* error) {
             if (!value.isObject() || value.string("format") != "mge-face")
                 return fail(error, "not a face (\"format\": \"mge-face\")");
@@ -149,6 +172,8 @@ namespace mge {
                     ok = readNames(item, "/blink", rig.blink, error);
                 } else if (name == "eyes") {
                     ok = readNames(item, "/eyes", rig.eyes, error);
+                } else if (name == "look") {
+                    ok = readLook(item, rig.look, error);
                 } else if (name != "visemes" && name != "jaw" && name != "format") {
                     ok = fail(error, "/" + name + ": unknown member");
                 }
@@ -206,6 +231,10 @@ namespace mge {
             {});
         rig.visemes = VisemeSet::arkit();
         rig.blink = {"eyeBlinkLeft", "eyeBlinkRight"};
+        rig.look.left = {"eyeLookOutLeft", "eyeLookInRight"};
+        rig.look.right = {"eyeLookInLeft", "eyeLookOutRight"};
+        rig.look.up = {"eyeLookUpLeft", "eyeLookUpRight"};
+        rig.look.down = {"eyeLookDownLeft", "eyeLookDownRight"};
         return rig;
     }
 
@@ -251,6 +280,15 @@ namespace mge {
                                 {"axis", writeVec3(visemes.jawAxis)}};
         if (!blink.empty()) out["blink"] = names(blink);
         if (!eyes.empty()) out["eyes"] = names(eyes);
+        Object sides;
+        if (!look.left.empty()) sides["left"] = names(look.left);
+        if (!look.right.empty()) sides["right"] = names(look.right);
+        if (!look.up.empty()) sides["up"] = names(look.up);
+        if (!look.down.empty()) sides["down"] = names(look.down);
+        if (!sides.empty()) {
+            sides["degrees"] = double(look.degrees);
+            out["look"] = std::move(sides);
+        }
         return out;
     }
 
@@ -388,8 +426,16 @@ namespace mge {
         });
 
         for (const std::string& target : rig.blink) overlay.set(target, 1.0f, lids, OverlaySource::Eyes);
-        const glm::quat look = turnFromDegrees({-eyes.y, eyes.x, 0.0f});
-        for (const std::string& eye : rig.eyes) overlay.turn(eye, look, 1.0f, OverlaySource::Eyes, true);
+        const glm::quat turned = turnFromDegrees({-eyes.y, eyes.x, 0.0f});
+        for (const std::string& eye : rig.eyes) overlay.turn(eye, turned, 1.0f, OverlaySource::Eyes, true);
+        const auto move = [&](const std::vector<std::string>& targets, float degrees) {
+            const float amount = std::clamp(degrees / std::max(rig.look.degrees, 1.0f), 0.0f, 1.0f);
+            for (const std::string& target : targets) overlay.set(target, 1.0f, amount, OverlaySource::Eyes);
+        };
+        move(rig.look.left, eyes.x);
+        move(rig.look.right, -eyes.x);
+        move(rig.look.up, eyes.y);
+        move(rig.look.down, -eyes.y);
     }
 
     void updateFaces(Registry& registry, float dt) {

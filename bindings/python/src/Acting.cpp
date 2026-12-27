@@ -1,6 +1,7 @@
-// Overlays, gestures, faces and mouths of model instances for Python (#541-#544), like the C API's Acting.cpp
+// Overlays, gestures, faces and mouths of model instances for Python (#541-#545), like the C API's Acting.cpp
 #include "ModelInstance.h"
 
+#include <mge/core/anim/Attention.h>
 #include <mge/core/anim/BodyGesture.h>
 #include <mge/core/anim/Face.h>
 #include <mge/core/anim/LipSync.h>
@@ -26,6 +27,12 @@ namespace mge::python {
         }
         template <typename T> T* find(const PyModelInstance& self) {
             return self.liveRegistry().tryGet<T>(self.root());
+        }
+
+        mge::Attention& attentionOf(const PyModelInstance& self) {
+            auto* attention = find<mge::Attention>(self);
+            if (!attention) throw EngineError("It has no attention: call set_attention");
+            return *attention;
         }
 
         void addGestures(const PyModelInstance& self, std::optional<mge::GestureLibrary> library,
@@ -222,6 +229,126 @@ namespace mge::python {
                     "another one for each character.");
         }
 
+        struct PyAttentionSettings {
+            glm::vec3 eyes{0.0f};
+            glm::vec2 reach{0.0f}, eyesLimit{0.0f};
+            float headSeconds = 0.0f, eyesSeconds = 0.0f, strength = 1.0f;
+        };
+
+        void bindAttention(nb::module_& m, nb::class_<PyModelInstance>& instance) {
+            nb::class_<PyAttentionSettings>(m, "AttentionSettings",
+                                            "See ModelInstance.attention_settings. Angles in degrees: to the "
+                                            "sides, and up or down.")
+                .def_rw("eyes", &PyAttentionSettings::eyes,
+                        "From the origin of the character; where others look at, too.")
+                .def_rw("reach", &PyAttentionSettings::reach, "Beyond, it doesn't look.")
+                .def_rw("eyes_limit", &PyAttentionSettings::eyesLimit)
+                .def_rw("head_seconds", &PyAttentionSettings::headSeconds, "To get there, more or less.")
+                .def_rw("eyes_seconds", &PyAttentionSettings::eyesSeconds)
+                .def_rw("strength", &PyAttentionSettings::strength, "Of all of it: 0 to 1.");
+            instance
+                .def(
+                    "set_attention",
+                    [](const PyModelInstance& self, const std::string& head) {
+                        const mge::Skeleton* skeleton = mge::skeletonBelow(self.liveRegistry(), self.root());
+                        if (!head.empty() && (!skeleton || skeleton->find(head) < 0))
+                            throw nb::key_error(("Unknown joint: " + head).c_str());
+                        obtain<mge::Attention>(self) =
+                            skeleton ? mge::Attention::forSkeleton(*skeleton, head) : mge::Attention();
+                    },
+                    nb::arg("head") = "",
+                    "It can look at things: the eyes first, then the head, and the back a little. head: the "
+                    "joint; without it, the one whose name ends in 'head', and if there is none only the "
+                    "eyes "
+                    "look. Raises KeyError.")
+                .def(
+                    "look_at",
+                    [](const PyModelInstance& self, const std::string& name, std::optional<PyEntity> target,
+                       std::optional<glm::vec3> point, float priority, float weight) {
+                        if (name.empty() || (!target && !point))
+                            throw nb::value_error("look_at: it needs a name, and a target or a point");
+                        mge::AttentionTarget wanted{name, mge::kNullEntity, point, priority, weight};
+                        if (target) {
+                            wanted.entity = target->toEngine();
+                            if (wanted.entity == self.root())
+                                throw nb::value_error("look_at: a character can't look at itself");
+                            if (!self.liveRegistry().valid(wanted.entity))
+                                throw EngineError("look_at: the target is gone");
+                        }
+                        obtain<mge::Attention>(self).look(std::move(wanted));
+                    },
+                    nb::arg("name"), nb::arg("target") = nb::none(), nb::arg("point") = nb::none(),
+                    nb::arg("priority") = 0.0f, nb::arg("weight") = 1.0f,
+                    "It looks at the target with the highest priority that it can see without turning "
+                    "around. "
+                    "name: who wants it; each one has one target, so call it again to change it. target: an "
+                    "entity, in its eyes if it has an attention, too, or at `point` from it, in its axes; "
+                    "without one, at `point` in the world.")
+                .def(
+                    "look_away",
+                    [](const PyModelInstance& self, const std::string& name) {
+                        if (auto* attention = find<mge::Attention>(self)) attention->forget(name);
+                    },
+                    nb::arg("name") = "", "Forgets that target. Without a name: all of them.")
+                .def_prop_ro(
+                    "attention_target",
+                    [](const PyModelInstance& self) -> std::optional<std::string> {
+                        const auto* attention = find<mge::Attention>(self);
+                        const mge::AttentionTarget* target = attention ? attention->target() : nullptr;
+                        if (!target) return std::nullopt;
+                        return target->name;
+                    },
+                    "The name of the one that it looks at now, or None.")
+                .def_prop_ro(
+                    "attention_gaze",
+                    [](const PyModelInstance& self) {
+                        const auto* attention = find<mge::Attention>(self);
+                        const mge::Gaze head = attention ? attention->headGaze() : mge::Gaze{};
+                        const mge::Gaze eyes = attention ? attention->eyesGaze() : mge::Gaze{};
+                        return std::make_tuple(head.degrees, eyes.degrees, head.weight);
+                    },
+                    "(head, eyes, weight): where they want to be now, in degrees to its left and up, and how "
+                    "much of the head's (0: what the animation says).")
+                .def(
+                    "set_attention_joint",
+                    [](const PyModelInstance& self, const std::string& joint, float share, float sides,
+                       float up) {
+                        if (share < 0.0f || sides < 0.0f || up < 0.0f)
+                            throw nb::value_error("set_attention_joint: it can't be negative");
+                        for (mge::Attention::Part& part : attentionOf(self).parts)
+                            if (part.joint == joint) {
+                                part.share = share;
+                                part.limit = {sides, up};
+                                return;
+                            }
+                        throw nb::key_error(("It doesn't turn " + joint).c_str());
+                    },
+                    nb::arg("joint"), nb::arg("share"), nb::arg("sides"), nb::arg("up"),
+                    "How much a joint turns: its share of what is left to turn, against those after it, and "
+                    "its limit in degrees to the sides, and up or down. share 0: it doesn't. Raises "
+                    "KeyError.")
+                .def_prop_rw(
+                    "attention_settings",
+                    [](const PyModelInstance& self) {
+                        const mge::Attention& a = attentionOf(self);
+                        return PyAttentionSettings{a.from,        a.reach,       a.eyesLimit,
+                                                   a.headSeconds, a.eyesSeconds, a.strength};
+                    },
+                    [](const PyModelInstance& self, const PyAttentionSettings& settings) {
+                        mge::Attention& a = attentionOf(self);
+                        if (glm::any(glm::lessThan(settings.reach, glm::vec2(0.0f))) ||
+                            glm::any(glm::lessThan(settings.eyesLimit, glm::vec2(0.0f))))
+                            throw nb::value_error("attention_settings: a limit is negative");
+                        a.from = settings.eyes;
+                        a.reach = settings.reach;
+                        a.eyesLimit = settings.eyesLimit;
+                        a.headSeconds = settings.headSeconds;
+                        a.eyesSeconds = settings.eyesSeconds;
+                        a.strength = settings.strength;
+                    },
+                    "A copy: change it and assign it. Raises EngineError before set_attention or look_at.");
+        }
+
         void bindMouth(nb::class_<PyModelInstance>& instance) {
             instance
                 .def(
@@ -316,6 +443,7 @@ namespace mge::python {
         bindOverlay(instance);
         bindGestures(instance);
         bindFace(instance);
+        bindAttention(m, instance);
         bindMouth(instance);
     }
 
