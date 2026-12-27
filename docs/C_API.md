@@ -186,7 +186,7 @@ Add your C game using the CMake helper `mge_add_c_game()` declared in `MgeGame.c
 cmake_minimum_required(VERSION 3.24)
 project(my_c_game LANGUAGES C CXX)
 
-find_package(mge 1.0 REQUIRED)
+find_package(mge 2.0 REQUIRED)
 
 mge_add_c_game(my_c_game
     SOURCES Main.c

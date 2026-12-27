@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(miniGameEngine VERSION 1.5.0 LANGUAGES C CXX)
+project(miniGameEngine VERSION 2.0.0 LANGUAGES C CXX)
 
 # --- C++ standard ---
 set(CMAKE_CXX_STANDARD 17)
@@ -231,7 +231,7 @@ if(MGE_INSTALL)
     write_basic_package_version_file(
         "${CMAKE_CURRENT_BINARY_DIR}/mgeConfigVersion.cmake"
         VERSION ${miniGameEngine_VERSION}
-        COMPATIBILITY SameMajorVersion # semver: 1.x is compatible with 1.y (y ≥ x)
+        COMPATIBILITY SameMajorVersion # semver: 2.x is compatible with 2.y (y ≥ x)
     )
     configure_package_config_file(
         "${miniGameEngine_SOURCE_DIR}/cmake/mgeConfig.cmake.in"
