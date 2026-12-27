@@ -36,7 +36,7 @@ A minimal consumer `CMakeLists.txt` requires only a few lines:
 cmake_minimum_required(VERSION 3.24)
 project(my_game LANGUAGES C CXX)
 
-find_package(mge 1.0 REQUIRED)
+find_package(mge 2.0 REQUIRED)
 
 mge_add_game(my_game SOURCES Main.cpp SMOKE_FRAMES 30)
 ```
@@ -62,7 +62,7 @@ include(FetchContent)
 FetchContent_Declare(
     mge
     GIT_REPOSITORY https://github.com/Mozcko/miniGameEngine.git
-    GIT_TAG        v1.5.0
+    GIT_TAG        v2.0.0
 )
 FetchContent_MakeAvailable(mge)
 

@@ -2,10 +2,10 @@
 
 Goal: a **heavily optimizable C++ engine** whose **core runs headless** (no window/GPU), with rendering, input and audio as optional modules. Games can be built from **pure math and code** (procedural meshes and shaders, SDF raymarching, synthesized audio, embedded font; even a single executable with no files) **or** use regular assets. Both paths are supported and can be mixed.
 
-**Current release: 1.5.0.** M0–M11 and M13 are done, with M12 languages (Rust, C#, Lua) and Python wheels. The engine is great today for voxel, procedural/SDF and
-simple 2D games written in C++, C or Python, and for asset-based 2D and 3D games. It also has an AI-first workflow (capture,
-visual regression, validation and inspection from the CLI) and production-quality 3D rendering (M13). **Next:** API parity
-across languages, a CLI asset pipeline and new platforms (M14).
+**Current release: 2.0.0.** M0–M11, M13 and M15–M20 are done, with M12 languages (Rust, C#, Lua) and Python wheels. The engine
+is made for 2D and 3D games of most genres, with assets or only code, written in C++, C, Python, Rust or C#: large scenes drawn
+by the GPU, its own physics, gameplay as data, and cutscenes with characters that act. It also has an AI-first workflow
+(capture, visual regression, validation and inspection from the CLI). **Next:** WebAssembly and phones (M14).
 
 ## Key decisions
 
@@ -41,11 +41,19 @@ Recorded as ADRs in [docs/adr/](adr/README.md). Contribution rules are in [CONTR
 | 1.1.0 | M11 engine features so far: glTF, skinning, animator, mesh collision, capsule controller, camera rig, gamepad, navigation, AI, point/spot lights, particles, positional audio + OGG streaming, instancing, 2D toolkit and collision, gameplay utilities, localization, first shadow cascades; Windows CLI and macOS CI | ✅ |
 | 1.2.0 | Rest of M11: UI toolkit, scenes and saves, post-processing, asset manager and packs, dialogue, sandbox shadows, spot shadow, skinned instancing, the 3D and 2D vertical slices, Jolt rigid bodies, large worlds, networking (replication, rollback, lobby); M12: Rust and C# bindings, Lua scripting, prebuilt Python wheels | ✅ |
 | 1.3.0 | M13: frame capture, `mge snapshot`/`validate`/`inspect`, shader/scene/dialogue hot reload, PBR + IBL, shadow atlas for local lights, SSAO, SMAA, LOD groups and occlusion culling, morph targets, 2D blend spaces, root motion, procedural IK, audio bus graph/Doppler/reverb zones, networking at scale (interest management, compact snapshots, lag compensation) | ✅ |
-| 1.5.0+ | M14 (C API/bindings parity, asset pipeline, WebAssembly and mobile); M12 leftovers (first PyPI upload) | planned |
+| 1.4.0 | `ThirdPersonCamera` rises over walls in open-topped levels | ✅ |
+| 1.5.0 | A frame rate cap (`maxFps`) | ✅ |
+| 1.6.0 | M16 ([#492](https://github.com/Mozcko/miniGameEngine/issues/492)): frame benchmarks, allocation counter, work-stealing jobs, parallel systems and loops, ECS groups, SIMD noise, faster meshing, streaming and paths, LTO and PGO. Also M14 without web and phones (C API and bindings parity, KTX2, mesh tools) and M15 (the narrative module, depth of field, voice-over) | ✅ |
+| 1.7.0 | M17 ([#505](https://github.com/Mozcko/miniGameEngine/issues/505)): rotating rigid bodies on the engine's own solver, sleeping, joints, 2D rotation, vehicles, ropes and cloths; attributes, abilities, items, quests, strategy tools, navigation on large maps and in the air | ✅ |
+| 1.8.0 | M18 ([#519](https://github.com/Mozcko/miniGameEngine/issues/519)): clustered local lights, GPU-driven drawing, GPU particles, TAA and motion blur, decals, terrain, water and reflections, volumetric fog, several cameras, 2D lights, GPU times | ✅ |
+| 1.9.0 | M19 ([#531](https://github.com/Mozcko/miniGameEngine/issues/531)): video files, sharp fonts at any size, 2D skeletons, subtitles and accessibility, touch input, replays, achievements and cloud files, crash reports | ✅ |
+| 2.0.0 | M20 ([#540](https://github.com/Mozcko/miniGameEngine/issues/540)): cutscenes as data, lip sync, faces, gestures, attention, staging, cinematic cameras, quick time events, choices that matter, hair and clothes on springs | ✅ |
+| Next | M14 leftovers (WebAssembly and mobile); M12 leftovers (first PyPI upload) | planned |
 
-Releases are cut regularly from what is merged, not only when a whole phase is done: a minor release (1.x.0) once a
-useful set of features has landed, a bug-fix release (1.x.y) whenever fixes land after a tag. Every release needs a
-CHANGELOG entry and a pushed `vX.Y.Z` tag on the release PR's merge commit.
+**Version numbers** (`MAJOR.MINOR.PATCH`): MAJOR for large changes in the engine as a whole and in how usable it is, MINOR for
+smaller changes that are a noticeable improvement, PATCH for bug fixes and other small changes. Each finished milestone gets a
+release: 1.6.0 to 1.9.0 for M16 to M19, and 2.0.0 for M20. Every release needs a CHANGELOG entry and a pushed `vX.Y.Z` tag on
+the release PR's merge commit (1.6.0 to 1.9.0 were tagged later, each on a commit of its own after its milestone).
 
 ## Milestones
 
