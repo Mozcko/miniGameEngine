@@ -4,6 +4,7 @@
 #include <examples/last_train/People.h>
 #include <examples/last_train/Station.h>
 #include <examples/last_train/Story.h>
+#include <mge/core/anim/LipSync.h>
 #include <mge/core/ecs/Transform.h>
 #include <mge/gltf/GltfAnimation.h>
 
@@ -23,6 +24,31 @@ namespace {
         if (runner.step() != mge::DialogueRunner::Step::Command) runner.advance(); // The story does those
     }
 } // namespace
+
+TEST_CASE("whoever speaks moves the mouth (#542)") {
+    mge::Registry registry;
+    Story story(registry);
+    const mge::LipSync& ana = registry.get<mge::LipSync>(story.ana());
+    const mge::LipSync& ben = registry.get<mge::LipSync>(story.ben());
+    story.start();
+    int lines = 0;
+    for (int i = 0; i < 3000 && story.player().playing(); ++i) {
+        story.update(1.0f / 30.0f);
+        mge::DialogueRunner& runner = story.dialogue();
+        if (!runner.running() || runner.step() != mge::DialogueRunner::Step::Line) {
+            talk(story, 0);
+            continue;
+        }
+        const bool hers = runner.line().speaker == "Ana";
+        CHECK((hers ? ana : ben).speaking());
+        CHECK_FALSE((hers ? ben : ana).speaking());
+        for (int j = 0; j < 300 && (hers ? ana : ben).speaking(); ++j) story.update(1.0f / 30.0f);
+        CHECK_FALSE((hers ? ana : ben).speaking()); // Until it has said it
+        ++lines;
+        runner.advance();
+    }
+    CHECK(lines == 7);
+}
 
 TEST_CASE("both choices end as they should, also when they are skipped (#541)") {
     for (const std::size_t answer : {std::size_t(0), std::size_t(1)}) {

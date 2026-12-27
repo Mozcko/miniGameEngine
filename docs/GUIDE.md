@@ -1492,6 +1492,17 @@ can also use by itself:
 ```cpp
 registry.add<mge::AnimationOverlay>(ana).play({"wave", m_time, false, 1.0f, "chest"});  // The chest and what is below
 ```
+Mouths move with the `LipSync` component, on the same entity. The actors of a cutscene say its lines by themselves, going by
+the letters; a track `{"type": "visemes", "actor": "Ana", "cues": [{"time": 1, "file": "../vo/ana_1.visemes.json"}]}` plays what
+`mge lipsync` made from the recording. Lines that the game says are up to it:
+```cpp
+mge::LipSync& lips = registry.add<mge::LipSync>(ana);
+lips.shapes = mge::VisemeSet::forTargets(model.meshes[0].targetNames);  // Oculus or ARKit; or VisemeSet::jawJoint("jaw")
+lips.speak(assets().load<mge::VisemeTrack>("vo/ana_1.visemes.json"));   // Or visemesFromText("You came.")
+
+// Each frame, after the cutscene and before updateSkinnedModels
+mge::updateLipSync(registry, dt);
+```
 `examples/last_train` is a scene with two characters and two endings. To see one moment of it without a window:
 ```bash
 LAST_TRAIN_START=leave:7 mge capture --binary build/last_train --frames 5 --out shots/

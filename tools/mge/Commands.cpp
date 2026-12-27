@@ -813,6 +813,7 @@ namespace mge::cli {
                   << "  clean     Remove generated build directories (build*)\n"
                   << "  pack      Pack the assets folder into one archive (assets.pak)\n"
                   << "  font      Turn a TTF or OTF into a font that is sharp at any size\n"
+                  << "  lipsync   Make the track that moves a mouth from a recorded voice\n"
                   << "  texture   Compress PNG textures to KTX2 (BC7 / ASTC) with mipmaps\n"
                   << "  inspect   Run the game and summarize its state (ECS, profiler, render) as JSON\n"
                   << "  capture   Run the game offscreen and save chosen frames as PNG + JSON\n"

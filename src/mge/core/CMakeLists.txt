@@ -15,6 +15,7 @@ add_library(mge_core STATIC
     anim/Animator.h anim/Animator.cpp
     anim/Ik.h anim/Ik.cpp
     anim/Morph.h anim/Morph.cpp
+    anim/LipSync.h anim/LipSync.cpp
     anim/Overlay.h anim/Overlay.cpp
     anim/ScratchPose.h
     anim/AnimatorPose.h anim/AnimatorPose.cpp
@@ -166,6 +167,7 @@ mge_install_headers(core
     anim/Animator.h
     anim/Ik.h
     anim/Morph.h
+    anim/LipSync.h
     anim/Overlay.h
     anim/AnimatorPose.h
     anim/RootMotion.h

@@ -44,6 +44,8 @@ add_library(mge_cli_core STATIC
     Snapshot.h Snapshot.cpp
     TextureTools.h TextureTools.cpp
     FontTools.h FontTools.cpp
+    LipSyncTools.h LipSyncTools.cpp
+    ${miniGameEngine_SOURCE_DIR}/third_party/stb_vorbis/stb_vorbis_impl.c
     ${miniGameEngine_SOURCE_DIR}/third_party/bc7enc/bc7enc.cpp
     MeshTools.h MeshTools.cpp
     Commands.h Commands.cpp
@@ -67,10 +69,14 @@ if(MSVC)
 endif()
 
 target_link_libraries(mge_cli_core PUBLIC mge_core mge_physics mge_gameplay mge_narrative) # validate: components, shots, chapters
-target_link_libraries(mge_cli_core PUBLIC mge_core mge_procgen)
+target_link_libraries(mge_cli_core PUBLIC mge_core mge_procgen mge_synth)
 target_link_libraries(mge_cli_core PRIVATE meshoptimizer msdfgen-core)
 target_include_directories(mge_cli_core SYSTEM PRIVATE ${miniGameEngine_SOURCE_DIR}/third_party/stb_truetype)
 mge_set_warnings(mge_cli_core)
+
+# mge lipsync reads Ogg Vorbis (#542) with the decoder of mge_audio, which needs SDL
+set_source_files_properties(${miniGameEngine_SOURCE_DIR}/third_party/stb_vorbis/stb_vorbis_impl.c PROPERTIES
+    COMPILE_OPTIONS "$<IF:$<C_COMPILER_ID:MSVC>,/w,-w>")
 
 # Texture encoders for mge texture compress (#385): vendored bc7enc (BC7) and Arm's astcenc (ASTC 4x4), both
 # compiled without the engine's warnings. astcenc is built portable (no SIMD) so one binary runs everywhere.

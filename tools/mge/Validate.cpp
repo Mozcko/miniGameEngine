@@ -4,6 +4,7 @@
 #include <mge/narrative/Cutscene.h>
 #include <mge/narrative/ShotDirector.h>
 #include <mge/core/AssetPack.h>
+#include <mge/core/anim/LipSync.h>
 #include <mge/core/dialogue/Dialogue.h>
 #include <mge/core/ecs/Registry.h>
 #include <mge/core/serial/Reflection.h>
@@ -586,6 +587,9 @@ namespace mge::cli {
         if (endsWith(name, ".scene.json") || endsWith(name, ".prefab.json") || endsWith(name, ".scene") ||
             endsWith(name, ".prefab"))
             return FileKind::Scene;
+        if (endsWith(name, ".visemes.json") ||
+            (endsWith(name, ".json") && text.find("\"mge-visemes\"") != std::string_view::npos))
+            return FileKind::Visemes;
         if (endsWith(name, ".cutscene.json") ||
             (endsWith(name, ".json") && text.find("\"mge-cutscene\"") != std::string_view::npos))
             return FileKind::Cutscene;
@@ -881,6 +885,12 @@ namespace mge::cli {
         return out;
     }
 
+    std::vector<Diagnostic> validateVisemesText(std::string_view text, const std::string& file) {
+        std::string error;
+        if (VisemeTrack::parse(text, &error)) return {};
+        return {make(file, "visemes.invalid", error)};
+    }
+
     std::vector<Diagnostic> validateCutsceneText(std::string_view text, const std::string& file) {
         std::vector<Diagnostic> out;
         const std::optional<json::Value> value = parseJsonFile(text, file, out);
@@ -1034,6 +1044,7 @@ namespace mge::cli {
         case FileKind::Localization: return validateLocalizationText(text, name);
         case FileKind::Pack: return validatePackFile(file);
         case FileKind::Shots: return validateShotsText(text, name);
+        case FileKind::Visemes: return validateVisemesText(text, name);
         case FileKind::Cutscene: return validateCutsceneText(text, name);
         case FileKind::Chapter: return validateChapterText(text, name);
         case FileKind::VoManifest: return validateVoManifestText(text, name);
@@ -1064,8 +1075,8 @@ namespace mge::cli {
                     << "Yarn dialogue (.yarn), localization tables (.csv), abilities (.abilities.json), "
                        "items\n"
                     << "(.items.json), quests (.quests.json), shots (.shots.json), cutscenes "
-                       "(.cutscene.json)\n"
-                    << "and asset packs (.pak).\n"
+                       "(.cutscene.json),\n"
+                    << "visemes (.visemes.json) and asset packs (.pak).\n"
                     << "Prints one JSON object per problem: {file, line, column, path, code, message, "
                        "severity}.\n"
                     << "Exit code 1 when there is any error (warnings alone exit 0).\n\n"
