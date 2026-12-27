@@ -1,5 +1,5 @@
 // NOLINTBEGIN(readability-identifier-naming)
-// Faces, gestures, mouths and overlays of characters (#541-#545)
+// Faces, gestures, mouths and overlays of characters (#541-#550)
 #include <mge/c/mge_c_internal.h>
 #include <mge/c/mge_c_structs.h>
 
@@ -7,6 +7,7 @@
 #include <mge/core/anim/BodyGesture.h>
 #include <mge/core/anim/Face.h>
 #include <mge/core/anim/LipSync.h>
+#include <mge/core/anim/SpringBones.h>
 #include <mge/core/anim/Staging.h>
 #include <mge/graphics/GpuModel.h>
 
@@ -80,6 +81,26 @@ namespace {
             return nullptr;
         }
         return new mge_viseme_track{std::make_shared<const mge::VisemeTrack>(std::move(*track))};
+    }
+
+    // NULL: the default
+    bool readChain(const mge_spring_chain* in, mge::SpringChain& out, const char* function) {
+        if (!in) return true;
+        mge_spring_chain s;
+        mge_spring_chain_default(&s);
+        if (!mge::c_impl::readStruct(*in, s, "mge_spring_chain")) return false;
+        for (const float value : {s.stiffness, s.damping, s.gravity, s.air, s.radius, s.max_degrees})
+            if (!finite(value)) {
+                fail(MGE_ERROR_INVALID_ARGUMENT, std::string(function) + ": a value isn't a number");
+                return false;
+            }
+        out.stiffness = s.stiffness;
+        out.damping = s.damping;
+        out.gravity = s.gravity;
+        out.air = s.air;
+        out.radius = s.radius;
+        out.maxDegrees = s.max_degrees;
+        return true;
     }
 
     mge_attention_settings settingsOf(const mge::Attention& a) {
@@ -364,6 +385,112 @@ mge_result mge_attention_set_settings(mge_app* app, mge_entity entity,
     attention->eyesSeconds = s.eyes_seconds;
     attention->strength = s.strength;
     return MGE_OK;
+}
+
+/* --- Springs --- */
+
+void mge_spring_chain_default(mge_spring_chain* chain) {
+    if (!chain) return;
+    const mge::SpringChain d;
+    *chain = {sizeof(mge_spring_chain), d.stiffness, d.damping, d.gravity, d.air, d.radius, d.maxDegrees};
+}
+
+mge_result mge_springs_add_chain(mge_app* app, mge_entity entity, const char* joint,
+                                 const mge_spring_chain* chain) {
+    mge::SpringChain wanted;
+    if (!joint) return fail(MGE_ERROR_INVALID_ARGUMENT, "mge_springs_add_chain: invalid argument");
+    if (!readChain(chain, wanted, "mge_springs_add_chain")) return MGE_ERROR_INVALID_ARGUMENT;
+    if (!isThere(app, entity))
+        return fail(MGE_ERROR_INVALID_HANDLE, "mge_springs_add_chain: invalid app or entity");
+    const mge::Skeleton* skeleton = mge::skeletonBelow(app->world->registry(), toEntity(entity));
+    if (!skeleton || skeleton->find(joint) < 0)
+        return fail(MGE_ERROR_NOT_FOUND,
+                    std::string("mge_springs_add_chain: the model has no joint ") + joint);
+    wanted.joint = joint;
+    obtain<mge::SpringBones>(app, entity, "mge_springs_add_chain")->setChain(std::move(wanted));
+    return MGE_OK;
+}
+
+int32_t mge_springs_add_chains(mge_app* app, mge_entity entity, const char* name,
+                               const mge_spring_chain* chain) {
+    mge::SpringChain like;
+    if (!name || !*name) {
+        fail(MGE_ERROR_INVALID_ARGUMENT, "mge_springs_add_chains: invalid argument");
+        return 0;
+    }
+    if (!readChain(chain, like, "mge_springs_add_chains")) return 0;
+    if (!isThere(app, entity)) {
+        fail(MGE_ERROR_INVALID_HANDLE, "mge_springs_add_chains: invalid app or entity");
+        return 0;
+    }
+    const mge::Skeleton* skeleton = mge::skeletonBelow(app->world->registry(), toEntity(entity));
+    if (!skeleton) return 0;
+    return obtain<mge::SpringBones>(app, entity, "mge_springs_add_chains")->addChains(*skeleton, name, like);
+}
+
+mge_result mge_springs_add_collider(mge_app* app, mge_entity entity, const char* joint, const float a[3],
+                                    const float b[3], float radius) {
+    if (!a) return fail(MGE_ERROR_INVALID_ARGUMENT, "mge_springs_add_collider: invalid argument");
+    if (!b) b = a;
+    if (!finite(radius) || radius < 0.0f || !finite(a[0] + a[1] + a[2]) || !finite(b[0] + b[1] + b[2]))
+        return fail(MGE_ERROR_INVALID_ARGUMENT, "mge_springs_add_collider: invalid argument");
+    if (!isThere(app, entity))
+        return fail(MGE_ERROR_INVALID_HANDLE, "mge_springs_add_collider: invalid app or entity");
+    if (joint) {
+        const mge::Skeleton* skeleton = mge::skeletonBelow(app->world->registry(), toEntity(entity));
+        if (!skeleton || skeleton->find(joint) < 0)
+            return fail(MGE_ERROR_NOT_FOUND,
+                        std::string("mge_springs_add_collider: the model has no joint ") + joint);
+    }
+    obtain<mge::SpringBones>(app, entity, "mge_springs_add_collider")
+        ->colliders.push_back({text(joint), {a[0], a[1], a[2]}, {b[0], b[1], b[2]}, radius});
+    return MGE_OK;
+}
+
+mge_result mge_springs_add_bone_collider(mge_app* app, mge_entity entity, const char* from, const char* to,
+                                         float radius) {
+    if (!from || !to || !finite(radius) || radius < 0.0f)
+        return fail(MGE_ERROR_INVALID_ARGUMENT, "mge_springs_add_bone_collider: invalid argument");
+    if (!isThere(app, entity))
+        return fail(MGE_ERROR_INVALID_HANDLE, "mge_springs_add_bone_collider: invalid app or entity");
+    const mge::Skeleton* skeleton = mge::skeletonBelow(app->world->registry(), toEntity(entity));
+    for (const char* joint : {from, to})
+        if (!skeleton || skeleton->find(joint) < 0)
+            return fail(MGE_ERROR_NOT_FOUND,
+                        std::string("mge_springs_add_bone_collider: the model has no joint ") + joint);
+    obtain<mge::SpringBones>(app, entity, "mge_springs_add_bone_collider")
+        ->colliders.push_back(mge::SpringCollider::between(*skeleton, from, to, radius));
+    return MGE_OK;
+}
+
+mge_result mge_springs_set(mge_app* app, mge_entity entity, const float wind[3], float strength) {
+    if (!finite(strength) || (wind && !finite(wind[0] + wind[1] + wind[2])))
+        return fail(MGE_ERROR_INVALID_ARGUMENT, "mge_springs_set: invalid argument");
+    auto* springs = find<mge::SpringBones>(app, entity);
+    if (!springs) return fail(MGE_ERROR_INVALID_HANDLE, "mge_springs_set: the entity has no springs");
+    springs->wind = wind ? glm::vec3(wind[0], wind[1], wind[2]) : glm::vec3(0.0f);
+    springs->strength = std::clamp(strength, 0.0f, 1.0f);
+    return MGE_OK;
+}
+
+void mge_springs_reset(mge_app* app, mge_entity entity) {
+    if (auto* springs = find<mge::SpringBones>(app, entity)) springs->reset();
+}
+
+void mge_springs_clear(mge_app* app, mge_entity entity) {
+    if (find<mge::SpringBones>(app, entity))
+        app->world->registry().remove<mge::SpringBones>(toEntity(entity));
+}
+
+bool mge_model_joint(mge_app* app, mge_entity entity, const char* joint, mge_transform* place) {
+    if (!joint || !place || !isThere(app, entity)) return false;
+    const auto found = mge::jointPlace(app->world->registry(), toEntity(entity), joint);
+    if (!found) return false;
+    const glm::vec3& p = found->position;
+    const glm::quat& r = found->rotation;
+    const glm::vec3& s = found->scale;
+    *place = {{p.x, p.y, p.z}, {r.x, r.y, r.z, r.w}, {s.x, s.y, s.z}};
+    return true;
 }
 
 /* --- Mouths --- */

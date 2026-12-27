@@ -1,4 +1,4 @@
-//! Characters that act (#541-#545): overlays, gestures, faces and mouths, over the animation of a glTF model.
+//! Characters that act (#541-#550): overlays, gestures, faces, mouths and springs, over the animation of a glTF model.
 //!
 //! ```no_run
 //! # fn f(app: &mut mge::App, ana: mge::Entity) -> mge::Result<()> {
@@ -12,7 +12,7 @@
 //! # Ok(()) }
 //! ```
 
-use crate::{check, cstring, last_error, sys, App, Entity, Result};
+use crate::{check, cstring, last_error, sys, App, Entity, Result, Transform};
 use std::ffi::CStr;
 use std::ptr::null;
 
@@ -50,6 +50,52 @@ pub struct AttentionSettings {
     pub eyes_seconds: f32,
     /// Of all of it: 0 to 1
     pub strength: f32,
+}
+
+/// How hair or cloth moves; see [`Actor::add_spring`].
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SpringChain {
+    /// Swings per second: less is softer, and comes later
+    pub stiffness: f32,
+    /// 0: it goes on swinging; 1: it goes back without that
+    pub damping: f32,
+    /// Of 9.81. The pose in the file of the model is how it hangs
+    pub gravity: f32,
+    /// How much it is held back when the character runs, and moved by the wind
+    pub air: f32,
+    /// Against the colliders, in units of the model
+    pub radius: f32,
+    /// Of each joint, from where the animation has it
+    pub max_degrees: f32,
+}
+
+impl Default for SpringChain {
+    fn default() -> Self {
+        let mut c = unsafe { std::mem::zeroed::<sys::mge_spring_chain>() };
+        unsafe { sys::mge_spring_chain_default(&mut c) };
+        Self {
+            stiffness: c.stiffness,
+            damping: c.damping,
+            gravity: c.gravity,
+            air: c.air,
+            radius: c.radius,
+            max_degrees: c.max_degrees,
+        }
+    }
+}
+
+impl SpringChain {
+    fn raw(&self) -> sys::mge_spring_chain {
+        sys::mge_spring_chain {
+            struct_size: std::mem::size_of::<sys::mge_spring_chain>(),
+            stiffness: self.stiffness,
+            damping: self.damping,
+            gravity: self.gravity,
+            air: self.air,
+            radius: self.radius,
+            max_degrees: self.max_degrees,
+        }
+    }
 }
 
 /// What a mouth does during a voice; released on drop, and the mouths that say it go on.
@@ -418,6 +464,80 @@ impl Actor<'_> {
             strength: settings.strength,
         };
         check(unsafe { sys::mge_attention_set_settings(self.raw, self.entity.0, &raw) })
+    }
+
+    /// This joint and all those below it move by themselves: hair, tails, ears, skirts. Again: changes it.
+    pub fn add_spring(&mut self, joint: &str, chain: &SpringChain) -> Result<()> {
+        let joint = cstring(joint);
+        check(unsafe {
+            sys::mge_springs_add_chain(self.raw, self.entity.0, joint.as_ptr(), &chain.raw())
+        })
+    }
+    /// One for each of the highest joints whose names have this in them, such as "hair". Returns how many.
+    pub fn add_springs(&mut self, name: &str, chain: &SpringChain) -> usize {
+        let name = cstring(name);
+        let count = unsafe {
+            sys::mge_springs_add_chains(self.raw, self.entity.0, name.as_ptr(), &chain.raw())
+        };
+        count.max(0) as usize
+    }
+    /// A part of the body that they don't go through: a sphere at `a`, or a capsule from `a` to `b`, in the axes of the joint
+    /// (`None`: of the model).
+    pub fn add_spring_collider(
+        &mut self,
+        joint: Option<&str>,
+        a: [f32; 3],
+        b: Option<[f32; 3]>,
+        radius: f32,
+    ) -> Result<()> {
+        let joint = joint.map(cstring);
+        check(unsafe {
+            sys::mge_springs_add_collider(
+                self.raw,
+                self.entity.0,
+                joint.as_ref().map_or(null(), |j| j.as_ptr()),
+                a.as_ptr(),
+                b.as_ref().map_or(null(), |b| b.as_ptr()),
+                radius,
+            )
+        })
+    }
+    /// The same from a joint to another, such as "neck" and "head".
+    pub fn add_spring_bone_collider(&mut self, from: &str, to: &str, radius: f32) -> Result<()> {
+        let (from, to) = (cstring(from), cstring(to));
+        check(unsafe {
+            sys::mge_springs_add_bone_collider(
+                self.raw,
+                self.entity.0,
+                from.as_ptr(),
+                to.as_ptr(),
+                radius,
+            )
+        })
+    }
+    /// `wind`: metres per second, in the world. `strength` 0: what the animation says. An error without springs.
+    pub fn set_springs(&mut self, wind: [f32; 3], strength: f32) -> Result<()> {
+        check(unsafe { sys::mge_springs_set(self.raw, self.entity.0, wind.as_ptr(), strength) })
+    }
+    /// Again from the animation: at a cut.
+    pub fn reset_springs(&mut self) {
+        unsafe { sys::mge_springs_reset(self.raw, self.entity.0) }
+    }
+    /// No springs anymore.
+    pub fn clear_springs(&mut self) {
+        unsafe { sys::mge_springs_clear(self.raw, self.entity.0) }
+    }
+    /// Where a joint is in the world, as it was last drawn: for what it holds. `None`: it has no such joint, or hasn't moved yet.
+    pub fn joint(&self, name: &str) -> Option<Transform> {
+        let name = cstring(name);
+        let mut raw = sys::mge_transform::default();
+        let found =
+            unsafe { sys::mge_model_joint(self.raw, self.entity.0, name.as_ptr(), &mut raw) };
+        found.then_some(Transform {
+            position: raw.position,
+            rotation: raw.rotation,
+            scale: raw.scale,
+        })
     }
 
     /// Moves the mouth. `offset`: seconds of it that have passed.

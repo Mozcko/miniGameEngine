@@ -697,7 +697,7 @@ MGE_C_API float mge_animator_normalized_time(mge_app* app, mge_entity entity);
 MGE_C_API size_t mge_animator_event_count(mge_app* app, mge_entity entity);
 MGE_C_API const char* mge_animator_event_name(mge_app* app, mge_entity entity, size_t index);
 
-/* --- Acting (#541-#546) ---
+/* --- Acting (#541-#550) ---
  * What goes over the animation of a character. `entity` is the root of its model (mge_model_instantiate), or
  * any entity above its skinned and morphed nodes. On each joint or morph target the later ones win: clip or
  * animator, overlay, gestures, emotions, the mouth that speaks, blinks. They move each frame by themselves,
@@ -848,6 +848,42 @@ MGE_C_API void mge_staging_stop(mge_app* app, mge_entity entity);   /* Where it 
 MGE_C_API float mge_staging_seconds_left(mge_app* app, mge_entity entity);
 /* The pose that it has or is taking, valid until the next call for this character. NULL: none */
 MGE_C_API const char* mge_staging_pose(mge_app* app, mge_entity entity);
+
+/* Springs (#550): hair, tails, ears and skirts that move by themselves, late and swinging, with gravity, wind
+ * and the shape of the body. Set struct_size first (mge_spring_chain_default does it). */
+typedef struct mge_spring_chain {
+    size_t struct_size; /* sizeof(mge_spring_chain) */
+    float stiffness;    /* Swings per second: less is softer, and comes later */
+    float damping;      /* 0: it goes on swinging; 1: it goes back without that */
+    float gravity;      /* Of 9.81. The pose in the file of the model is how it hangs */
+    float air;          /* How much it is held back when the character runs, and moved by the wind */
+    float radius;       /* Against the colliders, in units of the model */
+    float max_degrees;  /* Of each joint, from where the animation has it */
+} mge_spring_chain;
+MGE_C_API void mge_spring_chain_default(mge_spring_chain* chain);
+/* This joint and all those below it. chain NULL: the default. Again: changes it. MGE_ERROR_NOT_FOUND: the
+ * model has no such joint */
+MGE_C_API mge_result mge_springs_add_chain(mge_app* app, mge_entity entity, const char* joint,
+                                           const mge_spring_chain* chain);
+/* One for each of the highest joints whose names have this in them, in upper or lower case, such as "hair".
+ * Returns how many */
+MGE_C_API int32_t mge_springs_add_chains(mge_app* app, mge_entity entity, const char* name,
+                                         const mge_spring_chain* chain);
+/* A part of the body that they don't go through: a capsule from a to b, in the axes of the joint (NULL: of
+ * the model). b NULL: a sphere */
+MGE_C_API mge_result mge_springs_add_collider(mge_app* app, mge_entity entity, const char* joint,
+                                              const float a[3], const float b[3], float radius);
+/* The same from a joint to another, such as "neck" and "head" */
+MGE_C_API mge_result mge_springs_add_bone_collider(mge_app* app, mge_entity entity, const char* from,
+                                                   const char* to, float radius);
+/* wind: metres per second, in the world; NULL: none. strength 0: what the animation says */
+MGE_C_API mge_result mge_springs_set(mge_app* app, mge_entity entity, const float wind[3], float strength);
+MGE_C_API void mge_springs_reset(mge_app* app, mge_entity entity); /* Again from the animation: a cut */
+MGE_C_API void mge_springs_clear(mge_app* app, mge_entity entity); /* No springs anymore */
+
+/* Where a joint is in the world, as it was last drawn: for what it holds. false: it has no such joint, or
+ * hasn't moved yet */
+MGE_C_API bool mge_model_joint(mge_app* app, mge_entity entity, const char* joint, mge_transform* place);
 
 /* What a mouth does during a voice: made with `mge lipsync voice.ogg`, Rhubarb or Amazon Polly, or guessed
  * from a text in English ("en") or Spanish ("es"); seconds 0: as long as it takes to say it. */

@@ -11,7 +11,7 @@
 
 #include "test_c.h"
 
-/* Overlays, gestures, faces and mouths (#541-#545) in a headless app */
+/* Overlays, gestures, faces and mouths (#541-#550) in a headless app */
 
 /* A head with some of the morph targets of ARKit (also bindings/testdata/face.gltf) */
 static const char kFaceGltf[] =
@@ -26,6 +26,26 @@ static const char kFaceGltf[] =
     ",{\"POSITION\":1},{\"POSITION\":1},{\"POSITION\":1},{\"POSITION\":1},{\"POSITION\":1},{\"POSITION\":"
     "1}]}]}],\"nodes\":[{\"name\":\"Head\",\"mesh\":0}],\"scenes\":[{\"nodes\":[0]}],\"scene\":0}";
 
+/* A head with a tail of three joints behind it (also bindings/testdata/tail.gltf) */
+static const char kTailGltf[] =
+    "{\"asset\":{\"version\":\"2.0\"},\"buffers\":[{\"byteLength\":224,\"uri\":\"data:application/octet-stre"
+    "am;base64,AAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAAAAAAgD8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+    "AACAPwAAAAAAAAAAAAAAAAAAgD8AAAAAAAAAAAAAAAAAAIA/AAAAAAAAAAAAAAAAAAAAAAAAgD8AAAAAAAAAAAAAAA"
+    "AAAIA/AAAAAAAAAADzBDU/8wQ1PwAAAAAAAAAAAAAAAAAAgD8AAAAAAAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAA"
+    "AAAAAAAAAIA/AAAAAAAAAAAAAAAAAAAAAAAAgD8=\"}],\"bufferViews\":[{\"buffer\":0,\"byteOffset\":0,\"byt"
+    "eLength\":36},{\"buffer\":0,\"byteOffset\":36,\"byteLength\":24},{\"buffer\":0,\"byteOffset\":60,\"byt"
+    "eLength\":48},{\"buffer\":0,\"byteOffset\":108,\"byteLength\":8},{\"buffer\":0,\"byteOffset\":116,\"by"
+    "teLength\":32},{\"buffer\":0,\"byteOffset\":160,\"byteLength\":64}],\"accessors\":[{\"bufferView\":0,"
+    "\"componentType\":5126,\"count\":3,\"type\":\"VEC3\",\"min\":[0,0,0],\"max\":[1,1,0]},{\"bufferView\":1,"
+    "\"componentType\":5123,\"count\":3,\"type\":\"VEC4\"},{\"bufferView\":2,\"componentType\":5126,\"count\""
+    ":3,\"type\":\"VEC4\"}],\"meshes\":[{\"name\":\"Tri\",\"primitives\":[{\"attributes\":{\"POSITION\":0,"
+    "\"JOIN"
+    "TS_0\":1,\"WEIGHTS_0\":2}}]}],\"nodes\":[{\"name\":\"Body\",\"mesh\":0,\"skin\":0},{\"name\":\"Head\","
+    "\"tran"
+    "slation\":[0,1,0],\"children\":[2]},{\"name\":\"Tail_1\",\"translation\":[0,0,-0.1],\"children\":[3]}"
+    ",{\"name\":\"Tail_2\",\"translation\":[0,-0.2,0],\"children\":[4]},{\"name\":\"Tail_3\",\"translation\":"
+    "[0,-0.2,0]}],\"skins\":[{\"joints\":[1,2,3,4]}],\"scenes\":[{\"nodes\":[0,1]}],\"scene\":0}";
+
 static const char kGestures[] = "{\"format\":\"mge-gestures\",\"gestures\":{"
                                 "\"wave\":{\"clip\":\"Spin\",\"blend\":\"additive\"},"
                                 "\"bow\":{\"turns\":{\"Bone\":[[0,[0,0,0]],[0.1,[30,0,0]],[0.2,[0,0,0]]]}},"
@@ -37,9 +57,11 @@ static const char kFace[] =
 typedef struct Acting {
     mge_model* body;
     mge_model* head;
+    mge_model* tail;
     mge_viseme_track* track;
     mge_entity ana;
     mge_entity bea;
+    mge_entity cat;
     int frame;
     int failures;
 } Acting;
@@ -101,7 +123,29 @@ static void bad_calls(mge_app* app, Acting* s) {
     ACT_CHECK(s, mge_attention_target(app, s->ana) == NULL);
     ACT_CHECK(s, mge_attention_gaze(app, s->ana, NULL, NULL) == 0.0f);
 
+    mge_spring_chain chain;
+    mge_transform place;
+    memset(&chain, 0, sizeof(chain));
+    ACT_CHECK(s, mge_springs_add_chain(app, s->cat, "Tail_1", &chain) == MGE_ERROR_INVALID_ARGUMENT);
+    mge_spring_chain_default(&chain);
+    ACT_CHECK(s, chain.struct_size == sizeof(chain) && chain.stiffness > 0.0f && chain.max_degrees > 0.0f);
+    ACT_CHECK(s, mge_springs_add_chain(app, s->cat, "Ear", &chain) == MGE_ERROR_NOT_FOUND);
+    ACT_CHECK(s, mge_springs_add_chain(app, s->cat, NULL, &chain) == MGE_ERROR_INVALID_ARGUMENT);
+    ACT_CHECK(s, mge_springs_add_chain(app, gone, "Tail_1", NULL) == MGE_ERROR_INVALID_HANDLE);
+    chain.damping = nan;
+    ACT_CHECK(s, mge_springs_add_chain(app, s->cat, "Tail_1", &chain) == MGE_ERROR_INVALID_ARGUMENT);
+    ACT_CHECK(s, mge_springs_add_chains(app, s->cat, "tail", &chain) == 0);
+    ACT_CHECK(s, mge_springs_add_chains(app, gone, "tail", NULL) == 0);
+    ACT_CHECK(s, mge_springs_set(app, s->cat, NULL, 1.0f) == MGE_ERROR_INVALID_HANDLE); /* None yet */
+    ACT_CHECK(s, mge_springs_add_collider(app, s->cat, "Ear", turn, NULL, 1) == MGE_ERROR_NOT_FOUND);
+    ACT_CHECK(s, mge_springs_add_collider(app, s->cat, NULL, NULL, NULL, 1) == MGE_ERROR_INVALID_ARGUMENT);
+    ACT_CHECK(s, mge_springs_add_collider(app, s->cat, NULL, turn, NULL, -1) == MGE_ERROR_INVALID_ARGUMENT);
+    ACT_CHECK(s, mge_springs_add_bone_collider(app, s->cat, "Head", "Ear", 1) == MGE_ERROR_NOT_FOUND);
+    ACT_CHECK(s, !mge_model_joint(app, s->cat, "Ear", &place) && !mge_model_joint(app, gone, "Head", &place));
+
     /* Nobody there: nothing happens */
+    mge_springs_reset(app, gone);
+    mge_springs_clear(app, gone);
     mge_attention_forget(app, gone, NULL);
     mge_overlay_clear(app, gone);
     mge_gesture_stop(app, gone, NULL);
@@ -145,11 +189,52 @@ static void set_attention(mge_app* app, Acting* s) {
     ACT_CHECK(s, mge_attention_look(app, s->bea, "ana", s->ana, noise, 1.0f, 1.0f) == MGE_OK);
 }
 
+/* A tail that hangs, and a body that it goes around */
+static void set_springs(mge_app* app, Acting* s) {
+    const float below[3] = {0.0f, -0.5f, 0.0f};
+    mge_spring_chain chain;
+    mge_spring_chain_default(&chain);
+    ACT_CHECK(s, mge_springs_add_chains(app, s->cat, "TAIL", NULL) == 1);
+    chain.stiffness = 1.5f;
+    ACT_CHECK(s, mge_springs_add_chain(app, s->cat, "Tail_1", &chain) == MGE_OK); /* The same one */
+    ACT_CHECK(s, mge_springs_add_collider(app, s->cat, "Head", below, below, 0.05f) == MGE_OK);
+    ACT_CHECK(s, mge_springs_add_bone_collider(app, s->cat, "Head", "Tail_1", 0.01f) == MGE_OK);
+    ACT_CHECK(s, mge_springs_set(app, s->cat, NULL, 1.0f) == MGE_OK);
+}
+
+/* How far behind the end of the tail is */
+static float tail_behind(mge_app* app, Acting* s) {
+    mge_transform head;
+    mge_transform end;
+    ACT_CHECK(s, mge_model_joint(app, s->cat, "Head", &head) && mge_model_joint(app, s->cat, "Tail_3", &end));
+    ACT_CHECK(s, fabsf(head.position[1] - 1.0f) < 1e-3f);
+    return head.position[0] - end.position[0];
+}
+static void move_cat(mge_app* app, Acting* s) {
+    const float wind[3] = {-9.0f, 0.0f, 0.0f};
+    mge_transform place;
+    if (s->frame >= 10 && s->frame < 30) { /* 3 m/s, all of a sudden */
+        ACT_CHECK(s, mge_transform_get(app, s->cat, &place) == MGE_OK);
+        place.position[0] += 0.05f;
+        ACT_CHECK(s, mge_transform_set(app, s->cat, &place) == MGE_OK);
+    }
+    if (s->frame == 9) ACT_CHECK(s, fabsf(tail_behind(app, s)) < 1e-3f);
+    if (s->frame == 15) ACT_CHECK(s, tail_behind(app, s) > 0.05f);
+    if (s->frame == 40) ACT_CHECK(s, mge_springs_set(app, s->cat, wind, 1.0f) == MGE_OK);
+    if (s->frame == 98) {
+        ACT_CHECK(s, tail_behind(app, s) > 0.03f);
+        mge_springs_clear(app, s->cat);
+    }
+    if (s->frame == 100) ACT_CHECK(s, fabsf(tail_behind(app, s)) < 1e-3f);
+}
+
 static bool acting_init(mge_app* app, void* user_data) {
     Acting* s = (Acting*)user_data;
     s->body = mge_model_load_memory(app, test_c_skinned_gltf(), strlen(test_c_skinned_gltf()));
     s->head = mge_model_load_memory(app, kFaceGltf, strlen(kFaceGltf));
-    if (!s->body || !s->head) return false;
+    s->tail = mge_model_load_memory(app, kTailGltf, strlen(kTailGltf));
+    if (!s->body || !s->head || !s->tail) return false;
+    s->cat = mge_model_instantiate(app, s->tail);
     s->ana = mge_model_instantiate(app, s->body);
     s->bea = mge_model_instantiate(app, s->head);
 
@@ -177,6 +262,7 @@ static bool acting_init(mge_app* app, void* user_data) {
     ACT_CHECK(s, mge_face_feel(app, s->ana, "proud", 0.8f, 0.0f) == MGE_OK);
 
     set_attention(app, s);
+    set_springs(app, s);
     ACT_CHECK(s, mge_face_from_model(app, s->bea) == MGE_OK);
     mge_face_set_idle(app, s->bea, 0.0f, 0.0f, 0.0f, 7);
     ACT_CHECK(s, mge_face_feel(app, s->bea, "angry", 0.6f, 0.2f) == MGE_OK);
@@ -192,6 +278,7 @@ static void acting_update(mge_app* app, float dt, void* user_data) {
     const float turn[3] = {10.0f, 0.0f, 0.0f};
     (void)dt;
     s->frame++;
+    move_cat(app, s);
     mge_overlay_clear(app, s->ana);
     ACT_CHECK(s, mge_overlay_play(app, s->ana, "Idle", (float)s->frame / 60.0f, true, 0.5f, "Bone",
                                   MGE_BLEND_ADDITIVE_FROM_REST) == MGE_OK);
@@ -266,6 +353,7 @@ int test_c_acting(void) {
     TEST_ASSERT_EQ(state.frame, 100);
     mge_model_destroy(state.body);
     mge_model_destroy(state.head);
+    mge_model_destroy(state.tail);
 
     TEST_ASSERT_EQ(mge_gesture_play(NULL, 0, "nod", 1.0f, 0.0f), MGE_ERROR_INVALID_HANDLE);
     TEST_ASSERT_EQ(mge_viseme_track_key_count(NULL), 0);

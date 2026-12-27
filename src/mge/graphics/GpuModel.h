@@ -2,6 +2,7 @@
 
 #include <mge/core/anim/AnimationClip.h>
 #include <mge/core/anim/Skeleton.h>
+#include <mge/core/anim/SpringBones.h>
 #include <mge/core/ecs/Entity.h>
 #include <mge/core/ecs/Registry.h>
 #include <mge/core/ecs/Transform.h>
@@ -18,6 +19,7 @@
 
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -146,6 +148,7 @@ namespace mge {
         glm::mat4 inverseNodeMatrix{1.0f};
         Pose pose;
         std::vector<glm::mat4> skin;  // Skin matrices of the current pose
+        SpringState springs;          // Of its SpringBones (#550)
         std::uint32_t firstJoint = 0; // In the JointPalette (prepareSkinnedModels)
         MeshMaterial material;
         bool useModelMaterial = true; // As ModelMeshComponent::useModelMaterial
@@ -193,5 +196,8 @@ namespace mge {
     std::vector<std::string> morphTargetsBelow(Registry& registry, Entity root);
     const std::vector<AnimationClip>* clipsBelow(Registry& registry, Entity root);
     const Skeleton* skeletonBelow(Registry& registry, Entity root);
+    // Where a joint of it is in the world, as it was last drawn: for what it holds, or what comes out of it.
+    // Nothing: it has no such joint, or no pose yet
+    std::optional<Transform> jointPlace(Registry& registry, Entity root, std::string_view joint);
 
 } // namespace mge

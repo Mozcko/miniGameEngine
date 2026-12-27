@@ -1607,6 +1607,18 @@ Marks can come from Blender: a node `MARK_bench__posesit` in a glTF file, with `
 ```
 They look along +Z, don't avoid each other, and move their `Transform`: disable a `CharacterController` meanwhile.
 
+Hair, tails and skirts need no clips: `SpringBones` (#550) moves their joints as if they were on springs, late and swinging, with
+gravity and wind, around the body:
+```cpp
+mge::SpringBones& springs = registry.add<mge::SpringBones>(ana);
+springs.addChains(skeleton, "hair");                              // The joints with that in their names, and those below them
+springs.chains[0].stiffness = 1.5f;                               // Swings per second: softer
+springs.colliders.push_back(mge::SpringCollider::between(skeleton, "chest", "neck", 0.12f));
+```
+`updateSkinnedModels` does the rest, at the very end, so they follow walks, gestures and heads that turn. Model them as they hang:
+that is where they rest. After a cut, `springs.reset()`. To put something in a hand, `mge::jointPlace(registry, ana, "hand_r")`
+says where it is.
+
 The camera tells the story too (#547). A shot of a cutscene, or of a `ShotDirector`, can stay where you put it, or be framed from
 where people are, so that it still works when you move them. It can move, be in somebody's hands, and have a focus:
 ```json

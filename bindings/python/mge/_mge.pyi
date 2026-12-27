@@ -6208,6 +6208,42 @@ class ModelInstance:
     @attention_settings.setter
     def attention_settings(self, arg: AttentionSettings, /) -> None: ...
 
+    def add_spring(self, joint: str, chain: SpringChain = ...) -> None:
+        """
+        This joint and all those below it move by themselves: hair, tails, ears, skirts. Again: changes it. Raises KeyError.
+        """
+
+    def add_springs(self, name: str, chain: SpringChain = ...) -> int:
+        """
+        One for each of the highest joints whose names have this in them, such as 'hair'. Returns how many.
+        """
+
+    def add_spring_collider(self, a: Vec3, radius: float, b: Vec3 | None = None, joint: str = '') -> None:
+        """
+        A part of the body that they don't go through: a sphere at a, or a capsule from a to b, in the axes of the joint, or of the model. Raises KeyError.
+        """
+
+    def add_spring_bone_collider(self, start: str, end: str, radius: float) -> None:
+        """
+        The same from a joint to another, such as 'neck' and 'head'. Raises KeyError.
+        """
+
+    def set_springs(self, wind: Vec3 = ..., strength: float = 1.0) -> None:
+        """
+        wind: metres per second, in the world. strength 0: what the animation says. Raises EngineError.
+        """
+
+    def reset_springs(self) -> None:
+        """Again from the animation: at a cut."""
+
+    def clear_springs(self) -> None:
+        """No springs anymore."""
+
+    def joint(self, name: str) -> Transform | None:
+        """
+        Where it is in the world, as it was last drawn: for what it holds. None: it has no such joint, or hasn't moved yet.
+        """
+
     def speak(self, track: VisemeTrack, start: float = 0.0) -> None:
         """Moves the mouth. start: seconds of it that have passed."""
 
@@ -6361,6 +6397,55 @@ class AttentionSettings:
 
     @strength.setter
     def strength(self, arg: float, /) -> None: ...
+
+class SpringChain:
+    """How hair or cloth moves; see ModelInstance.add_spring."""
+
+    def __init__(self) -> None: ...
+
+    @property
+    def stiffness(self) -> float:
+        """Swings per second: less is softer, and comes later."""
+
+    @stiffness.setter
+    def stiffness(self, arg: float, /) -> None: ...
+
+    @property
+    def damping(self) -> float:
+        """0: it goes on swinging; 1: it goes back without that."""
+
+    @damping.setter
+    def damping(self, arg: float, /) -> None: ...
+
+    @property
+    def gravity(self) -> float:
+        """Of 9.81. The pose in the file of the model is how it hangs."""
+
+    @gravity.setter
+    def gravity(self, arg: float, /) -> None: ...
+
+    @property
+    def air(self) -> float:
+        """
+        How much it is held back when the character runs, and moved by the wind.
+        """
+
+    @air.setter
+    def air(self, arg: float, /) -> None: ...
+
+    @property
+    def radius(self) -> float:
+        """Against the colliders, in units of the model."""
+
+    @radius.setter
+    def radius(self, arg: float, /) -> None: ...
+
+    @property
+    def max_degrees(self) -> float:
+        """Of each joint, from where the animation has it."""
+
+    @max_degrees.setter
+    def max_degrees(self, arg: float, /) -> None: ...
 
 class StageSet:
     """The marks of a scene, and its floor; see ModelInstance.walk_to_mark."""

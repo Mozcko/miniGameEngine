@@ -23,6 +23,7 @@
 #include <mge/core/2d/Tilemap.h>
 #include <mge/core/anim/AnimationClip.h>
 #include <mge/core/anim/Skeleton.h>
+#include <mge/core/anim/SpringBones.h>
 #include <mge/physics/MeshCollider.h>
 #include <mge/physics/Collision2D.h>
 #include <mge/physics/PhysicsWorld.h>
@@ -1454,6 +1455,42 @@ namespace {
                            mge::computeSkinMatrices(*skeleton, pose, (*skins)[std::size_t(c)]);
                        }
                        doNotOptimize(*skins);
+                   });
+
+        // Hair and a skirt on each of them (#550): 4 strands of 4 joints against 4 capsules, in steps of 1/60
+        // s
+        std::vector<mge::Joint> hanging(1);
+        hanging[0].name = "head";
+        hanging[0].rest.position = {0.0f, 1.6f, 0.0f};
+        auto springs = std::make_shared<mge::SpringBones>();
+        for (int strand = 0; strand < 4; ++strand) {
+            const float angle = 1.5708f * float(strand);
+            for (int i = 0; i < 4; ++i) {
+                mge::Joint joint;
+                joint.name = "strand_" + std::to_string(strand) + "_" + std::to_string(i);
+                joint.parent = i == 0 ? 0 : int(hanging.size()) - 1;
+                joint.rest.position = i == 0 ? glm::vec3(std::cos(angle), 0.0f, std::sin(angle)) * 0.12f
+                                             : glm::vec3(0.0f, -0.08f, 0.0f);
+                hanging.push_back(joint);
+            }
+            springs->chains.push_back({"strand_" + std::to_string(strand) + "_0"});
+            springs->colliders.push_back(
+                {"head", {0.0f, -0.1f * float(strand), 0.0f}, {0.0f, -0.1f * float(strand + 1), 0.0f}, 0.1f});
+        }
+        auto hair = std::make_shared<mge::Skeleton>(std::move(hanging));
+        auto states = std::make_shared<std::vector<mge::SpringState>>(kCharacters);
+        runner.add("anim: 100 characters x 16 joints on springs", "ns/character", kCharacters,
+                   [springs, hair, poses, states, t] {
+                       *t += 1.0f / 60.0f;
+                       for (int c = 0; c < kCharacters; c++) {
+                           mge::Pose& pose = (*poses)[std::size_t(c)];
+                           hair->restPose(pose);
+                           glm::mat4 place(1.0f);
+                           place[3].x = 0.3f * std::sin(5.0f * *t + float(c));
+                           mge::applySprings(*springs, *hair, pose, place, 1.0f / 60.0f,
+                                             (*states)[std::size_t(c)]);
+                       }
+                       doNotOptimize(*poses);
                    });
     }
 

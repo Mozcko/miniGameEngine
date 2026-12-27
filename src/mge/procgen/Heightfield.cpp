@@ -389,19 +389,19 @@ namespace mge {
             const Node node = stack[--count];
             if (node.distance > closest) continue;
             if (node.level > 0) {
-                std::array<Node, 4> children;
-                std::size_t found = 0;
+                // The nearest last, so that it comes first
+                const std::size_t base = count;
                 const glm::ivec2 size = m_levels[std::size_t(node.level - 1)].size;
                 for (int i = 0; i < 4; ++i) {
                     const glm::ivec2 child = node.block * 2 + glm::ivec2(i & 1, i >> 1);
                     if (child.x >= size.x || child.y >= size.y) continue;
                     const auto t = intersectRayAabb(ray, boxOf(node.level - 1, child));
-                    if (t && *t <= closest) children[found++] = {node.level - 1, child, *t};
+                    if (!t || *t > closest) continue;
+                    std::size_t place = count++;
+                    for (; place > base && stack[place - 1].distance < *t; --place)
+                        stack[place] = stack[place - 1];
+                    stack[place] = {node.level - 1, child, *t};
                 }
-                // The nearest last, so that it comes first
-                std::sort(children.begin(), children.begin() + std::ptrdiff_t(found),
-                          [](const Node& a, const Node& b) { return a.distance > b.distance; });
-                for (std::size_t i = 0; i < found; ++i) stack[count++] = children[i];
                 continue;
             }
             // The cells of the block that are under its part of the ray
