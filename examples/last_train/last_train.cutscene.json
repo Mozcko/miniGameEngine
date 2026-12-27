@@ -39,6 +39,7 @@
           {"time": 9.2},
           {"time": 9.9, "rotation": [0, -72, 0], "ease": "inOutSine"}
         ]},
+        {"type": "gesture", "actor": "Ana", "cues": [{"time": 2.2, "name": "shake", "weight": 0.5}, {"time": 10.2, "name": "nod"}]},
         {"type": "emotion", "actor": "Ana", "keys": [
           {"time": 0, "emotion": "sad", "intensity": 0.75, "in": 0},
           {"time": 5.6, "emotion": "surprised", "intensity": 0.9, "in": 0.6},
@@ -96,6 +97,7 @@
           {"time": 6.5}, {"time": 7.3, "rotation": [0, 25, 0], "ease": "inOutSine"},
           {"time": 11}, {"time": 14, "rotation": [0, -70, 0], "ease": "inOutSine"}
         ]},
+        {"type": "gesture", "actor": "Ben", "cues": [{"time": 11.6, "name": "nod", "weight": 0.7}]},
         {"type": "emotion", "actor": "Ben", "keys": [{"time": 0, "emotion": "sad", "in": 1}]},
         {"type": "emotion", "actor": "Ana", "keys": [{"time": 7.6, "emotion": "happy", "intensity": 0.6}]},
         {"type": "event", "cues": [{"time": 16.5, "name": "ending", "args": ["leave"]}]}

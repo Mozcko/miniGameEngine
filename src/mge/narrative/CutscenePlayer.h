@@ -67,7 +67,9 @@ namespace mge::narrative {
     // Actors with a LipSync say their lines (#542): updateLipSync goes after this and before
     // updateSkinnedModels. What the game gives them to say meanwhile, such as the lines of the dialogue, goes
     // first. In the same way, those with a Face feel what the "emotion" tracks say (#543), with updateFaces
-    // after this; what the game makes them feel meanwhile lasts until the next key.
+    // after this; what the game makes them feel meanwhile lasts until the next key. And those with
+    // BodyGestures make the ones of the "gesture" tracks (#544). At the end of a section, one that isn't over
+    // goes on by itself.
     class CutscenePlayer {
     public:
         CutscenePlayer() = default;
@@ -158,6 +160,9 @@ namespace mge::narrative {
         void moveFaces(Registry& registry);
         void playedClips(const CutsceneSection& section, float time,
                          std::vector<std::pair<Entity, ClipPlay>>& out) const;
+        void letGesturesGoOn(Registry& registry);
+        void checkNames(Registry& registry) const;
+        float elapsed(float since) const; // Since that moment of the section, with what it has waited
         void clearOverlays(Registry& registry);
         bool fireUntil(const CutsceneSection& section, float time, Firing how); // true: it waits
         void fireShot(const CutsceneCameraKey& key, bool skipped);
@@ -177,6 +182,11 @@ namespace mge::narrative {
         std::string m_branch;
         float m_time = 0.0f;
         double m_held = 0.0; // Seconds that it has waited, for what loops
+        struct Wait {
+            float time = 0.0f;
+            float seconds = 0.0f;
+        };
+        std::vector<Wait> m_waits; // In this section
         std::size_t m_nextCue = 0;
         std::size_t m_nextShot = 0;
         bool m_playing = false;

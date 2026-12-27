@@ -1,0 +1,40 @@
+// C declarations of overlays, gestures, faces and mouths (#541-#544); see Acting.cs
+using System.Runtime.InteropServices;
+
+namespace Mge.Interop;
+
+public static unsafe partial class Native
+{
+    [LibraryImport(Library, EntryPoint = "mge_overlay_clear")] public static partial void OverlayClear(nint app, ulong entity);
+    [LibraryImport(Library, EntryPoint = "mge_overlay_play", StringMarshalling = StringMarshalling.Utf8)] public static partial int OverlayPlay(nint app, ulong entity, string clip, float time, [MarshalAs(UnmanagedType.U1)] bool loop, float weight, string? joint, int blend);
+    [LibraryImport(Library, EntryPoint = "mge_overlay_set_morph", StringMarshalling = StringMarshalling.Utf8)] public static partial int OverlaySetMorph(nint app, ulong entity, string target, float value, float weight);
+    [LibraryImport(Library, EntryPoint = "mge_overlay_turn_joint", StringMarshalling = StringMarshalling.Utf8)] public static partial int OverlayTurnJoint(nint app, ulong entity, string joint, float* degrees);
+    [LibraryImport(Library, EntryPoint = "mge_gestures_load", StringMarshalling = StringMarshalling.Utf8)] public static partial int GesturesLoad(nint app, ulong entity, string path);
+    [LibraryImport(Library, EntryPoint = "mge_gestures_parse", StringMarshalling = StringMarshalling.Utf8)] public static partial int GesturesParse(nint app, ulong entity, string json);
+    [LibraryImport(Library, EntryPoint = "mge_gestures_basic", StringMarshalling = StringMarshalling.Utf8)] public static partial int GesturesBasic(nint app, ulong entity, string head, string? shoulderLeft, string? shoulderRight);
+    [LibraryImport(Library, EntryPoint = "mge_gesture_play", StringMarshalling = StringMarshalling.Utf8)] public static partial int GesturePlay(nint app, ulong entity, string name, float weight, float from);
+    [LibraryImport(Library, EntryPoint = "mge_gesture_stop", StringMarshalling = StringMarshalling.Utf8)] public static partial void GestureStop(nint app, ulong entity, string? name);
+    [LibraryImport(Library, EntryPoint = "mge_gesture_playing", StringMarshalling = StringMarshalling.Utf8)][return: MarshalAs(UnmanagedType.U1)] public static partial bool GesturePlaying(nint app, ulong entity, string? name);
+    [LibraryImport(Library, EntryPoint = "mge_face_load", StringMarshalling = StringMarshalling.Utf8)] public static partial int FaceLoad(nint app, ulong entity, string path);
+    [LibraryImport(Library, EntryPoint = "mge_face_parse", StringMarshalling = StringMarshalling.Utf8)] public static partial int FaceParse(nint app, ulong entity, string json);
+    [LibraryImport(Library, EntryPoint = "mge_face_from_model")] public static partial int FaceFromModel(nint app, ulong entity);
+    [LibraryImport(Library, EntryPoint = "mge_face_feel", StringMarshalling = StringMarshalling.Utf8)] public static partial int FaceFeel(nint app, ulong entity, string? emotion, float intensity, float seconds);
+    [LibraryImport(Library, EntryPoint = "mge_face_emotion", StringMarshalling = StringMarshalling.Utf8)] public static partial float FaceEmotion(nint app, ulong entity, string emotion);
+    [LibraryImport(Library, EntryPoint = "mge_face_blink")] public static partial void FaceBlink(nint app, ulong entity);
+    [LibraryImport(Library, EntryPoint = "mge_face_lids")] public static partial float FaceLids(nint app, ulong entity);
+    [LibraryImport(Library, EntryPoint = "mge_face_look")] public static partial void FaceLook(nint app, ulong entity, float left, float up);
+    [LibraryImport(Library, EntryPoint = "mge_face_set_idle")] public static partial void FaceSetIdle(nint app, ulong entity, float blinkEvery, float glanceEvery, float glanceDegrees, uint seed);
+    [LibraryImport(Library, EntryPoint = "mge_viseme_track_load", StringMarshalling = StringMarshalling.Utf8)] public static partial nint VisemeTrackLoad(string path);
+    [LibraryImport(Library, EntryPoint = "mge_viseme_track_parse", StringMarshalling = StringMarshalling.Utf8)] public static partial nint VisemeTrackParse(string text);
+    [LibraryImport(Library, EntryPoint = "mge_viseme_track_from_text", StringMarshalling = StringMarshalling.Utf8)] public static partial nint VisemeTrackFromText(string text, float seconds, string? language);
+    [LibraryImport(Library, EntryPoint = "mge_viseme_track_destroy")] public static partial void VisemeTrackDestroy(nint track);
+    [LibraryImport(Library, EntryPoint = "mge_viseme_track_duration")] public static partial float VisemeTrackDuration(nint track);
+    [LibraryImport(Library, EntryPoint = "mge_viseme_track_key_count")] public static partial int VisemeTrackKeyCount(nint track);
+    [LibraryImport(Library, EntryPoint = "mge_viseme_track_key")] public static partial nint VisemeTrackKey(nint track, int index, out float time, out float weight);
+    [LibraryImport(Library, EntryPoint = "mge_lip_sync_speak")] public static partial int LipSyncSpeak(nint app, ulong entity, nint track, float offset);
+    [LibraryImport(Library, EntryPoint = "mge_lip_sync_follow")] public static partial void LipSyncFollow(nint app, ulong entity, float seconds);
+    [LibraryImport(Library, EntryPoint = "mge_lip_sync_set_level")] public static partial void LipSyncSetLevel(nint app, ulong entity, float level);
+    [LibraryImport(Library, EntryPoint = "mge_lip_sync_stop")] public static partial void LipSyncStop(nint app, ulong entity);
+    [LibraryImport(Library, EntryPoint = "mge_lip_sync_speaking")][return: MarshalAs(UnmanagedType.U1)] public static partial bool LipSyncSpeaking(nint app, ulong entity);
+    [LibraryImport(Library, EntryPoint = "mge_lip_sync_viseme", StringMarshalling = StringMarshalling.Utf8)] public static partial float LipSyncViseme(nint app, ulong entity, string viseme);
+}

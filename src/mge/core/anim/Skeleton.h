@@ -58,6 +58,15 @@ namespace mge {
     // Weights 0 and 1 return the inputs exactly. out may alias a or b.
     void blendPoses(const Pose& a, const Pose& b, float weight, Pose& out);
 
+    // Additive animation (#544): only what a pose changes from a reference, to put it over another one. A nod
+    // is the same when sitting and when walking.
+    // out = what goes from the reference to the pose, joint by joint. out may alias pose
+    void subtractPose(const Pose& pose, const Pose& reference, Pose& out);
+    // base = base and that difference, as much as the weight says; 0 leaves it exactly as it is.
+    // jointWeights: a mask as in AnimatorLayer; empty: all joints
+    void addPose(Pose& base, const Pose& difference, float weight,
+                 const std::vector<float>& jointWeights = {});
+
     // CPU reference skinning of one position: sum of weights[i] * skin[joints[i]] * p (weights should add to
     // 1)
     glm::vec3 skinPosition(const std::vector<glm::mat4>& skin, const glm::vec3& position,

@@ -76,6 +76,36 @@ namespace mge {
         for (std::size_t j = 0; j < out.size(); ++j) out[j] = out[j] * skeleton.joints()[j].inverseBind;
     }
 
+    void subtractPose(const Pose& pose, const Pose& reference, Pose& out) {
+        const std::size_t count = std::min(pose.local.size(), reference.local.size());
+        out.local.resize(count);
+        for (std::size_t i = 0; i < count; ++i) {
+            const Transform to = pose.local[i];
+            const Transform& from = reference.local[i];
+            Transform& t = out.local[i];
+            t.position = to.position - from.position;
+            t.rotation = glm::normalize(glm::conjugate(from.rotation) * to.rotation);
+            for (int axis = 0; axis < 3; ++axis)
+                t.scale[axis] = from.scale[axis] != 0.0f ? to.scale[axis] / from.scale[axis] : 1.0f;
+        }
+    }
+
+    void addPose(Pose& base, const Pose& difference, float weight, const std::vector<float>& jointWeights) {
+        const std::size_t count = std::min(base.local.size(), difference.local.size());
+        const glm::quat still(1.0f, 0.0f, 0.0f, 0.0f);
+        for (std::size_t i = 0; i < count; ++i) {
+            const float mask = jointWeights.empty() ? 1.0f : i < jointWeights.size() ? jointWeights[i] : 0.0f;
+            const float w = weight * mask;
+            if (w <= 0.0f) continue;
+            const Transform& d = difference.local[i];
+            Transform& t = base.local[i];
+            t.position += d.position * w;
+            t.scale *= glm::mix(glm::vec3(1.0f), d.scale, w);
+            const glm::quat turn = d.rotation.w < 0.0f ? -d.rotation : d.rotation;
+            t.rotation = glm::normalize(t.rotation * glm::slerp(still, turn, w));
+        }
+    }
+
     void blendPoses(const Pose& a, const Pose& b, float weight, Pose& out) {
         const std::size_t count = std::min(a.local.size(), b.local.size());
         if (weight <= 0.0f) {

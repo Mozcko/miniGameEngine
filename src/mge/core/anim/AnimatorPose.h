@@ -27,8 +27,8 @@ namespace mge {
     std::vector<float> maskFromJoint(const Skeleton& skeleton, int joint);
 
     // Full pose of the animator: layer 0, then every further layer blended over it with layer.weight times
-    // its joint mask (AnimatorLayer::jointWeights). Joints a layer doesn't cover keep the layers below bit
-    // for bit.
+    // its joint mask (AnimatorLayer::jointWeights), or added to it (AnimatorLayer::blend, #544). Joints a
+    // layer doesn't cover keep the layers below bit for bit.
     void evaluateAnimator(const Animator& animator, const Skeleton& skeleton,
                           const std::vector<AnimationClip>& clips, Pose& pose);
 

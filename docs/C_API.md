@@ -428,6 +428,29 @@ headless and need no app; strings they return stay valid until the next call on 
 | `mge_animator_controller_create()` | One-layer state machine: `_add_parameter` (float/bool/trigger), `_add_state(name, clip, duration, speed, loop)`, `_add_event`, `_add_transition(from, to, crossfade, exit_time)`, `_add_condition`, `_set_default_state`. |
 | `mge_animator_attach(app, root, controller)` | Attaches a copy to an instance; then `mge_animator_set_float/bool/trigger`, `_current_state(_name)`, `_normalized_time`, `_event_count/_event_name` (events of the last step, valid until the next frame). |
 
+### Acting (#541–#544)
+What goes over the animation of a character. `entity` is the root of its model; it all moves by itself, before `on_render`. On
+each joint or morph target the later ones win: clip or animator, overlay, gestures, emotions, the mouth that speaks, blinks.
+```c
+mge_face_from_model(app, ana);                                      /* Morph targets of ARKit or Oculus; or mge_face_load */
+mge_gestures_basic(app, ana, "head", "shoulder_l", "shoulder_r");
+mge_face_feel(app, ana, "angry", 0.6f, 0.35f);
+mge_gesture_play(app, ana, "nod", 1.0f, 0.0f);
+mge_viseme_track* line = mge_viseme_track_from_text("Who told you that?", 0.0f, "en"); /* Or _load: mge lipsync */
+mge_lip_sync_speak(app, ana, line, 0.0f);
+mge_viseme_track_destroy(line);                                     /* She goes on */
+```
+
+| Function | Description |
+|----------|-------------|
+| `mge_overlay_play(app, entity, clip, time, loop, weight, joint, blend)` | A clip over the animation, whole or from a joint, instead of it or added. `mge_overlay_set_morph`, `mge_overlay_turn_joint`. They stay until `mge_overlay_clear`: each frame, clear and say again. |
+| `mge_gestures_load/parse/basic` | The gestures that a character knows: a `.gestures.json`, or nod, shake, tilt and shrug for any skeleton. |
+| `mge_gesture_play(app, entity, name, weight, from)` | A short movement over whatever it is doing; `mge_gesture_stop`, `mge_gesture_playing`. |
+| `mge_face_load/parse/from_model` | What its face can do, and the shapes of its mouth: a `.face.json`, or its morph targets. |
+| `mge_face_feel(app, entity, emotion, intensity, seconds)` | Goes there from what it feels now; `mge_face_emotion` says how much. `mge_face_blink`, `mge_face_lids`, `mge_face_look`, `mge_face_set_idle`. |
+| `mge_viseme_track_load/parse/from_text` | What a mouth does during a voice; `_duration`, `_key_count`, `_key`, `_destroy`. |
+| `mge_lip_sync_speak(app, entity, track, offset)` | Moves the mouth; `mge_lip_sync_follow` with the time of the audio. Without a track, `mge_lip_sync_set_level` with its loudness. `_stop`, `_speaking`, `_viseme`. |
+
 ### Audio & Synthesis
 | Function | Description |
 | :--- | :--- |

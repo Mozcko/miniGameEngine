@@ -3,6 +3,7 @@
 
 #include <mge/core/AssetManager.h>
 #include <mge/core/anim/Face.h>
+#include <mge/core/anim/BodyGesture.h>
 #include <mge/core/anim/LipSync.h>
 #include <mge/core/ecs/Camera.h>
 #include <mge/core/ecs/Registry.h>
@@ -43,6 +44,8 @@ namespace {
                     {"time": 1, "value": 0}, {"time": 2, "value": 1, "ease": "linear"}]},
                 {"type": "emotion", "actor": "Ana", "keys": [
                     {"time": 0.5, "emotion": "sad"}, {"time": 2, "emotion": "angry", "intensity": 0.8, "in": 1}]},
+                {"type": "gesture", "actor": "Ana", "cues": [{"time": 1.9, "name": "nod"},
+                                                              {"time": 3.4, "name": "nod", "weight": 0.5}]},
                 {"type": "value", "name": "rain", "keys": [{"time": 0, "value": 2}, {"time": 4, "value": 4, "ease": "linear"}]},
                 {"type": "sound", "cues": [{"time": 0, "id": "rain"}]},
                 {"type": "line", "cues": [{"time": 0.5, "speaker": "Ana", "text": "You came.", "voice": "ana_1", "duration": 1}]},
@@ -86,6 +89,7 @@ namespace {
             runner = std::make_unique<DialogueRunner>(program);
             ana = registry.create();
             registry.add<Transform>(ana).position = {0.0f, 0.0f, 2.0f};
+            registry.add<BodyGestures>(ana).library = GestureLibrary::basic("head");
             registry.add<Face>(ana).rig.emotions = {{"sad", {}}, {"angry", {}}, {"happy", {}}};
             ben = registry.create();
             registry.add<Transform>(ben).position = {1.0f, 0.0f, 0.0f};
@@ -326,6 +330,11 @@ TEST_CASE("cutscene: a moment is the same wherever it's reached from (#541)") {
         CHECK(sought.clips()[i].time == stepped.clips()[i].time);
         CHECK(sought.clips()[i].weight == stepped.clips()[i].weight);
     }
+    const auto nods = [](Stage& s) { return s.registry.get<AnimationOverlay>(s.ana).turns; };
+    REQUIRE(nods(sought).size() == 1);
+    REQUIRE(nods(stepped).size() == 1);
+    CHECK(nods(sought)[0].turn == nods(stepped)[0].turn);
+    CHECK(nods(sought)[0].turn.x > 0.01f);
     CHECK(sought.feels("sad") > 0.5f);
     CHECK(sought.feels("sad") == stepped.feels("sad"));
     CHECK(sought.feels("angry") > 0.05f);
@@ -443,6 +452,43 @@ TEST_CASE("cutscene: what they feel, and what the dialogue makes them feel (#543
     CHECK_FALSE(face.held());
     face.update(1.0f);
     CHECK(s.feels("happy") == doctest::Approx(0.7f)); // As the game has it
+}
+
+TEST_CASE("cutscene: gestures end while it waits, and go on after a section (#544)") {
+    Stage s;
+    const auto nods = [&] {
+        const std::vector<JointTurn>& turns = s.registry.get<AnimationOverlay>(s.ana).turns;
+        return std::any_of(turns.begin(), turns.end(),
+                           [](const JointTurn& turn) { return turn.source == OverlaySource::Cutscene; });
+    };
+    s.player.play();
+    s.update(3.4f);
+    s.update(0.2f);
+    REQUIRE(s.player.waiting());
+    CHECK(nods());
+    s.update(1.0f);
+    CHECK_FALSE(nods());
+    s.player.resume();
+    s.runner->start("Ask"); // Without its end the player would wait
+    while (s.runner->running()) {
+        if (s.runner->step() == DialogueRunner::Step::Options) s.runner->choose(0);
+        s.runner->advance();
+    }
+    s.update(0.1f);
+    CHECK(s.player.time() == doctest::Approx(3.6f));
+    CHECK_FALSE(nods()); // It doesn't nod again
+
+    s.player.play();
+    s.player.seek(s.registry, 3.45f);
+    s.player.setDialogue(nullptr);
+    s.update(0.06f);
+    s.player.resume();
+    s.update(0.55f);
+    REQUIRE(s.player.section() == "goodbye");
+    BodyGestures& gestures = s.registry.get<BodyGestures>(s.ana);
+    CHECK(gestures.playing("nod"));
+    updateBodyGestures(s.registry, 1.0f);
+    CHECK_FALSE(gestures.playing("nod"));
 }
 
 TEST_CASE("cutscene: waiting, pausing, stopping (#541)") {
