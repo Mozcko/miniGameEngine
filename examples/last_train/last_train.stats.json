@@ -2,6 +2,8 @@
   "format": "mge-choice-stats",
   "players": 1000,
   "choices": {
-    "last_word": {"go": 380, "stay": 620}
+    "letter": {"truth": 540, "lie": 170, "silence": 290},
+    "last_word": {"go": 380, "stay": 620},
+    "suitcase": {"saved": 270, "forgotten": 110}
   }
 }

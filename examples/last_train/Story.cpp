@@ -64,6 +64,14 @@ namespace last_train {
             rig.eyes = {"eye_l", "eye_r"};
             return rig;
         }
+        // With a hand: forwards, and back. `tilt`: out from the body
+        mge::BodyGesture reach(const char* arm, float tilt, float from) {
+            mge::BodyGesture gesture;
+            const glm::vec3 out(-38.0f, 0.0f, tilt);
+            gesture.turns.push_back(
+                {arm, {{0.0f, glm::vec3(0.0f)}, {0.5f, out}, {from, out}, {from + 0.6f, glm::vec3(0.0f)}}});
+            return gesture;
+        }
         // Both have the same skeleton and clips
         std::shared_ptr<const mge::StageMoves> moves() {
             auto out = std::make_shared<mge::StageMoves>();
@@ -90,8 +98,10 @@ namespace last_train {
             mge::Face& own = registry.add<mge::Face>(person);
             own.rig = face();
             own.seed = person == m_ana ? 1 : 2;
-            registry.add<mge::BodyGestures>(person).library =
-                mge::GestureLibrary::basic("head", "shoulder_l", "shoulder_r");
+            mge::GestureLibrary& gestures = registry.add<mge::BodyGestures>(person).library;
+            gestures = mge::GestureLibrary::basic("head", "shoulder_l", "shoulder_r");
+            gestures.gestures["give"] = reach("arm_r", 0.0f, 0.7f);
+            gestures.gestures["take"] = reach("arm_l", 0.0f, 0.6f);
             registry.add<mge::Attention>(person); // LastTrainApp says with which joints
             registry.add<mge::LipSync>(person).shapes = own.rig.visemes;
         }
@@ -111,6 +121,7 @@ namespace last_train {
         m_player.bind("Train", m_train);
         m_player.setCamera(m_camera);
         m_player.setDialogue(&m_runner);
+        m_player.setQuickTime(&m_quick);
         m_player.dialogueCamera.player = "Ben";  // The answers are his
         m_player.dialogueCamera.opening = false; // Both have just been in a shot
         m_valid = load(folder);
@@ -122,6 +133,10 @@ namespace last_train {
         stage->marks["bench"] = {{0.35f, 0.0f, -2.12f}, mge::facing(0.0f), "sit"};
         stage->marks["by_the_bench"] = {{-0.85f, 0.0f, -1.35f}, mge::facing(90.0f), {}};
         stage->marks["far_end"] = {{-12.2f, 0.0f, -1.35f}, mge::facing(90.0f), {}};
+        stage->marks["suitcase"] = {{0.42f, 0.0f, -1.35f}, mge::facing(130.0f), {}};
+        stage->marks["halfway"] = {{-0.35f, 0.0f, -0.75f}, mge::facing(25.0f), {}};
+        stage->marks["at_the_train"] = {{0.2f, 0.0f, 0.68f}, mge::facing(12.0f), {}};
+        stage->marks["goodbye"] = {{-0.85f, 0.0f, -1.35f}, mge::facing(25.0f), {}};
         stage->marks["train_door"] = {{0.35f, 0.0f, 1.45f}, mge::facing(-160.0f), {}};
         const std::shared_ptr<const mge::StageMoves> known = moves();
         for (const mge::Entity person : {m_ana, m_ben}) m_registry.add<mge::Staging>(person).moves = known;
@@ -173,6 +188,7 @@ namespace last_train {
 
     void Story::start() {
         m_ending.clear();
+        m_quick.cancel();
         m_choices.forgetChapter(m_chapter.chapterId);
         m_choices.beginChapter(m_chapter.chapterId);
         m_runner = mge::DialogueRunner(m_program);
@@ -195,7 +211,16 @@ namespace last_train {
     void Story::skip() {
         m_player.skip(m_registry);
         m_sounds.clear();
+        m_lines.clear();
         handleEvents();
+    }
+
+    // Of the section and its time, as everything else, so that it is right after skipping, too
+    mge::Entity Story::suitcaseWith() const {
+        if (m_choices.option("suitcase") != "saved") return mge::kNullEntity;
+        if (m_player.section() != "saved") return m_ana; // She leaves with it
+        const float who = m_player.value("suitcase");
+        return who > 1.5f ? m_ana : who > 0.5f ? m_ben : mge::kNullEntity;
     }
 
     void Story::handleCommands() {
@@ -214,16 +239,17 @@ namespace last_train {
         using Type = mge::narrative::CutsceneEvent::Type;
         for (const mge::narrative::CutsceneEvent& event : m_player.takeEvents()) {
             if (event.type == Type::Sound) m_sounds.push_back(event.id);
+            if (event.type == Type::Line && !event.skipped) m_lines.push_back(event);
+            if (event.type == Type::QteOver) { // She remembers who ran, and nothing of who didn't
+                m_choices.record(event.id, event.won ? "saved" : "forgotten");
+                if (event.won) m_choices.remember("Ana");
+            }
             if (event.type == Type::Event && event.id == "ending" && !event.args.empty())
                 m_ending = event.args[0];
             else if (event.type == Type::Event && event.skipped && // A command of the dialogue, maybe
                      !m_choices.handleCommand({event.id, event.args}, true))
                 m_stage.handleCommand(m_registry, {event.id, event.args}, true);
         }
-    }
-
-    std::vector<std::string> Story::takeSounds() {
-        return std::exchange(m_sounds, {});
     }
 
 } // namespace last_train

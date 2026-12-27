@@ -25,6 +25,13 @@ namespace {
         if (runner.step() == mge::DialogueRunner::Step::Options) runner.choose(answer);
         if (runner.step() != mge::DialogueRunner::Step::Command) runner.advance(); // The story does those
     }
+    // And with the control of each quick time event, or without touching anything
+    void play(Story& story, float dt, bool quick) {
+        mge::narrative::QteInput input;
+        input.pressed = input.down = quick;
+        story.quick().update(dt, input);
+        story.update(dt);
+    }
 } // namespace
 
 TEST_CASE("whoever speaks moves the mouth (#542)") {
@@ -49,50 +56,70 @@ TEST_CASE("whoever speaks moves the mouth (#542)") {
         ++lines;
         runner.advance();
     }
-    CHECK(lines == 7);
+    CHECK(lines == 9);
 }
 
-TEST_CASE("both choices end as they should, also when they are skipped (#541)") {
-    for (const std::size_t answer : {std::size_t(0), std::size_t(1)}) {
+TEST_CASE("each way to play it ends as it should, also when it is skipped (#541, #551)") {
+    struct Way {
+        std::size_t answer;
+        bool quick;
+        const char* letter;
+        const char* ending;
+        const char* suitcase;
+        std::vector<std::string> sounds;
+    };
+    for (const Way& way :
+         {Way{0, true, "truth", "leave", "saved", {"night", "train", "whistle", "doors"}},
+          Way{0, false, "truth", "leave", "forgotten", {"night", "train", "whistle", "doors"}},
+          Way{1, false, "lie", "stay", "", {"night", "train"}}}) {
+        CAPTURE(way.ending);
+        CAPTURE(way.suitcase);
         mge::Registry played, skipped;
         Story story(played), quick(skipped);
         REQUIRE(story.valid());
         story.start();
-        std::vector<std::string> sounds;
+        std::vector<std::string> sounds, said;
         for (int i = 0; i < 3000 && story.player().playing(); ++i) {
-            story.update(1.0f / 30.0f);
-            talk(story, answer);
+            play(story, 1.0f / 30.0f, way.quick);
+            talk(story, way.answer);
             for (std::string& sound : story.takeSounds()) sounds.push_back(std::move(sound));
+            for (const auto& line : story.takeLines()) said.push_back(line.speaker);
         }
-        CHECK(story.ending() == (answer == 0 ? "leave" : "stay"));
+        CHECK(story.ending() == way.ending);
+        CHECK(sounds == way.sounds);
+        CHECK(said.size() == (way.answer == 0 ? 2u : 0u));
         // Ana remembers it (#549), and the end says what the others did
-        CHECK(story.choices().option("last_word") == (answer == 0 ? "go" : "stay"));
-        CHECK(story.choices().takeNotices().size() == 1);
+        CHECK(story.choices().option("letter") == way.letter);
+        CHECK(story.choices().option("last_word") == (way.answer == 0 ? "go" : "stay"));
+        CHECK(story.choices().option("suitcase") == way.suitcase);
+        CHECK(story.choices().takeNotices().size() == (way.quick ? 3u : 2u));
         const std::vector<mge::narrative::ChoiceSummary> summary = story.summary();
-        REQUIRE(summary.size() == 1);
-        CHECK(summary[0].options.at(answer).chosen);
-        CHECK(*summary[0].options.at(answer).share == doctest::Approx(answer == 0 ? 0.38f : 0.62f));
-        CHECK(sounds == (answer == 0 ? std::vector<std::string>{"night", "train", "doors"}
-                                     : std::vector<std::string>{"night", "train"}));
+        REQUIRE(summary.size() == 3);
+        CHECK(summary[1].options.at(way.answer).chosen);
+        CHECK(*summary[1].options.at(way.answer).share == doctest::Approx(way.answer == 0 ? 0.38f : 0.62f));
+        CHECK(summary[2].made == (way.answer == 0));
 
+        // To what nobody can do for the player: two answers, and the suitcase
         quick.start();
-        quick.skip();
-        REQUIRE(quick.player().waiting());
-        talk(quick, answer);
-        while (quick.dialogue().running()) {
-            quick.update(0.0f);
-            talk(quick, answer);
+        for (int stops = 0; stops < 20 && quick.player().playing(); ++stops) {
+            quick.skip();
+            for (int i = 0; i < 200 && (quick.dialogue().running() || quick.player().inQte()); ++i) {
+                talk(quick, way.answer);
+                play(quick, quick.player().inQte() ? 1.0f / 30.0f : 0.0f, way.quick);
+            }
         }
-        quick.skip();
         CHECK_FALSE(quick.player().playing());
         CHECK(quick.ending() == story.ending());
+        CHECK(quick.choices().option("suitcase") == way.suitcase);
         const auto at = [](mge::Registry& registry, mge::Entity entity) {
             return registry.get<mge::Transform>(entity).position;
         };
         CHECK(at(played, story.ana()) == at(skipped, quick.ana()));
         CHECK(at(played, story.ben()) == at(skipped, quick.ben()));
         CHECK(at(played, story.train()) == at(skipped, quick.train()));
-        CHECK((at(played, story.ana()).x < -50.0f) == (answer == 0)); // On the train
+        CHECK((at(played, story.ana()).x < -50.0f) == (way.answer == 0)); // On the train
+        CHECK(story.suitcaseWith() == (way.quick ? story.ana() : mge::kNullEntity));
+        CHECK(quick.suitcaseWith() == (way.quick ? quick.ana() : mge::kNullEntity));
     }
 }
 

@@ -6,9 +6,11 @@
 #include <mge/narrative/ChoiceLog.h>
 #include <mge/narrative/CutscenePlayer.h>
 #include <mge/narrative/DialogueStage.h>
+#include <mge/narrative/QuickTime.h>
 
 #include <filesystem>
 #include <string>
+#include <utility>
 #include <vector>
 
 // What happens at the station, without a window: the cutscene, its dialogue and the actors
@@ -24,7 +26,7 @@ namespace last_train {
 
         void start();
         void update(float dt); // Before updateSkinnedModels
-        void skip();           // To the choice, or to the end
+        void skip();           // To the choice, to the quick time event, or to the end
 
         mge::Entity ana() const { return m_ana; }
         mge::Entity ben() const { return m_ben; }
@@ -33,8 +35,12 @@ namespace last_train {
         mge::narrative::CutscenePlayer& player() { return m_player; }
         const mge::narrative::CutscenePlayer& player() const { return m_player; }
         mge::DialogueRunner& dialogue() { return m_runner; }
+        mge::narrative::QuickTime& quick() { return m_quick; } // The game updates it before this (#548)
         const std::string& ending() const { return m_ending; } // "leave" or "stay", at the end
-        std::vector<std::string> takeSounds();                 // Of the cutscene, since the last call
+        // Of the cutscene, since the last call
+        std::vector<std::string> takeSounds() { return std::exchange(m_sounds, {}); }
+        std::vector<mge::narrative::CutsceneEvent> takeLines() { return std::exchange(m_lines, {}); }
+        mge::Entity suitcaseWith() const; // Who carries it. kNullEntity: it is by the bench
         mge::narrative::ChoiceLog& choices() { return m_choices; }
         // What was chosen, and what others did (#549)
         std::vector<mge::narrative::ChoiceSummary> summary() const {
@@ -52,12 +58,14 @@ namespace last_train {
         mge::DialogueRunner m_runner;
         mge::narrative::CutscenePlayer m_player;
         mge::narrative::DialogueStage m_stage; // What they do during the dialogue
+        mge::narrative::QuickTime m_quick;
         mge::Entity m_ana, m_ben, m_train, m_camera;
         mge::narrative::ChapterManifest m_chapter;
         mge::narrative::ChoiceLog m_choices;
         mge::narrative::ChoiceStats m_stats; // Invented: a game would ask its server
         std::string m_ending;
         std::vector<std::string> m_sounds;
+        std::vector<mge::narrative::CutsceneEvent> m_lines;
         bool m_valid = false;
     };
 

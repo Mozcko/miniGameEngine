@@ -5,7 +5,24 @@ Ben: You left a note. "The last train." You've always been dramatic. #emotion:ha
 Ana: And you've always been late. #emotion:happy:0.7 #gesture:shake:0.7
 Ben: Ana... it's three hundred kilometres. You don't know anybody there. #emotion:sad:0.7 #gesture:tilt
 Ana: That's the idea. #emotion:happy:0.3 #gesture:shrug
+Ana: There was another letter. In spring. Did you read it? #emotion:sad:0.5
+-> I did. I didn't know what to say.
+    <<choice letter truth>>
+    <<remember Ana>>
+    Ana: That would have been enough. #emotion:sad:0.4 #gesture:nod:0.6
+-> What letter?
+    <<choice letter lie>>
+    <<remember Ana "Ana knows that you are lying.">>
+    Ana: You never could lie. #emotion:angry:0.5 #gesture:shake:0.8
+-> Say nothing. #timeout:7
+    <<choice letter silence>>
+    <<remember Ana>>
+    Ana: I see. #emotion:sad:0.8
+<<if $choice_letter == "truth">>
+Ana: One more, then. As true as that one. #emotion:happy:0.2
+<<else>>
 Ana: Say something true, Ben. For once. #emotion:sad:0.5
+<<endif>>
 -> Then go. I'll be fine.
     <<choice last_word go>>
     <<remember Ana>>

@@ -560,7 +560,7 @@ Sandbox: **F6/F9** quick save/load (`game/SandboxSave`), `SANDBOX_SAVE_SMOKE=1` 
 `Speaker: text #line:id`, `->` options (indented bodies, `<<if cond>>`), `<<if/elseif/else/endif>>`, `<<set $v to e>>`, `<<declare>>`,
 `<<jump N>>`, `<<stop>>`, other `<<cmd args>>` → game, `{expr}`), `stringTable()`. `DialogueRunner r(program)`: `start(node)`, `advance()` →
 `Step::Line/Options/Command/End`, `line()/options()/command()`, `choose(i)`, `set/get` variables, `visited()`, `setLocalization(&loc)`
-(`#line:id` keys), `save()/load(json)`, `stepCount()`. UI: `ui::DialogueBox` (rich-text typewriter with `{p=s}` pauses, options, timed choices, portrait, transcript; #410). Built-in font has Latin-1 letters. Example `examples/dialogue`.
+(`#line:id` keys), `save()/load(json)`, `stepCount()`. UI: `ui::DialogueBox` (rich-text typewriter with `{p=s}` pauses, options, timed choices (`-> Say nothing. #timeout:6`, `choiceTimeScale`), portrait, transcript; #410). Built-in font has Latin-1 letters. Example `examples/dialogue`.
 
 ## Cutscenes (#541, `mge_narrative`)
 `*.cutscene.json` (`"mge-cutscene"`) → `Cutscene` (`loadCutscene`, `registerCutsceneLoader`, `parseCutscene`); `CutscenePlayer`: `bind("Ana", root)`, `setCamera`,
