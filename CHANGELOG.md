@@ -22,6 +22,7 @@ The end of M14 (#341), whose C API, bindings and asset tools were in 1.6.0:
   anisotropic filtering or indirect instances work, too. `ui::TouchGamepad` draws a gamepad on the screen that the actions
   of a game take for a real one (the sandbox and the 3D template have it); `PlatformModule::safeArea`, `setBackgroundCallback` and
   `setTouchMovesMouse`; `setAssetSource`. [docs/MOBILE.md](docs/MOBILE.md) (#387).
+  Its downloads are tried again when the server refuses for a moment.
 
 ## [2.0.0] - 2026-12-27
 
