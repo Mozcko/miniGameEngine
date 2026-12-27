@@ -29,4 +29,5 @@ The `mge` CLI tool is a cargo-like developer utility for `miniGameEngine`. It pr
 - `Doctor.h` / `Doctor.cpp`: Diagnostics checks for C++17 compiler, CMake, Ninja, SDL3, glslang, Vulkan loader + ICD, GLM.
 - `Commands.h` / `Commands.cpp`: Subcommand implementations.
 - `FontTools.h` / `FontTools.cpp`: `mge font`, fonts that are sharp at any size (#533), with msdfgen and stb_truetype.
+- `LipSyncTools.h` / `LipSyncTools.cpp`: `mge lipsync`, from a recorded voice to visemes (#542), with `analyseSpeech` of `mge_synth` and stb_vorbis.
 - `Main.cpp`: CLI entry point.

@@ -62,6 +62,10 @@ namespace mge::narrative {
     // With a dialogue cue it stops there and starts the node. The game shows it and advances it as any other,
     // and gives its commands to handleCommand(): <<section angry>> says which section comes when the node
     // ends. Meanwhile, clips that loop go on.
+    //
+    // Actors with a LipSync say their lines (#542): updateLipSync goes after this and before
+    // updateSkinnedModels. What the game gives them to say meanwhile, such as the lines of the dialogue, goes
+    // first.
     class CutscenePlayer {
     public:
         CutscenePlayer() = default;
@@ -140,6 +144,8 @@ namespace mge::narrative {
         void evaluate(Registry& registry);
         void evaluateView(Registry& registry);
         void poseActors(Registry& registry);
+        void moveMouths(Registry& registry);
+        void closeMouths(Registry& registry);
         void playedClips(const CutsceneSection& section, float time,
                          std::vector<std::pair<Entity, ClipPlay>>& out) const;
         void clearOverlays(Registry& registry);
@@ -172,6 +178,7 @@ namespace mge::narrative {
 
         std::vector<Initial> m_initial; // Of the actors that move, when the section started
         std::vector<Tail> m_tails;
+        std::vector<std::pair<Entity, std::shared_ptr<const VisemeTrack>>> m_said; // What it gave to each one
         std::optional<ShotState> m_from; // The view when the section started; none: that of the game
         ShotState m_view;
         Transform m_written; // What the camera was given, to see if the game moves it

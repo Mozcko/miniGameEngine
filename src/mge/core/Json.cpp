@@ -321,7 +321,9 @@ namespace mge::json {
                     out += std::to_string(static_cast<long long>(n));
                 } else {
                     char buf[32];
-                    std::snprintf(buf, sizeof(buf), "%.17g", n);
+                    // 0.1 and not 0.10000000000000001, unless it needs all of it to come back the same
+                    std::snprintf(buf, sizeof(buf), "%.15g", n);
+                    if (std::strtod(buf, nullptr) != n) std::snprintf(buf, sizeof(buf), "%.17g", n);
                     out += buf;
                 }
                 break;

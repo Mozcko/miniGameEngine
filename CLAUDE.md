@@ -305,7 +305,7 @@ Declare every program with `mge_add_game(<name> SOURCES … [LIBRARIES …] [MOD
 synth core) and adds `run-<name>` and a smoke test (runs from `<build>/smoke-cwd`).
 New project: `mge new` (wizard) or `mge new <name> --template 3d|2d|headless [--dir …] [--no-audio] [--license mit|apache|none]
 [--no-git] [--no-vscode] [-y]` → standalone project from `templates/<t>/` (`*.in`; placeholders `@GAME_NAME@ @GAME_CLASS@ @GAME_TITLE@
-@MGE_VERSION@`; `mge.project` marks it). Then `mge build|run|test|check|clean|pack|font|mesh|texture|inspect|capture|snapshot|validate|doctor` (`docs/CLI.md`). `scripts/new-game.sh` wraps
+@MGE_VERSION@`; `mge.project` marks it). Then `mge build|run|test|check|clean|pack|font|lipsync|mesh|texture|inspect|capture|snapshot|validate|doctor` (`docs/CLI.md`). `scripts/new-game.sh` wraps
 `mge new`. CI jobs `templates` and `cli` generate and build every template outside the repo.
 
 ## Procgen
@@ -395,6 +395,9 @@ Morph targets (#368): `GltfPrimitive::targets` → `GpuModelPrimitive::morph` (`
 weights (`MorphDraw::select`) → `renderer.drawMorphed` / `drawSkinnedMorphed` (`mge/morph.glsl`); `DrawItem::morph` in queues.
 Overlay (#541): `AnimationOverlay` on the root of a character (`play(ClipPlay{clip, time, loop, weight, joint, source})`, `set(MorphPlay{target, value})`,
 `clear(source)`; applied in the order Game, Cutscene, Gesture, Face), after the animator and before root motion and IK.
+Lip sync (#542): core `anim/LipSync.h`: `VisemeTrack` (`parse`: own, Rhubarb, Polly; `sample`), `visemesFromText(text, seconds, "en"|"es")`, `VisemeSet` (`oculus/arkit/jawJoint/
+forTargets`), component `LipSync` (`speak`, `follow`, `setLevel`) + `updateLipSync` (after cutscenes, before `updateSkinnedModels`); mge_synth `analyseSpeech` = `mge lipsync`
+(golden: `MGE_UPDATE_GOLDEN=1`). Cutscenes: track `visemes`; speakers without one move with their lines.
 Animator (#202): `AnimatorController` (parameters + layers of states/transitions) shared by `Animator` components; `setFloat/
 setBool/setTrigger`, `update(dt)` (Fixed phase via `addAnimatorSystem`) → `events()` (markers, once per crossing), crossfade
 `layer().weight()`; `AnimatorState::clip` maps a state to the game's clip/sprite animation; `rootMotionDelta(clip, joint, t0, t1, loop)`.

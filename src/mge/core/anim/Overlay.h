@@ -9,6 +9,8 @@
 #include <string>
 #include <vector>
 
+#include <glm/gtc/quaternion.hpp>
+
 // What plays over the animation that a character already has (#541): a cutscene that takes it over, a
 // gesture, a face. The Animator, or whatever moves it, goes on below, so it comes back as soon as this fades
 // out.
@@ -46,15 +48,26 @@ namespace mge {
         OverlaySource source = OverlaySource::Game;
     };
 
+    // Turns a joint a little more than it is: a jaw, an eye
+    struct JointTurn {
+        std::string joint;
+        glm::quat turn{1.0f, 0.0f, 0.0f, 0.0f}; // In the space of its parent, after its own rotation
+        float weight = 1.0f;
+        OverlaySource source = OverlaySource::Game;
+    };
+
     // ECS component
     struct AnimationOverlay {
         std::vector<ClipPlay> clips; // In the order in which they are applied
         std::vector<MorphPlay> morphs;
+        std::vector<JointTurn> turns; // After the clips
 
         void play(ClipPlay clip); // After those of its source and the ones before
+        // Instead of what its source has already set for that target or joint
         void set(MorphPlay morph);
+        void turn(JointTurn joint);
         void clear(OverlaySource source = OverlaySource::Game);
-        bool empty() const { return clips.empty() && morphs.empty(); }
+        bool empty() const { return clips.empty() && morphs.empty() && turns.empty(); }
     };
 
     // That of the entity, or of the nearest one above it that has one. Null: none

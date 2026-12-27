@@ -200,6 +200,21 @@ the distances reach (default 6): outlines can be `range / 2 - 1` pixels of the a
 doesn't have is left out. Check that the font's licence allows it. The distances are made by
 [msdfgen](https://github.com/Chlumsky/msdfgen) (MIT), linked into the CLI only.
 
+### `mge lipsync`
+Writes what a mouth does during a recorded voice (#542), `<name>.visemes.json`, for the `LipSync` component
+(`lips.speak(assets.load<VisemeTrack>("vo/ana_1.visemes.json"))`) and the `visemes` track of cutscenes.
+
+```bash
+mge lipsync vo/ana_1.ogg                                          # From the sound alone
+mge lipsync vo/ana_1.ogg --text "You came."                       # More exact
+mge lipsync vo/es/*.ogg --strings text/strings.csv --language es  # The text is the one whose key is the file's name
+```
+
+It reads WAV (PCM or float) and Ogg Vorbis. With the text (`--text`, `--text-file`, `--strings`), the shapes are those of its
+letters, in English (`en`) or Spanish (`es`), and the sound says when; without it they are guessed: how open, wide or round,
+closed lips, hisses. The file is short, and can be edited by hand: `[seconds, viseme, weight]`, with the visemes `sil PP FF TH DD
+kk CH SS nn RR aa E I O U`. `mge validate` checks it. Tracks of Rhubarb Lip Sync and Amazon Polly load as they are.
+
 ### `mge texture`
 Compresses textures to KTX2 for the GPU (#385, see [ASSETS.md](ASSETS.md#compressed-textures-ktx2-385)).
 
@@ -347,8 +362,8 @@ mge validate --print-schema quests > docs/schemas/quests.schema.json
 ```
 
 Exit code 1 if there is any error, 0 with warnings only, 2 for bad arguments. The type comes from the name
-(`.scene.json`, `.prefab.json`, `.shots.json`, `.cutscene.json`, `.chapter.json`, `.vo.json`, `.abilities.json`, `.items.json`, `.quests.json`, `.yarn`, `.csv`, `.pak`)
-or, for other `.json` files, from their `"format"`: `"mge-scene"`, `"mge-shots"`, `"mge-cutscene"`, `"mge-chapter"`, `"mge-vo"`, `"mge-abilities"`, `"mge-items"`, `"mge-quests"`.
+(`.scene.json`, `.prefab.json`, `.shots.json`, `.cutscene.json`, `.visemes.json`, `.chapter.json`, `.vo.json`, `.abilities.json`, `.items.json`, `.quests.json`, `.yarn`, `.csv`, `.pak`)
+or, for other `.json` files, from their `"format"`: `"mge-scene"`, `"mge-shots"`, `"mge-cutscene"`, `"mge-visemes"`, `"mge-chapter"`, `"mge-vo"`, `"mge-abilities"`, `"mge-items"`, `"mge-quests"`.
 
 | Kind | Checks (codes) |
 |------|----------------|
@@ -357,6 +372,7 @@ or, for other `.json` files, from their `"format"`: `"mge-scene"`, `"mge-shots"`
 | Localization CSV | header `key,<lang>,…` (`localization.header`), duplicate keys, empty keys, missing translations (warning), more cells than languages, unbalanced `{ }`, placeholders that differ between languages (`localization.placeholder-mismatch`) |
 | Shot manifest | JSON syntax; the JSON Schema `docs/schemas/shots.schema.json` (`schema.*`); references between sections – grades of shots, shots and grades of timeline steps, nested timelines (`shots.reference`) (#413) |
 | Cutscene | JSON syntax; the JSON Schema `docs/schemas/cutscene.schema.json` (`schema.*`); what each track needs, and the names of shots, grades and sections, also in the `.shots.json` that it uses (`cutscene.invalid`) (#541) |
+| Visemes | JSON syntax, the names of the visemes and their times (`visemes.invalid`) (#542) |
 | Chapter manifest | `narrative::parseChapterManifest` errors (`chapter.invalid`); across the chapters given: every `entryRequires` flag provided by an earlier chapter's `exitProvides`, unique ids and orders (`chapter.continuity`) (#415) |
 | Abilities and effects | JSON syntax; the JSON Schema `docs/schemas/abilities.schema.json` (`schema.*`); what a schema can't say: effects that don't exist, modifiers or tags on an instant effect… (`abilities.invalid`) (#514) |
 | Items | JSON syntax; the JSON Schema `docs/schemas/items.schema.json` (`schema.*`); what a schema can't say: equipment that stacks (`items.invalid`) (#515) |

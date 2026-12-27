@@ -57,6 +57,7 @@ add_executable(mge_core_tests
     core/test_water.cpp
     core/test_lod_occlusion.cpp
     core/test_morph.cpp
+    core/test_lip_sync.cpp
     core/test_overlay.cpp
     core/test_localization.cpp
     core/test_dialogue.cpp
@@ -146,6 +147,7 @@ add_executable(mge_synth_tests
     synth/test_spatial.cpp
     synth/test_buses.cpp
     synth/test_stream.cpp
+    synth/test_speech.cpp
     synth/test_no_alloc.cpp
 )
 target_link_libraries(mge_synth_tests PRIVATE mge_synth doctest_header)
@@ -553,6 +555,7 @@ if(MGE_BUILD_CLI)
         cli/test_snapshot.cpp
         cli/test_texture.cpp
         cli/test_font.cpp
+        cli/test_lipsync.cpp
         cli/test_mesh.cpp
     )
     target_link_libraries(mge_cli_tests PRIVATE mge_cli_core mge_gltf doctest_header)
