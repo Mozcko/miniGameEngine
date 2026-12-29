@@ -406,6 +406,7 @@ namespace mge {
                 return glm::dot(d, p - glm::clamp(p, -half, half));
             };
             std::array<float, 8> stops{};
+            stops.fill(1.0f); // What isn't used stays at the end once sorted
             std::size_t count = 0;
             stops[count++] = 0.0f;
             for (int k = 0; k < 3; ++k) {
@@ -419,7 +420,7 @@ namespace mge {
                 }
             }
             stops[count++] = 1.0f;
-            std::sort(stops.begin(), stops.begin() + static_cast<std::ptrdiff_t>(count));
+            std::sort(stops.begin(), stops.end());
 
             float previous = slope(0.0f);
             if (previous >= 0.0f) {

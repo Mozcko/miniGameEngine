@@ -31,7 +31,7 @@ namespace mge::ui {
 
         std::string toHex(const glm::vec4& color) {
             const glm::ivec4 c(glm::round(glm::clamp(color, 0.0f, 1.0f) * 255.0f));
-            char text[16];
+            char text[48]; // Room for four whole ints, as the compiler counts them
             std::snprintf(text, sizeof(text), "{#%02x%02x%02x%02x}", c.r, c.g, c.b, c.a);
             return text;
         }
