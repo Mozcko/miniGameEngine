@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <vector>
 
 namespace mge {
@@ -52,6 +53,8 @@ namespace mge {
 
         // Runtime vsync toggle (initial value comes from ApplicationConfig::vsync). Without vsync, uses
         // MAILBOX or IMMEDIATE if supported by the window (choosePresentMode); returns the resulting mode.
+        // During a frame it waits for its end: a new mode replaces the images of the window, and the frame is
+        // drawing into one
         SDL_GPUPresentMode setVsync(bool vsync);
         bool vsync() const { return m_vsync; }
 
@@ -73,6 +76,7 @@ namespace mge {
         const ColorVision& colorVision() const { return m_colorVision; }
 
     private:
+        bool setPresentMode(SDL_GPUPresentMode mode);
         // The one that belongs to the swapchain image: the game's, unless the frame is timed
         CommandBuffer& presentCmd() { return m_timer ? m_presentCmd : m_cmd; }
         void showOffscreen(); // In the window
@@ -84,6 +88,8 @@ namespace mge {
         CommandBuffer m_cmd;
         GpuFrame m_frame;
         bool m_vsync = true;
+        std::optional<SDL_GPUPresentMode>
+            m_nextPresentMode; // From setVsync, for the end of this frame (#639)
         // Capture
         std::vector<std::uint64_t> m_captureFrames;
         std::filesystem::path m_captureDir;

@@ -88,13 +88,22 @@ namespace mge {
         });
         if (!vsync && mode == SDL_GPU_PRESENTMODE_VSYNC)
             MGE_LOG_WARN("Gpu", "Window does not support disabling vsync: keeping it enabled");
-        if (!SDL_SetGPUSwapchainParameters(m_device->get(), window, SDL_GPU_SWAPCHAINCOMPOSITION_SDR, mode)) {
-            MGE_LOG_ERROR("Gpu", "Failed to change present mode: ", SDL_GetError());
+        if (m_frame.cmd)
+            m_nextPresentMode = mode;
+        else if (!setPresentMode(mode))
             return mode;
-        }
         m_vsync = mode == SDL_GPU_PRESENTMODE_VSYNC;
-        MGE_LOG_INFO("Gpu", "Present mode: ", presentModeName(mode));
         return mode;
+    }
+
+    bool GpuModule::setPresentMode(SDL_GPUPresentMode mode) {
+        if (!SDL_SetGPUSwapchainParameters(m_device->get(), m_platform->getWindow().getSDLWindow(),
+                                           SDL_GPU_SWAPCHAINCOMPOSITION_SDR, mode)) {
+            MGE_LOG_ERROR("Gpu", "Failed to change present mode: ", SDL_GetError());
+            return false;
+        }
+        MGE_LOG_INFO("Gpu", "Present mode: ", presentModeName(mode));
+        return true;
     }
 
     void GpuModule::onFrameBegin(Application& app) {
@@ -166,6 +175,10 @@ namespace mge {
             presentCmd().submit();
         }
         m_frame = {};
+        if (m_nextPresentMode) {
+            setPresentMode(*m_nextPresentMode);
+            m_nextPresentMode.reset();
+        }
     }
 
     void GpuModule::showOffscreen() {

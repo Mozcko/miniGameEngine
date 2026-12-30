@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- SSAO drew thin stripes on flat walls seen at a slant (#637).
+- `GpuModule::setVsync` during a frame crashed: the new mode now waits for the end of the frame (#639).
+
 ## [2.1.0] - 2026-12-27
 
 The end of M14 (#341), whose C API, bindings and asset tools were in 1.6.0:
