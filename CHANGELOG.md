@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Buffers rewritten every frame (instances, joints, particles, 2D) keep their staging memory: `updateBuffer` allocated and
+  freed GPU memory on every call (#641).
+
 ## [2.1.1] - 2026-12-29
 
 ### Fixed

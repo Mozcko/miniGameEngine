@@ -180,6 +180,7 @@ namespace mge {
     GpuDevice::~GpuDevice() {
         if (m_device) {
             SDL_WaitForGPUIdle(m_device);
+            for (GpuTransferBuffer& staging : m_frameStaging) staging = GpuTransferBuffer();
             SDL_DestroyGPUDevice(m_device);
         }
     }
@@ -199,6 +200,7 @@ namespace mge {
         SDL_GPUTransferBufferCreateInfo info{};
         info.usage = usage;
         info.size = size;
+        ++m_transferBuffersCreated;
         return wrap<GpuTransferBuffer>(m_device, SDL_CreateGPUTransferBuffer(m_device, &info),
                                        "transfer buffer");
     }
@@ -531,29 +533,53 @@ namespace mge {
         return updateBuffer(buffer, data, size, 0, cycle);
     }
 
+    SDL_GPUTransferBuffer* GpuDevice::frameStaging(std::uint32_t size) {
+        std::size_t slot = 0;
+        while (slot < m_frameStaging.size() && (kSmallestStaging << slot) < size) ++slot;
+        if (slot == m_frameStaging.size()) return nullptr;
+        if (!m_frameStaging[slot])
+            m_frameStaging[slot] =
+                createTransferBuffer(SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD, kSmallestStaging << slot);
+        return m_frameStaging[slot].get();
+    }
+
     bool GpuDevice::updateBuffer(const GpuBuffer& buffer, const void* data, std::uint32_t size,
                                  std::uint32_t offset, bool cycle) {
         if (!buffer || !data || size == 0) return false;
-        GpuTransferBuffer staging = createTransferBuffer(SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD, size);
+        // What is rewritten every frame has staging memory that stays. SDL gives it another block while the
+        // GPU still reads the last one, and must not do so for two threads at once
+        std::unique_lock<std::mutex> lock(m_frameStagingMutex, std::defer_lock);
+        GpuTransferBuffer temporary;
+        SDL_GPUTransferBuffer* staging = nullptr;
+        if (cycle) {
+            lock.lock();
+            staging = frameStaging(size);
+        }
+        const bool kept = staging != nullptr;
+        if (!kept) {
+            if (lock.owns_lock()) lock.unlock();
+            temporary = createTransferBuffer(SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD, size);
+            staging = temporary.get();
+        }
         if (!staging) return false;
-        void* mapped = SDL_MapGPUTransferBuffer(m_device, staging.get(), false);
+        void* mapped = SDL_MapGPUTransferBuffer(m_device, staging, kept);
         if (!mapped) {
             MGE_LOG_ERROR("Gpu", "Failed to map transfer buffer: ", SDL_GetError());
             return false;
         }
         std::memcpy(mapped, data, size);
-        SDL_UnmapGPUTransferBuffer(m_device, staging.get());
+        SDL_UnmapGPUTransferBuffer(m_device, staging);
 
         CommandBuffer cmd = acquireCommandBuffer();
         if (!cmd) return false;
         {
             CopyPass copy = cmd.beginCopyPass();
-            SDL_GPUTransferBufferLocation source{staging.get(), 0};
+            SDL_GPUTransferBufferLocation source{staging, 0};
             SDL_GPUBufferRegion destination{buffer.get(), offset, size};
             const bool allowCycle = cycle && offset == 0;
             SDL_UploadToGPUBuffer(copy.get(), &source, &destination, allowCycle);
         }
-        // The transfer buffer can be released now: SDL keeps it alive until the copy completes
+        // A temporary one can be released now: SDL keeps it alive until the copy completes
         return cmd.submit();
     }
 

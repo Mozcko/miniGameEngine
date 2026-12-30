@@ -8,8 +8,11 @@
 #include <mge/gpu/Shader.h>
 #include <mge/procgen/MeshData.h>
 
+#include <array>
+#include <atomic>
 #include <cstdint>
 #include <memory>
+#include <mutex>
 #include <vector>
 
 namespace mge {
@@ -60,6 +63,8 @@ namespace mge {
         // --- Resources ---
         GpuBuffer createBuffer(SDL_GPUBufferUsageFlags usage, std::uint32_t size);
         GpuTransferBuffer createTransferBuffer(SDL_GPUTransferBufferUsage usage, std::uint32_t size);
+        // How many it has created. It shouldn't grow every frame: the driver allocates memory for each (#641)
+        std::uint64_t transferBuffersCreated() const { return m_transferBuffersCreated; }
         GpuTexture createTexture(const SDL_GPUTextureCreateInfo& info);
         // 2D texture that can be rendered to and then read back (or sampled)
         GpuTexture createRenderTarget(std::uint32_t width, std::uint32_t height,
@@ -81,7 +86,7 @@ namespace mge {
         CommandBuffer acquireCommandBuffer();
         // Copies bytes from the CPU to a GPU buffer (using its own command buffer, without waiting)
         // cycle = true for buffers rewritten every frame (SDL avoids overwriting data the GPU is still
-        // using)
+        // using); their staging memory is kept and used again (#641)
         bool uploadToBuffer(const GpuBuffer& buffer, const void* data, std::uint32_t size,
                             bool cycle = false);
         // Updates a [offset, offset + size) range of a GPU buffer via a copy pass.
@@ -163,6 +168,13 @@ namespace mge {
 
         struct HotReloadState;
         std::unique_ptr<HotReloadState> m_hotReload;
+
+        // Staging memory of the buffers rewritten every frame, by size: 4 KiB, 8 KiB … 16 MiB (#641)
+        static constexpr std::uint32_t kSmallestStaging = 4096;
+        SDL_GPUTransferBuffer* frameStaging(std::uint32_t size); // Null: too big, or no memory
+        std::array<GpuTransferBuffer, 13> m_frameStaging;
+        std::mutex m_frameStagingMutex;
+        std::atomic<std::uint64_t> m_transferBuffersCreated{0};
 
         SDL_GPUDevice* m_device = nullptr;
         const SDL_GPUTexture* m_windowTarget = nullptr;
