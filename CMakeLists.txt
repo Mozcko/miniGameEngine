@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(miniGameEngine VERSION 2.1.0 LANGUAGES C CXX)
+project(miniGameEngine VERSION 2.1.1 LANGUAGES C CXX)
 
 # --- C++ standard ---
 set(CMAKE_CXX_STANDARD 17)
