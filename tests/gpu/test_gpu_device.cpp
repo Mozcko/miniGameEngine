@@ -1,5 +1,7 @@
 #include "GpuTestContext.h"
 
+#include <algorithm>
+#include <vector>
 #include <mge/gpu/CommandBuffer.h>
 #include <mge/gpu/GpuMesh.h>
 #include <mge/procgen/Primitives.h>
@@ -161,4 +163,35 @@ TEST_CASE("GPU: updateBuffer updates an offset range and the full buffer in-plac
     REQUIRE(raw.size() == sizeof(replaced));
     std::memcpy(readback, raw.data(), sizeof(readback));
     for (int i = 0; i < 6; ++i) CHECK(readback[i] == replaced[i]);
+}
+
+TEST_CASE("GPU: a buffer rewritten every frame keeps its staging memory (#641)") {
+    GpuTestContext gpu;
+    if (!gpu.available()) return;
+    GpuDevice& device = gpu.device();
+
+    std::vector<std::uint32_t> values(3000);
+    const auto bytes = static_cast<std::uint32_t>(values.size() * sizeof(std::uint32_t));
+    const GpuBuffer first = device.createBuffer(SDL_GPU_BUFFERUSAGE_INDEX, bytes);
+    const GpuBuffer second = device.createBuffer(SDL_GPU_BUFFERUSAGE_INDEX, bytes);
+    REQUIRE(first);
+    REQUIRE(second);
+    const std::uint64_t before = device.transferBuffersCreated();
+    // Without waiting in between: each upload has to keep its own data until the GPU has copied it
+    for (std::uint32_t frame = 0; frame < 50; ++frame) {
+        std::fill(values.begin(), values.end(), frame);
+        REQUIRE(device.uploadToBuffer(first, values.data(), bytes, true));
+        std::fill(values.begin(), values.end(), 1000 + frame);
+        REQUIRE(device.uploadToBuffer(second, values.data(), bytes, true));
+    }
+    CHECK(device.transferBuffersCreated() - before == 1);
+
+    const auto all = [&](const GpuBuffer& buffer, std::uint32_t expected) {
+        const std::vector<std::uint8_t> raw = device.downloadBuffer(buffer, bytes);
+        REQUIRE(raw.size() == bytes);
+        std::memcpy(values.data(), raw.data(), bytes);
+        return std::all_of(values.begin(), values.end(), [&](std::uint32_t v) { return v == expected; });
+    };
+    CHECK(all(first, 49));
+    CHECK(all(second, 1049));
 }
