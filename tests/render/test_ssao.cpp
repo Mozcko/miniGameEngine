@@ -10,6 +10,7 @@
 
 #include <glm/gtc/matrix_transform.hpp>
 
+#include <algorithm>
 #include <cmath>
 
 using namespace mge;
@@ -106,4 +107,49 @@ TEST_CASE("Render: SSAO darkens the floor where a box meets it (#366)") {
     const mge_test::GoldenResult result = mge_test::compareWithGolden("ssao_contact", on);
     if (!result.message.empty()) MESSAGE(result.message);
     CHECK(result.passed);
+}
+
+// Each pixel of the half-resolution target lies on the corner of four depth texels. Reading now one and now
+// another gave the position and the normal of the surface a step, seen as stripes on walls at a slant
+TEST_CASE("Render: SSAO leaves a flat wall at a slant even (#637)") {
+    GpuTestContext gpu;
+    if (!gpu.available()) return;
+    GpuDevice& device = gpu.device();
+    MeshRenderer renderer(device, PostProcess::kSceneFormat);
+    PostProcess post(device, kOutput);
+    REQUIRE(renderer.valid());
+    REQUIRE(post.valid());
+    const GpuMesh plane = device.uploadMesh(primitives::plane(60.0f, 60.0f, 1, 1, {0.7f, 0.7f, 0.7f, 1.0f}));
+
+    constexpr std::uint32_t kWidth = 640, kHeight = 360;
+    PostSettings settings;
+    settings.ssao = true;
+    settings.ssaoRadius = 0.7f;
+    post.setSettings(settings);
+    const glm::mat4 projection =
+        glm::perspectiveRH_ZO(glm::radians(55.0f), float(kWidth) / float(kHeight), 0.1f, 90.0f);
+    // Along a wall that is 1.5 m to the left
+    const glm::vec3 eye(0.0f, 1.5f, 0.0f);
+    const glm::mat4 view = glm::lookAt(eye, eye + glm::vec3(-0.8f, -0.15f, -1.0f), glm::vec3(0, 1, 0));
+    const glm::mat4 wall = glm::rotate(glm::translate(glm::mat4(1.0f), glm::vec3(-1.5f, 0.0f, 0.0f)),
+                                       glm::radians(-90.0f), glm::vec3(0, 0, 1));
+    GpuTexture output = device.createRenderTarget(kWidth, kHeight, kOutput);
+    CommandBuffer cmd = device.acquireCommandBuffer();
+    SDL_GPUTexture* scene = post.beginScene(kWidth, kHeight);
+    REQUIRE(scene);
+    REQUIRE(renderer.begin(cmd, scene, post.sceneWidth(), post.sceneHeight(), {0.0f, 0.0f, 0.0f, 1.0f}));
+    renderer.setCamera(projection * view, eye);
+    renderer.draw(plane, wall);
+    renderer.end();
+    post.setDepth(renderer.depthTexture(), projection);
+    post.apply(cmd, output.get());
+    REQUIRE(cmd.submitAndWait());
+
+    const glm::uvec2 size = post.ambientOcclusionSize();
+    const std::vector<std::uint8_t> ao = device.downloadTexture(post.ambientOcclusion(), size.x, size.y, 1);
+    REQUIRE(ao.size() == std::size_t(size.x) * size.y);
+    int darkest = 255;
+    for (std::uint32_t y = 4; y < size.y - 4; ++y)
+        for (std::uint32_t x = 4; x < size.x / 2; ++x) darkest = std::min(darkest, int(ao[y * size.x + x]));
+    CHECK_MESSAGE(darkest > 245, "darkest: " << darkest);
 }
