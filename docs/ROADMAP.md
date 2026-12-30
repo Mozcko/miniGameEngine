@@ -2,7 +2,7 @@
 
 Goal: a **heavily optimizable C++ engine** whose **core runs headless** (no window/GPU), with rendering, input and audio as optional modules. Games can be built from **pure math and code** (procedural meshes and shaders, SDF raymarching, synthesized audio, embedded font; even a single executable with no files) **or** use regular assets. Both paths are supported and can be mixed.
 
-**Current release: 2.1.0.** M0–M11 and M13–M20 are done, with M12 languages (Rust, C#, Lua) and Python wheels. The engine
+**Current release: 2.1.1.** M0–M11 and M13–M20 are done, with M12 languages (Rust, C#, Lua) and Python wheels. The engine
 is made for 2D and 3D games of most genres, with assets or only code, written in C++, C, Python, Rust or C#: large scenes drawn
 by the GPU, its own physics, gameplay as data, and cutscenes with characters that act. It also has an AI-first workflow
 (capture, visual regression, validation and inspection from the CLI). Games run on Android,

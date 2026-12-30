@@ -7,9 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.1.1] - 2026-12-29
+
 ### Fixed
 - SSAO drew thin stripes on flat walls seen at a slant (#637).
 - `GpuModule::setVsync` during a frame crashed: the new mode now waits for the end of the frame (#639).
+- Warnings of GCC 16 in Release builds (#635).
 
 ## [2.1.0] - 2026-12-27
 
